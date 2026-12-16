@@ -76,8 +76,9 @@ class HomeChrome(c: Context, private val actions: HomeActions, private val onHom
         val bar = LinearLayout(c).apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER_HORIZONTAL
-            setPadding(dp(14), dp(22), dp(14), dp(22))
-            background = GradientDrawable().apply { setColor(0xB3080A12.toInt()) }
+            setPadding(dp(12), dp(20), dp(12), dp(20))
+            // Piattaforma flottante come la Sidebar di tvOS: angoli grandi, scura e traslucida.
+            background = GradientDrawable().apply { cornerRadius = dp(28f).toFloat(); setColor(0xCC14181E.toInt()); setStroke(dp(1), 0x1FFFFFFF) }
         }
         bar.addView(ImageView(c).apply {
             setImageResource(R.drawable.banner)
@@ -93,29 +94,41 @@ class HomeChrome(c: Context, private val actions: HomeActions, private val onHom
         bar.addView(item(c, R.drawable.ic_apps, R.string.nav_apps) { actions.openAllApps() })
         bar.addView(View(c), LinearLayout.LayoutParams(0, 0, 1f))
         bar.addView(item(c, R.drawable.ic_settings, R.string.settings) { actions.openSettings() })
-        return bar.also { it.layoutParams = LinearLayout.LayoutParams((c.resources.displayMetrics.widthPixels * 0.14f).toInt(), MATCH) }
+        return bar.also { it.layoutParams = LinearLayout.LayoutParams((c.resources.displayMetrics.widthPixels * 0.135f).toInt(), MATCH).apply { rightMargin = dp(8) } }
     }
 
+    /** Voce della barra come in tvOS: icona in un tondo, testo; col focus diventa un riquadro chiaro con testo scuro. */
     private fun item(c: Context, icon: Int, text: Int, selected: Boolean = false, onClick: () -> Unit): View {
+        val name = c.label(c.getString(text), 16f, bold = selected, color = if (selected) Palette.TEXT else 0xB3F2F4F8.toInt())
+        name.setShadowLayer(0f, 0f, 0f, 0)
+        val glyph = ImageView(c).apply {
+            setImageResource(icon)
+            setPadding(dp(6), dp(6), dp(6), dp(6))
+            background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(0x26FFFFFF) }
+        }
         val v = LinearLayout(c).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            setPadding(dp(14), 0, dp(10), 0)
-            addView(ImageView(c).apply { setImageResource(icon) }, LinearLayout.LayoutParams(dp(24), dp(24)))
-            addView(c.label(c.getString(text), 16f, bold = selected), LinearLayout.LayoutParams(WRAP, WRAP).apply { leftMargin = dp(14) })
+            setPadding(dp(10), 0, dp(10), 0)
+            addView(glyph, LinearLayout.LayoutParams(dp(32), dp(32)))
+            addView(name, LinearLayout.LayoutParams(WRAP, WRAP).apply { leftMargin = dp(12) })
         }
         fun bg(focused: Boolean) = GradientDrawable().apply {
             cornerRadius = dp(14f).toFloat()
-            setColor(if (selected) 0x663D7BFF else if (focused) 0x33FFFFFF else 0x00000000)
-            if (focused) setStroke(dp(2), 0xE6FFFFFF.toInt())
-            else if (selected) setStroke(dp(1), 0x996EA8FE.toInt())
+            setColor(if (focused) 0xFFECECEC.toInt() else if (selected) 0x26FFFFFF else 0x00000000)
         }
         v.background = bg(false)
         v.focusScale(1.04f)
         val prev = v.onFocusChangeListener
-        v.setOnFocusChangeListener { x, has -> prev?.onFocusChange(x, has); x.background = bg(has) }
+        v.setOnFocusChangeListener { x, has ->
+            prev?.onFocusChange(x, has)
+            x.background = bg(has)
+            name.setTextColor(if (has) 0xFF101218.toInt() else if (selected) Palette.TEXT else 0xB3F2F4F8.toInt())
+            glyph.imageTintList = android.content.res.ColorStateList.valueOf(if (has) 0xFF101218.toInt() else Palette.TEXT)
+            (glyph.background as GradientDrawable).setColor(if (has) 0x1F000000 else 0x26FFFFFF)
+        }
         v.setOnClickListener { onClick() }
-        v.layoutParams = LinearLayout.LayoutParams(MATCH, c.dp(48)).apply { bottomMargin = c.dp(8) }
+        v.layoutParams = LinearLayout.LayoutParams(MATCH, c.dp(46)).apply { bottomMargin = c.dp(6) }
         return v
     }
 
@@ -125,7 +138,7 @@ class HomeChrome(c: Context, private val actions: HomeActions, private val onHom
         val col = LinearLayout(c).apply {
             orientation = LinearLayout.VERTICAL
             clipChildren = false
-            setPadding(0, dp(18), dp(40), dp(24))
+            setPadding(dp(8), 0, 0, 0)
         }
         val top = LinearLayout(c).apply {
             orientation = LinearLayout.HORIZONTAL

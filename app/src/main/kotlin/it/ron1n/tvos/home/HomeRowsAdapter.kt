@@ -207,19 +207,23 @@ class HomeRowsAdapter(
 
         /** Pulsante a pillola: pieno (Riprendi) o trasparente con bordo (Altre info). */
         private fun pill(c: Context, text: Int, primary: Boolean): View {
-            val v = c.label(c.getString(text), 16f, bold = true, color = if (primary) 0xFF101218.toInt() else Palette.TEXT).apply {
+            val v = c.label(c.getString(text), 17f, bold = true, color = Palette.TEXT).apply {
                 gravity = Gravity.CENTER
                 setPadding(dp(26), 0, dp(26), 0)
             }
+            // Pulsanti come in tvOS: grigio traslucido; col focus riquadro chiaro, testo scuro, ingrandito e con ombra.
             fun bg(focused: Boolean) = GradientDrawable().apply {
-                cornerRadius = dp(22f).toFloat()
-                setColor(if (primary) (if (focused) 0xFFFFFFFF.toInt() else 0xF2E8EAF0.toInt()) else (if (focused) 0x55FFFFFF else 0x33FFFFFF))
-                setStroke(dp(if (focused) 3 else 1), if (focused) Palette.ACCENT else 0x55FFFFFF)
+                cornerRadius = dp(14f).toFloat()
+                setColor(if (focused) 0xFFECECEC.toInt() else if (primary) 0xA6707070.toInt() else 0x80555555.toInt())
             }
             v.background = bg(false)
-            v.focusScale(1.06f)
+            v.focusScale(1.12f)
             val prev = v.onFocusChangeListener
-            v.setOnFocusChangeListener { x, has -> prev?.onFocusChange(x, has); x.background = bg(has) }
+            v.setOnFocusChangeListener { x, has ->
+                prev?.onFocusChange(x, has)
+                x.background = bg(has)
+                (x as TextView).setTextColor(if (has) 0xFF101218.toInt() else Palette.TEXT)
+            }
             v.setOnClickListener { actions.comingSoon() }
             v.setOnLongClickListener { actions.rowMenu(RowType.BANNER, null); true }
             return v

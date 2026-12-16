@@ -132,6 +132,10 @@ class HomeActivity : Activity(), HomeActions {
             addView(centerColumn(this@HomeActivity, chrome, list))
             addView(chrome.rightColumn)
         }
+        // Area sicura di tvOS (1920×1080: 90 px ai lati, 60 px sopra e sotto): niente sulle cornici dei TV con overscan.
+        val dm = resources.displayMetrics
+        shell.setPadding((dm.widthPixels * 90 / 1920f).toInt(), (dm.heightPixels * 60 / 1080f).toInt(),
+            (dm.widthPixels * 90 / 1920f).toInt(), (dm.heightPixels * 30 / 1080f).toInt())
         root.addView(shell, FrameLayout.LayoutParams(MATCH, MATCH))
 
         smallClock = TextClock(this).apply {
@@ -198,7 +202,7 @@ class HomeActivity : Activity(), HomeActions {
             val chromeOn = state.layout.chrome
             smallClock.visibility = if (state.layout.smallClock && !chromeOn) View.VISIBLE else View.GONE
             chrome.show(chromeOn)
-            list.setPadding(dp(if (chromeOn) 20 else 48), dp(if (chromeOn) 8 else 28), dp(if (chromeOn) 12 else 48), dp(120))
+            list.setPadding(dp(if (chromeOn) 20 else 0), dp(if (chromeOn) 8 else 28), dp(if (chromeOn) 12 else 0), dp(120))
             showRows()
         }
         if (old != null && old.wallpaper != s.wallpaper) scope.launch { wallpapers.refresh(); loadWallpaper() }
