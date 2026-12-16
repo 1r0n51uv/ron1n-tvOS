@@ -1,0 +1,35 @@
+# Decisioni di progetto (ADR)
+
+Un ADR (Architecture Decision Record) è una nota breve: **contesto, decisione, conseguenze**. Si scrive una volta e non si riscrive: se una decisione cambia, si aggiunge un nuovo ADR che la sostituisce e si segna il vecchio come "Superato".
+
+Tutte le decisioni qui sotto sono state prese il 2026-12-16 con un giro di domande, sezione per sezione.
+
+| # | Titolo | Sezione |
+|---|---|---|
+| [0001](0001-piattaforma-e-budget.md) | Piattaforma e budget di memoria | 0 Fondamenta |
+| [0002](0002-riscrittura-riuso-licenza.md) | Riscrittura da zero, riuso dai fork, GPL-3.0 | 0 Fondamenta |
+| [0003](0003-kotlin-e-view.md) | Kotlin con le View classiche | 0 Fondamenta |
+| [0004](0004-moduli.md) | Moduli Gradle | 0 Fondamenta |
+| [0005](0005-koin.md) | Dependency injection con Koin | 0 Fondamenta |
+| [0006](0006-librerie-di-base.md) | Una libreria per tipo | 0 Fondamenta |
+| [0007](0007-profilo-dispositivo.md) | Profilo dispositivo e fix Fire TV | 0 Fondamenta |
+| [0008](0008-app-launcher.md) | L'app è il launcher | 0 Fondamenta |
+| [0009](0009-sync-file-json.md) | Sync con un file JSON | 0 Fondamenta |
+| [0010](0010-lingua.md) | Italiano principale, inglese di riserva | 0 Fondamenta |
+| [0011](0011-rilascio-updater.md) | Rilascio da GitHub e updater in-app | 0 Fondamenta |
+| [0012](0012-seguire-i-fork.md) | Seguire le novità dei fork | 0 Fondamenta |
+| [0013](0013-home-ibrida-banner.md) | Home ibrida con banner e layout da provare | 1 Home |
+| [0014](0014-sfondi-e-stili.md) | Sfondo dinamico e stili delle superfici | 1 Home |
+| [0015](0015-widget-e-dati.md) | Widget dell'MVP e aggiornamento dei dati | 1 Home |
+| [0016](0016-addon-e-metadati.md) | Addon Stremio e metadati da TMDB | 2 Contenuti |
+| [0017](0017-plugin-js.md) | Plugin JS compatibili Nuvio su QuickJS | 2 Contenuti |
+| [0018](0018-ricerca-fonti-e-ricerca.md) | Ricerca delle fonti e ricerca unica | 2 Contenuti |
+| [0019](0019-player.md) | Player ExoPlayer con decoder ffmpeg | 3 Player |
+| [0020](0020-skip-e-prossimo-episodio.md) | Salta intro e prossimo episodio | 3 Player |
+| [0021](0021-audio-e-sottotitoli.md) | Regole di audio e sottotitoli | 3 Player |
+| [0022](0022-torrent.md) | Torrent con libtorrent4j | 4 Torrent |
+| [0023](0023-iptv.md) | IPTV: M3U, Xtream, mini guida | 5 IPTV |
+| [0024](0024-continua-preferiti-in-arrivo.md) | Continua a guardare, Preferiti, In arrivo | 6 Libreria |
+| [0025](0025-impostazioni-e-log.md) | Impostazioni e log | 6 Libreria |
+
+Escluso di proposito: debrid, Usenet, VPN, registrazioni, multiview, debloater, mappatura tasti, App Lock, Trakt, Simkl, watch party, account Stremio, temi colorati (dopo l'MVP).
