@@ -18,7 +18,7 @@ ADR: 0016, 0017, 0018.
 5. Fonti in parallelo da tutti gli addon, 10 s di limite, lista che si riempie man mano.
 6. Modulo `plugins`: runtime QuickJS, repository in formato Nuvio, fonti dei plugin nella stessa lista.
 7. Aggiunta di addon e repository con URL o QR (server http locale + pagina sul telefono).
-8. Ricerca unica (TMDB + addon; i canali arrivano in Fase 5).
+8. Ricerca unica (TMDB + addon; i canali arrivano in Fase 4).
 
 ## Fatto quando
 - Un repository di plugin usato oggi in ron1n-tv funziona incollando lo stesso URL.

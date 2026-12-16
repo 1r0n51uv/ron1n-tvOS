@@ -17,7 +17,7 @@ ADR: 0019, 0020, 0021.
 3. Sottotitoli da addon e OpenSubtitles.
 4. Skip: IntroDB, AniSkip, capitoli; pulsante "Salta"; salto automatico opzionale.
 5. Prossimo episodio: scheda ai titoli, partenza dopo 10 s con la stessa fonte, precaricato.
-6. Salvataggio della posizione (serve alla Fase 6).
+6. Salvataggio della posizione (serve alla Fase 5).
 
 ## Fatto quando
 - Un episodio con intro mostra "Salta" al momento giusto e passa da solo al successivo.

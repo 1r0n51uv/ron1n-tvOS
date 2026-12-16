@@ -27,9 +27,9 @@ Tutte le decisioni qui sotto sono state prese il 2026-12-16 con un giro di doman
 | [0019](0019-player.md) | Player ExoPlayer con decoder ffmpeg | 3 Player |
 | [0020](0020-skip-e-prossimo-episodio.md) | Salta intro e prossimo episodio | 3 Player |
 | [0021](0021-audio-e-sottotitoli.md) | Regole di audio e sottotitoli | 3 Player |
-| [0022](0022-torrent.md) | Torrent con libtorrent4j | 4 Torrent |
-| [0023](0023-iptv.md) | IPTV: M3U, Xtream, mini guida | 5 IPTV |
-| [0024](0024-continua-preferiti-in-arrivo.md) | Continua a guardare, Preferiti, In arrivo | 6 Libreria |
-| [0025](0025-impostazioni-e-log.md) | Impostazioni e log | 6 Libreria |
+| [0022](0022-torrent.md) | Torrent con libtorrent4j | 6 Torrent |
+| [0023](0023-iptv.md) | IPTV: M3U, Xtream, mini guida | 4 IPTV |
+| [0024](0024-continua-preferiti-in-arrivo.md) | Continua a guardare, Preferiti, In arrivo | 5 Libreria |
+| [0025](0025-impostazioni-e-log.md) | Impostazioni e log | 5 Libreria |
 
 Escluso di proposito: debrid, Usenet, VPN, registrazioni, multiview, debloater, mappatura tasti, App Lock, Trakt, Simkl, watch party, account Stremio, temi colorati (dopo l'MVP).

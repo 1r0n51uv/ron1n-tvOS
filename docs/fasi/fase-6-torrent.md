@@ -1,4 +1,4 @@
-# Fase 4: Torrent
+# Fase 6: Torrent
 
 **Obiettivo**: una fonte torrent da un addon si guarda come un link normale.
 
@@ -22,3 +22,6 @@ ADR: 0022.
 
 ## Rischio
 libtorrent4j su Fire TV a 32 bit: se dà problemi, si prova l'engine di Nuvio dietro la stessa interfaccia.
+
+## Nota sull'ordine
+Il torrent è stato spostato **per ultimo** su richiesta (2026-12-16). Prima di questa fase le fonti torrent degli addon compaiono nella lista ma vengono nascoste o segnate "non disponibili"; il resto dell'app (addon, plugin, player, IPTV, libreria) funziona con link diretti.
