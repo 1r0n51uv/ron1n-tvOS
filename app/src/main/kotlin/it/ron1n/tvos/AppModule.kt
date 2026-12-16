@@ -2,6 +2,8 @@ package it.ron1n.tvos
 
 import it.ron1n.tvos.apps.AppsRepository
 import it.ron1n.tvos.content.AddonRepository
+import it.ron1n.tvos.iptv.IptvRepository
+import it.ron1n.tvos.iptv.XtreamClient
 import it.ron1n.tvos.content.ContentRepository
 import it.ron1n.tvos.content.RecommendationsRepository
 import it.ron1n.tvos.content.SourcesRepository
@@ -32,7 +34,9 @@ val appModule = module {
     single { StremioAddonClient(get(), get()) }
     single { IntroDbClient(get(), get(), BuildConfig.INTRODB_API_URL) }
     single { AddonRepository(androidContext(), get(), get(), get(), get()) }
-    single { SourcesRepository(get(), get()) }
+    single { XtreamClient(get(), get(), java.io.File(androidContext().filesDir, "iptv")) }
+    single { IptvRepository(androidContext(), get(), get(), get(), get()) }
+    single { SourcesRepository(get(), get(), get()) }
     single { RecommendationsRepository(androidContext(), get(), get(), get(), get()) }
     single { ContentRepository(androidContext(), get(), get(), get()) }
     single { WallpaperRepository(androidContext(), get(), get(), get(), get()) }

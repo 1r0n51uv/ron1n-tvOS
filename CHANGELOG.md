@@ -2,6 +2,16 @@
 
 Una sezione per versione, la più nuova in alto (ADR 0011).
 
+## [0.5.0] - 2026-12-16
+
+Fase 4, IPTV.
+
+- Account Xtream o playlist M3U dal telefono (QR) in Impostazioni → IPTV; la password resta solo sulla TV.
+- Pagina TV: categorie e canali, programma in onda e successivo, preferiti (OK tenuto premuto).
+- Player live: su e giù cambiano canale, OK mostra il programma.
+- Il VOD del provider compare tra le fonti dei titoli (per id TMDB o titolo e anno), con un indice su disco al posto dell'elenco in memoria.
+- Traffico `http` consentito (i provider IPTV non usano https).
+
 ## [0.4.0] - 2026-12-16
 
 Fase 3, player.

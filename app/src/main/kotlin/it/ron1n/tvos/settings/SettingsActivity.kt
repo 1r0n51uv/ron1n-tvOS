@@ -58,6 +58,7 @@ class SettingsActivity : Activity() {
         LOOK(R.string.sec_look, R.drawable.ic_home),
         GLASS(R.string.sec_glass, R.drawable.ic_explore),
         CONTENT(R.string.sec_content, R.drawable.ic_movie),
+        IPTV(R.string.sec_iptv, R.drawable.ic_live_tv),
         WIDGETS(R.string.sec_widgets, R.drawable.ic_apps),
         SYSTEM(R.string.sec_system, R.drawable.ic_settings),
         ABOUT(R.string.sec_about, R.drawable.ic_library),
@@ -70,6 +71,7 @@ class SettingsActivity : Activity() {
     private val addonRepo: AddonRepository by inject()
     private val sourcesRepo: SourcesRepository by inject()
     private val pluginMgr: PluginManager by inject()
+    private val iptvRepo: it.ron1n.tvos.iptv.IptvRepository by inject()
     private val scope = MainScope()
     private lateinit var content: LinearLayout
     private lateinit var pane: ScrollView
@@ -253,6 +255,7 @@ class SettingsActivity : Activity() {
             Section.LOOK -> look(s)
             Section.GLASS -> glass(s)
             Section.CONTENT -> contentSection()
+            Section.IPTV -> iptvSection()
             Section.WIDGETS -> {
                 item("city", R.string.set_city, s.weatherPlace?.name ?: getString(R.string.city_auto)) { chooseCity() }
                 item("teams", R.string.set_teams, s.footballTeams.joinToString(", ")) { editTeams() }
@@ -321,6 +324,34 @@ class SettingsActivity : Activity() {
             item("addon:${m.id}", R.string.addon_row, listOfNotNull(m.name, m.version.ifEmpty { null }, if (default) getString(R.string.addon_default) else null).joinToString(" · ")) {
                 if (!default) AlertDialog.Builder(this).setMessage(getString(R.string.set_addon_remove, m.name))
                     .setPositiveButton(R.string.remove) { _, _ -> addonRepo.remove(m.baseUrl); render() }.setNegativeButton(android.R.string.cancel, null).show()
+            }
+        }
+    }
+
+    /** IPTV (ADR 0023): account Xtream o playlist M3U, dal telefono o dall'indirizzo. La password resta solo sulla TV. */
+    private fun iptvSection() {
+        val a = iptvRepo.account()
+        val summary = when { a != null -> "Xtream · ${a.host.removePrefix("http://")} · ${a.user}"; iptvRepo.m3uUrl() != null -> "M3U"; else -> getString(R.string.iptv_not_configured) }
+        item("iptvState", R.string.set_iptv_account, summary) { }
+        item("iptvPhone", R.string.set_iptv_phone, "") {
+            PhoneLink.show(this, R.string.set_iptv_phone, R.string.phone_hint) { req ->
+                fun page(msg: String = "") = HttpResponse(body = PhoneLink.iptvPage(getString(R.string.set_iptv_phone), msg))
+                if (req.method == "POST" && req.path == "/iptv") {
+                    val server = req.form["server"].orEmpty().trim(); val user = req.form["user"].orEmpty().trim(); val pass = req.form["pass"].orEmpty()
+                    val ok = kotlinx.coroutines.runBlocking { if (user.isEmpty()) iptvRepo.setM3u(server) else iptvRepo.setXtream(it.ron1n.tvos.iptv.XtreamAccount(server, user, pass)) }
+                    runOnUiThread { render() }
+                    if (ok) page(getString(R.string.iptv_saved)) to true else page(getString(R.string.iptv_failed)) to false
+                } else page() to false
+            }
+        }
+        if (iptvRepo.configured()) {
+            item("iptvRefresh", R.string.set_iptv_refresh, "") {
+                Toast.makeText(this, R.string.widget_refreshing, Toast.LENGTH_SHORT).show()
+                scope.launch { runCatching { iptvRepo.refresh(force = true) }; Toast.makeText(this@SettingsActivity, getString(R.string.iptv_count, iptvRepo.all().size), Toast.LENGTH_SHORT).show() }
+            }
+            item("iptvRemove", R.string.set_iptv_remove, "") {
+                AlertDialog.Builder(this).setMessage(R.string.set_iptv_remove)
+                    .setPositiveButton(R.string.remove) { _, _ -> iptvRepo.clear(); render() }.setNegativeButton(android.R.string.cancel, null).show()
             }
         }
     }
