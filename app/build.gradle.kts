@@ -12,6 +12,10 @@ val appVersionCode = appVersionName.split(".").map { it.toIntOrNull() ?: 0 }
     .let { (it + listOf(0, 0, 0)).take(3) }
     .let { (major, minor, patch) -> major * 10000 + minor * 100 + patch }
 
+val introDbUrl: String = System.getenv("INTRODB_API_URL")
+    ?: Properties().also { p -> rootProject.file("local.properties").takeIf { it.exists() }?.inputStream()?.use { p.load(it) } }
+        .getProperty("INTRODB_API_URL", "")
+
 val tmdbKey: String = System.getenv("TMDB_API_KEY")
     ?: Properties().also { p -> rootProject.file("local.properties").takeIf { it.exists() }?.inputStream()?.use { p.load(it) } }
         .getProperty("TMDB_API_KEY", "")
@@ -31,6 +35,7 @@ android {
         ndk { abiFilters += listOfNotNull("armeabi-v7a", findProperty("emuAbi") as String?) }
         // Chiave TMDB (ADR 0016): da local.properties o dalla variabile TMDB_API_KEY (CI); mai in git.
         buildConfigField("String", "TMDB_API_KEY", "\"$tmdbKey\"")
+        buildConfigField("String", "INTRODB_API_URL", "\"$introDbUrl\"")
     }
 
     // Una sola chiave per sempre (ADR 0011): file e password arrivano da variabili d'ambiente.

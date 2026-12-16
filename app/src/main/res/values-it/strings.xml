@@ -171,4 +171,8 @@
     <string name="search_none">Nessun risultato</string>
     <string name="plugin_row">Repository di plugin</string>
     <string name="row_recs">Consigliati</string>
+    <string name="player_skip">Salta intro</string>
+    <string name="player_skip_credits">Salta i titoli</string>
+    <string name="player_next">Prossimo episodio S%1$d E%2$d tra %3$d s</string>
+    <string name="player_next_hint">OK per guardarlo subito · Indietro per annullare</string>
 </resources>

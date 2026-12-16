@@ -5,6 +5,7 @@ import it.ron1n.tvos.content.AddonRepository
 import it.ron1n.tvos.content.ContentRepository
 import it.ron1n.tvos.content.RecommendationsRepository
 import it.ron1n.tvos.content.SourcesRepository
+import it.ron1n.tvos.core.content.IntroDbClient
 import it.ron1n.tvos.core.content.StremioAddonClient
 import it.ron1n.tvos.core.content.TmdbClient
 import it.ron1n.tvos.plugins.PluginConfig
@@ -29,6 +30,7 @@ val appModule = module {
     single { FootballRepository(androidContext(), get(), get(), get()) }
     single { TmdbClient(get(), get(), BuildConfig.TMDB_API_KEY) }
     single { StremioAddonClient(get(), get()) }
+    single { IntroDbClient(get(), get(), BuildConfig.INTRODB_API_URL) }
     single { AddonRepository(androidContext(), get(), get(), get(), get()) }
     single { SourcesRepository(get(), get()) }
     single { RecommendationsRepository(androidContext(), get(), get(), get(), get()) }
