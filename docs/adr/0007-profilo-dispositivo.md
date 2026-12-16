@@ -10,4 +10,14 @@ Primo fix: **tasto Home su Fire TV**, copiato da tvOS-Launcher (`PowerService.ja
 ## Conseguenze
 - Il profilo si scrive nel log all'avvio, così ogni segnalazione dice su che TV è successa.
 - Le fonti 4K che la TV non decodifica vanno in fondo alla lista (ADR 0022).
-- Da fare: raccogliere modello e versione Android della TV di casa e annotarli qui.
+
+## TV di riferimento (letta via adb il 2026-12-16)
+| Dato | Valore |
+|---|---|
+| Produttore | Amazon (Fire TV) |
+| Modello | `AFTBR92D74` |
+| Android | 11 (API 30) |
+| ABI | `armeabi-v7a`, `armeabi` (nessun 64 bit) |
+| RAM | `MemTotal` 1.822.916 kB, circa 1,8 GB |
+
+Conferma che la build solo `armeabi-v7a` è obbligatoria e che il budget di memoria (ADR 0001) va rispettato con margine: la RAM reale è un po' sotto i 2 GB nominali.

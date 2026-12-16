@@ -5,7 +5,7 @@
 ADR: 0001-0012.
 
 ## Step
-1. Progetto Gradle con i moduli `app`, `core`, `plugins`, `torrent`, `iptv` (ADR 0004), Kotlin, `minSdk` da decidere col modello della TV, solo `armeabi-v7a`.
+1. Progetto Gradle con i moduli `app`, `core`, `plugins`, `torrent`, `iptv` (ADR 0004), Kotlin, `minSdk` 24, solo `armeabi-v7a` (TV di riferimento: Fire TV AFTBR92D74, Android 11 / API 30, 32 bit, circa 1,8 GB di RAM).
 2. Dipendenze di base (ADR 0006) e Koin con un modulo per ogni modulo Gradle, più il test del grafo (ADR 0005).
 3. `strings.xml` italiano e inglese, italiano di default (ADR 0010).
 4. `DeviceProfile` in `core`: tipo di dispositivo, modello, Android, RAM, codec video/audio (ADR 0007).
@@ -20,5 +20,3 @@ ADR: 0001-0012.
 - Premendo Home sulla TV si apre la nostra app (su Android TV; su Fire TV il fix arriva in Fase 1).
 - Il log mostra il profilo della TV.
 
-## Da raccogliere
-Modello della TV e versione di Android, per `minSdk` e per il profilo.
