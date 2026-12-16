@@ -68,6 +68,10 @@
             android:exported="false"
             android:screenOrientation="landscape" />
 
+        <activity android:name=".content.CatalogActivity" android:exported="false" android:screenOrientation="landscape" />
+        <activity android:name=".content.SearchActivity" android:exported="false" android:screenOrientation="landscape"
+            android:windowSoftInputMode="adjustResize" />
+
         <activity
             android:name=".content.SourcesActivity"
             android:exported="false"

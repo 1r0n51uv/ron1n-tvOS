@@ -169,4 +169,6 @@
     <string name="phone_no_network">The TV is not on a home network</string>
     <string name="remove">Remove</string>
     <string name="addon_row">Add-on</string>
+    <string name="search_hint">Search movies and series</string>
+    <string name="search_none">No results</string>
 </resources>

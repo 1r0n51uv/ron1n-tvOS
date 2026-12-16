@@ -25,7 +25,9 @@ import it.ron1n.tvos.R
 import it.ron1n.tvos.apps.AllAppsActivity
 import it.ron1n.tvos.apps.AppEntry
 import it.ron1n.tvos.apps.AppsRepository
+import it.ron1n.tvos.content.CatalogActivity
 import it.ron1n.tvos.content.ContentRepository
+import it.ron1n.tvos.content.SearchActivity
 import it.ron1n.tvos.content.DetailActivity
 import it.ron1n.tvos.core.content.Title
 import it.ron1n.tvos.core.log.RotatingLog
@@ -318,6 +320,11 @@ class HomeActivity : Activity(), HomeActions {
 
     override fun openAllApps() = startActivity(Intent(this, AllAppsActivity::class.java))
     override fun openSettings() = startActivity(Intent(this, SettingsActivity::class.java))
+
+    override fun openSearch() = startActivity(Intent(this, SearchActivity::class.java))
+
+    override fun openCatalog(type: it.ron1n.tvos.core.content.MediaType) =
+        startActivity(Intent(this, CatalogActivity::class.java).putExtra(CatalogActivity.EXTRA_TYPE, type.name))
 
     override fun openTitle(title: Title) = startActivity(
         Intent(this, DetailActivity::class.java).putExtra(DetailActivity.EXTRA_TYPE, title.type.name).putExtra(DetailActivity.EXTRA_ID, title.id),

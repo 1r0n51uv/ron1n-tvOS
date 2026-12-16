@@ -167,4 +167,6 @@
     <string name="phone_no_network">La TV non è su una rete di casa</string>
     <string name="remove">Togli</string>
     <string name="addon_row">Addon</string>
+    <string name="search_hint">Cerca film e serie</string>
+    <string name="search_none">Nessun risultato</string>
 </resources>

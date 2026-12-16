@@ -38,8 +38,8 @@ class TmdbClient(
     suspend fun trending(type: MediaType): List<Title> =
         parseList(getJson("/trending/${type.tmdb}/week"), type)
 
-    suspend fun popular(type: MediaType): List<Title> =
-        parseList(getJson("/${type.tmdb}/popular"), type)
+    suspend fun popular(type: MediaType, page: Int = 1): List<Title> =
+        parseList(getJson("/${type.tmdb}/popular", "page" to page.toString()), type)
 
     suspend fun search(query: String, type: MediaType): List<Title> =
         parseList(getJson("/search/${type.tmdb}", "query" to query, "include_adult" to "false"), type)
