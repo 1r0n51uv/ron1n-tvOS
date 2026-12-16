@@ -66,6 +66,12 @@ class HomeRowsAdapter(
     var rows: List<RowType> = emptyList()
         private set
 
+    private var density = 1f
+
+    /** dp per i punti dove non c'è una View come ricevitore (es. dentro `LayoutParams.apply`). */
+    private fun dp(v: Int): Int = (v * density + 0.5f).toInt()
+    private fun dp(v: Float): Int = (v * density + 0.5f).toInt()
+
     init { setHasStableIds(true) }
 
     fun submit(newRows: List<RowType>) {
@@ -88,6 +94,7 @@ class HomeRowsAdapter(
     override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): RowHolder {
         val type = RowType.entries[viewType]
         val c = parent.context
+        density = c.resources.displayMetrics.density
         return when (type) {
             RowType.BANNER -> BannerHolder(c)
             RowType.CLOCK -> ClockHolder(c)
@@ -196,7 +203,7 @@ class HomeRowsAdapter(
             restart()
         }
 
-        override fun unbind() = frame.removeCallbacks(advance)
+        override fun unbind() { frame.removeCallbacks(advance) }
 
         private fun restart() {
             frame.removeCallbacks(advance)
