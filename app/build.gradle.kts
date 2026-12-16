@@ -1,0 +1,67 @@
+plugins {
+    alias(libs.plugins.android.application)
+    alias(libs.plugins.kotlin.android)
+    alias(libs.plugins.kotlin.serialization)
+}
+
+// Versione dal tag (CI: -PversionName=1.2.3), altrimenti quella di sviluppo.
+val appVersionName = (findProperty("versionName") as String?)?.removePrefix("v") ?: "0.0.1"
+val appVersionCode = appVersionName.split(".").map { it.toIntOrNull() ?: 0 }
+    .let { (it + listOf(0, 0, 0)).take(3) }
+    .let { (major, minor, patch) -> major * 10000 + minor * 100 + patch }
+
+android {
+    namespace = "it.ron1n.tvos"
+    compileSdk = 36
+
+    defaultConfig {
+        applicationId = "it.ron1n.tvos"
+        minSdk = 24
+        targetSdk = 36
+        versionCode = appVersionCode
+        versionName = appVersionName
+        // Solo 32 bit (ADR 0001): la TV di riferimento non ha ABI a 64 bit.
+        ndk { abiFilters += "armeabi-v7a" }
+    }
+
+    // Una sola chiave per sempre (ADR 0011): file e password arrivano da variabili d'ambiente.
+    val storeFile = System.getenv("RON1N_STORE_FILE")
+    signingConfigs {
+        if (storeFile != null) {
+            create("release") {
+                this.storeFile = file(storeFile)
+                storePassword = System.getenv("RON1N_STORE_PASSWORD")
+                keyAlias = System.getenv("RON1N_KEY_ALIAS")
+                keyPassword = System.getenv("RON1N_KEY_PASSWORD")
+            }
+        }
+    }
+
+    buildTypes {
+        release {
+            isMinifyEnabled = false
+            signingConfig = signingConfigs.findByName("release") ?: signingConfigs.getByName("debug")
+        }
+    }
+
+    compileOptions {
+        sourceCompatibility = JavaVersion.VERSION_17
+        targetCompatibility = JavaVersion.VERSION_17
+    }
+    buildFeatures { buildConfig = true }
+    androidResources { localeFilters += listOf("it", "en") }
+}
+
+kotlin { jvmToolchain(17) }
+
+base { archivesName.set("ron1n-tvos") }
+
+dependencies {
+    implementation(project(":core"))
+    implementation(project(":plugins"))
+    implementation(project(":torrent"))
+    implementation(project(":iptv"))
+    testImplementation(libs.junit)
+    testImplementation(libs.koin.test)
+    testImplementation(libs.koin.test.junit4)
+}

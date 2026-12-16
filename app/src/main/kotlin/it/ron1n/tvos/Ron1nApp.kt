@@ -1,0 +1,47 @@
+package it.ron1n.tvos
+
+import android.app.Application
+import android.content.Context
+import it.ron1n.tvos.core.coreModule
+import it.ron1n.tvos.core.device.DeviceProfile
+import it.ron1n.tvos.core.log.RotatingLog
+import it.ron1n.tvos.iptv.iptvModule
+import it.ron1n.tvos.plugins.pluginsModule
+import it.ron1n.tvos.torrent.torrentModule
+import org.koin.android.ext.android.get
+import org.koin.android.ext.koin.androidContext
+import org.koin.core.context.startKoin
+
+/** Tutti i moduli Koin, uno per modulo Gradle (ADR 0005). */
+val allModules = listOf(coreModule, pluginsModule, torrentModule, iptvModule, appModule)
+
+class Ron1nApp : Application() {
+
+    override fun attachBaseContext(base: Context) {
+        super.attachBaseContext(AppLocale.wrap(base))
+    }
+
+    override fun onCreate() {
+        super.onCreate()
+        startKoin {
+            androidContext(this@Ron1nApp)
+            modules(allModules)
+        }
+        val log = get<RotatingLog>()
+        val profile = get<DeviceProfile>()
+        log.start(listOf("ron1n-tvOS ${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})") + profile.describe())
+        Thread.setDefaultUncaughtExceptionHandler(CrashLogger(log, Thread.getDefaultUncaughtExceptionHandler()))
+    }
+}
+
+/** Scrive i crash nel log locale prima di lasciarli al sistema. */
+private class CrashLogger(
+    private val log: RotatingLog,
+    private val next: Thread.UncaughtExceptionHandler?,
+) : Thread.UncaughtExceptionHandler {
+    override fun uncaughtException(t: Thread, e: Throwable) {
+        // Scrittura diretta: il thread del log potrebbe non fare in tempo prima della chiusura.
+        runCatching { log.crash(t.name, e) }
+        next?.uncaughtException(t, e)
+    }
+}

@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Inglese: lingua di riserva (ADR 0010). Il testo principale è in values-it. -->
+<resources>
+    <string name="app_name" translatable="false">ron1n tvOS</string>
+    <string name="home_device">%1$s · %2$s · v%3$s</string>
+    <string name="update_title">Update %1$s available</string>
+    <string name="update_no_notes">A new version is ready.</string>
+    <string name="update_install">Install</string>
+    <string name="update_later">Later</string>
+</resources>
