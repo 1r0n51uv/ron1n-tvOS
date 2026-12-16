@@ -3,6 +3,7 @@ package it.ron1n.tvos.player
 import android.app.Activity
 import android.app.AlertDialog
 import android.content.Context
+import android.content.Intent
 import android.graphics.Color
 import android.graphics.drawable.GradientDrawable
 import android.net.Uri
@@ -67,6 +68,23 @@ class PlayerActivity : Activity() {
     private var title = ""
     private var hideAt = 0L
     private var autoSubsDone = false
+    private val addons: it.ron1n.tvos.content.AddonRepository by inject()
+    private val sources: it.ron1n.tvos.content.SourcesRepository by inject()
+    private val content: it.ron1n.tvos.content.ContentRepository by inject()
+    private val introDb: it.ron1n.tvos.core.content.IntroDbClient by inject()
+    private lateinit var skipButton: TextView
+    private lateinit var nextCard: LinearLayout
+    private lateinit var nextText: TextView
+    private var segments: List<it.ron1n.tvos.core.content.SkipSegment> = emptyList()
+    private var skipTarget: it.ron1n.tvos.core.content.SkipSegment? = null
+    private var next: Pair<Int, Int>? = null          // prossimo episodio (stagione, episodio)
+    private var nextStream: it.ron1n.tvos.core.content.AddonStream? = null
+    private var nextCountdownAt = 0L
+    private var nextCancelled = false
+    private var nextStarted = false
+    private val mediaType get() = runCatching { it.ron1n.tvos.core.content.MediaType.valueOf(intent.getStringExtra(EXTRA_TYPE).orEmpty()) }.getOrDefault(it.ron1n.tvos.core.content.MediaType.MOVIE)
+    private val season get() = intent.getIntExtra(EXTRA_SEASON, -1).takeIf { it >= 0 }
+    private val episode get() = intent.getIntExtra(EXTRA_EPISODE, -1).takeIf { it >= 0 }
 
     override fun attachBaseContext(newBase: Context) {
         super.attachBaseContext(AppLocale.wrap(newBase))
@@ -118,6 +136,27 @@ class PlayerActivity : Activity() {
         row.addView(pill(R.string.player_subtitles) { chooseTrack(C.TRACK_TYPE_TEXT) }, LinearLayout.LayoutParams(WRAP, dp(40)).apply { leftMargin = dp(12) })
         controls.addView(row)
         root.addView(controls, FrameLayout.LayoutParams(MATCH, WRAP, Gravity.BOTTOM))
+        // «Salta»: compare sopra la barra quando si è dentro un'intro o nei titoli; OK lo preme.
+        skipButton = label(getString(R.string.player_skip), 18f, bold = true).apply {
+            gravity = Gravity.CENTER
+            setPadding(dp(28), 0, dp(28), 0)
+            background = GradientDrawable().apply { cornerRadius = dp(14f).toFloat(); setColor(0xE6ECECEC.toInt()) }
+            setTextColor(0xFF101218.toInt())
+            setShadowLayer(0f, 0f, 0f, 0)
+            visibility = View.GONE
+        }
+        root.addView(skipButton, FrameLayout.LayoutParams(WRAP, dp(48), Gravity.BOTTOM or Gravity.END).apply { setMargins(0, 0, (dm.widthPixels * 90 / 1920f).toInt(), (dm.heightPixels * 60 / 1080f).toInt() + dp(110)) })
+        // Scheda del prossimo episodio: parte da sola dopo 10 s, Indietro annulla.
+        nextText = label("", 18f, bold = true)
+        nextCard = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(24), dp(16), dp(24), dp(16))
+            background = GradientDrawable().apply { cornerRadius = dp(18f).toFloat(); setColor(0xE61A1E28.toInt()); setStroke(dp(1), 0x40FFFFFF) }
+            addView(nextText)
+            addView(label(getString(R.string.player_next_hint), 13f, color = Palette.TEXT_DIM), LinearLayout.LayoutParams(WRAP, WRAP).apply { topMargin = dp(4) })
+            visibility = View.GONE
+        }
+        root.addView(nextCard, FrameLayout.LayoutParams(WRAP, WRAP, Gravity.BOTTOM or Gravity.END).apply { setMargins(0, 0, (dm.widthPixels * 90 / 1920f).toInt(), (dm.heightPixels * 60 / 1080f).toInt() + dp(110)) })
         setContentView(root)
         controls.visibility = View.GONE
     }
@@ -156,7 +195,7 @@ class PlayerActivity : Activity() {
             override fun onPlaybackStateChanged(state: Int) {
                 stateText.visibility = if (state == Player.STATE_BUFFERING) View.VISIBLE else View.GONE
                 stateText.text = getString(R.string.detail_loading)
-                if (state == Player.STATE_ENDED) { positions.save(key, title, p.duration, p.duration); finish() }
+                if (state == Player.STATE_ENDED) { positions.save(key, title, p.duration, p.duration); if (next != null && nextStream != null && !nextCancelled) startNext() else finish() }
             }
             override fun onPlayerError(e: PlaybackException) {
                 log.w(TAG, "errore di riproduzione: ${e.errorCodeName} ${e.message}")
@@ -164,12 +203,92 @@ class PlayerActivity : Activity() {
                 stateText.text = getString(R.string.player_error)
             }
         })
-        p.setMediaItem(MediaItem.fromUri(Uri.parse(url)))
+        val subs = intent.getStringArrayListExtra(EXTRA_SUBTITLES).orEmpty().map { subtitle(it, "it") }
+        p.setMediaItem(item(url))
         positions.get(key)?.takeIf { PlaybackPositions.resumable(it) }?.let { p.seekTo(it.positionMs) }
         p.prepare()
         p.playWhenReady = true
         player = p
-        log.i(TAG, "avvio: ${Uri.parse(url).host}")
+        log.i(TAG, "avvio: ${if (url.startsWith("data:")) "data-uri" else Uri.parse(url).host} (${mimeFor(url) ?: "auto"})")
+        loadExtras(p, url, subs)
+    }
+
+    /** Il tipo di flusso, quando l'indirizzo lo dice: i plugin danno spesso playlist HLS come `data:` o senza estensione. */
+    private fun mimeFor(url: String): String? {
+        val u = url.lowercase()
+        return when {
+            u.startsWith("data:application/vnd.apple.mpegurl") || u.startsWith("data:application/x-mpegurl") -> androidx.media3.common.MimeTypes.APPLICATION_M3U8
+            u.substringBefore('?').endsWith(".m3u8") || ".m3u8" in u -> androidx.media3.common.MimeTypes.APPLICATION_M3U8
+            u.substringBefore('?').endsWith(".mpd") -> androidx.media3.common.MimeTypes.APPLICATION_MPD
+            else -> null
+        }
+    }
+
+    private fun item(url: String, subs: List<MediaItem.SubtitleConfiguration> = emptyList()) =
+        MediaItem.Builder().setUri(Uri.parse(url)).setMimeType(mimeFor(url)).setSubtitleConfigurations(subs).build()
+
+    private fun subtitle(url: String, lang: String) = MediaItem.SubtitleConfiguration.Builder(Uri.parse(url))
+        .setMimeType(if (url.substringBefore('?').endsWith(".vtt", true)) androidx.media3.common.MimeTypes.TEXT_VTT else androidx.media3.common.MimeTypes.APPLICATION_SUBRIP)
+        .setLanguage(lang).setLabel(if (lang == "it") "Italiano" else "English").build()
+
+    /** In parallelo alla partenza: sottotitoli dagli addon, segmenti da saltare, prossimo episodio. */
+    private fun loadExtras(p: ExoPlayer, url: String, own: List<MediaItem.SubtitleConfiguration>) {
+        val imdb = intent.getStringExtra(EXTRA_VIDEO_ID).orEmpty().substringBefore(':')
+        val videoId = intent.getStringExtra(EXTRA_VIDEO_ID).orEmpty()
+        scope.launch {
+            val fromAddons = runCatching { addons.subtitles(mediaType, videoId) }.getOrDefault(emptyList())
+                .map { subtitle(it.url, if (it.lang.lowercase().startsWith("it")) "it" else "en") }
+            val all = (own + fromAddons).distinctBy { it.uri }
+            if (all.isNotEmpty() && player === p) {
+                // Aggiunge le tracce senza ricominciare: nuovo MediaItem sulla stessa posizione.
+                val pos = p.currentPosition
+                val play = p.playWhenReady
+                p.setMediaItem(item(url, all), pos)
+                p.prepare(); p.playWhenReady = play
+                autoSubsDone = false
+                log.i(TAG, "sottotitoli: ${all.size}")
+            }
+        }
+        if (imdb.isNotEmpty()) scope.launch {
+            segments = introDb.segments(imdb, season, episode, mediaType == it.ron1n.tvos.core.content.MediaType.MOVIE)
+            log.i(TAG, "salti: ${segments.map { s -> s.kind }}")
+        }
+        val tmdb = intent.getIntExtra(EXTRA_TMDB_ID, 0)
+        val s = season; val e = episode
+        if (mediaType == it.ron1n.tvos.core.content.MediaType.SERIES && tmdb > 0 && s != null && e != null) scope.launch {
+            val seasons = runCatching { content.detail(mediaType, tmdb).seasons }.getOrDefault(emptyList())
+            next = it.ron1n.tvos.core.content.NextEpisode.after(s, e, seasons)
+            log.i(TAG, "prossimo: $next")
+            next?.let { (ns, ne) -> prepareNext(imdb, tmdb, ns, ne) }
+        }
+    }
+
+    /** Cerca in anticipo la fonte del prossimo episodio (stesso addon e qualità, se c'è). */
+    private suspend fun prepareNext(imdb: String, tmdb: Int, ns: Int, ne: Int) {
+        val quality = runCatching { it.ron1n.tvos.core.content.StreamRank.Quality.valueOf(intent.getStringExtra(EXTRA_QUALITY).orEmpty()) }.getOrDefault(it.ron1n.tvos.core.content.StreamRank.Quality.UNKNOWN)
+        val addon = intent.getStringExtra(EXTRA_ADDON).orEmpty()
+        var last = emptyList<it.ron1n.tvos.core.content.AddonStream>()
+        kotlinx.coroutines.withTimeoutOrNull(25_000) {
+            sources.streams(mediaType, "$imdb:$ns:$ne", tmdb, ns, ne).collect { last = it }
+        }
+        nextStream = it.ron1n.tvos.core.content.NextEpisode.pick(last, addon, quality)
+        log.i(TAG, "fonte del prossimo: ${nextStream?.addon}")
+    }
+
+    private fun startNext() {
+        val (ns, ne) = next ?: return
+        val st = nextStream ?: return
+        if (nextStarted) return
+        nextStarted = true
+        savePosition()
+        val show = intent.getStringExtra(EXTRA_SHOW).orEmpty()
+        val imdb = intent.getStringExtra(EXTRA_VIDEO_ID).orEmpty().substringBefore(':')
+        val label = "$show · S${ns}E$ne"
+        startActivity(Intent(this, PlayerActivity::class.java).putExtras(intent)
+            .putExtra(EXTRA_URL, st.url).putExtra(EXTRA_TITLE, label).putExtra(EXTRA_KEY, "$imdb:$ns:$ne").putExtra(EXTRA_VIDEO_ID, "$imdb:$ns:$ne")
+            .putExtra(EXTRA_SEASON, ns).putExtra(EXTRA_EPISODE, ne).putExtra(EXTRA_ADDON, st.addon).putExtra(EXTRA_HEADERS, HashMap(st.headers))
+            .putStringArrayListExtra(EXTRA_SUBTITLES, ArrayList(st.subtitleUrls)))
+        finish()
     }
 
     /** Audio non italiano: accende i sottotitoli italiani se ci sono (ADR 0021). Una volta sola. */
@@ -212,6 +331,23 @@ class PlayerActivity : Activity() {
         timeText.text = "${fmt(pos)} / ${fmt(dur)}"
         progress.layoutParams = (progress.layoutParams as FrameLayout.LayoutParams).apply { width = (progressBg.width * (pos.toFloat() / dur)).toInt() }
         progress.requestLayout()
+        val posS = pos / 1000.0
+        val seg = segments.firstOrNull { posS >= it.start && posS < it.end - 1 }
+        skipTarget = seg
+        skipButton.text = getString(if (seg?.isCredits == true || seg?.kind == "post-credits") R.string.player_skip_credits else R.string.player_skip)
+        skipButton.visibility = if (seg != null && nextCard.visibility != View.VISIBLE) View.VISIBLE else View.GONE
+        // Prossimo episodio: negli ultimi 25 s o quando iniziano i titoli.
+        val credits = segments.firstOrNull { it.isCredits }
+        val nearEnd = dur - pos < 25_000 || (credits != null && posS >= credits.start)
+        if (next != null && nextStream != null && nearEnd && !nextCancelled && nextCard.visibility != View.VISIBLE) {
+            nextCard.visibility = View.VISIBLE
+            nextCountdownAt = System.currentTimeMillis() + 10_000
+        }
+        if (nextCard.visibility == View.VISIBLE) {
+            val left = ((nextCountdownAt - System.currentTimeMillis()) / 1000).toInt() + 1
+            nextText.text = getString(R.string.player_next, next?.first ?: 0, next?.second ?: 0, left.coerceAtLeast(0))
+            if (left <= 0) startNext()
+        }
         if (controls.visibility == View.VISIBLE && System.currentTimeMillis() > hideAt && !controls.hasFocus()) controls.visibility = View.GONE
     }
 
@@ -226,7 +362,11 @@ class PlayerActivity : Activity() {
         val p = player
         if (p != null && e.action == KeyEvent.ACTION_DOWN && !(controls.visibility == View.VISIBLE && controls.hasFocus())) {
             when (e.keyCode) {
-                KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER, KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE -> { p.playWhenReady = !p.playWhenReady; extend(); return true }
+                KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER, KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE -> {
+                    if (nextCard.visibility == View.VISIBLE) { startNext(); return true }
+                    skipTarget?.let { p.seekTo((it.end * 1000).toLong()); skipButton.visibility = View.GONE; return true }
+                    p.playWhenReady = !p.playWhenReady; extend(); return true
+                }
                 KeyEvent.KEYCODE_MEDIA_PLAY -> { p.playWhenReady = true; return true }
                 KeyEvent.KEYCODE_MEDIA_PAUSE -> { p.playWhenReady = false; extend(); return true }
                 KeyEvent.KEYCODE_DPAD_RIGHT, KeyEvent.KEYCODE_MEDIA_FAST_FORWARD -> { p.seekTo(p.currentPosition + 10_000); extend(); return true }
@@ -237,6 +377,9 @@ class PlayerActivity : Activity() {
                     return true
                 }
             }
+        }
+        if (e.action == KeyEvent.ACTION_DOWN && e.keyCode == KeyEvent.KEYCODE_BACK && nextCard.visibility == View.VISIBLE) {
+            nextCancelled = true; nextCard.visibility = View.GONE; return true
         }
         if (e.action == KeyEvent.ACTION_DOWN && e.keyCode == KeyEvent.KEYCODE_BACK && controls.visibility == View.VISIBLE && controls.hasFocus()) {
             controls.clearFocus(); controls.visibility = View.GONE; return true
@@ -268,6 +411,15 @@ class PlayerActivity : Activity() {
         const val EXTRA_TITLE = "title"
         const val EXTRA_KEY = "key"
         const val EXTRA_HEADERS = "headers"
+        const val EXTRA_VIDEO_ID = "videoId"
+        const val EXTRA_TYPE = "type"
+        const val EXTRA_TMDB_ID = "tmdbId"
+        const val EXTRA_SEASON = "season"
+        const val EXTRA_EPISODE = "episode"
+        const val EXTRA_SHOW = "show"
+        const val EXTRA_ADDON = "addon"
+        const val EXTRA_QUALITY = "quality"
+        const val EXTRA_SUBTITLES = "subtitles"
         private const val TAG = "Player"
     }
 }

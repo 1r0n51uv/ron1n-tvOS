@@ -173,4 +173,8 @@
     <string name="search_none">No results</string>
     <string name="plugin_row">Plugin repository</string>
     <string name="row_recs">Recommended</string>
+    <string name="player_skip">Skip intro</string>
+    <string name="player_skip_credits">Skip credits</string>
+    <string name="player_next">Next episode S%1$d E%2$d in %3$d s</string>
+    <string name="player_next_hint">OK to play now · Back to cancel</string>
 </resources>

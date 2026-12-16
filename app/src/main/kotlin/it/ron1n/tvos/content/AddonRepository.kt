@@ -74,6 +74,14 @@ class AddonRepository(
         write()
     }
 
+    /** Sottotitoli da tutti gli addon che li danno, italiano e inglese; ci mette al massimo [timeoutMs]. */
+    suspend fun subtitles(type: MediaType, videoId: String, timeoutMs: Long = 4_000): List<it.ron1n.tvos.core.content.AddonSubtitle> =
+        kotlinx.coroutines.withTimeoutOrNull(timeoutMs) {
+            installed().filter { it.provides("subtitles") }.map { a ->
+                kotlinx.coroutines.coroutineScope { async { runCatching { client.subtitles(a, type, videoId) }.getOrDefault(emptyList()) } }
+            }.awaitAll().flatten()
+        }.orEmpty().filter { it.lang.lowercase().take(2) in setOf("it", "en") }.distinctBy { it.url }
+
     private val aggregator = StreamAggregator({ a, t, id -> client.streams(a, t, id) })
 
     /** Le fonti di [videoId] (`tt123` o `tt123:1:2`), che arrivano man mano. */
@@ -94,6 +102,8 @@ class AddonRepository(
         /** Cinemeta (cataloghi e metadati) e l'addon TMDB in italiano già usato in ron1n-tv. */
         val DEFAULTS = listOf(
             "https://v3-cinemeta.strem.io",
+            // Sottotitoli (ADR 0021): addon pubblico di OpenSubtitles.
+            "https://opensubtitles-v3.strem.io",
             "https://tmdb.elfhosted.com/N4IgNghgdg5grhGBTEAuEBLALgWgJIAqIANCAMYRYRgD2MAzmgNqgYAmaIWAtmwEYA6LACckUNhlgkuATwAOKdNxoA3DClL0AFjQDueKAAka3RSLhIAvsVYd0PfkNHjJMaVnmKQ9JMPWNNHX0jEzNhC2tbTgdBLBo5d09OZTUNbyCDY1M0cysbTDsuXlj4xIVOHz8kAPS9TNCc8Lyo+2KBSCxqrDKvFPVpbTqQ7NRcyILoto6unorffwGM4bCIgF1NJAhhMi0AUSgIPjAkQtyQSyA",
         )
     }

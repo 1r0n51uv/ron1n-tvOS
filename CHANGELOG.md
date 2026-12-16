@@ -2,6 +2,15 @@
 
 Una sezione per versione, la più nuova in alto (ADR 0011).
 
+## [0.4.0] - 2026-12-16
+
+Fase 3, player.
+
+- Salto di intro, recap e titoli da IntroDB: pulsante «Salta» e OK per saltare.
+- Prossimo episodio: la fonte si cerca in anticipo (stesso addon e qualità), scheda con conto alla rovescia di 10 s, OK per partire subito, Indietro per annullare; passa da solo anche a fine episodio.
+- Sottotitoli da OpenSubtitles (addon preinstallato) e dai plugin, in italiano e inglese.
+- Le playlist HLS date come `data:` o senza estensione partono (tipo di flusso dedotto dall'indirizzo).
+
 ## [0.3.0] - 2026-12-16
 
 Fase 2, contenuti; avvio della Fase 3 (player).

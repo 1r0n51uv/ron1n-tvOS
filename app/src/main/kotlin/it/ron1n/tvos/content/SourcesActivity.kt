@@ -128,7 +128,16 @@ class SourcesActivity : Activity() {
         if (!StreamRank.playable(s)) return Toast.makeText(this, R.string.sources_torrent_later, Toast.LENGTH_LONG).show()
         startActivity(Intent(this, PlayerActivity::class.java).putExtra(PlayerActivity.EXTRA_URL, s.url).putExtra(PlayerActivity.EXTRA_TITLE, title)
             .putExtra(PlayerActivity.EXTRA_HEADERS, HashMap(s.headers))
-            .putExtra(PlayerActivity.EXTRA_KEY, intent.getStringExtra(EXTRA_VIDEO_ID).orEmpty()))
+            .putExtra(PlayerActivity.EXTRA_KEY, intent.getStringExtra(EXTRA_VIDEO_ID).orEmpty())
+            .putExtra(PlayerActivity.EXTRA_VIDEO_ID, intent.getStringExtra(EXTRA_VIDEO_ID).orEmpty())
+            .putExtra(PlayerActivity.EXTRA_TYPE, type.name)
+            .putExtra(PlayerActivity.EXTRA_TMDB_ID, intent.getIntExtra(EXTRA_TMDB_ID, 0))
+            .putExtra(PlayerActivity.EXTRA_SEASON, intent.getIntExtra(EXTRA_SEASON, -1))
+            .putExtra(PlayerActivity.EXTRA_EPISODE, intent.getIntExtra(EXTRA_EPISODE, -1))
+            .putExtra(PlayerActivity.EXTRA_SHOW, intent.getStringExtra(EXTRA_SHOW) ?: title)
+            .putExtra(PlayerActivity.EXTRA_ADDON, s.addon)
+            .putExtra(PlayerActivity.EXTRA_QUALITY, StreamRank.quality(s).name)
+            .putStringArrayListExtra(PlayerActivity.EXTRA_SUBTITLES, ArrayList(s.subtitleUrls)))
     }
 
     companion object {
@@ -138,5 +147,6 @@ class SourcesActivity : Activity() {
         const val EXTRA_TMDB_ID = "tmdbId"
         const val EXTRA_SEASON = "season"
         const val EXTRA_EPISODE = "episode"
+        const val EXTRA_SHOW = "show"
     }
 }

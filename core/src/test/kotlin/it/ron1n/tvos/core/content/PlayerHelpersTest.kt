@@ -1,0 +1,43 @@
+package it.ron1n.tvos.core.content
+
+import kotlinx.serialization.json.Json
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Test
+
+class PlayerHelpersTest {
+    private fun parse(s: String, movie: Boolean) = IntroDbClient.parse(Json.parseToJsonElement(s), movie)
+
+    @Test fun `intro, recap e titoli di una serie`() {
+        val l = parse("""{"intro":{"start_sec":10.5,"end_sec":70},"recap":{"start_ms":0,"end_ms":9000},"outro":{"start_sec":1300,"end_sec":1400}}""", false)
+        assertEquals(listOf("intro", "recap", "outro"), l.map { it.kind })
+        assertEquals(9.0, l[1].end, 0.0)
+    }
+
+    @Test fun `i titoli non coprono la scena dopo i titoli`() {
+        val l = parse("""{"outro":{"start_sec":100,"end_sec":200},"post_credits":{"start_sec":150,"end_sec":190}}""", true)
+        assertEquals(listOf("movie-credits", "post-credits"), l.map { it.kind })
+        assertEquals(150.0, l[0].end, 0.0)
+    }
+
+    @Test fun `segmenti non validi si scartano`() {
+        assertEquals(0, parse("""{"intro":{"start_sec":50,"end_sec":40},"outro":{"start_sec":-1,"end_sec":5}}""", false).size)
+    }
+
+    @Test fun `prossimo episodio, anche a cavallo di stagione`() {
+        val seasons = listOf(Season(1, "1", 3), Season(2, "2", 2))
+        assertEquals(1 to 3, NextEpisode.after(1, 2, seasons))
+        assertEquals(2 to 1, NextEpisode.after(1, 3, seasons))
+        assertNull(NextEpisode.after(2, 2, seasons))
+    }
+
+    @Test fun `la fonte del prossimo episodio è dello stesso addon e qualità`() {
+        val s = listOf(
+            AddonStream("a", "a", "Film 720p", url = "u1"),
+            AddonStream("b", "b", "Film 1080p ITA", url = "u2"),
+            AddonStream("b", "b", "Film 720p", url = "u3"),
+        )
+        assertEquals("u3", NextEpisode.pick(s, "b", StreamRank.Quality.HD)?.url)
+        assertEquals("u2", NextEpisode.pick(s, "zzz", StreamRank.Quality.HD)?.url)
+    }
+}

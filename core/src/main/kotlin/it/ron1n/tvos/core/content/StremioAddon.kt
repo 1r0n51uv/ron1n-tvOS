@@ -37,6 +37,9 @@ data class AddonManifest(
 @Serializable
 data class AddonItem(val id: String, val type: MediaType, val name: String, val poster: String, val background: String, val year: String)
 
+/** Un sottotitolo di un addon: indirizzo e lingua (codice a 2 o 3 lettere). */
+data class AddonSubtitle(val url: String, val lang: String)
+
 /** Una fonte restituita da `/stream/`. Può essere un indirizzo diretto o un torrent (`infoHash`). */
 data class AddonStream(
     val addon: String,
@@ -68,6 +71,10 @@ class StremioAddonClient(private val http: OkHttpClient, private val json: Json)
     /** Le fonti di un titolo; [videoId] è `tt123` per un film e `tt123:1:2` per un episodio. */
     suspend fun streams(addon: AddonManifest, type: MediaType, videoId: String): List<AddonStream> =
         parseStreams(get("${addon.baseUrl}/stream/${type.stremio}/$videoId.json"), addon.name)
+
+    /** Sottotitoli di un titolo da un addon con la risorsa `subtitles` (es. OpenSubtitles v3). */
+    suspend fun subtitles(addon: AddonManifest, type: MediaType, videoId: String): List<AddonSubtitle> =
+        parseSubtitles(get("${addon.baseUrl}/subtitles/${type.stremio}/$videoId.json"))
 
     private suspend fun get(url: String): JsonObject = withContext(Dispatchers.IO) {
         http.newCall(Request.Builder().url(url).header("User-Agent", "ron1n-tvOS").build()).execute().use { r ->
@@ -105,6 +112,11 @@ class StremioAddonClient(private val http: OkHttpClient, private val json: Json)
             val type = MediaType.fromStremio(it.str("type")) ?: return@mapNotNull null
             val id = it.str("id").ifEmpty { return@mapNotNull null }
             AddonItem(id, type, it.str("name"), it.str("poster"), it.str("background"), it.str("releaseInfo").take(4))
+        }
+
+        fun parseSubtitles(o: JsonObject): List<AddonSubtitle> = o.arr("subtitles").map { it.jsonObject }.mapNotNull {
+            val url = it.str("url").ifEmpty { return@mapNotNull null }
+            AddonSubtitle(url, it.str("lang").ifEmpty { "und" })
         }
 
         fun parseStreams(o: JsonObject, addon: String): List<AddonStream> = o.arr("streams").map { it.jsonObject }.mapNotNull {
