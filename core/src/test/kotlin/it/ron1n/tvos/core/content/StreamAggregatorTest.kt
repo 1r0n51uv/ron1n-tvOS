@@ -44,7 +44,8 @@ class StreamAggregatorTest {
             AddonStream("a", "a", "Film 4K", url = "u3"),
         )
         val sorted = StreamRank.sorted(list)
-        assertEquals(listOf("Film 1080p ITA", "Film 4K", "Film 720p"), sorted.take(3).map { it.title })
-        assertTrue(sorted.last().infoHash.isNotEmpty())
+        // Italiano per primo; a pari qualità (4K) il link diretto precede il torrent.
+        assertEquals(listOf("Film 1080p ITA", "Film 4K", "Film 4K", "Film 720p"), sorted.map { it.title })
+        assertTrue(sorted[2].infoHash.isNotEmpty())
     }
 }
