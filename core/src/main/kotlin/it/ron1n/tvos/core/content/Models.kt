@@ -24,6 +24,8 @@ data class Title(
     val poster: String = "",
     val backdrop: String = "",
     val rating: Double = 0.0,
+    /** Solo per i titoli che arrivano da un addon (id IMDb): il dettaglio li abbina a TMDB. */
+    val imdbId: String = "",
 )
 
 @Serializable

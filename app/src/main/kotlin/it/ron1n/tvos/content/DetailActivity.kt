@@ -60,6 +60,7 @@ class DetailActivity : Activity() {
         super.onCreate(savedInstanceState)
         type = runCatching { MediaType.valueOf(intent.getStringExtra(EXTRA_TYPE).orEmpty()) }.getOrDefault(MediaType.MOVIE)
         id = intent.getIntExtra(EXTRA_ID, 0)
+        val imdb = intent.getStringExtra(EXTRA_IMDB).orEmpty()
         val dm = resources.displayMetrics
         val root = FrameLayout(this).apply { setBackgroundColor(0xFF0A0C14.toInt()) }
         backdrop = ImageView(this).apply { scaleType = ImageView.ScaleType.CENTER_CROP }
@@ -89,7 +90,11 @@ class DetailActivity : Activity() {
         }, FrameLayout.LayoutParams(MATCH, MATCH))
         setContentView(root)
         scope.launch {
-            runCatching { content.detail(type, id) }
+            runCatching {
+                // Dai consigli di un addon arriva solo l'id IMDb: si abbina prima a TMDB.
+                if (id == 0 && imdb.isNotEmpty()) id = content.tmdb.findByImdb(imdb, type)?.id ?: error("titolo non trovato su TMDB")
+                content.detail(type, id)
+            }
                 .onSuccess(::show)
                 .onFailure { log.w(TAG, "dettaglio $type $id: ${it.message}"); status.text = getString(R.string.detail_error) }
         }
@@ -263,6 +268,7 @@ class DetailActivity : Activity() {
     companion object {
         const val EXTRA_TYPE = "type"
         const val EXTRA_ID = "id"
+        const val EXTRA_IMDB = "imdb"
         private const val TAG = "Dettaglio"
     }
 }

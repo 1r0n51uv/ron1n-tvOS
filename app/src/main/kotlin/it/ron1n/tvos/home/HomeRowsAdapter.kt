@@ -49,6 +49,9 @@ class HomeState {
     var banner: List<BannerPick> = emptyList()
     var movies: List<Title> = emptyList()
     var series: List<Title> = emptyList()
+    /** Righe di consigli da un addon: titolo e locandine per ciascuna delle quattro. */
+    var recTitles: List<String> = List(4) { "" }
+    var recs: List<List<Title>> = List(4) { emptyList() }
     /** Margine sicuro a sinistra e a destra, in px: le righe scorrono fino al bordo ma partono da qui. */
     var inset: Int = 0
 }
@@ -91,12 +94,15 @@ class HomeRowsAdapter(
         // Le sorgenti spariscono se la TV non ha ingressi.
         val filtered = newRows.filter {
             (it != RowType.SOURCES || state.inputs.isNotEmpty()) &&
-                (it != RowType.MOVIES || state.movies.isNotEmpty()) && (it != RowType.SERIES || state.series.isNotEmpty())
+                (it != RowType.MOVIES || state.movies.isNotEmpty()) && (it != RowType.SERIES || state.series.isNotEmpty()) &&
+                recIndex(it).let { i -> i < 0 || state.recs[i].isNotEmpty() }
         }
         if (filtered == rows) return
         rows = filtered
         notifyDataSetChanged()
     }
+
+    private fun recIndex(t: RowType) = when (t) { RowType.REC1 -> 0; RowType.REC2 -> 1; RowType.REC3 -> 2; RowType.REC4 -> 3; else -> -1 }
 
     fun refresh(type: RowType) {
         val i = rows.indexOf(type)
@@ -118,8 +124,12 @@ class HomeRowsAdapter(
             RowType.WIDGETS -> WidgetsHolder(c)
             RowType.CONTINUE -> ContinueHolder(c)
             RowType.SOURCES -> SourcesHolder(c)
-            RowType.MOVIES -> PosterHolder(c, RowType.MOVIES, R.string.row_movies) { state.movies }
-            RowType.SERIES -> PosterHolder(c, RowType.SERIES, R.string.row_series) { state.series }
+            RowType.MOVIES -> PosterHolder(c, RowType.MOVIES, { c.getString(R.string.row_movies) }) { state.movies }
+            RowType.SERIES -> PosterHolder(c, RowType.SERIES, { c.getString(R.string.row_series) }) { state.series }
+            RowType.REC1, RowType.REC2, RowType.REC3, RowType.REC4 -> {
+                val i = recIndex(type)
+                PosterHolder(c, type, { state.recTitles[i] }) { state.recs[i] }
+            }
         }
     }
 
@@ -148,14 +158,16 @@ class HomeRowsAdapter(
     }
 
     /** Una riga con il titolo sopra e [content] sotto. */
-    private fun titled(root: LinearLayout, title: Int, content: View) = root.apply {
+    private fun titled(root: LinearLayout, title: Int, content: View) = titledText(root, null, title, content)
+
+    private fun titledText(root: LinearLayout, text: String?, title: Int, content: View) = root.apply {
         val c = context
         orientation = LinearLayout.VERTICAL
         clipChildren = false
         clipToPadding = false
         setPadding(0, dp(6), 0, dp(10))
         layoutParams = RecyclerView.LayoutParams(MATCH, WRAP)
-        addView(c.label(c.getString(title), 18f, bold = true, color = Palette.TEXT_DIM), LinearLayout.LayoutParams(WRAP, WRAP).apply {
+        addView(c.label(text ?: c.getString(title), 18f, bold = true, color = Palette.TEXT_DIM).also { titleViews[root] = it }, LinearLayout.LayoutParams(WRAP, WRAP).apply {
             leftMargin = state.inset
             bottomMargin = dp(2)
         })
@@ -306,7 +318,9 @@ class HomeRowsAdapter(
     // ------------------------------------------------------------------ film e serie (TMDB)
 
     /** Riga di locandine: una per titolo, OK apre il dettaglio. */
-    inner class PosterHolder(c: Context, private val type: RowType, title: Int, private val items: () -> List<Title>) :
+    private val titleViews = java.util.WeakHashMap<LinearLayout, android.widget.TextView>()
+
+    inner class PosterHolder(c: Context, private val type: RowType, private val titleText: () -> String, private val items: () -> List<Title>) :
         RowHolder(LinearLayout(c)) {
         private val list = RecyclerView(c).apply {
             layoutManager = LinearLayoutManager(c, LinearLayoutManager.HORIZONTAL, false)
@@ -319,10 +333,13 @@ class HomeRowsAdapter(
 
         init {
             list.adapter = posters
-            titled(itemView as LinearLayout, title, list)
+            titledText(itemView as LinearLayout, titleText(), 0, list)
         }
 
-        override fun bind() { posters.items = items() }
+        override fun bind() {
+            titleViews[itemView as LinearLayout]?.text = titleText()
+            posters.items = items()
+        }
 
         inner class PostersAdapter : RecyclerView.Adapter<PosterCard>() {
             var items: List<Title> = emptyList()
