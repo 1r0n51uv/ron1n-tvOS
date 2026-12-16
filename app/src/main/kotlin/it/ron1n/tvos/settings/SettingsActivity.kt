@@ -24,7 +24,10 @@ import android.widget.Toast
 import it.ron1n.tvos.AppLocale
 import it.ron1n.tvos.BuildConfig
 import it.ron1n.tvos.R
+import it.ron1n.tvos.content.AddonRepository
 import it.ron1n.tvos.core.device.DeviceProfile
+import it.ron1n.tvos.core.server.HttpResponse
+import it.ron1n.tvos.phone.PhoneLink
 import it.ron1n.tvos.firetv.HomeFixService
 import it.ron1n.tvos.home.HomeLayouts
 import it.ron1n.tvos.ui.GlassFrame
@@ -52,6 +55,7 @@ class SettingsActivity : Activity() {
     private enum class Section(val title: Int, val icon: Int) {
         LOOK(R.string.sec_look, R.drawable.ic_home),
         GLASS(R.string.sec_glass, R.drawable.ic_explore),
+        CONTENT(R.string.sec_content, R.drawable.ic_movie),
         WIDGETS(R.string.sec_widgets, R.drawable.ic_apps),
         SYSTEM(R.string.sec_system, R.drawable.ic_settings),
         ABOUT(R.string.sec_about, R.drawable.ic_library),
@@ -61,6 +65,7 @@ class SettingsActivity : Activity() {
     private val wallpapers: WallpaperRepository by inject()
     private val weather: WeatherRepository by inject()
     private val profile: DeviceProfile by inject()
+    private val addonRepo: AddonRepository by inject()
     private val scope = MainScope()
     private lateinit var content: LinearLayout
     private lateinit var pane: ScrollView
@@ -231,6 +236,7 @@ class SettingsActivity : Activity() {
         when (current) {
             Section.LOOK -> look(s)
             Section.GLASS -> glass(s)
+            Section.CONTENT -> contentSection()
             Section.WIDGETS -> {
                 item("city", R.string.set_city, s.weatherPlace?.name ?: getString(R.string.city_auto)) { chooseCity() }
                 item("teams", R.string.set_teams, s.footballTeams.joinToString(", ")) { editTeams() }
@@ -260,6 +266,39 @@ class SettingsActivity : Activity() {
             val id = HomeLayouts.byId(s.layout).id
             settings.edit { it.copy(rows = it.rows - id) }
             Toast.makeText(this, R.string.rows_reset_done, Toast.LENGTH_SHORT).show()
+        }
+    }
+
+    /** Addon: aggiunta dal telefono o dall'indirizzo, elenco con rimozione (ADR 0016, 0030). */
+    private fun contentSection() {
+        item("addonPhone", R.string.set_add_addon_phone, "") {
+            PhoneLink.show(this, R.string.set_add_addon_phone, R.string.phone_hint) { req ->
+                if (req.method == "POST" && req.path == "/addon") {
+                    val r = kotlinx.coroutines.runBlocking { addonRepo.add(req.form["value"].orEmpty()) }
+                    runOnUiThread { render() }
+                    r.fold(
+                        { HttpResponse(body = PhoneLink.page(getString(R.string.addon_page_title), getString(R.string.addon_page_label), "/addon", getString(R.string.addon_added, it.name))) to true },
+                        { HttpResponse(body = PhoneLink.page(getString(R.string.addon_page_title), getString(R.string.addon_page_label), "/addon", getString(R.string.addon_failed))) to false },
+                    )
+                } else HttpResponse(body = PhoneLink.page(getString(R.string.addon_page_title), getString(R.string.addon_page_label), "/addon")) to false
+            }
+        }
+        item("addonUrl", R.string.set_add_addon_url, "") {
+            editText(R.string.set_add_addon_url, "", hint = R.string.addon_page_label) { url ->
+                scope.launch {
+                    addonRepo.add(url)
+                        .onSuccess { Toast.makeText(this@SettingsActivity, getString(R.string.addon_added, it.name), Toast.LENGTH_SHORT).show(); render() }
+                        .onFailure { Toast.makeText(this@SettingsActivity, R.string.addon_failed, Toast.LENGTH_LONG).show() }
+                }
+            }
+        }
+        scope.launch { addonRepo.refresh() ; render() }
+        addonRepo.installed().forEach { m ->
+            val default = addonRepo.isDefault(m.baseUrl)
+            item("addon:${m.id}", R.string.addon_row, listOfNotNull(m.name, m.version.ifEmpty { null }, if (default) getString(R.string.addon_default) else null).joinToString(" · ")) {
+                if (!default) AlertDialog.Builder(this).setMessage(getString(R.string.set_addon_remove, m.name))
+                    .setPositiveButton(R.string.remove) { _, _ -> addonRepo.remove(m.baseUrl); render() }.setNegativeButton(android.R.string.cancel, null).show()
+            }
         }
     }
 

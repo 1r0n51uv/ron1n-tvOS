@@ -156,4 +156,17 @@
     <string name="player_off">Off</string>
     <string name="player_track">Track %1$d</string>
     <string name="player_error">Cannot play this source</string>
+    <string name="sec_content">Content</string>
+    <string name="set_add_addon_phone">Add an add-on from your phone (QR)</string>
+    <string name="set_add_addon_url">Add an add-on from its address</string>
+    <string name="set_addon_remove">Remove “%1$s”?</string>
+    <string name="addon_default">built in</string>
+    <string name="addon_added">Add-on added: %1$s</string>
+    <string name="addon_failed">Could not add this add-on</string>
+    <string name="addon_page_title">Add an add-on</string>
+    <string name="addon_page_label">Add-on address (manifest.json)</string>
+    <string name="phone_hint">Scan with your phone (same Wi-Fi) and send the address</string>
+    <string name="phone_no_network">The TV is not on a home network</string>
+    <string name="remove">Remove</string>
+    <string name="addon_row">Add-on</string>
 </resources>
