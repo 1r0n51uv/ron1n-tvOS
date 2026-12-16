@@ -61,7 +61,7 @@
     <string name="source_unavailable">Questo ingresso non si può mostrare</string>
     <string name="storage_denied">Senza il permesso non posso leggere le immagini</string>
     <string name="surface_dark">Pannelli scuri</string>
-    <string name="surface_glass">Vetro</string>
+    <string name="surface_glass">Liquid Glass</string>
     <string name="temp">%1$d°</string>
     <string name="temp_range">%1$d° %2$d°</string>
     <string name="wallpaper_changed">Sfondo cambiato</string>
@@ -91,8 +91,6 @@
     <string name="widget_offline">Nessuna rete: restano i dati salvati</string>
     <string name="widget_refreshing">Aggiorno…</string>
     <string name="nav_home">Home</string>
-    <string name="nav_explore">Esplora</string>
-    <string name="nav_library">La mia libreria</string>
     <string name="nav_apps">Applicazioni</string>
     <string name="now_playing">★ In riproduzione</string>
     <string name="resume">Riprendi</string>
@@ -109,4 +107,28 @@
     <string name="greeting_night">buonanotte</string>
     <string name="coming_soon">Arriva nelle prossime fasi</string>
     <string name="layout_tv">Template: barra, banner e widget a destra</string>
+    <string name="nav_movies">Film</string>
+    <string name="nav_series">Serie</string>
+    <string name="nav_tv">TV</string>
+    <string name="nav_sport">Sport</string>
+    <string name="nav_calendar">Calendario</string>
+    <string name="nav_search">Cerca</string>
+    <string name="sec_look">Aspetto</string>
+    <string name="sec_glass">Liquid Glass</string>
+    <string name="sec_widgets">Widget</string>
+    <string name="sec_system">Sistema</string>
+    <string name="sec_about">Info</string>
+    <string name="settings_hint">← sezioni · → opzioni · Indietro per uscire</string>
+    <string name="set_refraction">Rifrazione ai bordi</string>
+    <string name="set_rim">Luce sul bordo</string>
+    <string name="set_tint">Tinta del vetro</string>
+    <string name="glass_off">Spenta</string>
+    <string name="glass_light">Leggera</string>
+    <string name="glass_normal">Normale</string>
+    <string name="glass_strong">Forte</string>
+    <string name="glass_soft">Soffusa</string>
+    <string name="glass_bright">Brillante</string>
+    <string name="glass_clear">Chiara</string>
+    <string name="glass_dark">Scura</string>
+    <string name="glass_reset">Vetro come all\'inizio</string>
 </resources>

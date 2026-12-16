@@ -208,6 +208,7 @@ class HomeActivity : Activity(), HomeActions {
         val old = shown
         shown = s
         if (old?.surface != s.surface) Surfaces.setKind(s.surface)
+        Surfaces.setGlass(s.glass.refraction, s.glass.rim, s.glass.tint)
         if (old?.dock != s.dock) {
             state.dock = appsRepo.dock(appsRepo.apps.value, s.dock)
             adapter.refresh(RowType.APPS)
@@ -432,11 +433,13 @@ class HomeActivity : Activity(), HomeActions {
         if (state.moving == null && state.layout.chrome && event.action == KeyEvent.ACTION_DOWN) {
             if (sidebarOpen) when (event.keyCode) {
                 KeyEvent.KEYCODE_BACK, KeyEvent.KEYCODE_DPAD_RIGHT -> { closeSidebar(); swallowUp = event.keyCode; return true }
-                // Su e giù restano dentro la barra.
+                // Su e giù scorrono le voci della barra e si fermano alle estremità.
                 KeyEvent.KEYCODE_DPAD_UP, KeyEvent.KEYCODE_DPAD_DOWN -> {
-                    val dir = if (event.keyCode == KeyEvent.KEYCODE_DPAD_UP) View.FOCUS_UP else View.FOCUS_DOWN
-                    val next = currentFocus?.focusSearch(dir)
-                    if (next == null || !next.isInside(chrome.sidebar)) return true
+                    val items = chrome.items
+                    val at = items.indexOf(currentFocus)
+                    val to = (at + if (event.keyCode == KeyEvent.KEYCODE_DPAD_UP) -1 else 1).coerceIn(0, items.lastIndex)
+                    if (at >= 0 && to != at) items[to].requestFocus()
+                    return true
                 }
             } else if (event.keyCode == KeyEvent.KEYCODE_DPAD_LEFT && atLeftEdge()) {
                 openSidebar()

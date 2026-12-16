@@ -38,6 +38,10 @@ data class WallpaperPrefs(
 @Serializable
 data class RowPrefs(val order: List<String> = emptyList(), val hidden: Set<String> = emptySet())
 
+/** Liquid Glass (ADR 0029): rifrazione 0-3, luce sul bordo 0-2, tinta 0-2. I valori sono quelli "Normale". */
+@Serializable
+data class GlassPrefs(val refraction: Int = 2, val rim: Int = 1, val tint: Int = 1)
+
 @Serializable
 data class Place(val name: String, val lat: Double, val lon: Double)
 
@@ -50,6 +54,7 @@ data class Settings(
     val profileId: String = "default",
     val layout: String = "",
     val surface: SurfaceKind = SurfaceKind.GLASS,
+    val glass: GlassPrefs = GlassPrefs(),
     val rows: Map<String, RowPrefs> = emptyMap(),
     /** Pacchetti nel dock, in ordine. `null` finché non lo si riempie la prima volta. */
     val dock: List<String>? = null,

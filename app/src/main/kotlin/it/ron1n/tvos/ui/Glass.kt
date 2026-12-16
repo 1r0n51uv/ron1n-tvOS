@@ -2,11 +2,17 @@ package it.ron1n.tvos.ui
 
 import android.content.Context
 import android.graphics.Bitmap
+import android.graphics.BitmapShader
+import android.graphics.Color
 import android.graphics.Canvas
 import android.graphics.ColorMatrix
 import android.graphics.ColorMatrixColorFilter
 import android.graphics.Paint
+import android.graphics.LinearGradient
+import android.graphics.Matrix
 import android.graphics.Path
+import android.graphics.Shader
+import android.os.Build
 import android.graphics.Rect
 import android.graphics.RectF
 import android.view.View
@@ -32,6 +38,26 @@ object Surfaces {
         listeners.toList().forEach { it() }
     }
 
+    /** Liquid Glass: rifrazione ai bordi, luce sul bordo e tinta, ciascuno da 0 a 3 (ADR 0029). */
+    var refraction = 2
+        private set
+    var rim = 1
+        private set
+    var tint = 1
+        private set
+
+    fun setGlass(refraction: Int, rim: Int, tint: Int) {
+        if (this.refraction == refraction && this.rim == rim && this.tint == tint) return
+        this.refraction = refraction
+        this.rim = rim
+        this.tint = tint
+        listeners.toList().forEach { it() }
+    }
+
+    fun refractionK() = when (refraction) { 0 -> 0f; 1 -> 0.5f; 2 -> 1f; else -> 1.7f }
+    fun rimK() = when (rim) { 0 -> 0.5f; 1 -> 1f; else -> 1.6f }
+    fun tintK() = when (tint) { 0 -> 0.55f; 1 -> 1f; else -> 1.7f }
+
     fun setKind(kind: SurfaceKind) {
         if (this.kind == kind) return
         this.kind = kind
@@ -46,7 +72,7 @@ object Surfaces {
  * Pannello con angoli arrotondati. Vetro: disegna la parte di sfondo sfocato che sta dietro di
  * sé (come `Ui.glassBackdrop` del launcher), più un velo chiaro. Scuro: pannello pieno.
  */
-open class GlassFrame(context: Context, private val radiusDp: Float = 22f) : FrameLayout(context) {
+open class GlassFrame(context: Context, private val radiusDp: Float = 22f, private val lensDp: Float = 7f) : FrameLayout(context) {
 
     private val path = Path()
     private val rect = RectF()
@@ -92,36 +118,137 @@ open class GlassFrame(context: Context, private val radiusDp: Float = 22f) : Fra
         super.onDetachedFromWindow()
     }
 
+    // Liquid Glass preso da tvOS-Launcher (MainActivity.LiquidGlass): corpo = sfondo sfocato,
+    // bordo-lente con lo sfondo ingrandito, tinta che segue la luminosità, riflesso in alto e
+    // bordo che prende la luce in diagonale. Qui un solo livello, senza cache a bitmap.
+    private val body = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
+    private val lens = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG).apply { style = Paint.Style.STROKE; alpha = 150 }
+    private val glow = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val rim = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE }
+    private val tmp = RectF()
+    private val matrix = Matrix()
+    private var shaderFor: Bitmap? = null
+    private var bodyShader: BitmapShader? = null
+    private var lensShader: BitmapShader? = null
+    private var shapeKey = ""
+    private var lumFor: Bitmap? = null
+    private var lumX = Int.MIN_VALUE
+    private var lumY = Int.MIN_VALUE
+    private var tintArgb = 0x1F000000
+
     override fun onDraw(canvas: Canvas) {
         val r = dp(radiusDp).toFloat()
+        val w = width.toFloat()
+        val h = height.toFloat()
+        val focused = isFocused || hasFocus()
+        val backdrop = Surfaces.backdrop
+        if (Surfaces.kind != SurfaceKind.GLASS || backdrop == null) {
+            drawDark(canvas, r, focused)
+            return
+        }
+        getLocationInWindow(loc)
+        lastX = loc[0]
+        lastY = loc[1]
+        val screen = rootView
+        if (backdrop !== shaderFor) {
+            shaderFor = backdrop
+            bodyShader = BitmapShader(backdrop, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP)
+            lensShader = BitmapShader(backdrop, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP)
+            body.shader = bodyShader
+            lens.shader = lensShader
+            lumFor = null
+        }
+        val rk = Surfaces.refractionK()
+        place(bodyShader!!, backdrop, screen, 1f)
+        val lensW = minOf(dp(lensDp) * rk, minOf(w, h) / 3f)
+        if (lensW > 0f) place(lensShader!!, backdrop, screen, 1f + 0.04f * rk)
+        rect.set(0f, 0f, w, h)
+        canvas.drawRoundRect(rect, r, r, body)
+        if (lensW > 0f) {
+            lens.strokeWidth = lensW
+            tmp.set(lensW / 2, lensW / 2, w - lensW / 2, h - lensW / 2)
+            canvas.drawRoundRect(tmp, maxOf(0f, r - lensW / 2), maxOf(0f, r - lensW / 2), lens)
+        }
+        // Tinta: segue la luminosità dello sfondo (più scura sul chiaro, un velo chiaro sullo scuro).
+        if (lumFor !== backdrop || Math.abs(loc[0] - lumX) > 32 || Math.abs(loc[1] - lumY) > 32) {
+            lumFor = backdrop
+            lumX = loc[0]
+            lumY = loc[1]
+            tintArgb = tintFor(luminanceBehind(backdrop, screen))
+        }
+        var tint = if (focused) 0x52FFFFFF else tintArgb
+        if (Surfaces.tint != 1 && !focused) {
+            tint = (minOf(255, Math.round((tint ushr 24) * Surfaces.tintK())) shl 24) or (tint and 0xFFFFFF)
+        }
+        fill.color = tint
+        canvas.drawRoundRect(rect, r, r, fill)
+        val key = "$w×$h·${Surfaces.rim}"
+        if (key != shapeKey) {
+            shapeKey = key
+            glow.shader = LinearGradient(0f, 0f, 0f, h * 0.5f, 0x1FFFFFFF, 0x00FFFFFF, Shader.TileMode.CLAMP)
+            rim.strokeWidth = dp(1.1f).toFloat()
+            rim.shader = LinearGradient(
+                0f, 0f, w, h,
+                intArrayOf(rimA(0xD9), rimA(0x40), rimA(0x14), rimA(0x26), rimA(0x8C)),
+                floatArrayOf(0f, 0.22f, 0.5f, 0.78f, 1f), Shader.TileMode.CLAMP,
+            )
+        }
+        canvas.drawRoundRect(rect, r, r, glow)
+        val inset = rim.strokeWidth / 2
+        tmp.set(inset, inset, w - inset, h - inset)
+        canvas.drawRoundRect(tmp, r - inset, r - inset, rim)
+    }
+
+    private fun drawDark(canvas: Canvas, r: Float, focused: Boolean) {
         rect.set(0f, 0f, width.toFloat(), height.toFloat())
         path.reset()
         path.addRoundRect(rect, r, r, Path.Direction.CW)
-        val focused = isFocused || hasFocus()
-        val backdrop = Surfaces.backdrop
-        if (Surfaces.kind == SurfaceKind.GLASS && backdrop != null) {
-            getLocationInWindow(loc)
-            lastX = loc[0]
-            lastY = loc[1]
-            val screen = rootView
-            canvas.save()
-            canvas.clipPath(path)
-            src.set(0, 0, backdrop.width, backdrop.height)
-            dst.set(-loc[0], -loc[1], -loc[0] + screen.width, -loc[1] + screen.height)
-            canvas.drawBitmap(backdrop, src, dst, bitmapPaint)
-            fill.color = if (focused) 0x40FFFFFF else 0x1FFFFFFF
-            canvas.drawRect(rect, fill)
-            canvas.restore()
-            stroke.color = if (focused) 0xE6FFFFFF.toInt() else 0x40FFFFFF
-        } else {
-            fill.color = if (focused) 0xF2262B36.toInt() else 0xD9151820.toInt()
-            canvas.drawPath(path, fill)
-            stroke.color = if (focused) 0xE6FFFFFF.toInt() else 0x1FFFFFFF
-        }
+        fill.color = if (focused) 0xF2262B36.toInt() else 0xD9151820.toInt()
+        canvas.drawPath(path, fill)
+        stroke.color = if (focused) 0xE6FFFFFF.toInt() else 0x1FFFFFFF
         stroke.strokeWidth = dp(if (focused) 2.5f else 1f).toFloat()
         val half = stroke.strokeWidth / 2
         rect.inset(half, half)
         canvas.drawRoundRect(rect, r - half, r - half, stroke)
+    }
+
+    /** Mette lo sfondo a tutto schermo dietro questo pannello, eventualmente ingrandito dal centro. */
+    private fun place(sh: BitmapShader, b: Bitmap, screen: View, zoom: Float) {
+        matrix.reset()
+        matrix.setScale(screen.width / b.width.toFloat(), screen.height / b.height.toFloat())
+        matrix.postTranslate(-loc[0].toFloat(), -loc[1].toFloat())
+        if (zoom != 1f) matrix.postScale(zoom, zoom, width / 2f, height / 2f)
+        sh.setLocalMatrix(matrix)
+    }
+
+    private fun rimA(a: Int) = (minOf(255, Math.round(a * Surfaces.rimK())) shl 24) or 0xFFFFFF
+
+    private fun luminanceBehind(b: Bitmap, screen: View): Float {
+        val sx = b.width / screen.width.toFloat()
+        val sy = b.height / screen.height.toFloat()
+        val x0 = ((loc[0]) * sx).toInt().coerceIn(0, b.width - 1)
+        val y0 = ((loc[1]) * sy).toInt().coerceIn(0, b.height - 1)
+        val x1 = ((loc[0] + width) * sx).toInt().coerceIn(0, b.width - 1)
+        val y1 = ((loc[1] + height) * sy).toInt().coerceIn(0, b.height - 1)
+        if (x1 < x0 || y1 < y0) return 0.3f
+        var sum = 0f
+        for (j in 0 until 4) {
+            val py = y0 + (y1 - y0) * j / 3
+            for (i in 0 until 4) {
+                val px = b.getPixel(x0 + (x1 - x0) * i / 3, py)
+                sum += (0.2126f * Color.red(px) + 0.7152f * Color.green(px) + 0.0722f * Color.blue(px)) / 255f
+            }
+        }
+        return sum / 16f
+    }
+
+    private fun tintFor(lum: Float): Int {
+        if (lum >= 0.45f) {
+            val a = Math.round(0x1F + (minOf(lum, 0.85f) - 0.45f) / 0.4f * (0x5C - 0x1F))
+            return a shl 24
+        }
+        val a = Math.round((0.45f - maxOf(lum, 0.05f)) / 0.4f * 0x24)
+        return (a shl 24) or 0xFFFFFF
     }
 
     override fun onFocusChanged(gainFocus: Boolean, direction: Int, previouslyFocusedRect: Rect?) {
@@ -140,17 +267,17 @@ object Blur {
     fun glass(src: Bitmap): Bitmap {
         val out = Bitmap.createBitmap(W, H, Bitmap.Config.ARGB_8888)
         val cm = ColorMatrix().apply {
-            setSaturation(1.5f)
+            setSaturation(1.6f)
             postConcat(ColorMatrix(floatArrayOf(
-                0.9f, 0f, 0f, 0f, 6f,
-                0f, 0.9f, 0f, 0f, 6f,
-                0f, 0f, 0.9f, 0f, 6f,
+                1.05f, 0f, 0f, 0f, 14f,
+                0f, 1.05f, 0f, 0f, 14f,
+                0f, 0f, 1.05f, 0f, 14f,
                 0f, 0f, 0f, 1f, 0f,
             )))
         }
         val p = Paint(Paint.FILTER_BITMAP_FLAG).apply { colorFilter = ColorMatrixColorFilter(cm) }
         Canvas(out).drawBitmap(src, null, Rect(0, 0, W, H), p)
-        blurInPlace(out, 4, 3)
+        blurInPlace(out, 3, 3)
         return out
     }
 

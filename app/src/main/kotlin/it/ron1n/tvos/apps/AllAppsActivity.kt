@@ -21,6 +21,7 @@ import it.ron1n.tvos.R
 import it.ron1n.tvos.settings.AppSettings
 import it.ron1n.tvos.ui.GlassFrame
 import it.ron1n.tvos.ui.MATCH
+import it.ron1n.tvos.ui.Surfaces
 import it.ron1n.tvos.ui.WRAP
 import it.ron1n.tvos.ui.dp
 import it.ron1n.tvos.ui.focusScale
@@ -44,12 +45,20 @@ class AllAppsActivity : Activity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        val dm = resources.displayMetrics
+        val frame = FrameLayout(this).apply { background = GradientDrawable(GradientDrawable.Orientation.TL_BR, intArrayOf(0xFF0E1222.toInt(), 0xFF151020.toInt())) }
+        // Lo sfondo della home, sfocato, dietro al vetro (come Impostazioni).
+        Surfaces.backdrop?.let { bmp ->
+            frame.addView(ImageView(this).apply { scaleType = ImageView.ScaleType.CENTER_CROP; setImageBitmap(bmp) }, FrameLayout.LayoutParams(MATCH, MATCH))
+            frame.addView(View(this).apply { setBackgroundColor(0x99000000.toInt()) }, FrameLayout.LayoutParams(MATCH, MATCH))
+        }
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            background = GradientDrawable(GradientDrawable.Orientation.TL_BR, intArrayOf(0xF00E1222.toInt(), 0xF0151020.toInt()))
-            setPadding(dp(56), dp(36), dp(56), 0)
+            // Area sicura di tvOS: 90 px ai lati, 60 px sopra.
+            setPadding((dm.widthPixels * 90 / 1920f).toInt(), (dm.heightPixels * 60 / 1080f).toInt(), (dm.widthPixels * 90 / 1920f).toInt(), 0)
         }
-        root.addView(label(getString(R.string.all_apps), 28f, bold = true))
+        frame.addView(root, FrameLayout.LayoutParams(MATCH, MATCH))
+        root.addView(label(getString(R.string.nav_apps), 28f, bold = true))
         root.addView(label(getString(R.string.all_apps_hint), 14f, color = 0x99FFFFFF.toInt()),
             LinearLayout.LayoutParams(WRAP, WRAP).apply { topMargin = dp(6); bottomMargin = dp(12) })
         val grid = RecyclerView(this).apply {
@@ -61,7 +70,7 @@ class AllAppsActivity : Activity() {
             itemAnimator = null
         }
         root.addView(grid, LinearLayout.LayoutParams(MATCH, 0, 1f))
-        setContentView(root)
+        setContentView(frame)
         scope.launch { repo.apps.collect { adapter.items = it; adapter.notifyDataSetChanged() } }
         scope.launch { settings.state.collect { adapter.notifyDataSetChanged() } }
     }

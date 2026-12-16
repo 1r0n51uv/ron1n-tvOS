@@ -11,7 +11,12 @@ import android.graphics.drawable.GradientDrawable
 import android.os.Build
 import android.os.Bundle
 import android.provider.Settings as SystemSettings
+import android.content.res.ColorStateList
+import android.view.Gravity
+import android.view.KeyEvent
 import android.view.View
+import android.widget.FrameLayout
+import android.widget.ImageView
 import android.widget.EditText
 import android.widget.LinearLayout
 import android.widget.ScrollView
@@ -24,6 +29,7 @@ import it.ron1n.tvos.firetv.HomeFixService
 import it.ron1n.tvos.home.HomeLayouts
 import it.ron1n.tvos.ui.GlassFrame
 import it.ron1n.tvos.ui.MATCH
+import it.ron1n.tvos.ui.Surfaces
 import it.ron1n.tvos.ui.Palette
 import it.ron1n.tvos.ui.WRAP
 import it.ron1n.tvos.ui.dp
@@ -38,10 +44,18 @@ import org.koin.android.ext.android.inject
 import java.io.File
 
 /**
- * Impostazioni della Fase 1: Aspetto (layout, stile, sfondo, righe), Widget e Sistema.
- * La schermata completa con le sezioni laterali arriva in Fase 6 (ADR 0025).
+ * Impostazioni a due livelli come in tvOS-Launcher (ADR 0029): a sinistra le sezioni, a destra
+ * le opzioni della sezione scelta. ← torna alle sezioni, → entra nelle opzioni, Indietro esce.
  */
 class SettingsActivity : Activity() {
+
+    private enum class Section(val title: Int, val icon: Int) {
+        LOOK(R.string.sec_look, R.drawable.ic_home),
+        GLASS(R.string.sec_glass, R.drawable.ic_explore),
+        WIDGETS(R.string.sec_widgets, R.drawable.ic_apps),
+        SYSTEM(R.string.sec_system, R.drawable.ic_settings),
+        ABOUT(R.string.sec_about, R.drawable.ic_library),
+    }
 
     private val settings: AppSettings by inject()
     private val wallpapers: WallpaperRepository by inject()
@@ -49,6 +63,10 @@ class SettingsActivity : Activity() {
     private val profile: DeviceProfile by inject()
     private val scope = MainScope()
     private lateinit var content: LinearLayout
+    private lateinit var pane: ScrollView
+    private lateinit var sections: LinearLayout
+    private var current = Section.LOOK
+    private val sectionViews = mutableMapOf<Section, View>()
     private var afterPermission: (() -> Unit)? = null
 
     override fun attachBaseContext(newBase: Context) {
@@ -57,24 +75,63 @@ class SettingsActivity : Activity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        val root = FrameLayout(this).apply { background = GradientDrawable(GradientDrawable.Orientation.TL_BR, intArrayOf(0xFF0E1222.toInt(), 0xFF151020.toInt())) }
+        // Lo sfondo della home, sfocato, dietro al vetro.
+        Surfaces.backdrop?.let { bmp ->
+            root.addView(ImageView(this).apply { scaleType = ImageView.ScaleType.CENTER_CROP; setImageBitmap(bmp) }, FrameLayout.LayoutParams(MATCH, MATCH))
+            root.addView(View(this).apply { setBackgroundColor(0x99000000.toInt()) }, FrameLayout.LayoutParams(MATCH, MATCH))
+        }
+        val dm = resources.displayMetrics
+        val columns = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            clipChildren = false
+            setPadding((dm.widthPixels * 90 / 1920f).toInt(), (dm.heightPixels * 60 / 1080f).toInt(),
+                (dm.widthPixels * 90 / 1920f).toInt(), (dm.heightPixels * 40 / 1080f).toInt())
+        }
+        sections = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            clipChildren = false
+            clipToPadding = false  // il focus ingrandisce la voce oltre il padding: non va tagliata
+            setPadding(dp(14), dp(18), dp(14), dp(18))
+        }
+        val left = GlassFrame(this, 28f)
+        left.clipChildren = false
+        left.addView(sections, FrameLayout.LayoutParams(MATCH, MATCH))
+        sections.addView(label(getString(R.string.settings), 26f, bold = true).apply { setPadding(dp(12), dp(2), 0, dp(14)); setShadowLayer(0f, 0f, 0f, 0) })
+        Section.entries.forEach { sec -> sections.addView(sectionItem(sec).also { sectionViews[sec] = it }) }
+        sections.addView(View(this), LinearLayout.LayoutParams(0, 0, 1f))
+        sections.addView(label(getString(R.string.settings_hint), 12f, color = Palette.TEXT_DIM).apply { setPadding(dp(12), 0, dp(8), 0) })
+        columns.addView(left, LinearLayout.LayoutParams(dp(300), MATCH).apply { rightMargin = dp(24) })
+
         content = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(dp(120), dp(36), dp(120), dp(60))
             clipChildren = false
             clipToPadding = false
+            // Il margine serve alla scala del focus: lo ScrollView taglia ai suoi bordi.
+            setPadding(dp(14), dp(8), dp(14), dp(40))
         }
-        setContentView(ScrollView(this).apply {
-            background = GradientDrawable(GradientDrawable.Orientation.TL_BR, intArrayOf(0xFF0E1222.toInt(), 0xFF151020.toInt()))
+        pane = ScrollView(this).apply {
             clipChildren = false
+            clipToPadding = false
             isVerticalScrollBarEnabled = false
+            isSmoothScrollingEnabled = true
             addView(content)
-        })
-        scope.launch { settings.state.collect { render() } }
+        }
+        columns.addView(pane, LinearLayout.LayoutParams(0, MATCH, 1f))
+        root.addView(columns, FrameLayout.LayoutParams(MATCH, MATCH))
+        setContentView(root)
+        scope.launch { settings.state.collect { applyStyle(it); render() } }
+    }
+
+    private fun applyStyle(s: Settings) {
+        Surfaces.setKind(s.surface)
+        Surfaces.setGlass(s.glass.refraction, s.glass.rim, s.glass.tint)
     }
 
     override fun onResume() {
         super.onResume()
         render()
+        if (currentFocus == null) sectionViews[current]?.requestFocus()
     }
 
     override fun onDestroy() {
@@ -82,17 +139,110 @@ class SettingsActivity : Activity() {
         super.onDestroy()
     }
 
+    // ------------------------------------------------------------------ primo livello: sezioni
+
+    private fun sectionItem(sec: Section): View {
+        val name = label(getString(sec.title), 17f).apply { setSingleLine(); setShadowLayer(0f, 0f, 0f, 0) }
+        val glyph = ImageView(this).apply { setImageResource(sec.icon) }
+        val v = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(14), 0, dp(14), 0)
+            addView(glyph, LinearLayout.LayoutParams(dp(24), dp(24)))
+            addView(name, LinearLayout.LayoutParams(WRAP, WRAP).apply { leftMargin = dp(14) })
+            tag = sec
+        }
+        fun paint(focused: Boolean) {
+            val selected = sec == current
+            v.background = GradientDrawable().apply {
+                cornerRadius = dp(14f).toFloat()
+                setColor(if (focused) 0xFFECECEC.toInt() else if (selected) 0x26FFFFFF else 0)
+            }
+            name.setTextColor(if (focused) 0xFF101218.toInt() else Palette.TEXT)
+            glyph.imageTintList = ColorStateList.valueOf(if (focused) 0xFF101218.toInt() else Palette.TEXT)
+        }
+        paint(false)
+        v.focusScale(1.03f)
+        val prev = v.onFocusChangeListener
+        v.setOnFocusChangeListener { x, has ->
+            prev?.onFocusChange(x, has)
+            // Come nel launcher: basta passarci sopra per vedere la sezione.
+            if (has && current != sec) { current = sec; render() }
+            sectionViews.forEach { (k, view) -> if (view !== x) view.background = GradientDrawable().apply { cornerRadius = dp(14f).toFloat(); setColor(if (k == this@SettingsActivity.current) 0x26FFFFFF else 0) } }
+            paint(has)
+        }
+        v.setOnClickListener { enterPane() }
+        v.layoutParams = LinearLayout.LayoutParams(MATCH, dp(46)).apply { bottomMargin = dp(4) }
+        return v
+    }
+
+    private fun enterPane() { content.getChildAt(firstRow())?.requestFocus() }
+
+    private fun firstRow(): Int = (0 until content.childCount).firstOrNull { content.getChildAt(it).isFocusable } ?: 0
+
+    private fun View.isInside(parent: View): Boolean {
+        var v: View? = this
+        while (v != null) { if (v === parent) return true; v = v.parent as? View }
+        return false
+    }
+
+    override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+        val focus = currentFocus
+        if (event.action == KeyEvent.ACTION_DOWN && focus != null) {
+            val inPane = focus.isInside(content)
+            when (event.keyCode) {
+                // Su e giù scorrono le righe e si fermano alle estremità: non escono verso le sezioni.
+                KeyEvent.KEYCODE_DPAD_UP, KeyEvent.KEYCODE_DPAD_DOWN -> if (inPane) {
+                    val rows = (0 until content.childCount).map { content.getChildAt(it) }.filter { it.isFocusable }
+                    var row: View? = focus
+                    while (row != null && row.parent !== content) row = row.parent as? View
+                    val at = rows.indexOf(row)
+                    val to = (at + if (event.keyCode == KeyEvent.KEYCODE_DPAD_UP) -1 else 1).coerceIn(0, rows.lastIndex)
+                    if (at >= 0 && to != at) rows[to].requestFocus()
+                    return true
+                }
+                KeyEvent.KEYCODE_DPAD_LEFT -> if (inPane) { sectionViews[current]?.requestFocus(); return true }
+                KeyEvent.KEYCODE_DPAD_RIGHT -> if (!inPane) { enterPane(); return true }
+                KeyEvent.KEYCODE_BACK -> if (inPane) { sectionViews[current]?.requestFocus(); return true }
+            }
+        }
+        // Il rilascio di Indietro dopo essere tornati alle sezioni non deve chiudere la schermata.
+        if (event.action == KeyEvent.ACTION_UP && event.keyCode == KeyEvent.KEYCODE_BACK && swallowBackUp) { swallowBackUp = false; return true }
+        return super.dispatchKeyEvent(event)
+    }
+
+    private var swallowBackUp = false
+
+    @Deprecated("Deprecated in Java")
+    override fun onBackPressed() {
+        val focus = currentFocus
+        if (focus != null && focus.isInside(content)) { sectionViews[current]?.requestFocus(); return }
+        super.onBackPressed()
+    }
+
+    // ------------------------------------------------------------------ secondo livello: opzioni
+
     private fun render() {
-        val focusedTag = currentFocus?.tag
+        if (!::content.isInitialized) return
+        val focusedTag = currentFocus?.takeIf { it.isInside(content) }?.tag
         val s = settings.current
         content.removeAllViews()
-        content.addView(label(getString(R.string.settings), 30f, bold = true), LinearLayout.LayoutParams(WRAP, WRAP).apply { bottomMargin = dp(18) })
-
-        section(R.string.section_look)
-        item("layout", R.string.set_layout, getString(layoutName(s.layout))) { chooseLayout() }
-        item("surface", R.string.set_surface, getString(if (s.surface == SurfaceKind.GLASS) R.string.surface_glass else R.string.surface_dark)) {
-            settings.edit { it.copy(surface = if (it.surface == SurfaceKind.GLASS) SurfaceKind.DARK else SurfaceKind.GLASS) }
+        content.addView(label(getString(current.title), 30f, bold = true), LinearLayout.LayoutParams(WRAP, WRAP).apply { bottomMargin = dp(14); leftMargin = dp(6) })
+        when (current) {
+            Section.LOOK -> look(s)
+            Section.GLASS -> glass(s)
+            Section.WIDGETS -> {
+                item("city", R.string.set_city, s.weatherPlace?.name ?: getString(R.string.city_auto)) { chooseCity() }
+                item("teams", R.string.set_teams, s.footballTeams.joinToString(", ")) { editTeams() }
+            }
+            Section.SYSTEM -> system(s)
+            Section.ABOUT -> item("version", R.string.set_version, "${BuildConfig.VERSION_NAME} · ${profile.type.label} ${profile.model}") { }
         }
+        focusedTag?.let { content.findViewWithTag<View>(it)?.requestFocus() }
+    }
+
+    private fun look(s: Settings) {
+        item("layout", R.string.set_layout, getString(layoutName(s.layout))) { chooseLayout() }
         item("wallpaper", R.string.set_wallpaper, wallpaperSummary(s.wallpaper)) { chooseWallpaper() }
         if (s.wallpaper.mode == WallpaperMode.REDDIT) {
             item("subs", R.string.set_subreddits, s.wallpaper.subreddits.joinToString(", ") { "r/$it" }) { editSubreddits() }
@@ -111,12 +261,27 @@ class SettingsActivity : Activity() {
             settings.edit { it.copy(rows = it.rows - id) }
             Toast.makeText(this, R.string.rows_reset_done, Toast.LENGTH_SHORT).show()
         }
+    }
 
-        section(R.string.section_widgets)
-        item("city", R.string.set_city, s.weatherPlace?.name ?: getString(R.string.city_auto)) { chooseCity() }
-        item("teams", R.string.set_teams, s.footballTeams.joinToString(", ")) { editTeams() }
+    private fun glass(s: Settings) {
+        item("surface", R.string.set_surface, getString(if (s.surface == SurfaceKind.GLASS) R.string.surface_glass else R.string.surface_dark)) {
+            settings.edit { it.copy(surface = if (it.surface == SurfaceKind.GLASS) SurfaceKind.DARK else SurfaceKind.GLASS) }
+        }
+        if (s.surface != SurfaceKind.GLASS) return
+        val g = s.glass
+        item("refraction", R.string.set_refraction, getString(listOf(R.string.glass_off, R.string.glass_light, R.string.glass_normal, R.string.glass_strong)[g.refraction.coerceIn(0, 3)])) {
+            settings.edit { it.copy(glass = it.glass.copy(refraction = (it.glass.refraction + 1) % 4)) }
+        }
+        item("rim", R.string.set_rim, getString(listOf(R.string.glass_soft, R.string.glass_normal, R.string.glass_bright)[g.rim.coerceIn(0, 2)])) {
+            settings.edit { it.copy(glass = it.glass.copy(rim = (it.glass.rim + 1) % 3)) }
+        }
+        item("tint", R.string.set_tint, getString(listOf(R.string.glass_clear, R.string.glass_normal, R.string.glass_dark)[g.tint.coerceIn(0, 2)])) {
+            settings.edit { it.copy(glass = it.glass.copy(tint = (it.glass.tint + 1) % 3)) }
+        }
+        item("glassReset", R.string.glass_reset, "") { settings.edit { it.copy(glass = GlassPrefs()) } }
+    }
 
-        section(R.string.section_system)
+    private fun system(s: Settings) {
         if (profile.isFireTv) {
             val status = when {
                 !s.homeFix -> getString(R.string.off)
@@ -129,29 +294,22 @@ class SettingsActivity : Activity() {
             HomeFixService.allowStockHome(5_000)
             runCatching { startActivity(Intent(SystemSettings.ACTION_SETTINGS)) }
         }
-        item("version", R.string.set_version, "${BuildConfig.VERSION_NAME} · ${profile.type.label} ${profile.model}") { }
-
-        (content.findViewWithTag<View>(focusedTag) ?: content.findViewWithTag("layout"))?.requestFocus()
     }
 
-    private fun section(title: Int) {
-        content.addView(label(getString(title), 15f, bold = true, color = Palette.ACCENT), LinearLayout.LayoutParams(WRAP, WRAP).apply {
-            topMargin = dp(18)
-            bottomMargin = dp(8)
-            leftMargin = dp(6)
-        })
-    }
-
+    /** Riga di opzione: titolo a sinistra (anche su più righe) e valore a destra, mai tagliati. */
     private fun item(tag: String, title: Int, value: String, onClick: () -> Unit) {
         val row = GlassFrame(this, 14f)
         row.tag = tag
         val line = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
             setPadding(dp(22), dp(14), dp(22), dp(14))
             addView(label(getString(title), 17f), LinearLayout.LayoutParams(0, WRAP, 1f))
-            addView(label(value, 16f, color = Palette.TEXT_DIM).apply { maxLines = 1 })
+            if (value.isNotEmpty()) addView(label(value, 16f, color = Palette.TEXT_DIM).apply { maxLines = 2; gravity = Gravity.END },
+                LinearLayout.LayoutParams(0, WRAP, 1f).apply { leftMargin = dp(16) })
         }
         row.addView(line)
+        row.contentDescription = if (value.isEmpty()) getString(title) else "${getString(title)}: $value"
         row.focusScale(1.02f)
         row.setOnClickListener { onClick() }
         content.addView(row, LinearLayout.LayoutParams(MATCH, WRAP).apply { bottomMargin = dp(8) })

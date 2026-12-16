@@ -63,7 +63,7 @@
     <string name="source_unavailable">This input can\'t be shown</string>
     <string name="storage_denied">Without the permission I can\'t read images</string>
     <string name="surface_dark">Dark panels</string>
-    <string name="surface_glass">Glass</string>
+    <string name="surface_glass">Liquid Glass</string>
     <string name="temp">%1$d°</string>
     <string name="temp_range">%1$d° %2$d°</string>
     <string name="wallpaper_changed">Wallpaper changed</string>
@@ -93,8 +93,6 @@
     <string name="widget_offline">No network: showing saved data</string>
     <string name="widget_refreshing">Updating…</string>
     <string name="nav_home">Home</string>
-    <string name="nav_explore">Explore</string>
-    <string name="nav_library">My library</string>
     <string name="nav_apps">Apps</string>
     <string name="now_playing">★ Now playing</string>
     <string name="resume">Resume</string>
@@ -111,4 +109,28 @@
     <string name="greeting_night">good night</string>
     <string name="coming_soon">Coming in the next phases</string>
     <string name="layout_tv">Template: sidebar, banner and widgets on the right</string>
+    <string name="nav_movies">Movies</string>
+    <string name="nav_series">Series</string>
+    <string name="nav_tv">TV</string>
+    <string name="nav_sport">Sport</string>
+    <string name="nav_calendar">Calendar</string>
+    <string name="nav_search">Search</string>
+    <string name="sec_look">Appearance</string>
+    <string name="sec_glass">Liquid Glass</string>
+    <string name="sec_widgets">Widgets</string>
+    <string name="sec_system">System</string>
+    <string name="sec_about">About</string>
+    <string name="settings_hint">← sections · → options · Back to leave</string>
+    <string name="set_refraction">Refraction at the edges</string>
+    <string name="set_rim">Light on the rim</string>
+    <string name="set_tint">Glass tint</string>
+    <string name="glass_off">Off</string>
+    <string name="glass_light">Light</string>
+    <string name="glass_normal">Normal</string>
+    <string name="glass_strong">Strong</string>
+    <string name="glass_soft">Soft</string>
+    <string name="glass_bright">Bright</string>
+    <string name="glass_clear">Clear</string>
+    <string name="glass_dark">Dark</string>
+    <string name="glass_reset">Back to default glass</string>
 </resources>

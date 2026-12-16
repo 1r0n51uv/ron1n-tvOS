@@ -157,7 +157,7 @@ class HomeRowsAdapter(
         private val image = ImageView(c).apply { scaleType = ImageView.ScaleType.CENTER_CROP }
         private val kicker = c.label(c.getString(R.string.now_playing), 16f, bold = true, color = 0xFFFFA726.toInt())
         private val title = c.label(sizeSp = 34f, bold = true)
-        private val buttons = LinearLayout(c).apply { orientation = LinearLayout.HORIZONTAL }
+        private val buttons = LinearLayout(c).apply { orientation = LinearLayout.HORIZONTAL; clipChildren = false; clipToPadding = false }
         private val subtitle = c.label(sizeSp = 16f, color = Palette.TEXT_DIM)
         private val dots = LinearLayout(c).apply { orientation = LinearLayout.HORIZONTAL }
         private val fade = View(c).apply {
@@ -188,6 +188,9 @@ class HomeRowsAdapter(
             }, FrameLayout.LayoutParams(MATCH, MATCH))
             val text = LinearLayout(c).apply {
                 orientation = LinearLayout.VERTICAL
+                clipChildren = false
+                clipToPadding = false
+                setPadding(dp(8), dp(8), dp(8), dp(8))  // margine per il focus ingrandito dei pulsanti
                 addView(kicker)
                 addView(title, LinearLayout.LayoutParams(WRAP, WRAP).apply { topMargin = dp(4) })
                 addView(subtitle, LinearLayout.LayoutParams(WRAP, WRAP).apply { topMargin = dp(8) })
@@ -252,7 +255,7 @@ class HomeRowsAdapter(
             val side = if (chrome) 0 else state.inset
             card.layoutParams = FrameLayout.LayoutParams(MATCH, h).apply { setMargins(side, 0, side, 0) }
             // Il testo resta sopra la parte che sfuma.
-            textParams.setMargins(if (chrome) state.inset else dp(36), 0, 0, if (chrome) (h * 0.24f).toInt() else dp(30))
+            textParams.setMargins(if (chrome) state.inset - dp(8) else dp(28), 0, 0, if (chrome) (h * 0.24f).toInt() else dp(30))
             card.updateViewLayout(card.getChildAt(card.childCount - 1), textParams)
             show(index)
             restart()

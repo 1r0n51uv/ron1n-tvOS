@@ -13,6 +13,7 @@ import android.widget.LinearLayout
 import android.widget.TextClock
 import android.widget.TextView
 import it.ron1n.tvos.R
+import it.ron1n.tvos.ui.GlassFrame
 import it.ron1n.tvos.ui.MATCH
 import it.ron1n.tvos.ui.Palette
 import it.ron1n.tvos.ui.WRAP
@@ -29,7 +30,7 @@ import java.util.Locale
  */
 class HomeChrome(c: Context, private val actions: HomeActions, private val onHome: () -> Unit) {
 
-    val sidebar: LinearLayout
+    val sidebar: GlassFrame
     val header: FrameLayout
 
     private val greeting: TextView = c.label(sizeSp = 24f, bold = true).apply { setSingleLine() }
@@ -37,6 +38,8 @@ class HomeChrome(c: Context, private val actions: HomeActions, private val onHom
     private val football = FootballWidget(c, rowsShown = 1, onClick = { actions.refreshFootball() }, onLongClick = { actions.comingSoon() })
     private val memory = MemoryWidget(c)
     private lateinit var homeItem: View
+    /** Le voci della barra, dall'alto in basso: su e giù le scorrono senza cercare fuori dalla barra. */
+    val items = mutableListOf<View>()
 
     private val density = c.resources.displayMetrics.density
     private fun dp(v: Int): Int = (v * density + 0.5f).toInt()
@@ -69,29 +72,40 @@ class HomeChrome(c: Context, private val actions: HomeActions, private val onHom
 
     // ------------------------------------------------------------------ barra a sinistra
 
-    private fun buildSidebar(c: Context): LinearLayout {
-        val bar = LinearLayout(c).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(dp(14), dp(20), dp(14), dp(20))
-            // Piattaforma flottante come la Sidebar di tvOS: angoli grandi, scura e traslucida.
-            background = GradientDrawable().apply { cornerRadius = dp(30f).toFloat(); setColor(0xE614181E.toInt()); setStroke(dp(1), 0x1FFFFFFF) }
+    private fun buildSidebar(c: Context): GlassFrame {
+        // Piattaforma flottante come la Sidebar di tvOS: in Liquid Glass come tutto il resto.
+        val panel = GlassFrame(c, 30f, lensDp = 14f).apply {
             elevation = dp(12f).toFloat()
             visibility = View.GONE
         }
+        val bar = LinearLayout(c).apply {
+            orientation = LinearLayout.VERTICAL
+            clipChildren = false
+            clipToPadding = false  // il focus ingrandisce la voce oltre il padding: non va tagliata
+            setPadding(dp(14), dp(18), dp(14), dp(18))
+        }
+        panel.clipChildren = false
+        panel.addView(bar, FrameLayout.LayoutParams(MATCH, MATCH))
         val top = c.label(c.getString(R.string.app_name), 20f, bold = true).apply {
             setSingleLine()
             setPadding(dp(14), dp(4), 0, 0)
             setShadowLayer(0f, 0f, 0f, 0)
         }
-        bar.addView(top, LinearLayout.LayoutParams(MATCH, WRAP).apply { bottomMargin = dp(22) })
+        bar.addView(top, LinearLayout.LayoutParams(MATCH, WRAP).apply { bottomMargin = dp(14) })
+        // Le stesse voci di ron1n-tv, più le Applicazioni; Impostazioni in fondo.
+        val soon = { actions.comingSoon() }
         homeItem = item(c, R.drawable.ic_home, R.string.nav_home, selected = true) { onHome() }
         bar.addView(homeItem)
-        bar.addView(item(c, R.drawable.ic_explore, R.string.nav_explore) { actions.comingSoon() })
-        bar.addView(item(c, R.drawable.ic_library, R.string.nav_library) { actions.comingSoon() })
+        bar.addView(item(c, R.drawable.ic_movie, R.string.nav_movies) { soon() })
+        bar.addView(item(c, R.drawable.ic_tv, R.string.nav_series) { soon() })
+        bar.addView(item(c, R.drawable.ic_live_tv, R.string.nav_tv) { soon() })
+        bar.addView(item(c, R.drawable.ic_sport, R.string.nav_sport) { soon() })
+        bar.addView(item(c, R.drawable.ic_calendar, R.string.nav_calendar) { soon() })
+        bar.addView(item(c, R.drawable.ic_search, R.string.nav_search) { soon() })
         bar.addView(item(c, R.drawable.ic_apps, R.string.nav_apps) { actions.openAllApps() })
         bar.addView(View(c), LinearLayout.LayoutParams(0, 0, 1f))
         bar.addView(item(c, R.drawable.ic_settings, R.string.settings) { actions.openSettings() })
-        return bar
+        return panel
     }
 
     /** Voce della barra come in tvOS: icona e testo; col focus diventa un riquadro chiaro con testo scuro. */
@@ -123,7 +137,8 @@ class HomeChrome(c: Context, private val actions: HomeActions, private val onHom
             glyph.imageTintList = ColorStateList.valueOf(if (has) 0xFF101218.toInt() else Palette.TEXT)
         }
         v.setOnClickListener { onClick() }
-        v.layoutParams = LinearLayout.LayoutParams(MATCH, dp(44)).apply { bottomMargin = dp(4) }
+        v.layoutParams = LinearLayout.LayoutParams(MATCH, dp(40)).apply { bottomMargin = dp(3) }
+        items += v
         return v
     }
 
