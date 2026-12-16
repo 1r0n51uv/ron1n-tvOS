@@ -53,6 +53,8 @@ interface HomeActions {
     fun openInput(input: Input)
     fun refreshWeather()
     fun refreshFootball()
+    /** Per le cose che arrivano nelle fasi dopo (riprendi, dettaglio, ricerca). */
+    fun comingSoon()
     /** OK tenuto premuto su una riga; [app] se era su un'app del dock. */
     fun rowMenu(row: RowType, app: AppEntry?)
 }
@@ -100,6 +102,7 @@ class HomeRowsAdapter(
             RowType.CLOCK -> ClockHolder(c)
             RowType.APPS -> AppsHolder(c)
             RowType.WIDGETS -> WidgetsHolder(c)
+            RowType.CONTINUE -> ContinueHolder(c)
             RowType.SOURCES -> SourcesHolder(c)
         }
     }
@@ -149,7 +152,9 @@ class HomeRowsAdapter(
         private val frame = itemView as FrameLayout
         private val card = GlassFrame(c, 22f)
         private val image = ImageView(c).apply { scaleType = ImageView.ScaleType.CENTER_CROP }
+        private val kicker = c.label(c.getString(R.string.now_playing), 16f, bold = true, color = 0xFFFFA726.toInt())
         private val title = c.label(sizeSp = 34f, bold = true)
+        private val buttons = LinearLayout(c).apply { orientation = LinearLayout.HORIZONTAL }
         private val subtitle = c.label(sizeSp = 16f, color = Palette.TEXT_DIM)
         private val dots = LinearLayout(c).apply { orientation = LinearLayout.HORIZONTAL }
         private var index = 0
@@ -175,13 +180,17 @@ class HomeRowsAdapter(
             }, FrameLayout.LayoutParams(MATCH, MATCH))
             val text = LinearLayout(c).apply {
                 orientation = LinearLayout.VERTICAL
-                addView(title)
+                addView(kicker)
+                addView(title, LinearLayout.LayoutParams(WRAP, WRAP).apply { topMargin = dp(4) })
                 addView(subtitle, LinearLayout.LayoutParams(WRAP, WRAP).apply { topMargin = dp(8) })
+                addView(buttons, LinearLayout.LayoutParams(WRAP, WRAP).apply { topMargin = dp(16) })
                 addView(dots, LinearLayout.LayoutParams(WRAP, WRAP).apply { topMargin = dp(16) })
             }
             card.addView(text, FrameLayout.LayoutParams(WRAP, WRAP, Gravity.BOTTOM or Gravity.START).apply {
                 setMargins(dp(36), 0, 0, dp(30))
             })
+            buttons.addView(pill(c, R.string.resume, primary = true), LinearLayout.LayoutParams(WRAP, dp(44)))
+            buttons.addView(pill(c, R.string.more_info, primary = false), LinearLayout.LayoutParams(WRAP, dp(44)).apply { leftMargin = dp(14) })
             card.focusScale(1.02f)
             card.rowLongPress()
             card.setOnKeyListener { _, keyCode, event ->
@@ -196,7 +205,32 @@ class HomeRowsAdapter(
             frame.layoutParams = RecyclerView.LayoutParams(MATCH, WRAP).apply { bottomMargin = c.dp(12) }
         }
 
+        /** Pulsante a pillola: pieno (Riprendi) o trasparente con bordo (Altre info). */
+        private fun pill(c: Context, text: Int, primary: Boolean): View {
+            val v = c.label(c.getString(text), 16f, bold = true, color = if (primary) 0xFF101218.toInt() else Palette.TEXT).apply {
+                gravity = Gravity.CENTER
+                setPadding(dp(26), 0, dp(26), 0)
+            }
+            fun bg(focused: Boolean) = GradientDrawable().apply {
+                cornerRadius = dp(22f).toFloat()
+                setColor(if (primary) (if (focused) 0xFFFFFFFF.toInt() else 0xF2E8EAF0.toInt()) else (if (focused) 0x55FFFFFF else 0x33FFFFFF))
+                setStroke(dp(if (focused) 3 else 1), if (focused) Palette.ACCENT else 0x55FFFFFF)
+            }
+            v.background = bg(false)
+            v.focusScale(1.06f)
+            val prev = v.onFocusChangeListener
+            v.setOnFocusChangeListener { x, has -> prev?.onFocusChange(x, has); x.background = bg(has) }
+            v.setOnClickListener { actions.comingSoon() }
+            v.setOnLongClickListener { actions.rowMenu(RowType.BANNER, null); true }
+            return v
+        }
+
         override fun bind() {
+            val chrome = state.layout.chrome
+            kicker.visibility = if (chrome) View.VISIBLE else View.GONE
+            buttons.visibility = if (chrome) View.VISIBLE else View.GONE
+            title.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, if (chrome) 44f else 34f)
+            card.isFocusable = !chrome
             val h = (itemView.resources.displayMetrics.heightPixels * state.layout.bannerHeight).toInt()
             card.layoutParams = FrameLayout.LayoutParams(MATCH, h)
             show(index)
@@ -372,15 +406,8 @@ class HomeRowsAdapter(
     // ------------------------------------------------------------------ widget
 
     inner class WidgetsHolder(c: Context) : RowHolder(LinearLayout(c)) {
-        private val weatherCard = GlassFrame(c)
-        private val weatherIcon = ImageView(c)
-        private val temp = c.label(sizeSp = 44f)
-        private val weatherText = c.label(sizeSp = 15f)
-        private val place = c.label(sizeSp = 13f, color = Palette.TEXT_DIM).apply { maxLines = 1 }
-        private val forecast = LinearLayout(c).apply { orientation = LinearLayout.HORIZONTAL }
-
-        private val footballCard = GlassFrame(c)
-        private val matchesBox = LinearLayout(c).apply { orientation = LinearLayout.VERTICAL }
+        private val weatherCard = WeatherWidget(c, compact = false, onClick = { actions.refreshWeather() }, onLongClick = { actions.rowMenu(row, null) })
+        private val footballCard = FootballWidget(c, rowsShown = 3, onClick = { actions.refreshFootball() }, onLongClick = { actions.rowMenu(row, null) })
 
         init {
             val content = LinearLayout(c).apply {
@@ -388,124 +415,61 @@ class HomeRowsAdapter(
                 clipChildren = false
                 setPadding(dp(4), dp(8), dp(4), dp(8))
             }
-            buildWeather(c)
-            buildFootball(c)
             content.addView(weatherCard, LinearLayout.LayoutParams(c.dp(330), c.dp(WIDGET_H)).apply { rightMargin = c.dp(20) })
             content.addView(footballCard, LinearLayout.LayoutParams(c.dp(440), c.dp(WIDGET_H)))
             titled(itemView as LinearLayout, R.string.row_widgets, content)
         }
 
-        private fun buildWeather(c: Context) {
-            val box = LinearLayout(c).apply {
-                orientation = LinearLayout.VERTICAL
-                setPadding(dp(20), dp(16), dp(20), dp(14))
-            }
-            val top = LinearLayout(c).apply {
-                orientation = LinearLayout.HORIZONTAL
-                gravity = Gravity.CENTER_VERTICAL
-                addView(weatherIcon, LinearLayout.LayoutParams(dp(56), dp(56)))
-                addView(temp, LinearLayout.LayoutParams(WRAP, WRAP).apply { leftMargin = dp(12) })
-                addView(LinearLayout(c).apply {
-                    orientation = LinearLayout.VERTICAL
-                    addView(weatherText)
-                    addView(place, LinearLayout.LayoutParams(WRAP, WRAP).apply { topMargin = dp(4) })
-                }, LinearLayout.LayoutParams(0, WRAP, 1f).apply { leftMargin = dp(14) })
-            }
-            box.addView(top)
-            box.addView(forecast, LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = dp(12) })
-            weatherCard.addView(box, FrameLayout.LayoutParams(MATCH, MATCH))
-            weatherCard.focusScale(1.04f)
-            weatherCard.setOnClickListener { actions.refreshWeather() }
-            weatherCard.rowLongPress()
+        override fun bind() {
+            weatherCard.bind(state.weather)
+            footballCard.bind(state.matches)
+        }
+    }
+
+    // ------------------------------------------------------------------ continua a guardare
+
+    inner class ContinueHolder(c: Context) : RowHolder(LinearLayout(c)) {
+        private val box = LinearLayout(c).apply {
+            orientation = LinearLayout.HORIZONTAL
+            clipChildren = false
+            setPadding(dp(4), dp(8), dp(4), dp(8))
         }
 
-        private fun buildFootball(c: Context) {
-            val box = LinearLayout(c).apply {
-                orientation = LinearLayout.VERTICAL
-                setPadding(dp(20), dp(14), dp(20), dp(12))
-                addView(c.label(c.getString(R.string.widget_football), 14f, bold = true, color = Palette.TEXT_DIM))
-                addView(matchesBox, LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = dp(8) })
+        init {
+            val scroll = android.widget.HorizontalScrollView(c).apply {
+                isHorizontalScrollBarEnabled = false
+                clipChildren = false
+                clipToPadding = false
+                addView(box)
             }
-            footballCard.addView(box, FrameLayout.LayoutParams(MATCH, MATCH))
-            footballCard.focusScale(1.04f)
-            footballCard.setOnClickListener { actions.refreshFootball() }
-            footballCard.rowLongPress()
+            titled(itemView as LinearLayout, R.string.row_continue, scroll)
         }
 
         override fun bind() {
-            bindWeather()
-            bindFootball()
-        }
-
-        private fun bindWeather() {
             val c = itemView.context
-            val w = state.weather
-            if (w == null) {
-                weatherIcon.setImageBitmap(null)
-                temp.text = "--°"
-                weatherText.setText(R.string.widget_loading)
-                place.text = ""
-                forecast.removeAllViews()
-                return
+            box.removeAllViews()
+            BannerPicks.CONTINUE.forEach { item ->
+                val card = GlassFrame(c, 14f)
+                card.clipToOutline = true
+                card.outlineProvider = object : android.view.ViewOutlineProvider() {
+                    override fun getOutline(view: View, outline: android.graphics.Outline) =
+                        outline.setRoundRect(0, 0, view.width, view.height, view.dp(14f).toFloat())
+                }
+                card.addView(ImageView(c).apply { scaleType = ImageView.ScaleType.CENTER_CROP; load(item.backdrop) },
+                    FrameLayout.LayoutParams(MATCH, MATCH))
+                card.addView(View(c).apply {
+                    background = GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM, intArrayOf(Color.TRANSPARENT, 0xE6000000.toInt()))
+                }, FrameLayout.LayoutParams(MATCH, c.dp(64), Gravity.BOTTOM))
+                card.addView(LinearLayout(c).apply {
+                    orientation = LinearLayout.VERTICAL
+                    addView(c.label(item.title, 15f, bold = true).apply { maxLines = 1 })
+                    addView(c.label(c.getString(R.string.minutes_left, item.minutesLeft), 12f, color = Palette.TEXT_DIM))
+                }, FrameLayout.LayoutParams(MATCH, WRAP, Gravity.BOTTOM).apply { setMargins(c.dp(12), 0, c.dp(12), c.dp(10)) })
+                card.focusScale()
+                card.setOnClickListener { actions.comingSoon() }
+                card.rowLongPress()
+                box.addView(card, LinearLayout.LayoutParams(c.dp(CONTINUE_W), c.dp(CONTINUE_H)).apply { rightMargin = c.dp(14) })
             }
-            weatherIcon.setImageBitmap(WeatherIcons.get(w.code, w.day, c.dp(56)))
-            temp.text = c.getString(R.string.temp, w.temp)
-            weatherText.text = c.getString(WeatherRepository.describe(w.code, w.day))
-            place.text = c.getString(R.string.weather_place, w.place, w.max, w.min)
-            forecast.removeAllViews()
-            val dayName = SimpleDateFormat("EEE", Locale.getDefault())
-            val iso = SimpleDateFormat("yyyy-MM-dd", Locale.US)
-            w.days.drop(1).take(3).forEach { d ->
-                val name = runCatching { dayName.format(iso.parse(d.date)!!) }.getOrDefault("")
-                forecast.addView(LinearLayout(c).apply {
-                    orientation = LinearLayout.HORIZONTAL
-                    gravity = Gravity.CENTER_VERTICAL
-                    addView(c.label(name.replaceFirstChar { it.titlecase() }, 13f, color = Palette.TEXT_DIM))
-                    addView(ImageView(c).apply { setImageBitmap(WeatherIcons.get(d.code, true, c.dp(22))) },
-                        LinearLayout.LayoutParams(c.dp(22), c.dp(22)).apply { leftMargin = c.dp(6) })
-                    addView(c.label(c.getString(R.string.temp_range, d.max, d.min), 13f),
-                        LinearLayout.LayoutParams(WRAP, WRAP).apply { leftMargin = c.dp(6) })
-                }, LinearLayout.LayoutParams(0, WRAP, 1f))
-            }
-        }
-
-        private fun bindFootball() {
-            val c = itemView.context
-            matchesBox.removeAllViews()
-            if (state.matches.isEmpty()) {
-                matchesBox.addView(c.label(c.getString(R.string.widget_football_empty), 14f, color = Palette.TEXT_DIM))
-                return
-            }
-            state.matches.forEach { m -> matchesBox.addView(matchLine(c, m), LinearLayout.LayoutParams(MATCH, c.dp(30))) }
-        }
-
-        private fun matchLine(c: Context, m: Match): View = LinearLayout(c).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-            val status = when {
-                m.live -> c.label(m.detail.ifEmpty { "LIVE" }, 12f, bold = true, color = Palette.LIVE)
-                m.finished -> c.label(c.getString(R.string.match_finished), 12f, color = Palette.TEXT_DIM)
-                else -> c.label(startText(m.startMs), 12f, color = Palette.TEXT_DIM)
-            }
-            addView(status.apply { maxLines = 1 }, LinearLayout.LayoutParams(c.dp(74), WRAP))
-            addView(logo(c, m.homeLogo))
-            addView(c.label(m.home, 14f).apply { maxLines = 1; gravity = Gravity.END },
-                LinearLayout.LayoutParams(0, WRAP, 1f).apply { leftMargin = c.dp(6) })
-            val score = if (m.live || m.finished) "${m.homeScore} - ${m.awayScore}" else "-"
-            addView(c.label(score, 14f, bold = true).apply { gravity = Gravity.CENTER }, LinearLayout.LayoutParams(c.dp(56), WRAP))
-            addView(c.label(m.away, 14f).apply { maxLines = 1 }, LinearLayout.LayoutParams(0, WRAP, 1f).apply { rightMargin = c.dp(6) })
-            addView(logo(c, m.awayLogo))
-        }
-
-        private fun logo(c: Context, url: String) = ImageView(c).apply {
-            layoutParams = LinearLayout.LayoutParams(c.dp(20), c.dp(20))
-            if (url.isNotEmpty()) load(url)
-        }
-
-        private fun startText(ms: Long): String {
-            val now = System.currentTimeMillis()
-            val sameDay = SimpleDateFormat("yyyyMMdd", Locale.US).let { it.format(Date(ms)) == it.format(Date(now)) }
-            return SimpleDateFormat(if (sameDay) "HH:mm" else "EEE HH:mm", Locale.getDefault()).format(Date(ms))
         }
     }
 
@@ -553,6 +517,8 @@ class HomeRowsAdapter(
         const val TILE_W = 176
         const val TILE_H = 99
         const val WIDGET_H = 150
+        const val CONTINUE_W = 230
+        const val CONTINUE_H = 130
         const val CAROUSEL_MS = 8_000L
     }
 }

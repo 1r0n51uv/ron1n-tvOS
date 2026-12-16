@@ -90,4 +90,23 @@
     <string name="widget_loading">Carico…</string>
     <string name="widget_offline">Nessuna rete: restano i dati salvati</string>
     <string name="widget_refreshing">Aggiorno…</string>
+    <string name="nav_home">Home</string>
+    <string name="nav_explore">Esplora</string>
+    <string name="nav_library">La mia libreria</string>
+    <string name="nav_apps">Applicazioni</string>
+    <string name="now_playing">★ In riproduzione</string>
+    <string name="resume">Riprendi</string>
+    <string name="more_info">Altre info</string>
+    <string name="row_continue">Continua a guardare</string>
+    <string name="minutes_left">%1$d min rimasti</string>
+    <string name="weather_tomorrow">Domani</string>
+    <string name="widget_memory">Memoria</string>
+    <string name="memory_detail">%1$d%% · %2$s GB / %3$s GB</string>
+    <string name="greeting">Bentornato, %1$s</string>
+    <string name="greeting_morning">buongiorno</string>
+    <string name="greeting_afternoon">buon pomeriggio</string>
+    <string name="greeting_evening">buonasera</string>
+    <string name="greeting_night">buonanotte</string>
+    <string name="coming_soon">Arriva nelle prossime fasi</string>
+    <string name="layout_tv">Template: barra, banner e widget a destra</string>
 </resources>

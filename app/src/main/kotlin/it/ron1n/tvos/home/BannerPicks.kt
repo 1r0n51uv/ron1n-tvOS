@@ -7,9 +7,18 @@ object BannerPicks {
     private fun art(imdb: String) = "https://images.metahub.space/background/medium/$imdb/img"
 
     val DEMO = listOf(
-        BannerPick("Inception", "2010 · Fantascienza · 2 h 28 min", art("tt1375666")),
-        BannerPick("Breaking Bad", "2008 · Serie · 5 stagioni", art("tt0903747")),
-        BannerPick("Il padrino", "1972 · Drammatico · 2 h 55 min", art("tt0068646")),
-        BannerPick("Interstellar", "2014 · Fantascienza · 2 h 49 min", art("tt0816692")),
+        BannerPick("I Simpson", "S2 E11 • Pesce palla… al piede", art("tt0096697")),
+        BannerPick("One Piece", "E1089 • In viaggio verso il sogno", art("tt0388629")),
+        BannerPick("Bleach", "S1 E12 • Uno shinigami a metà", art("tt0434665")),
+        BannerPick("Monster", "S1 E7 • Il dottor Tenma", art("tt0471058")),
+    )
+
+    data class ContinueItem(val title: String, val minutesLeft: Int, val backdrop: String)
+
+    val CONTINUE = listOf(
+        ContinueItem("I Simpson", 21, art("tt0096697")),
+        ContinueItem("One Piece", 21, art("tt0388629")),
+        ContinueItem("Bleach", 19, art("tt0434665")),
+        ContinueItem("Monster", 19, art("tt0471058")),
     )
 }

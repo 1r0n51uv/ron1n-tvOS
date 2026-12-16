@@ -8,6 +8,8 @@ enum class RowType {
     BANNER,
     /** Orologio grande con data e meteo, al posto del banner nel layout "Scena". */
     CLOCK,
+    /** Continua a guardare (per ora con dati finti, veri dalla Fase 5). */
+    CONTINUE,
     /** Dock delle app, "Altre app" e Impostazioni. */
     APPS,
     /** Widget Meteo e Calcio. */
@@ -24,9 +26,14 @@ data class HomeLayout(
     val bannerHeight: Float = 0.5f,
     /** Orologio piccolo in alto a destra. */
     val smallClock: Boolean = true,
+    /** Barra a sinistra, widget a destra e icone in alto: il template della home (ADR 0028). */
+    val chrome: Boolean = false,
 )
 
 object HomeLayouts {
+    /** Il template: barra a sinistra, banner \"In riproduzione\", Continua a guardare e app; widget a destra. */
+    val TV = HomeLayout("tv", listOf(RowType.BANNER, RowType.CONTINUE, RowType.APPS, RowType.SOURCES), bannerHeight = 0.42f, smallClock = false, chrome = true)
+
     /** Banner grande in alto, poi app, widget e sorgenti. */
     val CINEMA = HomeLayout("cinema", listOf(RowType.BANNER, RowType.APPS, RowType.WIDGETS, RowType.SOURCES))
 
@@ -41,8 +48,8 @@ object HomeLayouts {
         bannerHeight = 0.36f, smallClock = false,
     )
 
-    val ALL = listOf(CINEMA, WIDGET, SCENE)
-    val DEFAULT = CINEMA
+    val ALL = listOf(TV, CINEMA, WIDGET, SCENE)
+    val DEFAULT = TV
 
     fun byId(id: String): HomeLayout = ALL.firstOrNull { it.id == id } ?: DEFAULT
 

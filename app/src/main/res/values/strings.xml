@@ -92,4 +92,23 @@
     <string name="widget_loading">Loading…</string>
     <string name="widget_offline">No network: showing saved data</string>
     <string name="widget_refreshing">Updating…</string>
+    <string name="nav_home">Home</string>
+    <string name="nav_explore">Explore</string>
+    <string name="nav_library">My library</string>
+    <string name="nav_apps">Apps</string>
+    <string name="now_playing">★ Now playing</string>
+    <string name="resume">Resume</string>
+    <string name="more_info">More info</string>
+    <string name="row_continue">Continue watching</string>
+    <string name="minutes_left">%1$d min left</string>
+    <string name="weather_tomorrow">Tomorrow</string>
+    <string name="widget_memory">Memory</string>
+    <string name="memory_detail">%1$d%% · %2$s GB / %3$s GB</string>
+    <string name="greeting">Welcome back, %1$s</string>
+    <string name="greeting_morning">good morning</string>
+    <string name="greeting_afternoon">good afternoon</string>
+    <string name="greeting_evening">good evening</string>
+    <string name="greeting_night">good night</string>
+    <string name="coming_soon">Coming in the next phases</string>
+    <string name="layout_tv">Template: sidebar, banner and widgets on the right</string>
 </resources>

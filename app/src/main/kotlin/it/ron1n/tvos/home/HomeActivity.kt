@@ -14,6 +14,7 @@ import android.view.KeyEvent
 import android.view.View
 import android.widget.FrameLayout
 import android.widget.ImageView
+import android.widget.LinearLayout
 import android.widget.TextClock
 import android.widget.TextView
 import android.widget.Toast
@@ -75,6 +76,7 @@ class HomeActivity : Activity(), HomeActions {
     private lateinit var wallpaper: ImageView
     private lateinit var smallClock: TextClock
     private lateinit var hint: TextView
+    private lateinit var chrome: HomeChrome
     private var refresher: Job? = null
     private var updateChecked = false
     private var shown: Settings? = null
@@ -121,7 +123,16 @@ class HomeActivity : Activity(), HomeActions {
             setPadding(dp(48), dp(28), dp(48), dp(120))
             isVerticalScrollBarEnabled = false
         }
-        root.addView(list, FrameLayout.LayoutParams(MATCH, MATCH))
+        chrome = HomeChrome(this, this) { scrollToTop() }
+        // Barra | righe | widget. Nei layout classici barra e widget spariscono e le righe riempiono lo schermo.
+        val shell = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            clipChildren = false
+            addView(chrome.sidebar)
+            addView(centerColumn(this@HomeActivity, chrome, list))
+            addView(chrome.rightColumn)
+        }
+        root.addView(shell, FrameLayout.LayoutParams(MATCH, MATCH))
 
         smallClock = TextClock(this).apply {
             format24Hour = "HH:mm"
@@ -160,6 +171,7 @@ class HomeActivity : Activity(), HomeActions {
         scope.launch {
             weather.cache.state.collect {
                 state.weather = it?.data
+                chrome.bind(state)
                 adapter.refresh(RowType.WIDGETS)
                 adapter.refresh(RowType.CLOCK)
             }
@@ -167,6 +179,7 @@ class HomeActivity : Activity(), HomeActions {
         scope.launch {
             football.cache.state.collect {
                 state.matches = football.pick(it?.data.orEmpty(), MATCHES)
+                chrome.bind(state)
                 adapter.refresh(RowType.WIDGETS)
             }
         }
@@ -182,7 +195,10 @@ class HomeActivity : Activity(), HomeActions {
         }
         if (old?.layout != s.layout || old.rows != s.rows) {
             state.layout = HomeLayouts.byId(s.layout)
-            smallClock.visibility = if (state.layout.smallClock) View.VISIBLE else View.GONE
+            val chromeOn = state.layout.chrome
+            smallClock.visibility = if (state.layout.smallClock && !chromeOn) View.VISIBLE else View.GONE
+            chrome.show(chromeOn)
+            list.setPadding(dp(if (chromeOn) 20 else 48), dp(if (chromeOn) 8 else 28), dp(if (chromeOn) 12 else 48), dp(120))
             showRows()
         }
         if (old != null && old.wallpaper != s.wallpaper) scope.launch { wallpapers.refresh(); loadWallpaper() }
@@ -199,6 +215,7 @@ class HomeActivity : Activity(), HomeActions {
 
     override fun onResume() {
         super.onResume()
+        chrome.bind(state)
         scope.launch {
             state.inputs = withContext(Dispatchers.IO) { inputs.list() }
             showRows()
@@ -253,6 +270,8 @@ class HomeActivity : Activity(), HomeActions {
         if (!appsRepo.launch(app)) Toast.makeText(this, R.string.app_open_failed, Toast.LENGTH_SHORT).show()
     }
 
+    override fun comingSoon() = Toast.makeText(this, R.string.coming_soon, Toast.LENGTH_SHORT).show()
+
     override fun openAllApps() = startActivity(Intent(this, AllAppsActivity::class.java))
     override fun openSettings() = startActivity(Intent(this, SettingsActivity::class.java))
 
@@ -295,6 +314,7 @@ class HomeActivity : Activity(), HomeActions {
     private fun rowName(row: RowType) = when (row) {
         RowType.BANNER -> R.string.row_banner
         RowType.CLOCK -> R.string.row_clock
+        RowType.CONTINUE -> R.string.row_continue
         RowType.APPS -> R.string.row_apps
         RowType.WIDGETS -> R.string.row_widgets
         RowType.SOURCES -> R.string.row_sources
@@ -367,6 +387,11 @@ class HomeActivity : Activity(), HomeActions {
         } else {
             moveTaskToBack(true)
         }
+    }
+
+    private fun scrollToTop() {
+        list.smoothScrollToPosition(0)
+        list.post { list.findViewHolderForAdapterPosition(0)?.itemView?.let { focusFirst(it) } }
     }
 
     private fun focusFirst(v: View) {

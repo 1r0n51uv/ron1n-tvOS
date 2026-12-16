@@ -1,0 +1,199 @@
+package it.ron1n.tvos.home
+
+import android.app.ActivityManager
+import android.content.Context
+import android.graphics.Canvas
+import android.graphics.Paint
+import android.graphics.RectF
+import android.view.Gravity
+import android.view.View
+import android.widget.FrameLayout
+import android.widget.ImageView
+import android.widget.LinearLayout
+import coil3.load
+import it.ron1n.tvos.R
+import it.ron1n.tvos.ui.GlassFrame
+import it.ron1n.tvos.ui.MATCH
+import it.ron1n.tvos.ui.Palette
+import it.ron1n.tvos.ui.WRAP
+import it.ron1n.tvos.ui.dp
+import it.ron1n.tvos.ui.focusScale
+import it.ron1n.tvos.ui.label
+import it.ron1n.tvos.widgets.Match
+import it.ron1n.tvos.widgets.WeatherData
+import it.ron1n.tvos.widgets.WeatherIcons
+import it.ron1n.tvos.widgets.WeatherRepository
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+
+/** Widget Meteo (ADR 0015). Compatto = per la colonna a destra; altrimenti con tre giorni di previsione. */
+class WeatherWidget(c: Context, private val compact: Boolean, onClick: () -> Unit, onLongClick: () -> Unit) : GlassFrame(c) {
+    private val icon = ImageView(c)
+    private val temp = c.label(sizeSp = if (compact) 36f else 44f)
+    private val text = c.label(sizeSp = 14f)
+    private val place = c.label(sizeSp = 13f, color = Palette.TEXT_DIM).apply { maxLines = 1 }
+    private val forecast = LinearLayout(c).apply { orientation = LinearLayout.HORIZONTAL }
+
+    init {
+        val box = LinearLayout(c).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(16), dp(12), dp(16), dp(10))
+        }
+        val top = LinearLayout(c).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            addView(icon, LinearLayout.LayoutParams(dp(if (compact) 48 else 56), dp(if (compact) 48 else 56)))
+            addView(temp, LinearLayout.LayoutParams(WRAP, WRAP).apply { leftMargin = dp(10) })
+            addView(LinearLayout(c).apply {
+                orientation = LinearLayout.VERTICAL
+                addView(text)
+                if (!compact) addView(place, LinearLayout.LayoutParams(WRAP, WRAP).apply { topMargin = dp(4) })
+            }, LinearLayout.LayoutParams(0, WRAP, 1f).apply { leftMargin = dp(12) })
+        }
+        box.addView(top)
+        box.addView(forecast, LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = dp(8) })
+        addView(box, FrameLayout.LayoutParams(MATCH, MATCH))
+        focusScale(1.04f)
+        setOnClickListener { onClick() }
+        setOnLongClickListener { onLongClick(); true }
+    }
+
+    fun bind(w: WeatherData?) {
+        val c = context
+        forecast.removeAllViews()
+        if (w == null) {
+            icon.setImageBitmap(null)
+            temp.text = "--°"
+            text.setText(R.string.widget_loading)
+            place.text = ""
+            return
+        }
+        icon.setImageBitmap(WeatherIcons.get(w.code, w.day, c.dp(56)))
+        temp.text = c.getString(R.string.temp, w.temp)
+        text.text = c.getString(WeatherRepository.describe(w.code, w.day))
+        place.text = c.getString(R.string.weather_place, w.place, w.max, w.min)
+        val dayName = SimpleDateFormat("EEE", Locale.getDefault())
+        val iso = SimpleDateFormat("yyyy-MM-dd", Locale.US)
+        w.days.drop(1).take(if (compact) 1 else 3).forEach { d ->
+            val name = if (compact) c.getString(R.string.weather_tomorrow)
+            else runCatching { dayName.format(iso.parse(d.date)!!) }.getOrDefault("").replaceFirstChar { it.titlecase() }
+            forecast.addView(LinearLayout(c).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+                addView(c.label(name, 13f, color = Palette.TEXT_DIM))
+                addView(ImageView(c).apply { setImageBitmap(WeatherIcons.get(d.code, true, c.dp(22))) },
+                    LinearLayout.LayoutParams(c.dp(22), c.dp(22)).apply { leftMargin = c.dp(6) })
+                addView(c.label(c.getString(R.string.temp_range, d.max, d.min), 13f),
+                    LinearLayout.LayoutParams(WRAP, WRAP).apply { leftMargin = c.dp(6) })
+            }, LinearLayout.LayoutParams(if (compact) WRAP else 0, WRAP, if (compact) 0f else 1f))
+        }
+    }
+}
+
+/** Widget Calcio (ADR 0015): partite in corso, poi quelle delle squadre preferite, poi le prossime. */
+class FootballWidget(c: Context, private val rowsShown: Int, onClick: () -> Unit, onLongClick: () -> Unit) : GlassFrame(c) {
+    private val matches = LinearLayout(c).apply { orientation = LinearLayout.VERTICAL }
+
+    init {
+        val box = LinearLayout(c).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(16), dp(12), dp(16), dp(10))
+            addView(c.label(c.getString(R.string.widget_football), 12f, bold = true, color = Palette.TEXT_DIM))
+            addView(matches, LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = dp(6) })
+        }
+        addView(box, FrameLayout.LayoutParams(MATCH, MATCH))
+        focusScale(1.04f)
+        setOnClickListener { onClick() }
+        setOnLongClickListener { onLongClick(); true }
+    }
+
+    fun bind(list: List<Match>) {
+        val c = context
+        matches.removeAllViews()
+        if (list.isEmpty()) {
+            matches.addView(c.label(c.getString(R.string.widget_football_empty), 13f, color = Palette.TEXT_DIM))
+            return
+        }
+        list.take(rowsShown).forEach { matches.addView(line(c, it), LinearLayout.LayoutParams(MATCH, c.dp(32))) }
+    }
+
+    private fun line(c: Context, m: Match): View = LinearLayout(c).apply {
+        orientation = LinearLayout.HORIZONTAL
+        gravity = Gravity.CENTER_VERTICAL
+        val status = when {
+            m.live -> c.label(m.detail.ifEmpty { "LIVE" }, 12f, bold = true, color = Palette.LIVE)
+            m.finished -> c.label(c.getString(R.string.match_finished), 12f, color = Palette.TEXT_DIM)
+            else -> c.label(startText(m.startMs), 12f, color = Palette.TEXT_DIM)
+        }
+        addView(status.apply { maxLines = 1 }, LinearLayout.LayoutParams(c.dp(62), WRAP))
+        addView(logo(c, m.homeLogo))
+        addView(c.label(m.home, 13f).apply { maxLines = 1; gravity = Gravity.END },
+            LinearLayout.LayoutParams(0, WRAP, 1f).apply { leftMargin = c.dp(5) })
+        val score = if (m.live || m.finished) "${m.homeScore}-${m.awayScore}" else "-"
+        addView(c.label(score, 13f, bold = true).apply { gravity = Gravity.CENTER }, LinearLayout.LayoutParams(c.dp(44), WRAP))
+        addView(c.label(m.away, 13f).apply { maxLines = 1 }, LinearLayout.LayoutParams(0, WRAP, 1f).apply { rightMargin = c.dp(5) })
+        addView(logo(c, m.awayLogo))
+    }
+
+    private fun logo(c: Context, url: String) = ImageView(c).apply {
+        layoutParams = LinearLayout.LayoutParams(c.dp(18), c.dp(18))
+        if (url.isNotEmpty()) load(url)
+    }
+
+    private fun startText(ms: Long): String {
+        val now = System.currentTimeMillis()
+        val sameDay = SimpleDateFormat("yyyyMMdd", Locale.US).let { it.format(Date(ms)) == it.format(Date(now)) }
+        return SimpleDateFormat(if (sameDay) "HH:mm" else "EEE HH:mm", Locale.getDefault()).format(Date(ms))
+    }
+}
+
+/** Widget Memoria: quanta RAM è in uso. Serve a tenere d'occhio il budget di una TV da 2 GB (ADR 0001). */
+class MemoryWidget(c: Context) : GlassFrame(c) {
+    private val ring = Ring(c)
+    private val detail = c.label(sizeSp = 12f, color = Palette.TEXT_DIM)
+
+    init {
+        val box = LinearLayout(c).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(16), dp(10), dp(16), dp(10))
+            addView(ring, LinearLayout.LayoutParams(dp(48), dp(48)))
+            addView(LinearLayout(c).apply {
+                orientation = LinearLayout.VERTICAL
+                addView(c.label(c.getString(R.string.widget_memory), 14f, bold = true))
+                addView(detail, LinearLayout.LayoutParams(WRAP, WRAP).apply { topMargin = dp(3) })
+            }, LinearLayout.LayoutParams(0, WRAP, 1f).apply { leftMargin = dp(12) })
+        }
+        addView(box, FrameLayout.LayoutParams(MATCH, MATCH))
+        isFocusable = false
+    }
+
+    fun refresh() {
+        val info = ActivityManager.MemoryInfo()
+        context.getSystemService(ActivityManager::class.java)?.getMemoryInfo(info)
+        if (info.totalMem <= 0) return
+        val usedPct = (((info.totalMem - info.availMem) * 100) / info.totalMem).toInt().coerceIn(0, 100)
+        ring.percent = usedPct
+        detail.text = context.getString(R.string.memory_detail, usedPct, gb(info.totalMem - info.availMem), gb(info.totalMem))
+    }
+
+    private fun gb(bytes: Long) = String.format(Locale.getDefault(), "%.1f", bytes / 1_073_741_824.0)
+
+    private class Ring(c: Context) : View(c) {
+        var percent = 0
+            set(v) { field = v; invalidate() }
+        private val rect = RectF()
+        private val p = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeCap = Paint.Cap.ROUND }
+
+        override fun onDraw(canvas: Canvas) {
+            val w = dp(5).toFloat()
+            p.strokeWidth = w
+            rect.set(w, w, width - w, height - w)
+            p.color = 0x33FFFFFF
+            canvas.drawArc(rect, 0f, 360f, false, p)
+            p.color = if (percent > 85) Palette.LIVE else 0xFF3DDBC0.toInt()
+            canvas.drawArc(rect, -90f, 360f * percent / 100f, false, p)
+        }
+    }
+}

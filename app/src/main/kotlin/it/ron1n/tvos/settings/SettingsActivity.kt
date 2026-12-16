@@ -158,6 +158,7 @@ class SettingsActivity : Activity() {
     }
 
     private fun layoutName(id: String) = when (HomeLayouts.byId(id)) {
+        HomeLayouts.TV -> R.string.layout_tv
         HomeLayouts.WIDGET -> R.string.layout_widget
         HomeLayouts.SCENE -> R.string.layout_scene
         else -> R.string.layout_cinema

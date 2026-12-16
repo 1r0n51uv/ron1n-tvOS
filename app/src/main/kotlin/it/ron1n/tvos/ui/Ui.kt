@@ -44,6 +44,6 @@ fun View.focusScale(scale: Float = 1.08f) {
     setOnFocusChangeListener { v, has ->
         previous?.onFocusChange(v, has)
         v.animate().scaleX(if (has) scale else 1f).scaleY(if (has) scale else 1f)
-            .translationZ(if (has) v.dp(8f).toFloat() else 0f).setDuration(140).start()
+            .translationZ(if (has) v.dp(16f).toFloat() else 0f).setDuration(140).start()
     }
 }

@@ -9,6 +9,7 @@ import android.graphics.Paint
 import android.graphics.Path
 import android.graphics.Rect
 import android.graphics.RectF
+import android.view.View
 import android.view.ViewTreeObserver
 import android.widget.FrameLayout
 import it.ron1n.tvos.settings.SurfaceKind
@@ -45,7 +46,7 @@ object Surfaces {
  * Pannello con angoli arrotondati. Vetro: disegna la parte di sfondo sfocato che sta dietro di
  * sé (come `Ui.glassBackdrop` del launcher), più un velo chiaro. Scuro: pannello pieno.
  */
-open class GlassFrame(context: Context, private val radiusDp: Float = 18f) : FrameLayout(context) {
+open class GlassFrame(context: Context, private val radiusDp: Float = 22f) : FrameLayout(context) {
 
     private val path = Path()
     private val rect = RectF()
@@ -72,6 +73,11 @@ open class GlassFrame(context: Context, private val radiusDp: Float = 18f) : Fra
     init {
         setWillNotDraw(false)
         clipToOutline = false
+        // Ombra del focus: quando la view si alza (translationZ) il sistema la disegna dal contorno.
+        outlineProvider = object : android.view.ViewOutlineProvider() {
+            override fun getOutline(view: View, outline: android.graphics.Outline) =
+                outline.setRoundRect(0, 0, view.width, view.height, view.dp(radiusDp).toFloat())
+        }
     }
 
     override fun onAttachedToWindow() {
