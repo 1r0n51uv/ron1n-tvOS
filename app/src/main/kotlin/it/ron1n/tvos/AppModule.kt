@@ -1,6 +1,12 @@
 package it.ron1n.tvos
 
 import it.ron1n.tvos.apps.AppsRepository
+import it.ron1n.tvos.content.AddonRepository
+import it.ron1n.tvos.content.ContentRepository
+import it.ron1n.tvos.content.SourcesRepository
+import it.ron1n.tvos.core.content.StremioAddonClient
+import it.ron1n.tvos.core.content.TmdbClient
+import it.ron1n.tvos.plugins.PluginConfig
 import it.ron1n.tvos.settings.AppSettings
 import it.ron1n.tvos.sources.Inputs
 import it.ron1n.tvos.update.AppUpdater
@@ -12,6 +18,7 @@ import org.koin.android.ext.koin.androidContext
 import org.koin.dsl.module
 
 val appModule = module {
+    single { PluginConfig(BuildConfig.TMDB_API_KEY, BuildConfig.VERSION_NAME) }
     single { ReleaseChecker(get(), get(), BuildConfig.VERSION_NAME) }
     single { AppUpdater(androidContext(), get(), get(), get()) }
     single { AppSettings(androidContext(), get()) }
@@ -19,5 +26,10 @@ val appModule = module {
     single { Inputs(androidContext(), get()) }
     single { WeatherRepository(androidContext(), get(), get(), get()) }
     single { FootballRepository(androidContext(), get(), get(), get()) }
+    single { TmdbClient(get(), get(), BuildConfig.TMDB_API_KEY) }
+    single { StremioAddonClient(get(), get()) }
+    single { AddonRepository(androidContext(), get(), get(), get(), get()) }
+    single { SourcesRepository(get(), get()) }
+    single { ContentRepository(androidContext(), get(), get(), get()) }
     single { WallpaperRepository(androidContext(), get(), get(), get(), get()) }
 }

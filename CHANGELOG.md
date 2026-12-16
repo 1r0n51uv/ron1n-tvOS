@@ -2,6 +2,21 @@
 
 Una sezione per versione, la più nuova in alto (ADR 0011).
 
+## [Non rilasciato]
+
+Fase 2, contenuti (in corso).
+
+- Client TMDB in italiano (titoli, trame, immagini, cast, stagioni, episodi) e client del protocollo addon Stremio (manifest, catalogo, fonti), nel modulo `core`, con test.
+- Home: righe «Film in tendenza» e «Serie in tendenza» da TMDB, con copia su disco; il banner usa i titoli veri.
+- Pagina dettaglio: locandina, trama, cast, stagioni ed episodi.
+- La chiave TMDB si legge da `local.properties` o dalla variabile `TMDB_API_KEY`; senza chiave le righe restano nascoste.
+- Fonti: tutti gli addon insieme con 10 s di limite, lista che si riempie e ordinata (italiano, qualità); Riproduci ed episodi aprono le fonti.
+- Player ExoPlayer con decoder ffmpeg (DTS, TrueHD, E-AC3): audio italiano o sottotitoli italiani, ←/→ ∓10 s, scelta di audio e sottotitoli, posizione salvata.
+- Addon dal telefono: QR + pagina servita dalla TV (ADR 0030); sezione Contenuti nelle impostazioni con elenco e rimozione.
+- Plugin QuickJS compatibili Nuvio (repository PriSynx, EasyStreams…): stessi URL di ron1n-tv; fonti insieme a quelle degli addon, con intestazioni http passate al player.
+- Corretti: crash del server «dal telefono» su Android 11, righe doppie e focus che saltava nelle impostazioni, IPv4 per prima nelle connessioni.
+- Film, Serie e Cerca dalla barra: griglie popolari a pagine e ricerca su TMDB.
+
 ## [0.2.0] - 2026-12-16
 
 Fase 1, home in stile Apple TV (ADR 0028).

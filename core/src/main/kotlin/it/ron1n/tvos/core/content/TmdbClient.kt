@@ -1,0 +1,115 @@
+package it.ron1n.tvos.core.content
+
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.doubleOrNull
+import kotlinx.serialization.json.intOrNull
+import kotlinx.serialization.json.jsonArray
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
+import okhttp3.HttpUrl.Companion.toHttpUrl
+import okhttp3.OkHttpClient
+import okhttp3.Request
+import java.io.IOException
+
+/**
+ * Metadati da TMDB in italiano (ADR 0016): titoli, trame, immagini, cast, stagioni ed episodi.
+ * La chiave arriva da `local.properties` (mai in git); senza chiave il client non fa richieste.
+ */
+class TmdbClient(
+    private val http: OkHttpClient,
+    private val json: Json,
+    private val apiKey: String,
+    private val baseUrl: String = "https://api.themoviedb.org/3",
+    private val language: String = "it-IT",
+) {
+    val enabled: Boolean get() = apiKey.isNotBlank()
+
+    /**
+     * Tiene pronta la connessione (DNS, TLS) mentre la home è aperta: sulla Fire TV la prima richiesta
+     * dopo una pausa può metterci diversi secondi, e senza questo si pagherebbe aprendo un titolo.
+     */
+    suspend fun warmUp() { getJson("/configuration") }
+
+    suspend fun trending(type: MediaType): List<Title> =
+        parseList(getJson("/trending/${type.tmdb}/week"), type)
+
+    suspend fun popular(type: MediaType, page: Int = 1): List<Title> =
+        parseList(getJson("/${type.tmdb}/popular", "page" to page.toString()), type)
+
+    suspend fun search(query: String, type: MediaType): List<Title> =
+        parseList(getJson("/search/${type.tmdb}", "query" to query, "include_adult" to "false"), type)
+
+    /** Se TMDB non ha la trama in italiano, si prende quella in inglese: meglio di una pagina vuota. */
+    suspend fun detail(type: MediaType, id: Int): TitleDetail {
+        val d = parseDetail(getJson("/${type.tmdb}/$id", "append_to_response" to "credits,external_ids"), type)
+        if (d.title.overview.isNotEmpty()) return d
+        val en = runCatching { getJson("/${type.tmdb}/$id", "language" to "en-US")["overview"]?.jsonPrimitive?.contentOrNull.orEmpty() }.getOrDefault("")
+        return d.copy(title = d.title.copy(overview = en))
+    }
+
+    suspend fun episodes(tvId: Int, season: Int): List<Episode> =
+        parseEpisodes(getJson("/tv/$tvId/season/$season"))
+
+    private suspend fun getJson(path: String, vararg params: Pair<String, String>): JsonObject = withContext(Dispatchers.IO) {
+        if (!enabled) throw IOException("chiave TMDB mancante")
+        val url = (baseUrl + path).toHttpUrl().newBuilder().addQueryParameter("api_key", apiKey)
+            .setQueryParameter("language", language).apply { params.forEach { (k, v) -> setQueryParameter(k, v) } }.build()
+        http.newCall(Request.Builder().url(url).build()).execute().use { r ->
+            // Mai la chiave nei messaggi d'errore.
+            if (!r.isSuccessful) throw IOException("TMDB $path: HTTP ${r.code}")
+            json.parseToJsonElement(r.body!!.string()).jsonObject
+        }
+    }
+
+    companion object {
+        private const val IMAGES = "https://image.tmdb.org/t/p"
+        fun poster(path: String?) = if (path.isNullOrEmpty()) "" else "$IMAGES/w342$path"
+        fun backdrop(path: String?) = if (path.isNullOrEmpty()) "" else "$IMAGES/w1280$path"
+        fun still(path: String?) = if (path.isNullOrEmpty()) "" else "$IMAGES/w300$path"
+        fun photo(path: String?) = if (path.isNullOrEmpty()) "" else "$IMAGES/w185$path"
+
+        private fun JsonObject.str(k: String) = this[k]?.jsonPrimitive?.contentOrNull.orEmpty()
+        private fun JsonObject.int(k: String) = this[k]?.jsonPrimitive?.intOrNull ?: 0
+        private fun JsonObject.arr(k: String): JsonArray = (this[k] as? JsonArray) ?: JsonArray(emptyList())
+
+        /** Titoli senza locandina non entrano nelle righe: sulla TV sarebbero riquadri vuoti. */
+        fun parseList(j: JsonObject, type: MediaType): List<Title> =
+            j.arr("results").map { it.jsonObject }.mapNotNull { toTitle(it, type) }.filter { it.poster.isNotEmpty() }
+
+        fun toTitle(o: JsonObject, type: MediaType): Title? {
+            val id = o.int("id").takeIf { it > 0 } ?: return null
+            val name = o.str(if (type == MediaType.MOVIE) "title" else "name").ifEmpty { return null }
+            val date = o.str(if (type == MediaType.MOVIE) "release_date" else "first_air_date")
+            return Title(
+                id = id, type = type, name = name, year = date.take(4), overview = o.str("overview"),
+                poster = poster(o.str("poster_path")), backdrop = backdrop(o.str("backdrop_path")),
+                rating = o["vote_average"]?.jsonPrimitive?.doubleOrNull ?: 0.0,
+            )
+        }
+
+        fun parseDetail(o: JsonObject, type: MediaType): TitleDetail {
+            val title = toTitle(o, type) ?: throw IOException("titolo non valido")
+            val imdb = o.str("imdb_id").ifEmpty { (o["external_ids"] as? JsonObject)?.str("imdb_id").orEmpty() }
+            val runtime = if (type == MediaType.MOVIE) o.int("runtime")
+            else o.arr("episode_run_time").firstOrNull()?.jsonPrimitive?.intOrNull ?: 0
+            val cast = ((o["credits"] as? JsonObject)?.arr("cast") ?: JsonArray(emptyList())).map { it.jsonObject }.take(12)
+                .map { CastMember(it.str("name"), it.str("character"), photo(it.str("profile_path"))) }
+            val seasons = o.arr("seasons").map { it.jsonObject }.filter { it.int("season_number") > 0 }
+                .map { Season(it.int("season_number"), it.str("name"), it.int("episode_count")) }
+            return TitleDetail(
+                title = title, imdbId = imdb, tagline = o.str("tagline"),
+                genres = o.arr("genres").map { it.jsonObject.str("name") }.filter { it.isNotEmpty() },
+                runtimeMin = runtime, cast = cast, seasons = seasons,
+            )
+        }
+
+        fun parseEpisodes(o: JsonObject): List<Episode> = o.arr("episodes").map { it.jsonObject }.map {
+            Episode(it.int("season_number"), it.int("episode_number"), it.str("name"), it.str("overview"), still(it.str("still_path")), it.int("runtime"))
+        }
+    }
+}

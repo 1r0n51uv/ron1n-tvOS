@@ -1,3 +1,5 @@
+import java.util.Properties
+
 plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.kotlin.android)
@@ -10,6 +12,10 @@ val appVersionCode = appVersionName.split(".").map { it.toIntOrNull() ?: 0 }
     .let { (it + listOf(0, 0, 0)).take(3) }
     .let { (major, minor, patch) -> major * 10000 + minor * 100 + patch }
 
+val tmdbKey: String = System.getenv("TMDB_API_KEY")
+    ?: Properties().also { p -> rootProject.file("local.properties").takeIf { it.exists() }?.inputStream()?.use { p.load(it) } }
+        .getProperty("TMDB_API_KEY", "")
+
 android {
     namespace = "it.ron1n.tvos"
     compileSdk = 36
@@ -21,7 +27,10 @@ android {
         versionCode = appVersionCode
         versionName = appVersionName
         // Solo 32 bit (ADR 0001): la TV di riferimento non ha ABI a 64 bit.
-        ndk { abiFilters += "armeabi-v7a" }
+        // Per provare sull'emulatore x86: -PemuAbi=x86 aggiunge quella ABI (la release resta a 32 bit ARM).
+        ndk { abiFilters += listOfNotNull("armeabi-v7a", findProperty("emuAbi") as String?) }
+        // Chiave TMDB (ADR 0016): da local.properties o dalla variabile TMDB_API_KEY (CI); mai in git.
+        buildConfigField("String", "TMDB_API_KEY", "\"$tmdbKey\"")
     }
 
     // Una sola chiave per sempre (ADR 0011): file e password arrivano da variabili d'ambiente.
@@ -65,6 +74,16 @@ dependencies {
     implementation(libs.datastore.preferences)
     implementation(libs.coil)
     implementation(libs.coil.network.okhttp)
+    implementation(libs.zxing.core)
+    implementation(files("libs/quickjs-kt-android-1.0.5-nuvio.aar"))
+    implementation(libs.media3.exoplayer)
+    implementation(libs.media3.exoplayer.hls)
+    implementation(libs.media3.exoplayer.dash)
+    implementation(libs.media3.datasource.okhttp)
+    implementation(libs.media3.decoder)
+    implementation(libs.media3.ui)
+    // Decoder audio ffmpeg già compilato (ADR 0019): DTS, TrueHD, AC3, E-AC3.
+    implementation(files("libs/lib-decoder-ffmpeg-release.aar"))
     testImplementation(libs.junit)
     testImplementation(libs.koin.test)
     testImplementation(libs.koin.test.junit4)

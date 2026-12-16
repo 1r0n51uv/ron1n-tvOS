@@ -96,12 +96,12 @@ class HomeChrome(c: Context, private val actions: HomeActions, private val onHom
         val soon = { actions.comingSoon() }
         homeItem = item(c, R.drawable.ic_home, R.string.nav_home, selected = true) { onHome() }
         bar.addView(homeItem)
-        bar.addView(item(c, R.drawable.ic_movie, R.string.nav_movies) { soon() })
-        bar.addView(item(c, R.drawable.ic_tv, R.string.nav_series) { soon() })
+        bar.addView(item(c, R.drawable.ic_movie, R.string.nav_movies) { actions.openCatalog(it.ron1n.tvos.core.content.MediaType.MOVIE) })
+        bar.addView(item(c, R.drawable.ic_tv, R.string.nav_series) { actions.openCatalog(it.ron1n.tvos.core.content.MediaType.SERIES) })
         bar.addView(item(c, R.drawable.ic_live_tv, R.string.nav_tv) { soon() })
         bar.addView(item(c, R.drawable.ic_sport, R.string.nav_sport) { soon() })
         bar.addView(item(c, R.drawable.ic_calendar, R.string.nav_calendar) { soon() })
-        bar.addView(item(c, R.drawable.ic_search, R.string.nav_search) { soon() })
+        bar.addView(item(c, R.drawable.ic_search, R.string.nav_search) { actions.openSearch() })
         bar.addView(item(c, R.drawable.ic_apps, R.string.nav_apps) { actions.openAllApps() })
         bar.addView(View(c), LinearLayout.LayoutParams(0, 0, 1f))
         bar.addView(item(c, R.drawable.ic_settings, R.string.settings) { actions.openSettings() })

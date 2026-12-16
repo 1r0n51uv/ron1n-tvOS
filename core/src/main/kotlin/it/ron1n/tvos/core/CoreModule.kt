@@ -3,6 +3,7 @@ package it.ron1n.tvos.core
 import android.util.Log
 import it.ron1n.tvos.core.device.DeviceProfileReader
 import it.ron1n.tvos.core.log.RotatingLog
+import it.ron1n.tvos.core.net.IPv4FirstDns
 import kotlinx.serialization.json.Json
 import okhttp3.OkHttpClient
 import org.koin.android.ext.koin.androidContext
@@ -15,6 +16,8 @@ val coreModule = module {
     single { RotatingLog(File(androidContext().filesDir, "logs"), echo = { Log.i("ron1n", it) }) }
     single {
         OkHttpClient.Builder()
+            // IPv4 per prima: sulla Fire TV un IPv6 che non risponde faceva aspettare 5-10 s a ogni nuova connessione.
+            .dns(IPv4FirstDns())
             .connectTimeout(10, TimeUnit.SECONDS)
             .readTimeout(15, TimeUnit.SECONDS)
             .build()

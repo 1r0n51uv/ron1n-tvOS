@@ -1,0 +1,168 @@
+package it.ron1n.tvos.plugins
+
+import it.ron1n.tvos.core.content.AddonStream
+import it.ron1n.tvos.core.log.RotatingLog
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.channels.awaitClose
+import kotlinx.coroutines.channels.trySendBlocking
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.callbackFlow
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.builtins.ListSerializer
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.jsonArray
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
+import kotlinx.serialization.json.booleanOrNull
+import okhttp3.OkHttpClient
+import okhttp3.Request
+import java.io.File
+import java.io.IOException
+import java.security.MessageDigest
+
+/** Un plugin di un repository (voce `scrapers` del manifest, formato Nuvio). */
+@Serializable
+data class ScraperInfo(
+    val id: String,
+    val name: String,
+    val version: String = "",
+    val filename: String,
+    val supportedTypes: List<String> = emptyList(),
+    val enabled: Boolean = true,
+)
+
+@Serializable
+data class PluginRepo(val url: String, val name: String, val scrapers: List<ScraperInfo>)
+
+/**
+ * Repository di plugin e loro esecuzione (ADR 0017): stesso formato di Nuvio, quindi gli URL di
+ * ron1n-tv funzionano uguali. Il codice dei plugin si scarica una volta e si tiene su disco.
+ * Ogni plugin gira con un limite di tempo: uno lento o rotto non blocca gli altri.
+ */
+class PluginManager(
+    filesDir: File,
+    private val http: OkHttpClient,
+    private val runtime: PluginRuntime,
+    private val json: Json,
+    private val log: RotatingLog,
+    private val timeoutMs: Long = 20_000,
+) {
+    private val dir = File(filesDir, "plugins").apply { mkdirs() }
+    private val reposFile = File(dir, "repos.json")
+    @Volatile private var repos: List<PluginRepo> = readRepos()
+
+    fun repos(): List<PluginRepo> = repos
+
+    /** Se [url] è un manifest di repository di plugin (ha `scrapers`) lo aggiunge; altrimenti fallisce. */
+    suspend fun addRepo(url: String): Result<PluginRepo> = runCatching {
+        val clean = url.trim()
+        val repo = withContext(Dispatchers.IO) { parseManifest(clean, get(clean)) }
+        repos = repos.filterNot { it.url == repo.url } + repo
+        writeRepos()
+        repo
+    }
+
+    fun removeRepo(url: String) {
+        repos = repos.filterNot { it.url == url }
+        writeRepos()
+    }
+
+    /** Ricarica l'elenco dei plugin di ogni repository (nuove versioni, nuovi plugin). */
+    suspend fun refresh() {
+        val fresh = repos.map { r -> runCatching { withContext(Dispatchers.IO) { parseManifest(r.url, get(r.url)) } }.getOrDefault(r) }
+        repos = fresh
+        writeRepos()
+    }
+
+    fun scrapers(): List<Pair<PluginRepo, ScraperInfo>> = repos.flatMap { r -> r.scrapers.filter { it.enabled }.map { r to it } }
+
+    /**
+     * Le fonti dei plugin per un film o un episodio; la lista cresce man mano che rispondono.
+     * [mediaType] è `movie` o `tv`; [tmdbId] è l'identificativo TMDB.
+     */
+    fun streams(mediaType: String, tmdbId: String, season: Int?, episode: Int?): Flow<List<AddonStream>> = callbackFlow {
+        val wantSeries = mediaType == "tv"
+        val todo = scrapers().filter { (_, s) ->
+            s.supportedTypes.isEmpty() || s.supportedTypes.any { t -> if (wantSeries) t == "series" || t == "tv" else t == "movie" }
+        }
+        val all = mutableListOf<AddonStream>()
+        if (todo.isEmpty()) { trySendBlocking(emptyList()); close(); return@callbackFlow }
+        val lock = Any()
+        val jobs = todo.map { (repo, scraper) ->
+            launch(Dispatchers.IO) {
+                val found = withTimeoutOrNull(timeoutMs) { runCatching { run(repo, scraper, mediaType, tmdbId, season, episode) }.onFailure { log.w(TAG, "${scraper.name}: ${it.message}") }.getOrDefault(emptyList()) } ?: emptyList()
+                log.i(TAG, "${scraper.name}: ${found.size} fonti")
+                val snapshot = synchronized(lock) { all += found; all.toList() }
+                trySendBlocking(snapshot)
+            }
+        }
+        launch { jobs.forEach { it.join() }; close() }
+        awaitClose { jobs.forEach { it.cancel() } }
+    }
+
+    private suspend fun run(repo: PluginRepo, s: ScraperInfo, mediaType: String, tmdbId: String, season: Int?, episode: Int?): List<AddonStream> {
+        val code = code(repo, s)
+        // Come in Nuvio: un plugin che dichiara `series` riceve `series` per gli episodi.
+        val type = if (mediaType == "tv" && season != null && episode != null && s.supportedTypes.any { it.equals("series", true) }) "series" else mediaType
+        return runtime.executePlugin(code, tmdbId, type, season, episode, s.id).map { r ->
+            AddonStream(
+                addon = s.name,
+                name = r.provider?.takeIf { it.isNotBlank() } ?: r.name?.takeIf { it.isNotBlank() } ?: s.name,
+                title = listOfNotNull(r.title.takeIf { it != "Unknown" }, r.quality, r.language, r.size).distinct().joinToString(" · "),
+                url = r.url, infoHash = r.infoHash.orEmpty(), headers = r.headers.orEmpty(),
+                subtitleUrls = r.subtitles.map { it.url },
+            )
+        }
+    }
+
+    /** Il codice JS di un plugin: dal disco se c'è già per questa versione, altrimenti lo scarica. */
+    private fun code(repo: PluginRepo, s: ScraperInfo): String {
+        val f = File(dir, "js/" + sha(repo.url + "|" + s.filename + "|" + s.version) + ".js")
+        if (f.exists()) return f.readText()
+        val url = if (s.filename.startsWith("http")) s.filename else repo.url.substringBeforeLast("/") + "/" + s.filename.trimStart('/')
+        val text = get(url)
+        f.parentFile?.mkdirs()
+        f.writeText(text)
+        return text
+    }
+
+    private fun get(url: String): String {
+        http.newCall(Request.Builder().url(url).header("User-Agent", "ron1n-tvOS").build()).execute().use { r ->
+            if (!r.isSuccessful) throw IOException("HTTP ${r.code}")
+            return r.body!!.string()
+        }
+    }
+
+    private fun readRepos(): List<PluginRepo> =
+        runCatching { json.decodeFromString(ListSerializer(PluginRepo.serializer()), reposFile.readText()) }.getOrDefault(emptyList())
+
+    private fun writeRepos() { runCatching { reposFile.writeText(json.encodeToString(ListSerializer(PluginRepo.serializer()), repos)) } }
+
+    companion object {
+        private const val TAG = "Plugin"
+
+        fun sha(s: String) = MessageDigest.getInstance("SHA-1").digest(s.toByteArray()).joinToString("") { "%02x".format(it) }.take(16)
+
+        /** Il manifest di un repository: `name` e `scrapers[]` con `id`, `name`, `filename`, `supportedTypes`, `enabled`. */
+        fun parseManifest(url: String, text: String): PluginRepo {
+            val o = Json.parseToJsonElement(text) as? JsonObject ?: throw IOException("manifest non valido")
+            val scrapers = (o["scrapers"] as? JsonArray ?: throw IOException("non è un repository di plugin")).map { it.jsonObject }.mapNotNull { e ->
+                val id = e["id"]?.jsonPrimitive?.contentOrNull ?: return@mapNotNull null
+                val file = e["filename"]?.jsonPrimitive?.contentOrNull ?: return@mapNotNull null
+                ScraperInfo(
+                    id = id, name = e["name"]?.jsonPrimitive?.contentOrNull ?: id, version = e["version"]?.jsonPrimitive?.contentOrNull.orEmpty(),
+                    filename = file, supportedTypes = (e["supportedTypes"] as? JsonArray)?.map { it.jsonPrimitive.content }.orEmpty(),
+                    enabled = e["enabled"]?.jsonPrimitive?.booleanOrNull ?: true,
+                )
+            }
+            return PluginRepo(url, o["name"]?.jsonPrimitive?.contentOrNull ?: url.substringAfter("//").substringBefore('/'), scrapers)
+        }
+    }
+}

@@ -64,6 +64,27 @@
             android:screenOrientation="landscape" />
 
         <activity
+            android:name=".content.DetailActivity"
+            android:exported="false"
+            android:screenOrientation="landscape" />
+
+        <activity android:name=".content.CatalogActivity" android:exported="false" android:screenOrientation="landscape" />
+        <activity android:name=".content.SearchActivity" android:exported="false" android:screenOrientation="landscape"
+            android:windowSoftInputMode="adjustResize" />
+
+        <activity
+            android:name=".content.SourcesActivity"
+            android:exported="false"
+            android:screenOrientation="landscape" />
+
+        <activity
+            android:name=".player.PlayerActivity"
+            android:exported="false"
+            android:configChanges="orientation|screenSize|keyboardHidden|smallestScreenSize|screenLayout|density"
+            android:launchMode="singleTop"
+            android:screenOrientation="landscape" />
+
+        <activity
             android:name=".settings.SettingsActivity"
             android:exported="false"
             android:screenOrientation="landscape" />

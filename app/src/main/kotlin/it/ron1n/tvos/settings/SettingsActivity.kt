@@ -24,7 +24,12 @@ import android.widget.Toast
 import it.ron1n.tvos.AppLocale
 import it.ron1n.tvos.BuildConfig
 import it.ron1n.tvos.R
+import it.ron1n.tvos.content.AddonRepository
+import it.ron1n.tvos.content.SourcesRepository
+import it.ron1n.tvos.plugins.PluginManager
 import it.ron1n.tvos.core.device.DeviceProfile
+import it.ron1n.tvos.core.server.HttpResponse
+import it.ron1n.tvos.phone.PhoneLink
 import it.ron1n.tvos.firetv.HomeFixService
 import it.ron1n.tvos.home.HomeLayouts
 import it.ron1n.tvos.ui.GlassFrame
@@ -52,6 +57,7 @@ class SettingsActivity : Activity() {
     private enum class Section(val title: Int, val icon: Int) {
         LOOK(R.string.sec_look, R.drawable.ic_home),
         GLASS(R.string.sec_glass, R.drawable.ic_explore),
+        CONTENT(R.string.sec_content, R.drawable.ic_movie),
         WIDGETS(R.string.sec_widgets, R.drawable.ic_apps),
         SYSTEM(R.string.sec_system, R.drawable.ic_settings),
         ABOUT(R.string.sec_about, R.drawable.ic_library),
@@ -61,6 +67,9 @@ class SettingsActivity : Activity() {
     private val wallpapers: WallpaperRepository by inject()
     private val weather: WeatherRepository by inject()
     private val profile: DeviceProfile by inject()
+    private val addonRepo: AddonRepository by inject()
+    private val sourcesRepo: SourcesRepository by inject()
+    private val pluginMgr: PluginManager by inject()
     private val scope = MainScope()
     private lateinit var content: LinearLayout
     private lateinit var pane: ScrollView
@@ -167,7 +176,8 @@ class SettingsActivity : Activity() {
         v.setOnFocusChangeListener { x, has ->
             prev?.onFocusChange(x, has)
             // Come nel launcher: basta passarci sopra per vedere la sezione.
-            if (has && current != sec) { current = sec; render() }
+            // Mentre si ridisegna il focus può finire per caso sulla prima sezione: non deve cambiare pagina.
+            if (has && current != sec && !rendering) { current = sec; render() }
             sectionViews.forEach { (k, view) -> if (view !== x) view.background = GradientDrawable().apply { cornerRadius = dp(14f).toFloat(); setColor(if (k == this@SettingsActivity.current) 0x26FFFFFF else 0) } }
             paint(has)
         }
@@ -222,15 +232,27 @@ class SettingsActivity : Activity() {
 
     // ------------------------------------------------------------------ secondo livello: opzioni
 
+    private var rendering = false
+    /** L'ultima riga delle opzioni che ha avuto il focus. */
+    private var paneTag: Any? = null
+
     private fun render() {
-        if (!::content.isInitialized) return
-        val focusedTag = currentFocus?.takeIf { it.isInside(content) }?.tag
+        if (!::content.isInitialized || rendering) return
+        // Ridisegnare toglie il focus e può far scattare un altro render: senza questa guardia le righe uscivano doppie.
+        rendering = true
+        try { renderNow() } finally { rendering = false }
+    }
+
+    private fun renderNow() {
+        // Con una finestra aperta sopra (QR, dialogo) l'Activity non ha focus: si torna alla riga di prima, non alla prima voce.
+        val focusedTag = currentFocus?.takeIf { it.isInside(content) }?.tag ?: if (currentFocus == null) paneTag else null
         val s = settings.current
         content.removeAllViews()
         content.addView(label(getString(current.title), 30f, bold = true), LinearLayout.LayoutParams(WRAP, WRAP).apply { bottomMargin = dp(14); leftMargin = dp(6) })
         when (current) {
             Section.LOOK -> look(s)
             Section.GLASS -> glass(s)
+            Section.CONTENT -> contentSection()
             Section.WIDGETS -> {
                 item("city", R.string.set_city, s.weatherPlace?.name ?: getString(R.string.city_auto)) { chooseCity() }
                 item("teams", R.string.set_teams, s.footballTeams.joinToString(", ")) { editTeams() }
@@ -260,6 +282,46 @@ class SettingsActivity : Activity() {
             val id = HomeLayouts.byId(s.layout).id
             settings.edit { it.copy(rows = it.rows - id) }
             Toast.makeText(this, R.string.rows_reset_done, Toast.LENGTH_SHORT).show()
+        }
+    }
+
+    /** Addon: aggiunta dal telefono o dall'indirizzo, elenco con rimozione (ADR 0016, 0030). */
+    private fun contentSection() {
+        item("addonPhone", R.string.set_add_addon_phone, "") {
+            PhoneLink.show(this, R.string.set_add_addon_phone, R.string.phone_hint) { req ->
+                if (req.method == "POST" && req.path == "/addon") {
+                    val r = kotlinx.coroutines.runBlocking { sourcesRepo.add(req.form["value"].orEmpty()) }
+                    runOnUiThread { render() }
+                    r.fold(
+                        { HttpResponse(body = PhoneLink.page(getString(R.string.addon_page_title), getString(R.string.addon_page_label), "/addon", getString(R.string.addon_added, it))) to true },
+                        { HttpResponse(body = PhoneLink.page(getString(R.string.addon_page_title), getString(R.string.addon_page_label), "/addon", getString(R.string.addon_failed))) to false },
+                    )
+                } else HttpResponse(body = PhoneLink.page(getString(R.string.addon_page_title), getString(R.string.addon_page_label), "/addon")) to false
+            }
+        }
+        item("addonUrl", R.string.set_add_addon_url, "") {
+            editText(R.string.set_add_addon_url, "", hint = R.string.addon_page_label) { url ->
+                scope.launch {
+                    sourcesRepo.add(url)
+                        .onSuccess { Toast.makeText(this@SettingsActivity, getString(R.string.addon_added, it), Toast.LENGTH_SHORT).show(); render() }
+                        .onFailure { Toast.makeText(this@SettingsActivity, R.string.addon_failed, Toast.LENGTH_LONG).show() }
+                }
+            }
+        }
+        pluginMgr.repos().forEach { repo ->
+            item("repo:${repo.url}", R.string.plugin_row, "${repo.name} · ${repo.scrapers.size}") {
+                AlertDialog.Builder(this).setMessage(getString(R.string.set_addon_remove, repo.name))
+                    .setPositiveButton(R.string.remove) { _, _ -> pluginMgr.removeRepo(repo.url); render() }.setNegativeButton(android.R.string.cancel, null).show()
+            }
+        }
+        // Solo se arriva qualcosa di nuovo si ridisegna: un render a ogni render faceva un ciclo infinito che toglieva il focus.
+        scope.launch { if (addonRepo.refresh()) render() }
+        addonRepo.installed().forEach { m ->
+            val default = addonRepo.isDefault(m.baseUrl)
+            item("addon:${m.id}", R.string.addon_row, listOfNotNull(m.name, m.version.ifEmpty { null }, if (default) getString(R.string.addon_default) else null).joinToString(" · ")) {
+                if (!default) AlertDialog.Builder(this).setMessage(getString(R.string.set_addon_remove, m.name))
+                    .setPositiveButton(R.string.remove) { _, _ -> addonRepo.remove(m.baseUrl); render() }.setNegativeButton(android.R.string.cancel, null).show()
+            }
         }
     }
 
@@ -311,6 +373,8 @@ class SettingsActivity : Activity() {
         row.addView(line)
         row.contentDescription = if (value.isEmpty()) getString(title) else "${getString(title)}: $value"
         row.focusScale(1.02f)
+        val prev = row.onFocusChangeListener
+        row.setOnFocusChangeListener { v, has -> prev?.onFocusChange(v, has); if (has) paneTag = v.tag }
         row.setOnClickListener { onClick() }
         content.addView(row, LinearLayout.LayoutParams(MATCH, WRAP).apply { bottomMargin = dp(8) })
     }

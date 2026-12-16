@@ -1,0 +1,41 @@
+package it.ron1n.tvos.content
+
+import it.ron1n.tvos.core.content.AddonStream
+import it.ron1n.tvos.core.content.MediaType
+import it.ron1n.tvos.plugins.PluginManager
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.channelFlow
+import kotlinx.coroutines.launch
+
+/**
+ * Le fonti di un titolo da tutte le parti (ADR 0018): addon Stremio e plugin insieme, nella
+ * stessa lista che si riempie man mano.
+ */
+class SourcesRepository(private val addons: AddonRepository, private val plugins: PluginManager) {
+
+    /** Aggiunge un indirizzo: se è un repository di plugin come tale, altrimenti come addon Stremio. */
+    suspend fun add(url: String): Result<String> {
+        val repo = plugins.addRepo(url)
+        if (repo.isSuccess) return Result.success(repo.getOrThrow().name)
+        return addons.add(url).map { it.name }
+    }
+
+    fun remove(url: String) { addons.remove(url); plugins.removeRepo(url) }
+
+    /**
+     * [videoId] è per gli addon (`tt123` o `tt123:1:2`); [tmdbId], [season] ed [episode] per i plugin.
+     */
+    fun streams(type: MediaType, videoId: String, tmdbId: Int, season: Int?, episode: Int?): Flow<List<AddonStream>> = channelFlow {
+        val parts = arrayOf(emptyList<AddonStream>(), emptyList<AddonStream>())
+        val lock = Any()
+        fun publish(i: Int, list: List<AddonStream>) {
+            val merged = synchronized(lock) { parts[i] = list; parts.flatMap { it } }
+            trySend(merged)
+        }
+        val a = launch { if (videoId.isNotEmpty()) addons.streams(type, videoId).collect { publish(0, it) } }
+        val p = launch {
+            if (tmdbId > 0) plugins.streams(if (type == MediaType.MOVIE) "movie" else "tv", tmdbId.toString(), season, episode).collect { publish(1, it) }
+        }
+        a.join(); p.join()
+    }
+}

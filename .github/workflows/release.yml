@@ -33,6 +33,8 @@ jobs:
           RON1N_STORE_PASSWORD: ${{ secrets.RELEASE_STORE_PASSWORD }}
           RON1N_KEY_ALIAS: ${{ secrets.RELEASE_KEY_ALIAS }}
           RON1N_KEY_PASSWORD: ${{ secrets.RELEASE_KEY_PASSWORD }}
+          # Chiave TMDB (ADR 0016): se il secret manca la build esce senza film e serie in home.
+          TMDB_API_KEY: ${{ secrets.TMDB_API_KEY }}
         run: |
           VERSION="${GITHUB_REF_NAME#v}"
           ./gradlew test :app:assembleRelease -PversionName="$VERSION" --console=plain

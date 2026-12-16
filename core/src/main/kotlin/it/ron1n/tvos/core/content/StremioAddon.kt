@@ -1,0 +1,119 @@
+package it.ron1n.tvos.core.content
+
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.jsonArray
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
+import okhttp3.OkHttpClient
+import okhttp3.Request
+import java.io.IOException
+
+@Serializable
+data class AddonCatalog(val type: String, val id: String, val name: String = "")
+
+/** Il `manifest.json` di un addon. [baseUrl] è l'indirizzo dell'addon senza `/manifest.json`. */
+@Serializable
+data class AddonManifest(
+    val baseUrl: String,
+    val id: String,
+    val name: String,
+    val version: String = "",
+    val types: List<String> = emptyList(),
+    val resources: List<String> = emptyList(),
+    val catalogs: List<AddonCatalog> = emptyList(),
+) {
+    fun provides(resource: String) = resource in resources
+}
+
+/** Un elemento di catalogo di un addon (id di solito IMDb, es. `tt0068646`). */
+data class AddonItem(val id: String, val type: MediaType, val name: String, val poster: String, val background: String, val year: String)
+
+/** Una fonte restituita da `/stream/`. Può essere un indirizzo diretto o un torrent (`infoHash`). */
+data class AddonStream(
+    val addon: String,
+    val name: String,
+    val title: String,
+    val url: String = "",
+    val infoHash: String = "",
+    val fileIdx: Int? = null,
+    /** Intestazioni http che la fonte vuole per essere letta (es. Referer); i plugin le usano spesso. */
+    val headers: Map<String, String> = emptyMap(),
+    /** Per i sottotitoli e il ritardo audio dei plugin (futuro); per ora solo l'indirizzo. */
+    val subtitleUrls: List<String> = emptyList(),
+)
+
+/**
+ * Protocollo addon Stremio (ADR 0016): `manifest.json`, `catalog`, `meta`, `stream`.
+ * Funziona con qualunque addon, senza l'app Stremio.
+ */
+class StremioAddonClient(private val http: OkHttpClient, private val json: Json) {
+
+    suspend fun manifest(url: String): AddonManifest {
+        val base = normalize(url)
+        return parseManifest(get("$base/manifest.json"), base)
+    }
+
+    suspend fun catalog(addon: AddonManifest, type: String, id: String, extra: String = ""): List<AddonItem> =
+        parseCatalog(get("${addon.baseUrl}/catalog/$type/$id${if (extra.isEmpty()) "" else "/$extra"}.json"))
+
+    /** Le fonti di un titolo; [videoId] è `tt123` per un film e `tt123:1:2` per un episodio. */
+    suspend fun streams(addon: AddonManifest, type: MediaType, videoId: String): List<AddonStream> =
+        parseStreams(get("${addon.baseUrl}/stream/${type.stremio}/$videoId.json"), addon.name)
+
+    private suspend fun get(url: String): JsonObject = withContext(Dispatchers.IO) {
+        http.newCall(Request.Builder().url(url).header("User-Agent", "ron1n-tvOS").build()).execute().use { r ->
+            if (!r.isSuccessful) throw IOException("addon: HTTP ${r.code}")
+            json.parseToJsonElement(r.body!!.string()).jsonObject
+        }
+    }
+
+    private fun parseManifest(o: JsonObject, base: String) = Companion.parseManifest(o, base)
+    private fun parseCatalog(o: JsonObject) = Companion.parseCatalog(o)
+    private fun parseStreams(o: JsonObject, addon: String) = Companion.parseStreams(o, addon)
+
+    companion object {
+        /** Accetta `stremio://…`, `https://…/manifest.json` e l'indirizzo base. */
+        fun normalize(url: String): String =
+            url.trim().replaceFirst("stremio://", "https://").removeSuffix("/manifest.json").trimEnd('/')
+
+        private fun JsonObject.str(k: String) = this[k]?.jsonPrimitive?.contentOrNull.orEmpty()
+        private fun JsonObject.arr(k: String): JsonArray = (this[k] as? JsonArray) ?: JsonArray(emptyList())
+
+        /** `resources` può essere una lista di nomi o di oggetti `{name, types}`. */
+        private fun resourceName(e: JsonElement) = if (e is JsonPrimitive) e.content else e.jsonObject.str("name")
+
+        fun parseManifest(o: JsonObject, base: String): AddonManifest = AddonManifest(
+            baseUrl = base,
+            id = o.str("id").ifEmpty { throw IOException("manifest senza id") },
+            name = o.str("name").ifEmpty { o.str("id") },
+            version = o.str("version"),
+            types = o.arr("types").map { it.jsonPrimitive.content },
+            resources = o.arr("resources").map(::resourceName),
+            catalogs = o.arr("catalogs").map { it.jsonObject }.map { AddonCatalog(it.str("type"), it.str("id"), it.str("name")) },
+        )
+
+        fun parseCatalog(o: JsonObject): List<AddonItem> = o.arr("metas").map { it.jsonObject }.mapNotNull {
+            val type = MediaType.fromStremio(it.str("type")) ?: return@mapNotNull null
+            val id = it.str("id").ifEmpty { return@mapNotNull null }
+            AddonItem(id, type, it.str("name"), it.str("poster"), it.str("background"), it.str("releaseInfo").take(4))
+        }
+
+        fun parseStreams(o: JsonObject, addon: String): List<AddonStream> = o.arr("streams").map { it.jsonObject }.mapNotNull {
+            val url = it.str("url")
+            val hash = it.str("infoHash")
+            if (url.isEmpty() && hash.isEmpty()) return@mapNotNull null
+            AddonStream(
+                addon = addon, name = it.str("name").ifEmpty { addon }, title = it.str("title").ifEmpty { it.str("description") },
+                url = url, infoHash = hash, fileIdx = it["fileIdx"]?.jsonPrimitive?.contentOrNull?.toIntOrNull(),
+            )
+        }
+    }
+}

@@ -2,6 +2,7 @@
 plugins {
     alias(libs.plugins.android.library)
     alias(libs.plugins.kotlin.android)
+    alias(libs.plugins.kotlin.serialization)
 }
 
 android {
@@ -19,4 +20,12 @@ kotlin { jvmToolchain(17) }
 dependencies {
     implementation(project(":core"))
     implementation(libs.koin.android)
+    implementation(libs.jsoup)
+    implementation(libs.gson)
+    // Libreria JS caricata nei plugin (come `require("crypto-js")`); la legge il runtime dal classpath.
+    implementation(libs.crypto.js)
+    // Motore QuickJS (fork Nuvio): un AAR locale non si può incorporare in una libreria, quindi qui
+    // serve solo per compilare e a includerlo è l'app.
+    compileOnly(files("../app/libs/quickjs-kt-android-1.0.5-nuvio.aar"))
+    testImplementation(libs.junit)
 }

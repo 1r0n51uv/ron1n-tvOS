@@ -1,0 +1,55 @@
+package it.ron1n.tvos.core.content
+
+import kotlinx.serialization.Serializable
+
+/** Film o serie. Gli addon Stremio dicono `movie` e `series` (ADR 0016). */
+@Serializable
+enum class MediaType(val stremio: String, val tmdb: String) {
+    MOVIE("movie", "movie"),
+    SERIES("series", "tv");
+
+    companion object {
+        fun fromStremio(s: String) = entries.firstOrNull { it.stremio == s }
+    }
+}
+
+/** Un titolo nelle righe e nel banner. [id] è l'identificativo TMDB; [imdbId] c'è solo nei dettagli. */
+@Serializable
+data class Title(
+    val id: Int,
+    val type: MediaType,
+    val name: String,
+    val year: String = "",
+    val overview: String = "",
+    val poster: String = "",
+    val backdrop: String = "",
+    val rating: Double = 0.0,
+)
+
+@Serializable
+data class CastMember(val name: String, val role: String = "", val photo: String = "")
+
+@Serializable
+data class Episode(
+    val season: Int,
+    val number: Int,
+    val name: String,
+    val overview: String = "",
+    val still: String = "",
+    val runtimeMin: Int = 0,
+)
+
+@Serializable
+data class Season(val number: Int, val name: String, val episodeCount: Int = 0)
+
+/** Tutto quello che la pagina dettaglio mostra. Gli episodi di una stagione si chiedono a parte. */
+@Serializable
+data class TitleDetail(
+    val title: Title,
+    val imdbId: String = "",
+    val tagline: String = "",
+    val genres: List<String> = emptyList(),
+    val runtimeMin: Int = 0,
+    val cast: List<CastMember> = emptyList(),
+    val seasons: List<Season> = emptyList(),
+)

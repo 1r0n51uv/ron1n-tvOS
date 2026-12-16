@@ -27,7 +27,7 @@ class KoinGraphTest {
                 kotlin.jvm.functions.Function0::class, kotlin.jvm.functions.Function1::class,
                 DeviceType::class, VideoSupport::class, AudioSupport::class,
                 OkHttpClient.Builder::class, JsonConfiguration::class, SerializersModule::class,
-                Json::class,
+                Json::class, it.ron1n.tvos.plugins.PluginRuntime::class,
             ),
         )
     }
