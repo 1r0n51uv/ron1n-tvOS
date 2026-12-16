@@ -58,6 +58,7 @@ class SettingsActivity : Activity() {
         LOOK(R.string.sec_look, R.drawable.ic_home),
         GLASS(R.string.sec_glass, R.drawable.ic_explore),
         CONTENT(R.string.sec_content, R.drawable.ic_movie),
+        PLAYER(R.string.sec_player, R.drawable.ic_tv),
         IPTV(R.string.sec_iptv, R.drawable.ic_live_tv),
         WIDGETS(R.string.sec_widgets, R.drawable.ic_apps),
         SYSTEM(R.string.sec_system, R.drawable.ic_settings),
@@ -72,6 +73,8 @@ class SettingsActivity : Activity() {
     private val sourcesRepo: SourcesRepository by inject()
     private val pluginMgr: PluginManager by inject()
     private val iptvRepo: it.ron1n.tvos.iptv.IptvRepository by inject()
+    private val sync: SyncRepository by inject()
+    private val appLog: it.ron1n.tvos.core.log.RotatingLog by inject()
     private val scope = MainScope()
     private lateinit var content: LinearLayout
     private lateinit var pane: ScrollView
@@ -255,6 +258,10 @@ class SettingsActivity : Activity() {
             Section.LOOK -> look(s)
             Section.GLASS -> glass(s)
             Section.CONTENT -> contentSection()
+            Section.PLAYER -> {
+                item("autoSkip", R.string.set_auto_skip, getString(if (s.autoSkip) R.string.on else R.string.off)) { settings.edit { it.copy(autoSkip = !it.autoSkip) } }
+                item("autoNext", R.string.set_auto_next, getString(if (s.autoNext) R.string.on else R.string.off)) { settings.edit { it.copy(autoNext = !it.autoNext) } }
+            }
             Section.IPTV -> iptvSection()
             Section.WIDGETS -> {
                 item("city", R.string.set_city, s.weatherPlace?.name ?: getString(R.string.city_auto)) { chooseCity() }
@@ -374,7 +381,22 @@ class SettingsActivity : Activity() {
         item("glassReset", R.string.glass_reset, "") { settings.edit { it.copy(glass = GlassPrefs()) } }
     }
 
+    private fun backupRows() {
+        item("backup", R.string.set_backup, "") {
+            PhoneLink.show(this, R.string.set_backup, R.string.phone_hint) { req ->
+                fun page(msg: String = "") = HttpResponse(body = PhoneLink.backupPage(getString(R.string.set_backup), msg))
+                when {
+                    req.method == "GET" && req.path == "/sync.json" -> HttpResponse(body = sync.export(), contentType = "application/json; charset=utf-8") to false
+                    req.method == "GET" && req.path == "/log.txt" -> HttpResponse(body = appLog.read(), contentType = "text/plain; charset=utf-8") to false
+                    req.method == "POST" && req.path == "/import" -> { val n = sync.import(req.form["value"].orEmpty()); runOnUiThread { render() }; page(getString(R.string.sync_done, n)) to false }
+                    else -> page() to false
+                }
+            }
+        }
+    }
+
     private fun system(s: Settings) {
+        backupRows()
         if (profile.isFireTv) {
             val status = when {
                 !s.homeFix -> getString(R.string.off)

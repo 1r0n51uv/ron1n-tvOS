@@ -54,7 +54,7 @@ class PlayerActivity : Activity() {
 
     private val http: OkHttpClient by inject()
     private val log: RotatingLog by inject()
-    private val positions: PlaybackPositions by lazy { PlaybackPositions(this) }
+    private val positions: PlaybackPositions by inject()
     private val scope = MainScope()
     private var player: ExoPlayer? = null
     private lateinit var surface: SurfaceView
@@ -70,6 +70,7 @@ class PlayerActivity : Activity() {
     private var autoSubsDone = false
     private val live get() = intent.getBooleanExtra(EXTRA_LIVE, false)
     private val iptv: it.ron1n.tvos.iptv.IptvRepository by inject()
+    private val prefs: it.ron1n.tvos.settings.AppSettings by inject()
     private var zapped = false
     private val addons: it.ron1n.tvos.content.AddonRepository by inject()
     private val sources: it.ron1n.tvos.content.SourcesRepository by inject()
@@ -201,7 +202,7 @@ class PlayerActivity : Activity() {
             override fun onPlaybackStateChanged(state: Int) {
                 stateText.visibility = if (state == Player.STATE_BUFFERING) View.VISIBLE else View.GONE
                 stateText.text = getString(R.string.detail_loading)
-                if (state == Player.STATE_ENDED) { positions.save(key, title, p.duration, p.duration); if (next != null && nextStream != null && !nextCancelled) startNext() else finish() }
+                if (state == Player.STATE_ENDED) { saveEntry(p.duration, p.duration); if (next != null && nextStream != null && prefs.current.autoNext && !nextCancelled) startNext() else finish() }
             }
             override fun onPlayerError(e: PlaybackException) {
                 log.w(TAG, "errore di riproduzione: ${e.errorCodeName} ${e.message}")
@@ -370,12 +371,14 @@ class PlayerActivity : Activity() {
         val posS = pos / 1000.0
         val seg = segments.firstOrNull { posS >= it.start && posS < it.end - 1 }
         skipTarget = seg
+        // Salto automatico (Impostazioni → Player): entra nel tratto e salta da solo.
+        if (seg != null && prefs.current.autoSkip && seg.kind != "post-credits") { p.seekTo((seg.end * 1000).toLong()); skipTarget = null; return }
         skipButton.text = getString(if (seg?.isCredits == true || seg?.kind == "post-credits") R.string.player_skip_credits else R.string.player_skip)
         skipButton.visibility = if (seg != null && nextCard.visibility != View.VISIBLE) View.VISIBLE else View.GONE
         // Prossimo episodio: negli ultimi 25 s o quando iniziano i titoli.
         val credits = segments.firstOrNull { it.isCredits }
         val nearEnd = dur - pos < 25_000 || (credits != null && posS >= credits.start)
-        if (next != null && nextStream != null && nearEnd && !nextCancelled && nextCard.visibility != View.VISIBLE) {
+        if (next != null && nextStream != null && nearEnd && prefs.current.autoNext && !nextCancelled && nextCard.visibility != View.VISIBLE) {
             nextCard.visibility = View.VISIBLE
             nextCountdownAt = System.currentTimeMillis() + 10_000
         }
@@ -432,9 +435,21 @@ class PlayerActivity : Activity() {
         return super.dispatchKeyEvent(e)
     }
 
+    /** Salva dove sei arrivato con tutto il necessario per riprendere (ADR 0024). */
+    private fun saveEntry(pos: Long, dur: Long) {
+        @Suppress("UNCHECKED_CAST")
+        val headers = (intent.getSerializableExtra(EXTRA_HEADERS) as? HashMap<String, String>).orEmpty()
+        positions.save(WatchEntry(
+            key = key, title = title, type = intent.getStringExtra(EXTRA_TYPE) ?: "MOVIE", tmdbId = intent.getIntExtra(EXTRA_TMDB_ID, 0),
+            show = intent.getStringExtra(EXTRA_SHOW).orEmpty(), season = season ?: -1, episode = episode ?: -1, positionMs = pos, durationMs = dur,
+            backdrop = intent.getStringExtra(EXTRA_BACKDROP).orEmpty(), url = intent.getStringExtra(EXTRA_URL).orEmpty(), headers = headers,
+            addon = intent.getStringExtra(EXTRA_ADDON).orEmpty(), quality = intent.getStringExtra(EXTRA_QUALITY).orEmpty(),
+        ))
+    }
+
     private fun savePosition() {
         val p = player ?: return
-        if (p.duration > 0) positions.save(key, title, p.currentPosition, p.duration)
+        if (p.duration > 0 && !live) saveEntry(p.currentPosition, p.duration)
     }
 
     override fun onPause() {
@@ -456,6 +471,7 @@ class PlayerActivity : Activity() {
         const val EXTRA_KEY = "key"
         const val EXTRA_HEADERS = "headers"
         const val EXTRA_LIVE = "live"
+        const val EXTRA_BACKDROP = "backdrop"
         const val EXTRA_VIDEO_ID = "videoId"
         const val EXTRA_TYPE = "type"
         const val EXTRA_TMDB_ID = "tmdbId"

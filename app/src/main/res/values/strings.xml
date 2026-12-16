@@ -194,4 +194,15 @@
     <string name="iptv_next">Next</string>
     <string name="iptv_fav_added">Added to favourites</string>
     <string name="iptv_fav_removed">Removed from favourites</string>
+    <string name="row_library">My library</string>
+    <string name="next_episode">Next episode</string>
+    <string name="detail_fav">Add to library</string>
+    <string name="detail_unfav">Remove from library</string>
+    <string name="detail_fav_added">Added to your library</string>
+    <string name="detail_fav_removed">Removed from your library</string>
+    <string name="set_backup">Backup, import and log (QR)</string>
+    <string name="sync_done">Imported %1$d items</string>
+    <string name="sec_player">Player</string>
+    <string name="set_auto_skip">Skip intros and credits automatically</string>
+    <string name="set_auto_next">Play the next episode automatically</string>
 </resources>

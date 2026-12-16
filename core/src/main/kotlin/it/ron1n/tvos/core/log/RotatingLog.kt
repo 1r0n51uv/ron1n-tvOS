@@ -45,6 +45,9 @@ class RotatingLog(
     }
 
     /** I file presenti, dal più recente. */
+    /** Il testo del log degli ultimi giorni, dal più vecchio al più nuovo, per leggerlo dal telefono (QR). Max ~1 MB. */
+    fun read(maxChars: Int = 1_000_000): String = files().sortedBy { it.name }.joinToString("\n") { runCatching { it.readText() }.getOrDefault("") }.takeLast(maxChars)
+
     fun files(): List<File> = (dir.listFiles { f -> f.name.matches(NAME) } ?: emptyArray())
         .sortedByDescending { it.name }
 

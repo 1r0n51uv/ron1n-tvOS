@@ -35,5 +35,7 @@ Tutte le decisioni qui sotto sono state prese il 2026-12-16 con un giro di doman
 | [0027](0027-cache-widget-su-file.md) | Copia dei widget su file JSON | 1 Home |
 | [0028](0028-home-stile-apple-tv.md) | Home in stile Apple TV | 1 Home |
 | [0029](0029-impostazioni-a-due-livelli-e-liquid-glass.md) | Impostazioni a due livelli e Liquid Glass di default | 1 Home |
+| [0030](0030-qr-e-pagina-dal-telefono.md) | QR e pagina sul telefono | 2 Contenuti |
+| [0031](0031-layout-definitivo-e-libreria.md) | Layout definitivo della home e libreria | 5 Libreria |
 
 Escluso di proposito: debrid, Usenet, VPN, registrazioni, multiview, debloater, mappatura tasti, App Lock, Trakt, Simkl, watch party, account Stremio, temi colorati (dopo l'MVP).

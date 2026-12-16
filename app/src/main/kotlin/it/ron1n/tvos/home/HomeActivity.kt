@@ -27,6 +27,13 @@ import it.ron1n.tvos.apps.AppEntry
 import it.ron1n.tvos.apps.AppsRepository
 import it.ron1n.tvos.content.CatalogActivity
 import it.ron1n.tvos.content.ContentRepository
+import it.ron1n.tvos.content.FavoritesRepository
+import it.ron1n.tvos.content.SourcesActivity
+import it.ron1n.tvos.core.content.MediaType
+import it.ron1n.tvos.core.content.NextEpisode
+import it.ron1n.tvos.player.PlaybackPositions
+import it.ron1n.tvos.player.PlayerActivity
+import it.ron1n.tvos.player.WatchEntry
 import it.ron1n.tvos.content.RecommendationsRepository
 import it.ron1n.tvos.content.SearchActivity
 import it.ron1n.tvos.content.DetailActivity
@@ -76,6 +83,9 @@ class HomeActivity : Activity(), HomeActions {
     private val wallpapers: WallpaperRepository by inject()
     private val content: ContentRepository by inject()
     private val recs: RecommendationsRepository by inject()
+    private val favorites: FavoritesRepository by inject()
+    private val positions: PlaybackPositions by inject()
+    private val nextCache = HashMap<String, WatchEntry?>()
 
     private val state = HomeState()
     private lateinit var adapter: HomeRowsAdapter
@@ -248,6 +258,8 @@ class HomeActivity : Activity(), HomeActions {
     private fun loadContent() {
         state.movies = content.movies.state.value?.data.orEmpty()
         state.series = content.series.state.value?.data.orEmpty()
+        state.library = favorites.all()
+        state.continueItems = continueList()
         state.recs = List(RecommendationsRepository.SLOTS) { recs.titles(it) }
         state.recTitles = List(RecommendationsRepository.SLOTS) { recs.title(it) }
         state.banner = content.banner().map { t ->
@@ -257,6 +269,43 @@ class HomeActivity : Activity(), HomeActions {
         if (::adapter.isInitialized) adapter.refresh(RowType.BANNER)
     }
 
+    /** In sospeso (oltre 2 minuti, sotto il 90%) e, per le serie finite, il prossimo episodio (ADR 0024). */
+    private fun continueList(): List<WatchEntry> {
+        val all = positions.all()
+        val pending = all.filter { PlaybackPositions.resumable(it) }
+        val nexts = all.filter { it.fraction >= 0.9f && it.isEpisode }.distinctBy { it.show }.mapNotNull { nextCache[it.key] }
+        return (pending + nexts).sortedByDescending { it.savedAt }.distinctBy { it.show.ifEmpty { it.key } }.take(12)
+    }
+
+    /** Cerca in background il prossimo episodio delle serie finite; al ritorno la riga si aggiorna. */
+    private suspend fun resolveNexts() {
+        positions.all().filter { it.fraction >= 0.9f && it.isEpisode && it.key !in nextCache && it.tmdbId > 0 }.take(4).forEach { e ->
+            val seasons = runCatching { content.detail(MediaType.SERIES, e.tmdbId).seasons }.getOrDefault(emptyList())
+            val n = NextEpisode.after(e.season, e.episode, seasons)
+            nextCache[e.key] = n?.let { (s, ep) ->
+                val imdb = e.key.substringBefore(':')
+                e.copy(key = "$imdb:$s:$ep", title = "${e.show} · S${s}E$ep", season = s, episode = ep, positionMs = 0, durationMs = 0, url = "")
+            }
+        }
+        loadContent(); showRows()
+    }
+
+    override fun openContinue(e: WatchEntry) {
+        if (e.url.isNotEmpty()) startActivity(Intent(this, PlayerActivity::class.java)
+            .putExtra(PlayerActivity.EXTRA_URL, e.url).putExtra(PlayerActivity.EXTRA_TITLE, e.title)
+            .putExtra(PlayerActivity.EXTRA_KEY, e.key).putExtra(PlayerActivity.EXTRA_VIDEO_ID, e.key)
+            .putExtra(PlayerActivity.EXTRA_TYPE, e.type).putExtra(PlayerActivity.EXTRA_TMDB_ID, e.tmdbId)
+            .putExtra(PlayerActivity.EXTRA_SEASON, e.season).putExtra(PlayerActivity.EXTRA_EPISODE, e.episode)
+            .putExtra(PlayerActivity.EXTRA_SHOW, e.show).putExtra(PlayerActivity.EXTRA_ADDON, e.addon)
+            .putExtra(PlayerActivity.EXTRA_QUALITY, e.quality).putExtra(PlayerActivity.EXTRA_BACKDROP, e.backdrop)
+            .putExtra(PlayerActivity.EXTRA_HEADERS, HashMap(e.headers)))
+        else startActivity(Intent(this, SourcesActivity::class.java)
+            .putExtra(SourcesActivity.EXTRA_TYPE, e.type).putExtra(SourcesActivity.EXTRA_TITLE, e.title)
+            .putExtra(SourcesActivity.EXTRA_VIDEO_ID, e.key).putExtra(SourcesActivity.EXTRA_TMDB_ID, e.tmdbId)
+            .putExtra(SourcesActivity.EXTRA_SEASON, e.season).putExtra(SourcesActivity.EXTRA_EPISODE, e.episode)
+            .putExtra(SourcesActivity.EXTRA_SHOW, e.show).putExtra(SourcesActivity.EXTRA_BACKDROP, e.backdrop))
+    }
+
     private fun showRows() {
         adapter.submit(HomeLayouts.visibleRows(state.layout, settings.current.rows[state.layout.id]))
     }
@@ -264,6 +313,9 @@ class HomeActivity : Activity(), HomeActions {
     override fun onResume() {
         super.onResume()
         chrome.bind(state)
+        // Tornando dal player la riga «Continua a guardare» e i preferiti vanno riletti.
+        loadContent(); showRows()
+        scope.launch { resolveNexts() }
         scope.launch {
             state.inputs = withContext(Dispatchers.IO) { inputs.list() }
             showRows()
@@ -385,6 +437,7 @@ class HomeActivity : Activity(), HomeActions {
         RowType.MOVIES -> R.string.row_movies
         RowType.SERIES -> R.string.row_series
         RowType.REC1, RowType.REC2, RowType.REC3, RowType.REC4 -> R.string.row_recs
+        RowType.LIBRARY -> R.string.row_library
     }
 
     // ------------------------------------------------------------------ sposta riga (OK tenuto premuto)

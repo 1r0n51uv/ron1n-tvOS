@@ -2,6 +2,15 @@
 
 Una sezione per versione, la più nuova in alto (ADR 0011).
 
+## [0.6.0] - 2026-12-16
+
+Fase 5, libreria, impostazioni e sync (ADR 0031).
+
+- Continua a guardare con dati veri: dopo 2 minuti, fino al 90%, episodio dopo per le serie finite; OK riprende subito.
+- Libreria: film e serie preferiti dal dettaglio, riga in home.
+- Impostazioni → Player: salto automatico di intro e titoli, prossimo episodio automatico.
+- File di sync JSON e log dal telefono (Impostazioni → Sistema → Backup): senza credenziali Xtream.
+
 ## [0.5.0] - 2026-12-16
 
 Fase 4, IPTV.

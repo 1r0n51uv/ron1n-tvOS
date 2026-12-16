@@ -1,37 +1,61 @@
 package it.ron1n.tvos.player
 
 import android.content.Context
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.builtins.ListSerializer
+import kotlinx.serialization.json.Json
+
+/** Dove sei arrivato in un titolo e come riprenderlo: serve a «Continua a guardare» (ADR 0024). */
+@Serializable
+data class WatchEntry(
+    /** `tt123` per un film, `tt123:1:2` per un episodio. */
+    val key: String,
+    val title: String,
+    val type: String = "MOVIE",
+    val tmdbId: Int = 0,
+    val show: String = "",
+    val season: Int = -1,
+    val episode: Int = -1,
+    val positionMs: Long = 0,
+    val durationMs: Long = 0,
+    val savedAt: Long = 0,
+    val backdrop: String = "",
+    /** L'ultima fonte: «Riprendi» parte subito da qui; se non va più si ripiega sulla lista delle fonti. */
+    val url: String = "",
+    val headers: Map<String, String> = emptyMap(),
+    val addon: String = "",
+    val quality: String = "",
+) {
+    val fraction: Float get() = if (durationMs > 0) positionMs.toFloat() / durationMs else 0f
+    val isEpisode get() = season >= 0 && episode >= 0
+    val minutesLeft get() = ((durationMs - positionMs) / 60_000).toInt().coerceAtLeast(1)
+}
 
 /**
- * Dove eri arrivato in ogni titolo (Fase 3, passo 6): serve a riprendere e, dalla Fase 5, a
- * «Continua a guardare». Una piccola mappa chiave → posizione e durata.
+ * Le posizioni, in un solo JSON nelle preferenze. Regole di ADR 0024: entra in «Continua a guardare»
+ * dopo 2 minuti, esce oltre il 90%; per le serie finite si propone l'episodio dopo.
  */
-class PlaybackPositions(context: Context) {
-    private val prefs = context.getSharedPreferences("posizioni", Context.MODE_PRIVATE)
+class PlaybackPositions(context: Context, private val json: Json = Json { ignoreUnknownKeys = true; encodeDefaults = true }) {
+    private val prefs = context.getSharedPreferences("continua", Context.MODE_PRIVATE)
+    private val serializer = ListSerializer(WatchEntry.serializer())
 
-    data class Entry(val key: String, val positionMs: Long, val durationMs: Long, val title: String, val savedAt: Long) {
-        val fraction: Float get() = if (durationMs > 0) positionMs.toFloat() / durationMs else 0f
+    private fun read(): List<WatchEntry> = runCatching { json.decodeFromString(serializer, prefs.getString("lista", "[]").orEmpty()) }.getOrDefault(emptyList())
+    private fun write(l: List<WatchEntry>) = prefs.edit().putString("lista", json.encodeToString(serializer, l.sortedByDescending { it.savedAt }.take(MAX))).apply()
+
+    fun save(e: WatchEntry) {
+        if (e.key.isEmpty() || e.durationMs <= 0) return
+        write(read().filterNot { it.key == e.key } + e.copy(savedAt = System.currentTimeMillis()))
     }
 
-    fun save(key: String, title: String, positionMs: Long, durationMs: Long) {
-        if (key.isEmpty() || durationMs <= 0) return
-        prefs.edit().putString(key, "$positionMs|$durationMs|${System.currentTimeMillis()}|$title").apply()
-    }
-
-    fun get(key: String): Entry? = prefs.getString(key, null)?.let { parse(key, it) }
-
-    fun all(): List<Entry> = prefs.all.mapNotNull { (k, v) -> (v as? String)?.let { parse(k, it) } }.sortedByDescending { it.savedAt }
-
-    fun forget(key: String) = prefs.edit().remove(key).apply()
+    fun get(key: String): WatchEntry? = read().firstOrNull { it.key == key }
+    fun all(): List<WatchEntry> = read().sortedByDescending { it.savedAt }
+    fun forget(key: String) = write(read().filterNot { it.key == key })
+    fun export(): String = json.encodeToString(serializer, read())
+    fun import(text: String) { runCatching { write(json.decodeFromString(serializer, text) + read()) } }
 
     companion object {
-        fun parse(key: String, raw: String): Entry? {
-            val p = raw.split("|", limit = 4)
-            if (p.size < 4) return null
-            return Entry(key, p[0].toLongOrNull() ?: return null, p[1].toLongOrNull() ?: return null, p[3], p[2].toLongOrNull() ?: 0L)
-        }
-
-        /** Dopo i primi 2 minuti entra in «Continua a guardare», sopra il 90% è finito (ADR 0024). */
-        fun resumable(e: Entry) = e.positionMs >= 120_000 && e.fraction < 0.9f
+        const val MAX = 60
+        fun resumable(e: WatchEntry) = e.positionMs >= 120_000 && e.fraction < 0.9f
+        fun finished(e: WatchEntry) = e.fraction >= 0.9f
     }
 }

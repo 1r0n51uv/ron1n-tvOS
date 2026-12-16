@@ -52,6 +52,9 @@ class HomeState {
     /** Righe di consigli da un addon: titolo e locandine per ciascuna delle quattro. */
     var recTitles: List<String> = List(4) { "" }
     var recs: List<List<Title>> = List(4) { emptyList() }
+    var library: List<Title> = emptyList()
+    /** Cosa riprendere: in sospeso e prossimi episodi. Vuoto = riga nascosta. */
+    var continueItems: List<it.ron1n.tvos.player.WatchEntry> = emptyList()
     /** Margine sicuro a sinistra e a destra, in px: le righe scorrono fino al bordo ma partono da qui. */
     var inset: Int = 0
 }
@@ -66,6 +69,7 @@ interface HomeActions {
     fun openSearch()
     fun openCatalog(type: it.ron1n.tvos.core.content.MediaType)
     fun openLiveTv()
+    fun openContinue(e: it.ron1n.tvos.player.WatchEntry)
     fun refreshWeather()
     fun refreshFootball()
     /** Per le cose che arrivano nelle fasi dopo (riprendi, dettaglio, ricerca). */
@@ -96,7 +100,8 @@ class HomeRowsAdapter(
         val filtered = newRows.filter {
             (it != RowType.SOURCES || state.inputs.isNotEmpty()) &&
                 (it != RowType.MOVIES || state.movies.isNotEmpty()) && (it != RowType.SERIES || state.series.isNotEmpty()) &&
-                recIndex(it).let { i -> i < 0 || state.recs[i].isNotEmpty() }
+                recIndex(it).let { i -> i < 0 || state.recs[i].isNotEmpty() } &&
+                (it != RowType.LIBRARY || state.library.isNotEmpty()) && (it != RowType.CONTINUE || state.continueItems.isNotEmpty())
         }
         if (filtered == rows) return
         rows = filtered
@@ -127,6 +132,7 @@ class HomeRowsAdapter(
             RowType.SOURCES -> SourcesHolder(c)
             RowType.MOVIES -> PosterHolder(c, RowType.MOVIES, { c.getString(R.string.row_movies) }) { state.movies }
             RowType.SERIES -> PosterHolder(c, RowType.SERIES, { c.getString(R.string.row_series) }) { state.series }
+            RowType.LIBRARY -> PosterHolder(c, RowType.LIBRARY, { c.getString(R.string.row_library) }) { state.library }
             RowType.REC1, RowType.REC2, RowType.REC3, RowType.REC4 -> {
                 val i = recIndex(type)
                 PosterHolder(c, type, { state.recTitles[i] }) { state.recs[i] }
@@ -565,25 +571,26 @@ class HomeRowsAdapter(
         override fun bind() {
             val c = itemView.context
             box.removeAllViews()
-            BannerPicks.CONTINUE.forEach { item ->
+            state.continueItems.forEach { e ->
                 val card = GlassFrame(c, 14f)
                 card.clipToOutline = true
                 card.outlineProvider = object : android.view.ViewOutlineProvider() {
                     override fun getOutline(view: View, outline: android.graphics.Outline) =
                         outline.setRoundRect(0, 0, view.width, view.height, view.dp(14f).toFloat())
                 }
-                card.addView(ImageView(c).apply { scaleType = ImageView.ScaleType.CENTER_CROP; load(item.backdrop) },
+                card.addView(ImageView(c).apply { scaleType = ImageView.ScaleType.CENTER_CROP; load(e.backdrop) },
                     FrameLayout.LayoutParams(MATCH, MATCH))
                 card.addView(View(c).apply {
                     background = GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM, intArrayOf(Color.TRANSPARENT, 0xE6000000.toInt()))
                 }, FrameLayout.LayoutParams(MATCH, c.dp(64), Gravity.BOTTOM))
                 card.addView(LinearLayout(c).apply {
                     orientation = LinearLayout.VERTICAL
-                    addView(c.label(item.title, 15f, bold = true).apply { maxLines = 1 })
-                    addView(c.label(c.getString(R.string.minutes_left, item.minutesLeft), 12f, color = Palette.TEXT_DIM))
+                    addView(c.label(e.title, 15f, bold = true).apply { maxLines = 1 })
+                    addView(c.label(if (e.positionMs > 0) c.getString(R.string.minutes_left, e.minutesLeft) else c.getString(R.string.next_episode), 12f, color = Palette.TEXT_DIM))
                 }, FrameLayout.LayoutParams(MATCH, WRAP, Gravity.BOTTOM).apply { setMargins(c.dp(12), 0, c.dp(12), c.dp(10)) })
                 card.focusScale()
-                card.setOnClickListener { actions.comingSoon() }
+                card.contentDescription = e.title
+                card.setOnClickListener { actions.openContinue(e) }
                 card.rowLongPress()
                 box.addView(card, LinearLayout.LayoutParams(c.dp(CONTINUE_W), c.dp(CONTINUE_H)).apply { rightMargin = c.dp(14) })
             }

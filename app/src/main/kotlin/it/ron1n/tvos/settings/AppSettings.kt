@@ -55,6 +55,10 @@ data class Settings(
     val layout: String = "",
     val surface: SurfaceKind = SurfaceKind.GLASS,
     val glass: GlassPrefs = GlassPrefs(),
+    /** Salta da solo intro e titoli, senza premere OK (ADR 0020). */
+    val autoSkip: Boolean = false,
+    /** Passa da solo al prossimo episodio con il conto alla rovescia (ADR 0020). */
+    val autoNext: Boolean = true,
     val rows: Map<String, RowPrefs> = emptyMap(),
     /** Pacchetti nel dock, in ordine. `null` finché non lo si riempie la prima volta. */
     val dock: List<String>? = null,
