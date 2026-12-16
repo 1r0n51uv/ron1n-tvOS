@@ -1,0 +1,11 @@
+# 0020. Salta intro e prossimo episodio
+
+Stato: Accettato
+
+## Decisione
+- Tempi di intro, riepilogo e titoli di coda da **IntroDB**, **AniSkip** (anime) e **capitoli** del file.
+- Compare un **pulsante "Salta"**; il salto automatico è un'opzione nelle impostazioni.
+- **Prossimo episodio**: scheda all'inizio dei titoli di coda, parte da solo dopo **10 secondi** con la **stessa fonte**, già precaricato.
+
+## Conseguenze
+- Riferimenti da ron1n-tv: `data/repository/SkipIntroRepository.kt` (~380 righe), `ui/screens/player/SkipIntroVisibilityRules.kt`, `PlayerNextEpisodeRules.kt`.
