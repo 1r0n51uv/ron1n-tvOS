@@ -1,0 +1,43 @@
+# Ogni giorno: se tvOS-Launcher o ron1n-tv hanno una release nuova, apre una issue
+# `da-valutare` con le note e il confronto (ADR 0012). Niente merge automatici.
+name: Novità dei fork
+
+on:
+  schedule:
+    - cron: '17 6 * * *'
+  workflow_dispatch:
+
+permissions:
+  issues: write
+
+jobs:
+  watch:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Controlla le release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          gh label create da-valutare -R "$REPO" --color FBCA04 \
+            --description "Novità di un fork da valutare" 2>/dev/null || true
+          for fork in 1r0n51uv/tvOS-Launcher 1r0n51uv/ron1n-tv; do
+            tag=$(gh api "repos/$fork/releases/latest" -q .tag_name 2>/dev/null || true)
+            [ -n "$tag" ] || continue
+            title="$fork $tag"
+            if gh issue list -R "$REPO" --state all --label da-valutare --search "\"$title\" in:title" \
+                 --json title -q '.[].title' | grep -qxF "$title"; then
+              continue
+            fi
+            prev=$(gh api "repos/$fork/releases?per_page=2" -q '.[1].tag_name' 2>/dev/null || true)
+            {
+              echo "Nuova release di [$fork](https://github.com/$fork/releases/tag/$tag)."
+              [ -n "$prev" ] && echo "" && echo "Confronto: https://github.com/$fork/compare/$prev...$tag"
+              echo ""
+              echo "## Note di rilascio"
+              echo ""
+              gh api "repos/$fork/releases/latest" -q .body
+            } > body.md
+            gh issue create -R "$REPO" --title "$title" --label da-valutare --body-file body.md
+          done

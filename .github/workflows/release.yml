@@ -1,0 +1,51 @@
+# A ogni tag vX.Y.Z: test, APK firmato e release su GitHub (ADR 0011).
+# La chiave non cambia mai: sta nei secret RELEASE_KEYSTORE_B64, RELEASE_STORE_PASSWORD,
+# RELEASE_KEY_ALIAS, RELEASE_KEY_PASSWORD. Senza la chiave la release si ferma.
+name: Release
+
+on:
+  push:
+    tags: ['v*.*.*']
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+      - uses: gradle/actions/setup-gradle@v4
+      - name: Chiave di firma
+        env:
+          KEYSTORE_B64: ${{ secrets.RELEASE_KEYSTORE_B64 }}
+        run: |
+          if [ -z "$KEYSTORE_B64" ]; then echo "::error::Manca il secret RELEASE_KEYSTORE_B64"; exit 1; fi
+          echo "$KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/release.keystore"
+      - name: Test e APK firmato
+        env:
+          RON1N_STORE_FILE: ${{ runner.temp }}/release.keystore
+          RON1N_STORE_PASSWORD: ${{ secrets.RELEASE_STORE_PASSWORD }}
+          RON1N_KEY_ALIAS: ${{ secrets.RELEASE_KEY_ALIAS }}
+          RON1N_KEY_PASSWORD: ${{ secrets.RELEASE_KEY_PASSWORD }}
+        run: |
+          VERSION="${GITHUB_REF_NAME#v}"
+          ./gradlew test :app:assembleRelease -PversionName="$VERSION" --console=plain
+          cp app/build/outputs/apk/release/ron1n-tvos-release.apk "ron1n-tvos-$VERSION.apk"
+      - name: Note dal CHANGELOG
+        run: |
+          VERSION="${GITHUB_REF_NAME#v}"
+          awk -v v="$VERSION" '$0 ~ "^## \\[?"v"\\]?" {on=1; next} /^## / {on=0} on' CHANGELOG.md > notes.md
+          [ -s notes.md ] || echo "ron1n-tvOS $VERSION" > notes.md
+      - name: Pubblica
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          VERSION="${GITHUB_REF_NAME#v}"
+          gh release create "$GITHUB_REF_NAME" "ron1n-tvos-$VERSION.apk" \
+            --title "ron1n-tvOS $VERSION" --notes-file notes.md
