@@ -9,7 +9,7 @@ ADR: 0001-0012.
 2. Dipendenze di base (ADR 0006) e Koin con un modulo per ogni modulo Gradle, più il test del grafo (ADR 0005).
 3. `strings.xml` italiano e inglese, italiano di default (ADR 0010).
 4. `DeviceProfile` in `core`: tipo di dispositivo, modello, Android, RAM, codec video/audio (ADR 0007).
-5. Log locale a rotazione con il profilo in testa (ADR 0025, la parte del QR arriva in Fase 6).
+5. Log locale a rotazione con il profilo in testa (ADR 0025, la parte del QR arriva in Fase 5).
 6. Activity principale registrata come `HOME`, schermo vuoto con orologio.
 7. GitHub Actions: CI su ogni PR, release firmata a ogni tag (ADR 0011). Updater in-app copiato da `AppUpdater.java` del launcher.
 8. Action che apre una issue a ogni release dei fork (ADR 0012).

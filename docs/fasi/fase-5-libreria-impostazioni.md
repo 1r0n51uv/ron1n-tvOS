@@ -1,4 +1,4 @@
-# Fase 6: Continua a guardare, impostazioni, sync
+# Fase 5: Continua a guardare, impostazioni, sync
 
 **Obiettivo**: chiudere l'MVP: la libreria personale, le impostazioni ordinate, il backup.
 
