@@ -1,0 +1,94 @@
+package it.ron1n.tvos.settings
+
+import android.content.Context
+import androidx.datastore.preferences.core.PreferenceDataStoreFactory
+import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.stringPreferencesKey
+import androidx.datastore.preferences.preferencesDataStoreFile
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.Json
+
+/** Come appaiono pannelli, widget e banner (ADR 0014). */
+@Serializable
+enum class SurfaceKind { GLASS, DARK }
+
+/** Da dove arriva lo sfondo (ADR 0014). */
+@Serializable
+enum class WallpaperMode { DEFAULT, IMAGE, FOLDER, REDDIT }
+
+@Serializable
+data class WallpaperPrefs(
+    val mode: WallpaperMode = WallpaperMode.DEFAULT,
+    /** Immagine scelta (modo IMAGE). */
+    val image: String = "",
+    /** Cartella da cui ruotare (modo FOLDER). */
+    val folder: String = "",
+    val subreddits: List<String> = listOf("wallpapers", "EarthPorn"),
+)
+
+/** Ordine e righe nascoste di un layout della home (ADR 0013). Vuoto = ordine del layout. */
+@Serializable
+data class RowPrefs(val order: List<String> = emptyList(), val hidden: Set<String> = emptySet())
+
+@Serializable
+data class Place(val name: String, val lat: Double, val lon: Double)
+
+/**
+ * Tutte le impostazioni della Fase 1. Sono un solo JSON: si leggono in un colpo all'avvio e
+ * finiranno così come sono nel file di sync (ADR 0009). `profileId` è sempre "default" (ADR 0008).
+ */
+@Serializable
+data class Settings(
+    val profileId: String = "default",
+    val layout: String = "",
+    val surface: SurfaceKind = SurfaceKind.GLASS,
+    val rows: Map<String, RowPrefs> = emptyMap(),
+    /** Pacchetti nel dock, in ordine. `null` finché non lo si riempie la prima volta. */
+    val dock: List<String>? = null,
+    val wallpaper: WallpaperPrefs = WallpaperPrefs(),
+    /** Città scelta a mano; `null` = posizione dalla rete. */
+    val weatherPlace: Place? = null,
+    val footballTeams: List<String> = listOf("Napoli"),
+    /**
+     * Fix del tasto Home su Fire TV (ADR 0007). Spento: per ora l'app convive con tvOS-Launcher,
+     * che resta la home (scelta del 2026-12-16).
+     */
+    val homeFix: Boolean = false,
+)
+
+/**
+ * Impostazioni su DataStore (ADR 0006). In memoria c'è sempre la copia attuale, così la home la
+ * legge senza aspettare; ogni modifica si salva su disco in background.
+ */
+class AppSettings(context: Context, private val json: Json) {
+
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private val store = PreferenceDataStoreFactory.create(
+        produceFile = { context.preferencesDataStoreFile("impostazioni") },
+    )
+    private val key = stringPreferencesKey("settings")
+
+    private val _state = MutableStateFlow(runBlocking { load() })
+    val state: StateFlow<Settings> = _state
+    val current: Settings get() = _state.value
+
+    fun edit(change: (Settings) -> Settings) {
+        val next = change(_state.value)
+        if (next == _state.value) return
+        _state.value = next
+        scope.launch { store.edit { it[key] = json.encodeToString(Settings.serializer(), next) } }
+    }
+
+    private suspend fun load(): Settings {
+        val raw = runCatching { store.data.first()[key] }.getOrNull() ?: return Settings()
+        return runCatching { json.decodeFromString(Settings.serializer(), raw) }.getOrDefault(Settings())
+    }
+}

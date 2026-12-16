@@ -3,54 +3,341 @@ package it.ron1n.tvos.home
 import android.app.Activity
 import android.app.AlertDialog
 import android.content.Context
+import android.content.Intent
+import android.graphics.Bitmap
+import android.graphics.drawable.GradientDrawable
 import android.os.Build
 import android.os.Bundle
-import android.window.OnBackInvokedDispatcher
+import android.os.SystemClock
+import android.view.Gravity
+import android.view.KeyEvent
+import android.view.View
+import android.widget.FrameLayout
+import android.widget.ImageView
+import android.widget.TextClock
 import android.widget.TextView
+import android.widget.Toast
+import android.window.OnBackInvokedDispatcher
+import androidx.recyclerview.widget.LinearLayoutManager
+import androidx.recyclerview.widget.RecyclerView
 import it.ron1n.tvos.AppLocale
-import it.ron1n.tvos.BuildConfig
 import it.ron1n.tvos.R
-import it.ron1n.tvos.core.device.DeviceProfile
+import it.ron1n.tvos.apps.AllAppsActivity
+import it.ron1n.tvos.apps.AppEntry
+import it.ron1n.tvos.apps.AppsRepository
 import it.ron1n.tvos.core.log.RotatingLog
+import it.ron1n.tvos.settings.AppSettings
+import it.ron1n.tvos.settings.Settings
+import it.ron1n.tvos.settings.SettingsActivity
+import it.ron1n.tvos.sources.Input
+import it.ron1n.tvos.sources.Inputs
+import it.ron1n.tvos.ui.Blur
+import it.ron1n.tvos.ui.MATCH
+import it.ron1n.tvos.ui.Palette
+import it.ron1n.tvos.ui.Surfaces
+import it.ron1n.tvos.ui.WRAP
+import it.ron1n.tvos.ui.dp
+import it.ron1n.tvos.ui.label
 import it.ron1n.tvos.update.AppUpdater
 import it.ron1n.tvos.update.Release
+import it.ron1n.tvos.wallpaper.WallpaperRepository
+import it.ron1n.tvos.widgets.FootballRepository
+import it.ron1n.tvos.widgets.WeatherRepository
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.MainScope
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import org.koin.android.ext.android.inject
 
-/** La home (ADR 0008). In Fase 0 è vuota: orologio, versione e TV su cui gira. */
-class HomeActivity : Activity() {
+/**
+ * La home (ADR 0008, 0013): sfondo, una `RecyclerView` verticale di righe e l'orologio piccolo.
+ * Tutto parte dalle copie su disco; la rete arriva dopo, in background.
+ */
+class HomeActivity : Activity(), HomeActions {
 
     private val scope = MainScope()
     private val log: RotatingLog by inject()
-    private val profile: DeviceProfile by inject()
     private val updater: AppUpdater by inject()
+    private val settings: AppSettings by inject()
+    private val appsRepo: AppsRepository by inject()
+    private val inputs: Inputs by inject()
+    private val weather: WeatherRepository by inject()
+    private val football: FootballRepository by inject()
+    private val wallpapers: WallpaperRepository by inject()
+
+    private val state = HomeState()
+    private lateinit var adapter: HomeRowsAdapter
+    private lateinit var list: RecyclerView
+    private lateinit var wallpaper: ImageView
+    private lateinit var smallClock: TextClock
+    private lateinit var hint: TextView
+    private var refresher: Job? = null
     private var updateChecked = false
+    private var shown: Settings? = null
+    private var wallpaperLoaded = false
 
     override fun attachBaseContext(newBase: Context) {
         super.attachBaseContext(AppLocale.wrap(newBase))
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
+        val t0 = SystemClock.uptimeMillis()
         super.onCreate(savedInstanceState)
-        setContentView(R.layout.activity_home)
-        findViewById<TextView>(R.id.device).text = getString(
-            R.string.home_device, profile.type.label, profile.model, BuildConfig.VERSION_NAME,
-        )
+        buildViews()
+        // Prima i dati salvati: la home è completa anche senza rete (ADR 0015).
+        state.weather = weather.cache.state.value?.data
+        state.matches = football.pick(football.cache.state.value?.data.orEmpty(), MATCHES)
+        applySettings(settings.current)
+        observe()
         if (Build.VERSION.SDK_INT >= 33) {
-            onBackInvokedDispatcher.registerOnBackInvokedCallback(OnBackInvokedDispatcher.PRIORITY_DEFAULT) { }
+            onBackInvokedDispatcher.registerOnBackInvokedCallback(OnBackInvokedDispatcher.PRIORITY_DEFAULT) { onBack() }
         }
-        log.i(TAG, "home aperta")
+        list.post { log.i(TAG, "home pronta in ${SystemClock.uptimeMillis() - t0} ms") }
+    }
+
+    private fun buildViews() {
+        val root = FrameLayout(this)
+        wallpaper = ImageView(this).apply {
+            scaleType = ImageView.ScaleType.CENTER_CROP
+            setImageDrawable(defaultWallpaper())
+        }
+        root.addView(wallpaper, FrameLayout.LayoutParams(MATCH, MATCH))
+        // Velo scuro in basso per leggere bene righe e widget.
+        root.addView(View(this).apply {
+            background = GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM, intArrayOf(0x33000000, 0x8C000000.toInt(), 0xD9000000.toInt()))
+        }, FrameLayout.LayoutParams(MATCH, MATCH))
+
+        adapter = HomeRowsAdapter(state, this)
+        list = RecyclerView(this).apply {
+            layoutManager = LinearLayoutManager(this@HomeActivity)
+            adapter = this@HomeActivity.adapter
+            clipChildren = false
+            clipToPadding = false
+            itemAnimator = null
+            setPadding(dp(48), dp(28), dp(48), dp(120))
+            isVerticalScrollBarEnabled = false
+        }
+        root.addView(list, FrameLayout.LayoutParams(MATCH, MATCH))
+
+        smallClock = TextClock(this).apply {
+            format24Hour = "HH:mm"
+            format12Hour = "HH:mm"
+            setTextColor(Palette.TEXT)
+            textSize = 26f
+            setShadowLayer(dp(6f).toFloat(), 0f, 0f, 0x80000000.toInt())
+        }
+        root.addView(smallClock, FrameLayout.LayoutParams(WRAP, WRAP, Gravity.TOP or Gravity.END).apply {
+            setMargins(0, dp(22), dp(56), 0)
+        })
+
+        hint = label(getString(R.string.move_hint), 16f).apply {
+            setPadding(dp(20), dp(10), dp(20), dp(10))
+            background = GradientDrawable().apply { cornerRadius = dp(20f).toFloat(); setColor(0xCC000000.toInt()) }
+            visibility = View.GONE
+        }
+        root.addView(hint, FrameLayout.LayoutParams(WRAP, WRAP, Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL).apply {
+            bottomMargin = dp(28)
+        })
+        setContentView(root)
+    }
+
+    private fun defaultWallpaper() = GradientDrawable(
+        GradientDrawable.Orientation.TL_BR, intArrayOf(0xFF1B2440.toInt(), 0xFF0E1222.toInt(), 0xFF2A1638.toInt()),
+    )
+
+    private fun observe() {
+        scope.launch { settings.state.collect { applySettings(it) } }
+        scope.launch {
+            appsRepo.apps.collect {
+                state.dock = appsRepo.dock(it, settings.current.dock)
+                adapter.refresh(RowType.APPS)
+            }
+        }
+        scope.launch {
+            weather.cache.state.collect {
+                state.weather = it?.data
+                adapter.refresh(RowType.WIDGETS)
+                adapter.refresh(RowType.CLOCK)
+            }
+        }
+        scope.launch {
+            football.cache.state.collect {
+                state.matches = football.pick(it?.data.orEmpty(), MATCHES)
+                adapter.refresh(RowType.WIDGETS)
+            }
+        }
+    }
+
+    private fun applySettings(s: Settings) {
+        val old = shown
+        shown = s
+        if (old?.surface != s.surface) Surfaces.setKind(s.surface)
+        if (old?.dock != s.dock) {
+            state.dock = appsRepo.dock(appsRepo.apps.value, s.dock)
+            adapter.refresh(RowType.APPS)
+        }
+        if (old?.layout != s.layout || old.rows != s.rows) {
+            state.layout = HomeLayouts.byId(s.layout)
+            smallClock.visibility = if (state.layout.smallClock) View.VISIBLE else View.GONE
+            showRows()
+        }
+        if (old != null && old.wallpaper != s.wallpaper) scope.launch { wallpapers.refresh(); loadWallpaper() }
+        if (old != null && old.weatherPlace != s.weatherPlace) scope.launch { weather.refresh(force = true) }
+        if (old != null && old.footballTeams != s.footballTeams) {
+            state.matches = football.pick(football.cache.state.value?.data.orEmpty(), MATCHES)
+            adapter.refresh(RowType.WIDGETS)
+        }
+    }
+
+    private fun showRows() {
+        adapter.submit(HomeLayouts.visibleRows(state.layout, settings.current.rows[state.layout.id]))
     }
 
     override fun onResume() {
         super.onResume()
+        scope.launch {
+            state.inputs = withContext(Dispatchers.IO) { inputs.list() }
+            showRows()
+            adapter.refresh(RowType.SOURCES)
+        }
+        if (!wallpaperLoaded) loadWallpaper()
+        refresher = scope.launch { refreshLoop() }
         if (!updateChecked) {
             updateChecked = true
             scope.launch { updater.check()?.let(::offerUpdate) }
         }
     }
+
+    override fun onPause() {
+        refresher?.cancel()
+        super.onPause()
+    }
+
+    /** Finché la home è visibile: meteo, calcio e sfondo si rinfrescano quando sono vecchi. */
+    private suspend fun refreshLoop() {
+        while (scope.isActive) {
+            runCatching { weather.refresh() }.onFailure { log.w(TAG, "meteo: ${it.message}") }
+            runCatching { football.refresh() }.onFailure { log.w(TAG, "calcio: ${it.message}") }
+            if (wallpapers.refresh()) loadWallpaper()
+            delay(60_000)
+        }
+    }
+
+    private fun loadWallpaper() {
+        scope.launch {
+            val dm = resources.displayMetrics
+            val bmp: Bitmap? = wallpapers.load(dm.widthPixels, dm.heightPixels)
+            if (bmp == null) {
+                wallpaper.setImageDrawable(defaultWallpaper())
+            } else {
+                wallpaper.alpha = 0f
+                wallpaper.setImageBitmap(bmp)
+                wallpaper.animate().alpha(1f).setDuration(600).start()
+            }
+            wallpaperLoaded = true
+            val source = bmp ?: Bitmap.createBitmap(192, 108, Bitmap.Config.ARGB_8888).also {
+                defaultWallpaper().apply { setBounds(0, 0, 192, 108) }.draw(android.graphics.Canvas(it))
+            }
+            val blurred = withContext(Dispatchers.Default) { Blur.glass(source) }
+            Surfaces.setBackdrop(blurred)
+        }
+    }
+
+    // ------------------------------------------------------------------ azioni delle righe
+
+    override fun openApp(app: AppEntry) {
+        if (!appsRepo.launch(app)) Toast.makeText(this, R.string.app_open_failed, Toast.LENGTH_SHORT).show()
+    }
+
+    override fun openAllApps() = startActivity(Intent(this, AllAppsActivity::class.java))
+    override fun openSettings() = startActivity(Intent(this, SettingsActivity::class.java))
+
+    override fun openInput(input: Input) {
+        if (!inputs.open(input)) Toast.makeText(this, R.string.source_unavailable, Toast.LENGTH_SHORT).show()
+    }
+
+    override fun refreshWeather() {
+        Toast.makeText(this, R.string.widget_refreshing, Toast.LENGTH_SHORT).show()
+        scope.launch { runCatching { weather.refresh(force = true) }.onFailure { toastOffline() } }
+    }
+
+    override fun refreshFootball() {
+        Toast.makeText(this, R.string.widget_refreshing, Toast.LENGTH_SHORT).show()
+        scope.launch { runCatching { football.refresh(force = true) }.onFailure { toastOffline() } }
+    }
+
+    private fun toastOffline() = Toast.makeText(this, R.string.widget_offline, Toast.LENGTH_SHORT).show()
+
+    override fun rowMenu(row: RowType, app: AppEntry?) {
+        if (state.moving != null) return
+        val items = mutableListOf<Pair<Int, () -> Unit>>()
+        if (app != null) {
+            items += R.string.menu_app_left to { appsRepo.moveInDock(app.packageName, -1) }
+            items += R.string.menu_app_right to { appsRepo.moveInDock(app.packageName, 1) }
+            items += R.string.menu_app_remove to { appsRepo.removeFromDock(app.packageName) }
+        }
+        items += R.string.menu_row_move to { startMoving(row) }
+        items += R.string.menu_row_hide to {
+            settings.edit { s -> s.copy(rows = s.rows + (state.layout.id to HomeLayouts.hide(state.layout, s.rows[state.layout.id], row))) }
+            applySettings(settings.current)
+            Toast.makeText(this, R.string.row_hidden, Toast.LENGTH_LONG).show()
+        }
+        AlertDialog.Builder(this)
+            .setTitle(app?.label ?: getString(rowName(row)))
+            .setItems(items.map { getString(it.first) }.toTypedArray()) { _, which -> items[which].second() }
+            .show()
+    }
+
+    private fun rowName(row: RowType) = when (row) {
+        RowType.BANNER -> R.string.row_banner
+        RowType.CLOCK -> R.string.row_clock
+        RowType.APPS -> R.string.row_apps
+        RowType.WIDGETS -> R.string.row_widgets
+        RowType.SOURCES -> R.string.row_sources
+    }
+
+    // ------------------------------------------------------------------ sposta riga (OK tenuto premuto)
+
+    private fun startMoving(row: RowType) {
+        state.moving = row
+        hint.visibility = View.VISIBLE
+        adapter.notifyItemRangeChanged(0, adapter.itemCount)
+    }
+
+    private fun stopMoving() {
+        state.moving = null
+        hint.visibility = View.GONE
+        adapter.notifyItemRangeChanged(0, adapter.itemCount)
+    }
+
+    private fun moveBy(delta: Int) {
+        val row = state.moving ?: return
+        val from = adapter.rows.indexOf(row)
+        settings.edit { s ->
+            s.copy(rows = s.rows + (state.layout.id to HomeLayouts.move(state.layout, s.rows[state.layout.id], row, delta)))
+        }
+        applySettings(settings.current)
+        val to = adapter.rows.indexOf(row)
+        if (to >= 0 && to != from) list.smoothScrollToPosition(to)
+        adapter.notifyItemRangeChanged(0, adapter.itemCount)
+    }
+
+    override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+        if (state.moving == null) return super.dispatchKeyEvent(event)
+        if (event.action == KeyEvent.ACTION_DOWN) when (event.keyCode) {
+            KeyEvent.KEYCODE_DPAD_UP -> moveBy(-1)
+            KeyEvent.KEYCODE_DPAD_DOWN -> moveBy(1)
+            KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER, KeyEvent.KEYCODE_BACK -> stopMoving()
+        }
+        // In modalità "sposta" i tasti non arrivano alle righe.
+        return true
+    }
+
+    // ------------------------------------------------------------------ resto
 
     private fun offerUpdate(release: Release) {
         if (isFinishing) return
@@ -67,14 +354,35 @@ class HomeActivity : Activity() {
             .show()
     }
 
-    // La home non si chiude col tasto Indietro.
+    /**
+     * Indietro torna in cima alla home; se è già in cima la manda dietro senza chiuderla, così
+     * riapre subito. Quando l'app sarà la home di sistema, lì non succede nulla.
+     */
+    private fun onBack() {
+        if (state.moving != null) return stopMoving()
+        val focusedRow = currentFocus?.let { list.findContainingViewHolder(it)?.bindingAdapterPosition } ?: 0
+        if (focusedRow > 0) {
+            list.smoothScrollToPosition(0)
+            list.post { list.findViewHolderForAdapterPosition(0)?.itemView?.let { focusFirst(it) } }
+        } else {
+            moveTaskToBack(true)
+        }
+    }
+
+    private fun focusFirst(v: View) {
+        if (v.isFocusable) v.requestFocus() else v.focusSearch(View.FOCUS_DOWN)?.requestFocus() ?: v.requestFocus()
+    }
+
     @Deprecated("Deprecated in Java")
-    override fun onBackPressed() = Unit
+    override fun onBackPressed() = onBack()
 
     override fun onDestroy() {
         scope.cancel()
         super.onDestroy()
     }
 
-    private companion object { const val TAG = "Home" }
+    private companion object {
+        const val TAG = "Home"
+        const val MATCHES = 3
+    }
 }
