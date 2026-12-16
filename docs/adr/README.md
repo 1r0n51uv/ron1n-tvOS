@@ -33,5 +33,6 @@ Tutte le decisioni qui sotto sono state prese il 2026-12-16 con un giro di doman
 | [0025](0025-impostazioni-e-log.md) | Impostazioni e log | 5 Libreria |
 | [0026](0026-convivenza-con-tvos-launcher.md) | Per ora convive con tvOS-Launcher | 1 Home |
 | [0027](0027-cache-widget-su-file.md) | Copia dei widget su file JSON | 1 Home |
+| [0028](0028-home-stile-apple-tv.md) | Home in stile Apple TV | 1 Home |
 
 Escluso di proposito: debrid, Usenet, VPN, registrazioni, multiview, debloater, mappatura tasti, App Lock, Trakt, Simkl, watch party, account Stremio, temi colorati (dopo l'MVP).

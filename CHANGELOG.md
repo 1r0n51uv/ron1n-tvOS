@@ -2,6 +2,16 @@
 
 Una sezione per versione, la più nuova in alto (ADR 0011).
 
+## [Non rilasciato]
+
+Fase 1, home in stile Apple TV (ADR 0028).
+
+- Meno zoom: tutto è disegnato su una tela di 1280 dp, quindi su Fire TV testi e riquadri sono più piccoli e non vanno più a capo.
+- Banner da bordo a bordo che sfuma nello sfondo, come la Top Shelf.
+- La barra a sinistra è nascosta: si apre con ← sul bordo e si chiude con →, Indietro o scegliendo una voce.
+- Saluto, orologio e widget stanno sopra il banner e spariscono quando si scende nelle righe.
+- La riga col focus sale in cima; le righe scorrono fino al bordo dello schermo.
+
 ## [0.1.0] - 2026-12-16
 
 Fase 0, fondamenta.

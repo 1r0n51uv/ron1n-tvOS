@@ -20,6 +20,7 @@ import coil3.request.crossfade
 import it.ron1n.tvos.R
 import it.ron1n.tvos.apps.AppEntry
 import it.ron1n.tvos.sources.Input
+import it.ron1n.tvos.ui.FadeFrame
 import it.ron1n.tvos.ui.GlassFrame
 import it.ron1n.tvos.ui.MATCH
 import it.ron1n.tvos.ui.Palette
@@ -43,6 +44,8 @@ class HomeState {
     var weather: WeatherData? = null
     var matches: List<Match> = emptyList()
     var moving: RowType? = null
+    /** Margine sicuro a sinistra e a destra, in px: le righe scorrono fino al bordo ma partono da qui. */
+    var inset: Int = 0
 }
 
 /** Le azioni della home che le righe chiedono all'Activity. */
@@ -139,17 +142,17 @@ class HomeRowsAdapter(
         clipToPadding = false
         setPadding(0, dp(6), 0, dp(10))
         layoutParams = RecyclerView.LayoutParams(MATCH, WRAP)
-        addView(c.label(c.getString(title), 15f, bold = true, color = Palette.TEXT_DIM), LinearLayout.LayoutParams(WRAP, WRAP).apply {
-            leftMargin = dp(4)
-            bottomMargin = dp(4)
+        addView(c.label(c.getString(title), 18f, bold = true, color = Palette.TEXT_DIM), LinearLayout.LayoutParams(WRAP, WRAP).apply {
+            leftMargin = state.inset
+            bottomMargin = dp(2)
         })
         addView(content)
     }
 
     // ------------------------------------------------------------------ banner
 
-    inner class BannerHolder(c: Context) : RowHolder(FrameLayout(c)) {
-        private val frame = itemView as FrameLayout
+    inner class BannerHolder(c: Context) : RowHolder(FadeFrame(c)) {
+        private val frame = itemView as FadeFrame
         private val card = GlassFrame(c, 22f)
         private val image = ImageView(c).apply { scaleType = ImageView.ScaleType.CENTER_CROP }
         private val kicker = c.label(c.getString(R.string.now_playing), 16f, bold = true, color = 0xFFFFA726.toInt())
@@ -157,6 +160,11 @@ class HomeRowsAdapter(
         private val buttons = LinearLayout(c).apply { orientation = LinearLayout.HORIZONTAL }
         private val subtitle = c.label(sizeSp = 16f, color = Palette.TEXT_DIM)
         private val dots = LinearLayout(c).apply { orientation = LinearLayout.HORIZONTAL }
+        private val fade = View(c).apply {
+            background = GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM, intArrayOf(Color.TRANSPARENT, 0x40000000, 0x99000000.toInt()))
+        }
+        private val textParams = FrameLayout.LayoutParams(WRAP, WRAP, Gravity.BOTTOM or Gravity.START)
+        private var radius = 22f
         private var index = 0
         private val advance = object : Runnable {
             override fun run() {
@@ -170,7 +178,7 @@ class HomeRowsAdapter(
             card.clipToOutline = true
             card.outlineProvider = object : android.view.ViewOutlineProvider() {
                 override fun getOutline(view: View, outline: android.graphics.Outline) =
-                    outline.setRoundRect(0, 0, view.width, view.height, view.dp(22f).toFloat())
+                    outline.setRoundRect(0, 0, view.width, view.height, view.dp(radius).toFloat())
             }
             card.addView(image, FrameLayout.LayoutParams(MATCH, MATCH))
             card.addView(View(c).apply {
@@ -186,9 +194,9 @@ class HomeRowsAdapter(
                 addView(buttons, LinearLayout.LayoutParams(WRAP, WRAP).apply { topMargin = dp(16) })
                 addView(dots, LinearLayout.LayoutParams(WRAP, WRAP).apply { topMargin = dp(16) })
             }
-            card.addView(text, FrameLayout.LayoutParams(WRAP, WRAP, Gravity.BOTTOM or Gravity.START).apply {
-                setMargins(dp(36), 0, 0, dp(30))
-            })
+            // Nel template il banner va da bordo a bordo e sfuma in basso nello sfondo, come la Top Shelf.
+            card.addView(fade, FrameLayout.LayoutParams(MATCH, MATCH))
+            card.addView(text, textParams)
             buttons.addView(pill(c, R.string.resume, primary = true), LinearLayout.LayoutParams(WRAP, dp(44)))
             buttons.addView(pill(c, R.string.more_info, primary = false), LinearLayout.LayoutParams(WRAP, dp(44)).apply { leftMargin = dp(14) })
             card.focusScale(1.02f)
@@ -235,8 +243,17 @@ class HomeRowsAdapter(
             buttons.visibility = if (chrome) View.VISIBLE else View.GONE
             title.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, if (chrome) 44f else 34f)
             card.isFocusable = !chrome
+            fade.visibility = if (chrome) View.VISIBLE else View.GONE
+            frame.fadeFraction = 0.22f
+            frame.fadeBottom = chrome
+            radius = if (chrome) 0f else 22f
+            card.invalidateOutline()
             val h = (itemView.resources.displayMetrics.heightPixels * state.layout.bannerHeight).toInt()
-            card.layoutParams = FrameLayout.LayoutParams(MATCH, h)
+            val side = if (chrome) 0 else state.inset
+            card.layoutParams = FrameLayout.LayoutParams(MATCH, h).apply { setMargins(side, 0, side, 0) }
+            // Il testo resta sopra la parte che sfuma.
+            textParams.setMargins(if (chrome) state.inset else dp(36), 0, 0, if (chrome) (h * 0.24f).toInt() else dp(30))
+            card.updateViewLayout(card.getChildAt(card.childCount - 1), textParams)
             show(index)
             restart()
         }
@@ -313,7 +330,7 @@ class HomeRowsAdapter(
             layoutManager = LinearLayoutManager(c, LinearLayoutManager.HORIZONTAL, false)
             clipChildren = false
             clipToPadding = false
-            setPadding(dp(4), dp(8), dp(4), dp(8))
+            setPadding(state.inset, dp(10), state.inset, dp(14))
             itemAnimator = null
         }
         private val tiles = TilesAdapter()
@@ -417,7 +434,7 @@ class HomeRowsAdapter(
             val content = LinearLayout(c).apply {
                 orientation = LinearLayout.HORIZONTAL
                 clipChildren = false
-                setPadding(dp(4), dp(8), dp(4), dp(8))
+                setPadding(state.inset, dp(10), state.inset, dp(14))
             }
             content.addView(weatherCard, LinearLayout.LayoutParams(c.dp(330), c.dp(WIDGET_H)).apply { rightMargin = c.dp(20) })
             content.addView(footballCard, LinearLayout.LayoutParams(c.dp(440), c.dp(WIDGET_H)))
@@ -436,7 +453,7 @@ class HomeRowsAdapter(
         private val box = LinearLayout(c).apply {
             orientation = LinearLayout.HORIZONTAL
             clipChildren = false
-            setPadding(dp(4), dp(8), dp(4), dp(8))
+            setPadding(state.inset, dp(10), state.inset, dp(14))
         }
 
         init {
@@ -483,7 +500,7 @@ class HomeRowsAdapter(
         private val box = LinearLayout(c).apply {
             orientation = LinearLayout.HORIZONTAL
             clipChildren = false
-            setPadding(dp(4), dp(8), dp(4), dp(8))
+            setPadding(state.inset, dp(10), state.inset, dp(14))
         }
 
         init {

@@ -14,7 +14,6 @@ import android.view.KeyEvent
 import android.view.View
 import android.widget.FrameLayout
 import android.widget.ImageView
-import android.widget.LinearLayout
 import android.widget.TextClock
 import android.widget.TextView
 import android.widget.Toast
@@ -77,6 +76,12 @@ class HomeActivity : Activity(), HomeActions {
     private lateinit var smallClock: TextClock
     private lateinit var hint: TextView
     private lateinit var chrome: HomeChrome
+    private lateinit var scrim: View
+    private var safeY = 0
+    private var headerShown = true
+    /** Dove tornare col focus quando la barra si chiude. */
+    private var beforeSidebar: View? = null
+    private var swallowUp = -1
     private var refresher: Job? = null
     private var updateChecked = false
     private var shown: Settings? = null
@@ -113,30 +118,40 @@ class HomeActivity : Activity(), HomeActions {
             background = GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM, intArrayOf(0x33000000, 0x8C000000.toInt(), 0xD9000000.toInt()))
         }, FrameLayout.LayoutParams(MATCH, MATCH))
 
+        // Area sicura di tvOS (1920×1080: 90 px ai lati, 60 px sopra e sotto): niente sulle cornici dei TV con overscan.
+        val dm = resources.displayMetrics
+        val safeX = (dm.widthPixels * 90 / 1920f).toInt()
+        safeY = (dm.heightPixels * 60 / 1080f).toInt()
+        state.inset = safeX
+
         adapter = HomeRowsAdapter(state, this)
         list = RecyclerView(this).apply {
-            layoutManager = LinearLayoutManager(this@HomeActivity)
+            // Come in tvOS la riga col focus sale in cima; il banner resta attaccato al bordo alto.
+            layoutManager = AlignedLayoutManager(this@HomeActivity) { pos -> if (pos == 0) 0 else safeY }
             adapter = this@HomeActivity.adapter
             clipChildren = false
             clipToPadding = false
             itemAnimator = null
-            setPadding(dp(48), dp(28), dp(48), dp(120))
             isVerticalScrollBarEnabled = false
+            addOnScrollListener(object : RecyclerView.OnScrollListener() {
+                override fun onScrolled(rv: RecyclerView, dx: Int, dy: Int) = updateHeader()
+            })
         }
-        chrome = HomeChrome(this, this) { scrollToTop() }
-        // Barra | righe | widget. Nei layout classici barra e widget spariscono e le righe riempiono lo schermo.
-        val shell = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            clipChildren = false
-            addView(chrome.sidebar)
-            addView(centerColumn(this@HomeActivity, chrome, list))
-            addView(chrome.rightColumn)
+        root.addView(list, FrameLayout.LayoutParams(MATCH, MATCH))
+
+        chrome = HomeChrome(this, this) { closeSidebar(); scrollToTop() }
+        chrome.header.setPadding(safeX, safeY, safeX, 0)
+        root.addView(chrome.header)
+
+        // Velo che scurisce le righe quando la barra è aperta.
+        scrim = View(this).apply {
+            background = GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT, intArrayOf(0xD9000000.toInt(), 0xA6000000.toInt(), 0x8C000000.toInt()))
+            visibility = View.GONE
         }
-        // Area sicura di tvOS (1920×1080: 90 px ai lati, 60 px sopra e sotto): niente sulle cornici dei TV con overscan.
-        val dm = resources.displayMetrics
-        shell.setPadding((dm.widthPixels * 90 / 1920f).toInt(), (dm.heightPixels * 60 / 1080f).toInt(),
-            (dm.widthPixels * 90 / 1920f).toInt(), (dm.heightPixels * 30 / 1080f).toInt())
-        root.addView(shell, FrameLayout.LayoutParams(MATCH, MATCH))
+        root.addView(scrim, FrameLayout.LayoutParams(MATCH, MATCH))
+        root.addView(chrome.sidebar, FrameLayout.LayoutParams(dp(250), MATCH).apply {
+            setMargins(safeX / 2, safeY / 2, 0, safeY / 2)
+        })
 
         smallClock = TextClock(this).apply {
             format24Hour = "HH:mm"
@@ -201,9 +216,12 @@ class HomeActivity : Activity(), HomeActions {
             state.layout = HomeLayouts.byId(s.layout)
             val chromeOn = state.layout.chrome
             smallClock.visibility = if (state.layout.smallClock && !chromeOn) View.VISIBLE else View.GONE
-            chrome.show(chromeOn)
-            list.setPadding(dp(if (chromeOn) 20 else 0), dp(if (chromeOn) 8 else 28), dp(if (chromeOn) 12 else 0), dp(120))
+            if (!chromeOn) closeSidebar(restoreFocus = false)
+            chrome.header.visibility = if (chromeOn) View.VISIBLE else View.GONE
+            // Nel template il banner parte dal bordo alto; negli altri layout c'è il margine sicuro.
+            list.setPadding(0, if (chromeOn) 0 else safeY, 0, dp(80))
             showRows()
+            list.post { updateHeader() }
         }
         if (old != null && old.wallpaper != s.wallpaper) scope.launch { wallpapers.refresh(); loadWallpaper() }
         if (old != null && old.weatherPlace != s.weatherPlace) scope.launch { weather.refresh(force = true) }
@@ -234,6 +252,7 @@ class HomeActivity : Activity(), HomeActions {
     }
 
     override fun onPause() {
+        closeSidebar()
         refresher?.cancel()
         super.onPause()
     }
@@ -350,7 +369,83 @@ class HomeActivity : Activity(), HomeActions {
         adapter.notifyItemRangeChanged(0, adapter.itemCount)
     }
 
+    // ------------------------------------------------------------------ barra a scomparsa e intestazione
+
+    private val sidebarOpen get() = chrome.sidebar.visibility == View.VISIBLE
+
+    private fun openSidebar() {
+        if (sidebarOpen || !state.layout.chrome) return
+        beforeSidebar = currentFocus
+        val bar = chrome.sidebar
+        bar.visibility = View.VISIBLE
+        bar.translationX = -dp(270).toFloat()
+        bar.alpha = 0f
+        bar.animate().translationX(0f).alpha(1f).setDuration(220).start()
+        scrim.visibility = View.VISIBLE
+        scrim.alpha = 0f
+        scrim.animate().alpha(1f).setDuration(220).start()
+        chrome.firstFocus().requestFocus()
+    }
+
+    private fun closeSidebar(restoreFocus: Boolean = true) {
+        if (!sidebarOpen) return
+        val bar = chrome.sidebar
+        // Prima il focus torna dov'era, poi la barra esce: così non resta mai senza focus.
+        if (restoreFocus) (beforeSidebar?.takeIf { it.isAttachedToWindow && it.isShown } ?: list).requestFocus()
+        beforeSidebar = null
+        bar.animate().translationX(-dp(270).toFloat()).alpha(0f).setDuration(180)
+            .withEndAction { bar.visibility = View.GONE }.start()
+        scrim.animate().alpha(0f).setDuration(180).withEndAction { scrim.visibility = View.GONE }.start()
+    }
+
+    /** ← sul bordo sinistro: non c'è niente più a sinistra del focus, quindi si apre la barra. */
+    private fun atLeftEdge(): Boolean {
+        val from = currentFocus ?: return true
+        if (from.isInside(chrome.header)) return false
+        val next = from.focusSearch(View.FOCUS_LEFT) ?: return true
+        if (next === from) return true
+        val a = IntArray(2).also { from.getLocationOnScreen(it) }
+        val b = IntArray(2).also { next.getLocationOnScreen(it) }
+        return b[0] >= a[0]
+    }
+
+    private fun View.isInside(parent: View): Boolean {
+        var v: View? = this
+        while (v != null) {
+            if (v === parent) return true
+            v = v.parent as? View
+        }
+        return false
+    }
+
+    /** Saluto e widget si vedono solo in cima: appena si scende nelle righe sfumano via. */
+    private fun updateHeader() {
+        val show = state.layout.chrome && list.computeVerticalScrollOffset() < dp(24)
+        if (show == headerShown) return
+        headerShown = show
+        chrome.setHeaderFocusable(show)
+        chrome.header.animate().alpha(if (show) 1f else 0f).translationY(if (show) 0f else -dp(16).toFloat())
+            .setDuration(200).start()
+    }
+
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+        if (state.moving == null && state.layout.chrome && event.action == KeyEvent.ACTION_DOWN) {
+            if (sidebarOpen) when (event.keyCode) {
+                KeyEvent.KEYCODE_BACK, KeyEvent.KEYCODE_DPAD_RIGHT -> { closeSidebar(); swallowUp = event.keyCode; return true }
+                // Su e giù restano dentro la barra.
+                KeyEvent.KEYCODE_DPAD_UP, KeyEvent.KEYCODE_DPAD_DOWN -> {
+                    val dir = if (event.keyCode == KeyEvent.KEYCODE_DPAD_UP) View.FOCUS_UP else View.FOCUS_DOWN
+                    val next = currentFocus?.focusSearch(dir)
+                    if (next == null || !next.isInside(chrome.sidebar)) return true
+                }
+            } else if (event.keyCode == KeyEvent.KEYCODE_DPAD_LEFT && atLeftEdge()) {
+                openSidebar()
+                swallowUp = event.keyCode
+                return true
+            }
+        }
+        // Il rilascio del tasto già usato per aprire o chiudere la barra non deve fare altro (es. Indietro).
+        if (event.action == KeyEvent.ACTION_UP && event.keyCode == swallowUp) { swallowUp = -1; return true }
         if (state.moving == null) return super.dispatchKeyEvent(event)
         if (event.action == KeyEvent.ACTION_DOWN) when (event.keyCode) {
             KeyEvent.KEYCODE_DPAD_UP -> moveBy(-1)
@@ -384,6 +479,7 @@ class HomeActivity : Activity(), HomeActions {
      */
     private fun onBack() {
         if (state.moving != null) return stopMoving()
+        if (sidebarOpen) return closeSidebar()
         val focusedRow = currentFocus?.let { list.findContainingViewHolder(it)?.bindingAdapterPosition } ?: 0
         if (focusedRow > 0) {
             list.smoothScrollToPosition(0)
