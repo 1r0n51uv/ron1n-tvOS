@@ -1,0 +1,473 @@
+package it.ron1n.tvos.settings
+
+import android.Manifest
+import android.app.Activity
+import android.app.AlertDialog
+import android.content.ComponentName
+import android.content.Context
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.graphics.drawable.GradientDrawable
+import android.os.Build
+import android.os.Bundle
+import android.provider.Settings as SystemSettings
+import android.content.res.ColorStateList
+import android.view.Gravity
+import android.view.KeyEvent
+import android.view.View
+import android.widget.FrameLayout
+import android.widget.ImageView
+import android.widget.EditText
+import android.widget.LinearLayout
+import android.widget.ScrollView
+import android.widget.Toast
+import it.ron1n.tvos.AppLocale
+import it.ron1n.tvos.BuildConfig
+import it.ron1n.tvos.R
+import it.ron1n.tvos.core.device.DeviceProfile
+import it.ron1n.tvos.firetv.HomeFixService
+import it.ron1n.tvos.home.HomeLayouts
+import it.ron1n.tvos.ui.GlassFrame
+import it.ron1n.tvos.ui.MATCH
+import it.ron1n.tvos.ui.Surfaces
+import it.ron1n.tvos.ui.Palette
+import it.ron1n.tvos.ui.WRAP
+import it.ron1n.tvos.ui.dp
+import it.ron1n.tvos.ui.focusScale
+import it.ron1n.tvos.ui.label
+import it.ron1n.tvos.wallpaper.WallpaperRepository
+import it.ron1n.tvos.widgets.WeatherRepository
+import kotlinx.coroutines.MainScope
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.launch
+import org.koin.android.ext.android.inject
+import java.io.File
+
+/**
+ * Impostazioni a due livelli come in tvOS-Launcher (ADR 0029): a sinistra le sezioni, a destra
+ * le opzioni della sezione scelta. ← torna alle sezioni, → entra nelle opzioni, Indietro esce.
+ */
+class SettingsActivity : Activity() {
+
+    private enum class Section(val title: Int, val icon: Int) {
+        LOOK(R.string.sec_look, R.drawable.ic_home),
+        GLASS(R.string.sec_glass, R.drawable.ic_explore),
+        WIDGETS(R.string.sec_widgets, R.drawable.ic_apps),
+        SYSTEM(R.string.sec_system, R.drawable.ic_settings),
+        ABOUT(R.string.sec_about, R.drawable.ic_library),
+    }
+
+    private val settings: AppSettings by inject()
+    private val wallpapers: WallpaperRepository by inject()
+    private val weather: WeatherRepository by inject()
+    private val profile: DeviceProfile by inject()
+    private val scope = MainScope()
+    private lateinit var content: LinearLayout
+    private lateinit var pane: ScrollView
+    private lateinit var sections: LinearLayout
+    private var current = Section.LOOK
+    private val sectionViews = mutableMapOf<Section, View>()
+    private var afterPermission: (() -> Unit)? = null
+
+    override fun attachBaseContext(newBase: Context) {
+        super.attachBaseContext(AppLocale.wrap(newBase))
+    }
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        val root = FrameLayout(this).apply { background = GradientDrawable(GradientDrawable.Orientation.TL_BR, intArrayOf(0xFF0E1222.toInt(), 0xFF151020.toInt())) }
+        // Lo sfondo della home, sfocato, dietro al vetro.
+        Surfaces.backdrop?.let { bmp ->
+            root.addView(ImageView(this).apply { scaleType = ImageView.ScaleType.CENTER_CROP; setImageBitmap(bmp) }, FrameLayout.LayoutParams(MATCH, MATCH))
+            root.addView(View(this).apply { setBackgroundColor(0x99000000.toInt()) }, FrameLayout.LayoutParams(MATCH, MATCH))
+        }
+        val dm = resources.displayMetrics
+        val columns = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            clipChildren = false
+            setPadding((dm.widthPixels * 90 / 1920f).toInt(), (dm.heightPixels * 60 / 1080f).toInt(),
+                (dm.widthPixels * 90 / 1920f).toInt(), (dm.heightPixels * 40 / 1080f).toInt())
+        }
+        sections = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            clipChildren = false
+            clipToPadding = false  // il focus ingrandisce la voce oltre il padding: non va tagliata
+            setPadding(dp(14), dp(18), dp(14), dp(18))
+        }
+        val left = GlassFrame(this, 28f)
+        left.clipChildren = false
+        left.addView(sections, FrameLayout.LayoutParams(MATCH, MATCH))
+        sections.addView(label(getString(R.string.settings), 26f, bold = true).apply { setPadding(dp(12), dp(2), 0, dp(14)); setShadowLayer(0f, 0f, 0f, 0) })
+        Section.entries.forEach { sec -> sections.addView(sectionItem(sec).also { sectionViews[sec] = it }) }
+        sections.addView(View(this), LinearLayout.LayoutParams(0, 0, 1f))
+        sections.addView(label(getString(R.string.settings_hint), 12f, color = Palette.TEXT_DIM).apply { setPadding(dp(12), 0, dp(8), 0) })
+        columns.addView(left, LinearLayout.LayoutParams(dp(300), MATCH).apply { rightMargin = dp(24) })
+
+        content = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            clipChildren = false
+            clipToPadding = false
+            // Il margine serve alla scala del focus: lo ScrollView taglia ai suoi bordi.
+            setPadding(dp(14), dp(8), dp(14), dp(40))
+        }
+        pane = ScrollView(this).apply {
+            clipChildren = false
+            clipToPadding = false
+            isVerticalScrollBarEnabled = false
+            isSmoothScrollingEnabled = true
+            addView(content)
+        }
+        columns.addView(pane, LinearLayout.LayoutParams(0, MATCH, 1f))
+        root.addView(columns, FrameLayout.LayoutParams(MATCH, MATCH))
+        setContentView(root)
+        scope.launch { settings.state.collect { applyStyle(it); render() } }
+    }
+
+    private fun applyStyle(s: Settings) {
+        Surfaces.setKind(s.surface)
+        Surfaces.setGlass(s.glass.refraction, s.glass.rim, s.glass.tint)
+    }
+
+    override fun onResume() {
+        super.onResume()
+        render()
+        if (currentFocus == null) sectionViews[current]?.requestFocus()
+    }
+
+    override fun onDestroy() {
+        scope.cancel()
+        super.onDestroy()
+    }
+
+    // ------------------------------------------------------------------ primo livello: sezioni
+
+    private fun sectionItem(sec: Section): View {
+        val name = label(getString(sec.title), 17f).apply { setSingleLine(); setShadowLayer(0f, 0f, 0f, 0) }
+        val glyph = ImageView(this).apply { setImageResource(sec.icon) }
+        val v = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(14), 0, dp(14), 0)
+            addView(glyph, LinearLayout.LayoutParams(dp(24), dp(24)))
+            addView(name, LinearLayout.LayoutParams(WRAP, WRAP).apply { leftMargin = dp(14) })
+            tag = sec
+        }
+        fun paint(focused: Boolean) {
+            val selected = sec == current
+            v.background = GradientDrawable().apply {
+                cornerRadius = dp(14f).toFloat()
+                setColor(if (focused) 0xFFECECEC.toInt() else if (selected) 0x26FFFFFF else 0)
+            }
+            name.setTextColor(if (focused) 0xFF101218.toInt() else Palette.TEXT)
+            glyph.imageTintList = ColorStateList.valueOf(if (focused) 0xFF101218.toInt() else Palette.TEXT)
+        }
+        paint(false)
+        v.focusScale(1.03f)
+        val prev = v.onFocusChangeListener
+        v.setOnFocusChangeListener { x, has ->
+            prev?.onFocusChange(x, has)
+            // Come nel launcher: basta passarci sopra per vedere la sezione.
+            if (has && current != sec) { current = sec; render() }
+            sectionViews.forEach { (k, view) -> if (view !== x) view.background = GradientDrawable().apply { cornerRadius = dp(14f).toFloat(); setColor(if (k == this@SettingsActivity.current) 0x26FFFFFF else 0) } }
+            paint(has)
+        }
+        v.setOnClickListener { enterPane() }
+        v.layoutParams = LinearLayout.LayoutParams(MATCH, dp(46)).apply { bottomMargin = dp(4) }
+        return v
+    }
+
+    private fun enterPane() { content.getChildAt(firstRow())?.requestFocus() }
+
+    private fun firstRow(): Int = (0 until content.childCount).firstOrNull { content.getChildAt(it).isFocusable } ?: 0
+
+    private fun View.isInside(parent: View): Boolean {
+        var v: View? = this
+        while (v != null) { if (v === parent) return true; v = v.parent as? View }
+        return false
+    }
+
+    override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+        val focus = currentFocus
+        if (event.action == KeyEvent.ACTION_DOWN && focus != null) {
+            val inPane = focus.isInside(content)
+            when (event.keyCode) {
+                // Su e giù scorrono le righe e si fermano alle estremità: non escono verso le sezioni.
+                KeyEvent.KEYCODE_DPAD_UP, KeyEvent.KEYCODE_DPAD_DOWN -> if (inPane) {
+                    val rows = (0 until content.childCount).map { content.getChildAt(it) }.filter { it.isFocusable }
+                    var row: View? = focus
+                    while (row != null && row.parent !== content) row = row.parent as? View
+                    val at = rows.indexOf(row)
+                    val to = (at + if (event.keyCode == KeyEvent.KEYCODE_DPAD_UP) -1 else 1).coerceIn(0, rows.lastIndex)
+                    if (at >= 0 && to != at) rows[to].requestFocus()
+                    return true
+                }
+                KeyEvent.KEYCODE_DPAD_LEFT -> if (inPane) { sectionViews[current]?.requestFocus(); return true }
+                KeyEvent.KEYCODE_DPAD_RIGHT -> if (!inPane) { enterPane(); return true }
+                KeyEvent.KEYCODE_BACK -> if (inPane) { sectionViews[current]?.requestFocus(); return true }
+            }
+        }
+        // Il rilascio di Indietro dopo essere tornati alle sezioni non deve chiudere la schermata.
+        if (event.action == KeyEvent.ACTION_UP && event.keyCode == KeyEvent.KEYCODE_BACK && swallowBackUp) { swallowBackUp = false; return true }
+        return super.dispatchKeyEvent(event)
+    }
+
+    private var swallowBackUp = false
+
+    @Deprecated("Deprecated in Java")
+    override fun onBackPressed() {
+        val focus = currentFocus
+        if (focus != null && focus.isInside(content)) { sectionViews[current]?.requestFocus(); return }
+        super.onBackPressed()
+    }
+
+    // ------------------------------------------------------------------ secondo livello: opzioni
+
+    private fun render() {
+        if (!::content.isInitialized) return
+        val focusedTag = currentFocus?.takeIf { it.isInside(content) }?.tag
+        val s = settings.current
+        content.removeAllViews()
+        content.addView(label(getString(current.title), 30f, bold = true), LinearLayout.LayoutParams(WRAP, WRAP).apply { bottomMargin = dp(14); leftMargin = dp(6) })
+        when (current) {
+            Section.LOOK -> look(s)
+            Section.GLASS -> glass(s)
+            Section.WIDGETS -> {
+                item("city", R.string.set_city, s.weatherPlace?.name ?: getString(R.string.city_auto)) { chooseCity() }
+                item("teams", R.string.set_teams, s.footballTeams.joinToString(", ")) { editTeams() }
+            }
+            Section.SYSTEM -> system(s)
+            Section.ABOUT -> item("version", R.string.set_version, "${BuildConfig.VERSION_NAME} · ${profile.type.label} ${profile.model}") { }
+        }
+        focusedTag?.let { content.findViewWithTag<View>(it)?.requestFocus() }
+    }
+
+    private fun look(s: Settings) {
+        item("layout", R.string.set_layout, getString(layoutName(s.layout))) { chooseLayout() }
+        item("wallpaper", R.string.set_wallpaper, wallpaperSummary(s.wallpaper)) { chooseWallpaper() }
+        if (s.wallpaper.mode == WallpaperMode.REDDIT) {
+            item("subs", R.string.set_subreddits, s.wallpaper.subreddits.joinToString(", ") { "r/$it" }) { editSubreddits() }
+        }
+        if (s.wallpaper.mode == WallpaperMode.FOLDER || s.wallpaper.mode == WallpaperMode.REDDIT) {
+            item("next", R.string.set_wallpaper_next, "") {
+                Toast.makeText(this, R.string.wallpaper_loading, Toast.LENGTH_SHORT).show()
+                scope.launch {
+                    val ok = wallpapers.refresh(force = true)
+                    Toast.makeText(this@SettingsActivity, if (ok) R.string.wallpaper_changed else R.string.wallpaper_failed, Toast.LENGTH_SHORT).show()
+                }
+            }
+        }
+        item("rows", R.string.set_rows_reset, "") {
+            val id = HomeLayouts.byId(s.layout).id
+            settings.edit { it.copy(rows = it.rows - id) }
+            Toast.makeText(this, R.string.rows_reset_done, Toast.LENGTH_SHORT).show()
+        }
+    }
+
+    private fun glass(s: Settings) {
+        item("surface", R.string.set_surface, getString(if (s.surface == SurfaceKind.GLASS) R.string.surface_glass else R.string.surface_dark)) {
+            settings.edit { it.copy(surface = if (it.surface == SurfaceKind.GLASS) SurfaceKind.DARK else SurfaceKind.GLASS) }
+        }
+        if (s.surface != SurfaceKind.GLASS) return
+        val g = s.glass
+        item("refraction", R.string.set_refraction, getString(listOf(R.string.glass_off, R.string.glass_light, R.string.glass_normal, R.string.glass_strong)[g.refraction.coerceIn(0, 3)])) {
+            settings.edit { it.copy(glass = it.glass.copy(refraction = (it.glass.refraction + 1) % 4)) }
+        }
+        item("rim", R.string.set_rim, getString(listOf(R.string.glass_soft, R.string.glass_normal, R.string.glass_bright)[g.rim.coerceIn(0, 2)])) {
+            settings.edit { it.copy(glass = it.glass.copy(rim = (it.glass.rim + 1) % 3)) }
+        }
+        item("tint", R.string.set_tint, getString(listOf(R.string.glass_clear, R.string.glass_normal, R.string.glass_dark)[g.tint.coerceIn(0, 2)])) {
+            settings.edit { it.copy(glass = it.glass.copy(tint = (it.glass.tint + 1) % 3)) }
+        }
+        item("glassReset", R.string.glass_reset, "") { settings.edit { it.copy(glass = GlassPrefs()) } }
+    }
+
+    private fun system(s: Settings) {
+        if (profile.isFireTv) {
+            val status = when {
+                !s.homeFix -> getString(R.string.off)
+                homeFixEnabled() -> getString(R.string.on)
+                else -> getString(R.string.homefix_needs_service)
+            }
+            item("homefix", R.string.set_homefix, status) { toggleHomeFix() }
+        }
+        item("tv", R.string.set_tv_settings, "") {
+            HomeFixService.allowStockHome(5_000)
+            runCatching { startActivity(Intent(SystemSettings.ACTION_SETTINGS)) }
+        }
+    }
+
+    /** Riga di opzione: titolo a sinistra (anche su più righe) e valore a destra, mai tagliati. */
+    private fun item(tag: String, title: Int, value: String, onClick: () -> Unit) {
+        val row = GlassFrame(this, 14f)
+        row.tag = tag
+        val line = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(22), dp(14), dp(22), dp(14))
+            addView(label(getString(title), 17f), LinearLayout.LayoutParams(0, WRAP, 1f))
+            if (value.isNotEmpty()) addView(label(value, 16f, color = Palette.TEXT_DIM).apply { maxLines = 2; gravity = Gravity.END },
+                LinearLayout.LayoutParams(0, WRAP, 1f).apply { leftMargin = dp(16) })
+        }
+        row.addView(line)
+        row.contentDescription = if (value.isEmpty()) getString(title) else "${getString(title)}: $value"
+        row.focusScale(1.02f)
+        row.setOnClickListener { onClick() }
+        content.addView(row, LinearLayout.LayoutParams(MATCH, WRAP).apply { bottomMargin = dp(8) })
+    }
+
+    private fun layoutName(id: String) = when (HomeLayouts.byId(id)) {
+        HomeLayouts.TV -> R.string.layout_tv
+        HomeLayouts.WIDGET -> R.string.layout_widget
+        HomeLayouts.SCENE -> R.string.layout_scene
+        else -> R.string.layout_cinema
+    }
+
+    private fun chooseLayout() {
+        val layouts = HomeLayouts.ALL
+        val current = layouts.indexOf(HomeLayouts.byId(settings.current.layout))
+        AlertDialog.Builder(this)
+            .setTitle(R.string.set_layout)
+            .setSingleChoiceItems(layouts.map { getString(layoutName(it.id)) }.toTypedArray(), current) { d, which ->
+                settings.edit { it.copy(layout = layouts[which].id) }
+                d.dismiss()
+            }
+            .show()
+    }
+
+    // ------------------------------------------------------------------ sfondo
+
+    private fun wallpaperSummary(w: WallpaperPrefs): String = when (w.mode) {
+        WallpaperMode.DEFAULT -> getString(R.string.wallpaper_default)
+        WallpaperMode.IMAGE -> getString(R.string.wallpaper_image) + " · " + File(w.image).name
+        WallpaperMode.FOLDER -> getString(R.string.wallpaper_folder) + " · " + File(w.folder).name
+        WallpaperMode.REDDIT -> getString(R.string.wallpaper_reddit)
+    }
+
+    private fun chooseWallpaper() {
+        val modes = WallpaperMode.entries
+        val names = listOf(R.string.wallpaper_default, R.string.wallpaper_image, R.string.wallpaper_folder, R.string.wallpaper_reddit)
+        AlertDialog.Builder(this)
+            .setTitle(R.string.set_wallpaper)
+            .setSingleChoiceItems(names.map(::getString).toTypedArray(), modes.indexOf(settings.current.wallpaper.mode)) { d, which ->
+                d.dismiss()
+                when (modes[which]) {
+                    WallpaperMode.DEFAULT -> setWallpaper { it.copy(mode = WallpaperMode.DEFAULT) }
+                    WallpaperMode.REDDIT -> setWallpaper { it.copy(mode = WallpaperMode.REDDIT) }
+                    WallpaperMode.FOLDER -> withStorage { pickFolder { f -> setWallpaper { it.copy(mode = WallpaperMode.FOLDER, folder = f.path) } } }
+                    WallpaperMode.IMAGE -> withStorage { pickFolder { f -> pickImage(f) } }
+                }
+            }
+            .show()
+    }
+
+    private fun setWallpaper(change: (WallpaperPrefs) -> WallpaperPrefs) {
+        settings.edit { it.copy(wallpaper = change(it.wallpaper)) }
+        if (settings.current.wallpaper.mode != WallpaperMode.DEFAULT) {
+            Toast.makeText(this, R.string.wallpaper_loading, Toast.LENGTH_SHORT).show()
+        }
+    }
+
+    private fun pickFolder(then: (File) -> Unit) {
+        val folders = wallpapers.folders()
+        if (folders.isEmpty()) return Toast.makeText(this, R.string.no_folders, Toast.LENGTH_LONG).show()
+        AlertDialog.Builder(this)
+            .setTitle(R.string.pick_folder)
+            .setItems(folders.map { "${it.name}  (${wallpapers.images(it).size})" }.toTypedArray()) { _, which -> then(folders[which]) }
+            .show()
+    }
+
+    private fun pickImage(folder: File) {
+        val files = wallpapers.images(folder)
+        if (files.isEmpty()) return Toast.makeText(this, R.string.no_images, Toast.LENGTH_LONG).show()
+        AlertDialog.Builder(this)
+            .setTitle(folder.name)
+            .setItems(files.map { it.name }.toTypedArray()) { _, which ->
+                setWallpaper { it.copy(mode = WallpaperMode.IMAGE, image = files[which].path) }
+            }
+            .show()
+    }
+
+    private fun editSubreddits() = editText(R.string.set_subreddits, settings.current.wallpaper.subreddits.joinToString(", ")) { text ->
+        val subs = text.split(',', ' ').map { it.trim().removePrefix("r/") }.filter { it.isNotEmpty() }
+        if (subs.isNotEmpty()) setWallpaper { it.copy(subreddits = subs) }
+    }
+
+    /** Su Android 13+ serve READ_MEDIA_IMAGES, prima READ_EXTERNAL_STORAGE. */
+    private fun withStorage(then: () -> Unit) {
+        val perm = if (Build.VERSION.SDK_INT >= 33) Manifest.permission.READ_MEDIA_IMAGES else Manifest.permission.READ_EXTERNAL_STORAGE
+        if (checkSelfPermission(perm) == PackageManager.PERMISSION_GRANTED) return then()
+        afterPermission = then
+        requestPermissions(arrayOf(perm), REQ_STORAGE)
+    }
+
+    override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        if (requestCode != REQ_STORAGE) return
+        val next = afterPermission
+        afterPermission = null
+        if (grantResults.firstOrNull() == PackageManager.PERMISSION_GRANTED) next?.invoke()
+        else Toast.makeText(this, R.string.storage_denied, Toast.LENGTH_LONG).show()
+    }
+
+    // ------------------------------------------------------------------ widget
+
+    private fun chooseCity() = editText(R.string.set_city, "", hint = R.string.city_hint) { query ->
+        if (query.isBlank()) return@editText settings.edit { it.copy(weatherPlace = null) }
+        scope.launch {
+            val found = runCatching { weather.search(query) }.getOrDefault(emptyList())
+            if (found.isEmpty()) return@launch Toast.makeText(this@SettingsActivity, R.string.city_not_found, Toast.LENGTH_SHORT).show()
+            AlertDialog.Builder(this@SettingsActivity)
+                .setTitle(R.string.set_city)
+                .setItems(found.map { it.name }.toTypedArray()) { _, which -> settings.edit { it.copy(weatherPlace = found[which]) } }
+                .show()
+        }
+    }
+
+    private fun editTeams() = editText(R.string.set_teams, settings.current.footballTeams.joinToString(", ")) { text ->
+        settings.edit { it.copy(footballTeams = text.split(',').map { t -> t.trim() }.filter { t -> t.isNotEmpty() }) }
+    }
+
+    private fun editText(title: Int, value: String, hint: Int? = null, then: (String) -> Unit) {
+        val input = EditText(this).apply {
+            setText(value)
+            setSingleLine()
+            if (hint != null) setHint(hint)
+            setSelection(text.length)
+        }
+        AlertDialog.Builder(this)
+            .setTitle(title)
+            .setView(input)
+            .setPositiveButton(android.R.string.ok) { _, _ -> then(input.text.toString()) }
+            .setNegativeButton(android.R.string.cancel, null)
+            .show()
+    }
+
+    // ------------------------------------------------------------------ sistema
+
+    private fun homeFixEnabled(): Boolean {
+        val enabled = SystemSettings.Secure.getString(contentResolver, SystemSettings.Secure.ENABLED_ACCESSIBILITY_SERVICES).orEmpty()
+        val me = ComponentName(this, HomeFixService::class.java)
+        return enabled.split(':').any { ComponentName.unflattenFromString(it) == me }
+    }
+
+    private fun toggleHomeFix() {
+        val on = !settings.current.homeFix
+        settings.edit { it.copy(homeFix = on) }
+        if (on && !homeFixEnabled()) {
+            AlertDialog.Builder(this)
+                .setTitle(R.string.set_homefix)
+                .setMessage(getString(R.string.homefix_how, "$packageName/${HomeFixService::class.java.name}"))
+                .setPositiveButton(R.string.open_accessibility) { _, _ ->
+                    runCatching { startActivity(Intent(SystemSettings.ACTION_ACCESSIBILITY_SETTINGS)) }
+                        .onFailure { Toast.makeText(this, R.string.accessibility_missing, Toast.LENGTH_LONG).show() }
+                }
+                .setNegativeButton(android.R.string.ok, null)
+                .show()
+        }
+    }
+
+    private companion object {
+        const val REQ_STORAGE = 7
+    }
+}
+

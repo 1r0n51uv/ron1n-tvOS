@@ -1,11 +1,23 @@
 package it.ron1n.tvos
 
+import it.ron1n.tvos.apps.AppsRepository
+import it.ron1n.tvos.settings.AppSettings
+import it.ron1n.tvos.sources.Inputs
 import it.ron1n.tvos.update.AppUpdater
 import it.ron1n.tvos.update.ReleaseChecker
+import it.ron1n.tvos.wallpaper.WallpaperRepository
+import it.ron1n.tvos.widgets.FootballRepository
+import it.ron1n.tvos.widgets.WeatherRepository
 import org.koin.android.ext.koin.androidContext
 import org.koin.dsl.module
 
 val appModule = module {
     single { ReleaseChecker(get(), get(), BuildConfig.VERSION_NAME) }
     single { AppUpdater(androidContext(), get(), get(), get()) }
+    single { AppSettings(androidContext(), get()) }
+    single { AppsRepository(androidContext(), get()) }
+    single { Inputs(androidContext(), get()) }
+    single { WeatherRepository(androidContext(), get(), get(), get()) }
+    single { FootballRepository(androidContext(), get(), get(), get()) }
+    single { WallpaperRepository(androidContext(), get(), get(), get(), get()) }
 }

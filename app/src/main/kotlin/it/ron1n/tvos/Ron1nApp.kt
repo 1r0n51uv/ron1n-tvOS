@@ -2,6 +2,12 @@ package it.ron1n.tvos
 
 import android.app.Application
 import android.content.Context
+import coil3.ImageLoader
+import coil3.SingletonImageLoader
+import coil3.memory.MemoryCache
+import coil3.network.okhttp.OkHttpNetworkFetcherFactory
+import coil3.request.crossfade
+import okhttp3.OkHttpClient
 import it.ron1n.tvos.core.coreModule
 import it.ron1n.tvos.core.device.DeviceProfile
 import it.ron1n.tvos.core.log.RotatingLog
@@ -30,6 +36,15 @@ class Ron1nApp : Application() {
         val log = get<RotatingLog>()
         val profile = get<DeviceProfile>()
         log.start(listOf("ron1n-tvOS ${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})") + profile.describe())
+        // Immagini con Coil (ADR 0006): cache in memoria di circa 40 MB, rete con lo stesso OkHttp.
+        val http = get<OkHttpClient>()
+        SingletonImageLoader.setSafe { ctx ->
+            ImageLoader.Builder(ctx)
+                .components { add(OkHttpNetworkFetcherFactory(callFactory = { http })) }
+                .memoryCache { MemoryCache.Builder().maxSizeBytes(40L * 1024 * 1024).build() }
+                .crossfade(true)
+                .build()
+        }
         Thread.setDefaultUncaughtExceptionHandler(CrashLogger(log, Thread.getDefaultUncaughtExceptionHandler()))
     }
 }

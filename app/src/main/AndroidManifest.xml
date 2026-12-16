@@ -3,6 +3,29 @@
 
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
+    <!-- Sfondo da immagine o cartella (ADR 0014). -->
+    <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" android:maxSdkVersion="32" />
+    <uses-permission android:name="android.permission.READ_MEDIA_IMAGES" />
+
+    <!-- Dock e "Altre app": su Android 11+ servono per vedere le app installate (ADR 0008). -->
+    <queries>
+        <intent>
+            <action android:name="android.intent.action.MAIN" />
+            <category android:name="android.intent.category.LEANBACK_LAUNCHER" />
+        </intent>
+        <intent>
+            <action android:name="android.intent.action.MAIN" />
+            <category android:name="android.intent.category.LAUNCHER" />
+        </intent>
+        <intent>
+            <action android:name="android.intent.action.VIEW" />
+            <data android:mimeType="vnd.android.cursor.item/channel" />
+        </intent>
+        <intent>
+            <action android:name="android.intent.action.VIEW" />
+            <data android:mimeType="vnd.android.cursor.dir/channel" />
+        </intent>
+    </queries>
 
     <uses-feature android:name="android.software.leanback" android:required="false" />
     <uses-feature android:name="android.hardware.touchscreen" android:required="false" />
@@ -28,13 +51,40 @@
                 <category android:name="android.intent.category.LAUNCHER" />
                 <category android:name="android.intent.category.LEANBACK_LAUNCHER" />
             </intent-filter>
-            <!-- La nostra app è la home (ADR 0008). Su Fire TV il fix del tasto Home arriva in Fase 1. -->
-            <intent-filter>
-                <action android:name="android.intent.action.MAIN" />
-                <category android:name="android.intent.category.HOME" />
-                <category android:name="android.intent.category.DEFAULT" />
-            </intent-filter>
+            <!--
+                La home di sistema (ADR 0008) per ora è spenta: sulla Fire TV l'app convive con
+                tvOS-Launcher, che resta la home (scelta del 2026-12-16). Per riaccenderla basta
+                rimettere qui il filtro MAIN + HOME + DEFAULT e il fix del tasto Home nelle impostazioni.
+            -->
         </activity>
+
+        <activity
+            android:name=".apps.AllAppsActivity"
+            android:exported="false"
+            android:screenOrientation="landscape" />
+
+        <activity
+            android:name=".settings.SettingsActivity"
+            android:exported="false"
+            android:screenOrientation="landscape" />
+
+        <activity
+            android:name=".sources.SourcePlayerActivity"
+            android:exported="false"
+            android:launchMode="singleTask"
+            android:screenOrientation="landscape" />
+
+        <!-- Fix del tasto Home su Fire TV (ADR 0007): lavora solo su Fire OS e se acceso. -->
+        <service
+            android:name=".firetv.HomeFixService"
+            android:exported="true"
+            android:label="@string/homefix_service"
+            android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE">
+            <intent-filter>
+                <action android:name="android.accessibilityservice.AccessibilityService" />
+            </intent-filter>
+            <meta-data android:name="android.accessibilityservice" android:resource="@xml/home_fix_service" />
+        </service>
 
         <receiver android:name=".update.InstallStatusReceiver" android:exported="false" />
     </application>
