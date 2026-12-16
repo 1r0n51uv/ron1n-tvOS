@@ -192,4 +192,15 @@
     <string name="iptv_next">Dopo</string>
     <string name="iptv_fav_added">Aggiunto ai preferiti</string>
     <string name="iptv_fav_removed">Tolto dai preferiti</string>
+    <string name="row_library">La mia libreria</string>
+    <string name="next_episode">Prossimo episodio</string>
+    <string name="detail_fav">Aggiungi alla libreria</string>
+    <string name="detail_unfav">Togli dalla libreria</string>
+    <string name="detail_fav_added">Aggiunto alla libreria</string>
+    <string name="detail_fav_removed">Tolto dalla libreria</string>
+    <string name="set_backup">Backup, importazione e log (QR)</string>
+    <string name="sync_done">Importate %1$d voci</string>
+    <string name="sec_player">Player</string>
+    <string name="set_auto_skip">Salta intro e titoli in automatico</string>
+    <string name="set_auto_next">Passa da solo al prossimo episodio</string>
 </resources>

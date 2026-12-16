@@ -43,6 +43,7 @@ class DetailActivity : Activity() {
 
     private val content: ContentRepository by inject()
     private val log: RotatingLog by inject()
+    private val favorites: FavoritesRepository by inject()
     private val scope = MainScope()
     private lateinit var body: LinearLayout
     private lateinit var backdrop: ImageView
@@ -111,7 +112,7 @@ class DetailActivity : Activity() {
         startActivity(Intent(this, SourcesActivity::class.java)
             .putExtra(SourcesActivity.EXTRA_TYPE, type.name).putExtra(SourcesActivity.EXTRA_TITLE, label)
             .putExtra(SourcesActivity.EXTRA_VIDEO_ID, videoId ?: d.imdbId).putExtra(SourcesActivity.EXTRA_TMDB_ID, d.title.id)
-            .putExtra(SourcesActivity.EXTRA_SHOW, d.title.name).putExtra(SourcesActivity.EXTRA_YEAR, d.title.year).putExtra(SourcesActivity.EXTRA_SEASON, season ?: -1).putExtra(SourcesActivity.EXTRA_EPISODE, episode ?: -1))
+            .putExtra(SourcesActivity.EXTRA_SHOW, d.title.name).putExtra(SourcesActivity.EXTRA_YEAR, d.title.year).putExtra(SourcesActivity.EXTRA_BACKDROP, d.title.backdrop).putExtra(SourcesActivity.EXTRA_SEASON, season ?: -1).putExtra(SourcesActivity.EXTRA_EPISODE, episode ?: -1))
     }
 
     private fun show(d: TitleDetail) {
@@ -138,11 +139,18 @@ class DetailActivity : Activity() {
         info.addView(label(meta, 16f, color = Palette.TEXT_DIM), LinearLayout.LayoutParams(WRAP, WRAP).apply { topMargin = dp(8) })
         if (d.tagline.isNotEmpty()) info.addView(label(d.tagline, 15f, color = Palette.TEXT_DIM).apply { maxLines = 2 },
             LinearLayout.LayoutParams(WRAP, WRAP).apply { topMargin = dp(8) })
-        info.addView(label(d.title.overview.ifEmpty { getString(R.string.detail_no_overview) }, 16f).apply { maxLines = 6 },
+        info.addView(label(d.title.overview.ifEmpty { getString(R.string.detail_no_overview) }, 16f).apply { maxLines = 5; ellipsize = android.text.TextUtils.TruncateAt.END },
             LinearLayout.LayoutParams(dp(560), WRAP).apply { topMargin = dp(12) })
         val buttons = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; clipChildren = false; clipToPadding = false; setPadding(dp(6), dp(6), dp(6), dp(6)) }
         buttons.addView(pill(getString(R.string.detail_play)) { openSources(d.title.name, if (type == MediaType.SERIES) "${d.imdbId}:1:1" else null, if (type == MediaType.SERIES) 1 else null, if (type == MediaType.SERIES) 1 else null) },
             LinearLayout.LayoutParams(WRAP, dp(44)))
+        lateinit var fav: TextView
+        fav = pill(getString(if (favorites.isFavorite(d.title)) R.string.detail_unfav else R.string.detail_fav)) {
+            val on = favorites.toggle(d.title)
+            fav.text = getString(if (on) R.string.detail_unfav else R.string.detail_fav)
+            Toast.makeText(this, if (on) R.string.detail_fav_added else R.string.detail_fav_removed, Toast.LENGTH_SHORT).show()
+        } as TextView
+        buttons.addView(fav, LinearLayout.LayoutParams(WRAP, dp(44)).apply { leftMargin = dp(14) })
         info.addView(buttons, LinearLayout.LayoutParams(WRAP, WRAP).apply { topMargin = dp(14); leftMargin = -dp(6) })
         top.addView(info, LinearLayout.LayoutParams(0, WRAP, 1f))
         body.addView(top)

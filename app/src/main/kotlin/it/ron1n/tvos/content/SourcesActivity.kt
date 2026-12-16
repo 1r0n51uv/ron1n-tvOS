@@ -135,6 +135,7 @@ class SourcesActivity : Activity() {
             .putExtra(PlayerActivity.EXTRA_SEASON, intent.getIntExtra(EXTRA_SEASON, -1))
             .putExtra(PlayerActivity.EXTRA_EPISODE, intent.getIntExtra(EXTRA_EPISODE, -1))
             .putExtra(PlayerActivity.EXTRA_SHOW, intent.getStringExtra(EXTRA_SHOW) ?: title)
+            .putExtra(PlayerActivity.EXTRA_BACKDROP, intent.getStringExtra(EXTRA_BACKDROP).orEmpty())
             .putExtra(PlayerActivity.EXTRA_ADDON, s.addon)
             .putExtra(PlayerActivity.EXTRA_QUALITY, StreamRank.quality(s).name)
             .putStringArrayListExtra(PlayerActivity.EXTRA_SUBTITLES, ArrayList(s.subtitleUrls)))
@@ -149,5 +150,6 @@ class SourcesActivity : Activity() {
         const val EXTRA_EPISODE = "episode"
         const val EXTRA_SHOW = "show"
         const val EXTRA_YEAR = "year"
+        const val EXTRA_BACKDROP = "backdrop"
     }
 }

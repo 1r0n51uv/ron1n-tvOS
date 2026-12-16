@@ -5,13 +5,16 @@ import it.ron1n.tvos.content.AddonRepository
 import it.ron1n.tvos.iptv.IptvRepository
 import it.ron1n.tvos.iptv.XtreamClient
 import it.ron1n.tvos.content.ContentRepository
+import it.ron1n.tvos.content.FavoritesRepository
 import it.ron1n.tvos.content.RecommendationsRepository
 import it.ron1n.tvos.content.SourcesRepository
 import it.ron1n.tvos.core.content.IntroDbClient
 import it.ron1n.tvos.core.content.StremioAddonClient
 import it.ron1n.tvos.core.content.TmdbClient
+import it.ron1n.tvos.player.PlaybackPositions
 import it.ron1n.tvos.plugins.PluginConfig
 import it.ron1n.tvos.settings.AppSettings
+import it.ron1n.tvos.settings.SyncRepository
 import it.ron1n.tvos.sources.Inputs
 import it.ron1n.tvos.update.AppUpdater
 import it.ron1n.tvos.update.ReleaseChecker
@@ -26,6 +29,7 @@ val appModule = module {
     single { ReleaseChecker(get(), get(), BuildConfig.VERSION_NAME) }
     single { AppUpdater(androidContext(), get(), get(), get()) }
     single { AppSettings(androidContext(), get()) }
+    single { PlaybackPositions(androidContext(), get()) }
     single { AppsRepository(androidContext(), get()) }
     single { Inputs(androidContext(), get()) }
     single { WeatherRepository(androidContext(), get(), get(), get()) }
@@ -36,7 +40,9 @@ val appModule = module {
     single { AddonRepository(androidContext(), get(), get(), get(), get()) }
     single { XtreamClient(get(), get(), java.io.File(androidContext().filesDir, "iptv")) }
     single { IptvRepository(androidContext(), get(), get(), get(), get()) }
+    single { FavoritesRepository(androidContext(), get()) }
     single { SourcesRepository(get(), get(), get()) }
+    single { SyncRepository(get(), get(), get(), get(), get(), get(), get()) }
     single { RecommendationsRepository(androidContext(), get(), get(), get(), get()) }
     single { ContentRepository(androidContext(), get(), get(), get()) }
     single { WallpaperRepository(androidContext(), get(), get(), get(), get()) }

@@ -86,5 +86,16 @@ object PhoneLink {
         <label>Password</label><input name="pass" type="password" autocomplete="off"><button>Salva</button></form>
         <div class="m">${esc(message)}</div></body></html>""".trimIndent()
 
+    /** Pagina di backup: scarica il file di sync, importane uno, leggi il log (ADR 0009, 0025). */
+    fun backupPage(title: String, message: String = ""): String = """
+        <!doctype html><html lang="it"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+        <title>${esc(title)}</title><style>body{font-family:system-ui;margin:0;padding:24px;background:#0e1222;color:#f2f4f8}
+        textarea,button,a.b{font-size:18px;padding:14px;border-radius:12px;border:0;width:100%;box-sizing:border-box;margin-top:12px;display:block;text-align:center;text-decoration:none}
+        textarea{height:160px;font-size:14px}button,a.b{background:#6ea8fe;color:#0e1222;font-weight:600}.m{margin-top:16px;color:#7fe0a0}</style></head>
+        <body><h2>${esc(title)}</h2><a class="b" href="/sync.json" download="ron1n-tvos-sync.json">Scarica il file di sync</a>
+        <a class="b" href="/log.txt">Leggi il log</a>
+        <form method="post" action="/import"><label>Importa: incolla il contenuto di un file di sync</label><textarea name="value"></textarea><button>Importa</button></form>
+        <div class="m">${esc(message)}</div></body></html>""".trimIndent()
+
     private fun esc(s: String) = s.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;").replace("\"", "&quot;")
 }
