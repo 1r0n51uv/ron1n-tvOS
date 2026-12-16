@@ -2,7 +2,7 @@
 
 Una sezione per versione, la più nuova in alto (ADR 0011).
 
-## [Non rilasciato]
+## [0.2.0] - 2026-12-16
 
 Fase 1, home in stile Apple TV (ADR 0028).
 
