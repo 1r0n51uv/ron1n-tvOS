@@ -138,7 +138,10 @@ class PlayerActivity : Activity() {
         if (url.isEmpty()) { finish(); return }
         // Audio: ffmpeg in aiuto al decoder di sistema per DTS, TrueHD, E-AC3 (ADR 0019).
         val renderers = DefaultRenderersFactory(this).setExtensionRendererMode(DefaultRenderersFactory.EXTENSION_RENDERER_MODE_ON)
-        val data = DefaultDataSource.Factory(this, OkHttpDataSource.Factory(http).setUserAgent("ron1n-tvOS"))
+        @Suppress("UNCHECKED_CAST")
+        val headers = (intent.getSerializableExtra(EXTRA_HEADERS) as? HashMap<String, String>).orEmpty()
+        val data = DefaultDataSource.Factory(this, OkHttpDataSource.Factory(http).setUserAgent(headers.entries.firstOrNull { it.key.equals("User-Agent", true) }?.value ?: "ron1n-tvOS")
+            .setDefaultRequestProperties(headers.filterKeys { !it.equals("User-Agent", true) }))
         val p = ExoPlayer.Builder(this, renderers).setMediaSourceFactory(DefaultMediaSourceFactory(data)).build()
         p.trackSelectionParameters = p.trackSelectionParameters.buildUpon()
             .setPreferredAudioLanguages("it", "ita")
@@ -264,6 +267,7 @@ class PlayerActivity : Activity() {
         const val EXTRA_URL = "url"
         const val EXTRA_TITLE = "title"
         const val EXTRA_KEY = "key"
+        const val EXTRA_HEADERS = "headers"
         private const val TAG = "Player"
     }
 }

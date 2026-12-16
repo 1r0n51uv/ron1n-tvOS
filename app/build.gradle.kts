@@ -27,7 +27,8 @@ android {
         versionCode = appVersionCode
         versionName = appVersionName
         // Solo 32 bit (ADR 0001): la TV di riferimento non ha ABI a 64 bit.
-        ndk { abiFilters += "armeabi-v7a" }
+        // Per provare sull'emulatore x86: -PemuAbi=x86 aggiunge quella ABI (la release resta a 32 bit ARM).
+        ndk { abiFilters += listOfNotNull("armeabi-v7a", findProperty("emuAbi") as String?) }
         // Chiave TMDB (ADR 0016): da local.properties o dalla variabile TMDB_API_KEY (CI); mai in git.
         buildConfigField("String", "TMDB_API_KEY", "\"$tmdbKey\"")
     }
@@ -74,6 +75,7 @@ dependencies {
     implementation(libs.coil)
     implementation(libs.coil.network.okhttp)
     implementation(libs.zxing.core)
+    implementation(files("libs/quickjs-kt-android-1.0.5-nuvio.aar"))
     implementation(libs.media3.exoplayer)
     implementation(libs.media3.exoplayer.hls)
     implementation(libs.media3.exoplayer.dash)

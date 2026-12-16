@@ -44,9 +44,9 @@ class AddonRepository(
     fun installed(): List<AddonManifest> = urls().mapNotNull { manifests[it] }
 
     /** Scarica i manifest che mancano o, con [force], tutti. Un addon che non risponde si salta. */
-    suspend fun refresh(force: Boolean = false) = mutex.withLock {
+    suspend fun refresh(force: Boolean = false): Boolean = mutex.withLock {
         val todo = urls().filter { force || it !in manifests }
-        if (todo.isEmpty()) return@withLock
+        if (todo.isEmpty()) return@withLock false
         val got = withContext(Dispatchers.IO) {
             coroutineScope {
                 todo.map { u -> async { runCatching { client.manifest(u) }.onFailure { log.w(TAG, "manifest $u: ${it.message}") }.getOrNull() } }.awaitAll()
@@ -54,6 +54,7 @@ class AddonRepository(
         }
         manifests = manifests + got.filterNotNull().associateBy { it.baseUrl }
         write()
+        got.any { it != null }
     }
 
     /** Aggiunge un addon dall'indirizzo: scarica il manifest per controllarlo, poi lo salva. */

@@ -13,6 +13,9 @@ datastore = "1.1.7"
 coil = "3.3.0"
 media3 = "1.8.0"
 zxing = "3.5.3"
+jsoup = "1.17.2"
+gson = "2.10.1"
+cryptoJs = "4.2.0"
 
 [libraries]
 androidx-core-ktx = { group = "androidx.core", name = "core-ktx", version.ref = "coreKtx" }
@@ -33,6 +36,9 @@ media3-datasource-okhttp = { group = "androidx.media3", name = "media3-datasourc
 media3-ui = { group = "androidx.media3", name = "media3-ui", version.ref = "media3" }
 media3-decoder = { group = "androidx.media3", name = "media3-decoder", version.ref = "media3" }
 zxing-core = { group = "com.google.zxing", name = "core", version.ref = "zxing" }
+jsoup = { group = "org.jsoup", name = "jsoup", version.ref = "jsoup" }
+gson = { group = "com.google.code.gson", name = "gson", version.ref = "gson" }
+crypto-js = { module = "org.webjars.npm:crypto-js", version.ref = "cryptoJs" }
 junit = { group = "junit", name = "junit", version.ref = "junit" }
 
 [plugins]

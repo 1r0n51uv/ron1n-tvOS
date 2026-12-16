@@ -47,7 +47,7 @@ class LocalServer(private val handler: (HttpRequest) -> HttpResponse) : AutoClos
         val input = c.getInputStream().buffered()
         val out = c.getOutputStream()
         val response = try { parse(input)?.let(handler) ?: HttpResponse(400, "richiesta non valida", "text/plain") }
-        catch (e: Exception) { HttpResponse(500, "errore", "text/plain") }
+        catch (e: Throwable) { HttpResponse(500, "errore", "text/plain") }
         val bytes = response.body.toByteArray(Charsets.UTF_8)
         out.write("HTTP/1.1 ${response.status} ${if (response.status == 200) "OK" else "Error"}\r\nContent-Type: ${response.contentType}\r\nContent-Length: ${bytes.size}\r\nConnection: close\r\nCache-Control: no-store\r\n\r\n".toByteArray())
         out.write(bytes)
@@ -62,8 +62,8 @@ class LocalServer(private val handler: (HttpRequest) -> HttpResponse) : AutoClos
                 val b = ByteArrayOutputStream()
                 while (true) {
                     val x = input.read()
-                    if (x < 0) return if (b.size() == 0) null else b.toString(Charsets.ISO_8859_1)
-                    if (x == '\n'.code) return b.toString(Charsets.ISO_8859_1).trimEnd('\r')
+                    if (x < 0) return if (b.size() == 0) null else String(b.toByteArray(), Charsets.ISO_8859_1)
+                    if (x == '\n'.code) return String(b.toByteArray(), Charsets.ISO_8859_1).trimEnd('\r')
                     b.write(x)
                     if (b.size() > 8192) return null
                 }

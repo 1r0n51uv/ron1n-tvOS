@@ -184,8 +184,13 @@ class SearchActivity : Activity() {
         job = scope.launch {
             delay(450)
             status.text = getString(R.string.detail_loading)
-            runCatching { content.tmdb.search(q.trim(), MediaType.MOVIE) + content.tmdb.search(q.trim(), MediaType.SERIES) }
-                .onSuccess { r -> grid.clear(); grid.add(r.sortedByDescending { it.rating }); status.text = if (r.isEmpty()) getString(R.string.search_none) else "" }
+            // Film e serie alternati, ciascuno nell'ordine di pertinenza di TMDB (ordinare per voto mette in cima titoli sconosciuti).
+            runCatching {
+                val movies = content.tmdb.search(q.trim(), MediaType.MOVIE)
+                val series = content.tmdb.search(q.trim(), MediaType.SERIES)
+                (0 until maxOf(movies.size, series.size)).flatMap { i -> listOfNotNull(movies.getOrNull(i), series.getOrNull(i)) }
+            }
+                .onSuccess { r -> grid.clear(); grid.add(r); status.text = if (r.isEmpty()) getString(R.string.search_none) else "" }
                 .onFailure { status.text = getString(R.string.detail_error) }
         }
     }

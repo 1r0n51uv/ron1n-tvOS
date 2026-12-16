@@ -39,6 +39,7 @@ import org.koin.android.ext.android.inject
 class SourcesActivity : Activity() {
 
     private val addons: AddonRepository by inject()
+    private val sources: SourcesRepository by inject()
     private val scope = MainScope()
     private lateinit var status: TextView
     private lateinit var list: LinearLayout
@@ -79,7 +80,10 @@ class SourcesActivity : Activity() {
         job = scope.launch {
             addons.refresh()
             var last = emptyList<AddonStream>()
-            addons.streams(type, videoId).collect { last = it; show(StreamRank.sorted(it)) }
+            val tmdb = intent.getIntExtra(EXTRA_TMDB_ID, 0)
+            val season = intent.getIntExtra(EXTRA_SEASON, -1).takeIf { it >= 0 }
+            val episode = intent.getIntExtra(EXTRA_EPISODE, -1).takeIf { it >= 0 }
+            sources.streams(type, videoId, tmdb, season, episode).collect { last = it; show(StreamRank.sorted(it)) }
             status.text = if (last.isEmpty()) getString(R.string.sources_none) else getString(R.string.sources_count, last.size)
         }
     }
@@ -123,6 +127,7 @@ class SourcesActivity : Activity() {
     private fun play(s: AddonStream) {
         if (!StreamRank.playable(s)) return Toast.makeText(this, R.string.sources_torrent_later, Toast.LENGTH_LONG).show()
         startActivity(Intent(this, PlayerActivity::class.java).putExtra(PlayerActivity.EXTRA_URL, s.url).putExtra(PlayerActivity.EXTRA_TITLE, title)
+            .putExtra(PlayerActivity.EXTRA_HEADERS, HashMap(s.headers))
             .putExtra(PlayerActivity.EXTRA_KEY, intent.getStringExtra(EXTRA_VIDEO_ID).orEmpty()))
     }
 
@@ -130,5 +135,8 @@ class SourcesActivity : Activity() {
         const val EXTRA_TYPE = "type"
         const val EXTRA_TITLE = "title"
         const val EXTRA_VIDEO_ID = "videoId"
+        const val EXTRA_TMDB_ID = "tmdbId"
+        const val EXTRA_SEASON = "season"
+        const val EXTRA_EPISODE = "episode"
     }
 }

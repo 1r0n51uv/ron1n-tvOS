@@ -56,8 +56,8 @@ object PhoneLink {
             gravity = Gravity.CENTER_HORIZONTAL
             setPadding(activity.dp(24), activity.dp(16), activity.dp(24), activity.dp(8))
             addView(ImageView(activity).apply { setImageBitmap(qr(url, 360)) }, LinearLayout.LayoutParams(activity.dp(220), activity.dp(220)))
-            addView(activity.label(url, 18f, bold = true, color = 0xFF222222.toInt()).apply { setShadowLayer(0f, 0f, 0f, 0) }, LinearLayout.LayoutParams(WRAP, WRAP).apply { topMargin = activity.dp(10) })
-            addView(activity.label(activity.getString(hint), 14f, color = 0xFF555555.toInt()).apply { gravity = Gravity.CENTER; setShadowLayer(0f, 0f, 0f, 0) }, LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = activity.dp(6) })
+            addView(activity.label(url, 18f, bold = true, color = 0xFFFFFFFF.toInt()).apply { setShadowLayer(0f, 0f, 0f, 0) }, LinearLayout.LayoutParams(WRAP, WRAP).apply { topMargin = activity.dp(10) })
+            addView(activity.label(activity.getString(hint), 14f, color = 0xFFC8CCD6.toInt()).apply { gravity = Gravity.CENTER; setShadowLayer(0f, 0f, 0f, 0) }, LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = activity.dp(6) })
         }
         dialog = AlertDialog.Builder(activity).setTitle(title).setView(box).setNegativeButton(android.R.string.cancel, null).create()
         dialog.setOnDismissListener { server.close() }

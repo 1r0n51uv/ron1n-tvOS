@@ -44,6 +44,10 @@ data class AddonStream(
     val url: String = "",
     val infoHash: String = "",
     val fileIdx: Int? = null,
+    /** Intestazioni http che la fonte vuole per essere letta (es. Referer); i plugin le usano spesso. */
+    val headers: Map<String, String> = emptyMap(),
+    /** Per i sottotitoli e il ritardo audio dei plugin (futuro); per ora solo l'indirizzo. */
+    val subtitleUrls: List<String> = emptyList(),
 )
 
 /**

@@ -155,8 +155,8 @@
     <string name="player_track">Traccia %1$d</string>
     <string name="player_error">Non riesco a riprodurre questa fonte</string>
     <string name="sec_content">Contenuti</string>
-    <string name="set_add_addon_phone">Aggiungi un addon dal telefono (QR)</string>
-    <string name="set_add_addon_url">Aggiungi un addon dall\'indirizzo</string>
+    <string name="set_add_addon_phone">Aggiungi addon o plugin dal telefono (QR)</string>
+    <string name="set_add_addon_url">Aggiungi addon o plugin dall\'indirizzo</string>
     <string name="set_addon_remove">Togliere «%1$s»?</string>
     <string name="addon_default">preinstallato</string>
     <string name="addon_added">Addon aggiunto: %1$s</string>
@@ -169,4 +169,5 @@
     <string name="addon_row">Addon</string>
     <string name="search_hint">Cerca film e serie</string>
     <string name="search_none">Nessun risultato</string>
+    <string name="plugin_row">Repository di plugin</string>
 </resources>
