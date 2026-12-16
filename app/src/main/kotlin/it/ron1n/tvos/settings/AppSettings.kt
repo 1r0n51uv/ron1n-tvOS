@@ -62,6 +62,8 @@ data class Settings(
     /** Città scelta a mano; `null` = posizione dalla rete. */
     val weatherPlace: Place? = null,
     val footballTeams: List<String> = listOf("Napoli"),
+    /** Indirizzi degli addon Stremio aggiunti dall'utente (ADR 0016). Cinemeta e TMDB it-IT sono sempre presenti. */
+    val addons: List<String> = emptyList(),
     /**
      * Fix del tasto Home su Fire TV (ADR 0007). Spento: per ora l'app convive con tvOS-Launcher,
      * che resta la home (scelta del 2026-12-16).

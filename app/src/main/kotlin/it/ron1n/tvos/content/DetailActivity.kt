@@ -2,6 +2,7 @@ package it.ron1n.tvos.content
 
 import android.app.Activity
 import android.content.Context
+import android.content.Intent
 import android.graphics.drawable.GradientDrawable
 import android.os.Bundle
 import android.view.Gravity
@@ -49,6 +50,7 @@ class DetailActivity : Activity() {
     private var episodesBox: LinearLayout? = null
     private var type = MediaType.MOVIE
     private var id = 0
+    private var detail: TitleDetail? = null
 
     override fun attachBaseContext(newBase: Context) {
         super.attachBaseContext(AppLocale.wrap(newBase))
@@ -98,7 +100,17 @@ class DetailActivity : Activity() {
         super.onDestroy()
     }
 
+    /** Apre le fonti: [videoId] è `tt123` per un film e `tt123:1:2` per un episodio. */
+    private fun openSources(label: String, videoId: String?) {
+        val d = detail ?: return
+        if (d.imdbId.isEmpty()) return Toast.makeText(this, R.string.sources_no_imdb, Toast.LENGTH_LONG).show()
+        startActivity(Intent(this, SourcesActivity::class.java)
+            .putExtra(SourcesActivity.EXTRA_TYPE, type.name).putExtra(SourcesActivity.EXTRA_TITLE, label)
+            .putExtra(SourcesActivity.EXTRA_VIDEO_ID, videoId ?: d.imdbId))
+    }
+
     private fun show(d: TitleDetail) {
+        detail = d
         body.removeAllViews()
         backdrop.load(d.title.backdrop) { crossfade(true) }
 
@@ -124,7 +136,7 @@ class DetailActivity : Activity() {
         info.addView(label(d.title.overview.ifEmpty { getString(R.string.detail_no_overview) }, 16f).apply { maxLines = 6 },
             LinearLayout.LayoutParams(dp(560), WRAP).apply { topMargin = dp(12) })
         val buttons = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; clipChildren = false; clipToPadding = false; setPadding(dp(6), dp(6), dp(6), dp(6)) }
-        buttons.addView(pill(getString(R.string.detail_play)) { Toast.makeText(this, R.string.coming_soon, Toast.LENGTH_SHORT).show() },
+        buttons.addView(pill(getString(R.string.detail_play)) { openSources(d.title.name, if (type == MediaType.SERIES) "${d.imdbId}:1:1" else null) },
             LinearLayout.LayoutParams(WRAP, dp(44)))
         info.addView(buttons, LinearLayout.LayoutParams(WRAP, WRAP).apply { topMargin = dp(14); leftMargin = -dp(6) })
         top.addView(info, LinearLayout.LayoutParams(0, WRAP, 1f))
@@ -219,7 +231,7 @@ class DetailActivity : Activity() {
             if (e.runtimeMin > 0) addView(label(getString(R.string.detail_minutes, e.runtimeMin), 12f, color = Palette.TEXT_DIM))
         }, FrameLayout.LayoutParams(MATCH, WRAP, Gravity.BOTTOM).apply { setMargins(dp(12), 0, dp(12), dp(10)) })
         card.focusScale()
-        card.setOnClickListener { Toast.makeText(this, R.string.coming_soon, Toast.LENGTH_SHORT).show() }
+        card.setOnClickListener { openSources("${detail?.title?.name.orEmpty()} · S${e.season}E${e.number}", "${detail?.imdbId}:${e.season}:${e.number}") }
         card.layoutParams = LinearLayout.LayoutParams(dp(260), dp(146))
         return card
     }

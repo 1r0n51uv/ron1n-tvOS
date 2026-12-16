@@ -1,0 +1,134 @@
+package it.ron1n.tvos.content
+
+import android.app.Activity
+import android.content.Context
+import android.content.Intent
+import android.graphics.drawable.GradientDrawable
+import android.os.Bundle
+import android.view.Gravity
+import android.view.View
+import android.widget.FrameLayout
+import android.widget.LinearLayout
+import android.widget.ScrollView
+import android.widget.TextView
+import android.widget.Toast
+import it.ron1n.tvos.AppLocale
+import it.ron1n.tvos.R
+import it.ron1n.tvos.core.content.AddonStream
+import it.ron1n.tvos.core.content.MediaType
+import it.ron1n.tvos.core.content.StreamRank
+import it.ron1n.tvos.player.PlayerActivity
+import it.ron1n.tvos.ui.GlassFrame
+import it.ron1n.tvos.ui.MATCH
+import it.ron1n.tvos.ui.Palette
+import it.ron1n.tvos.ui.WRAP
+import it.ron1n.tvos.ui.dp
+import it.ron1n.tvos.ui.focusScale
+import it.ron1n.tvos.ui.label
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.MainScope
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.collect
+import kotlinx.coroutines.launch
+import org.koin.android.ext.android.inject
+
+/**
+ * Le fonti di un film o di un episodio (ADR 0018): chiede a tutti gli addon insieme, la lista si
+ * riempie man mano e resta ordinata (italiano, poi qualità). OK avvia la fonte.
+ */
+class SourcesActivity : Activity() {
+
+    private val addons: AddonRepository by inject()
+    private val scope = MainScope()
+    private lateinit var status: TextView
+    private lateinit var list: LinearLayout
+    private var job: Job? = null
+    private var title = ""
+    private var type = MediaType.MOVIE
+
+    override fun attachBaseContext(newBase: Context) {
+        super.attachBaseContext(AppLocale.wrap(newBase))
+    }
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        type = runCatching { MediaType.valueOf(intent.getStringExtra(EXTRA_TYPE).orEmpty()) }.getOrDefault(MediaType.MOVIE)
+        title = intent.getStringExtra(EXTRA_TITLE).orEmpty()
+        val videoId = intent.getStringExtra(EXTRA_VIDEO_ID).orEmpty()
+        val dm = resources.displayMetrics
+        val root = FrameLayout(this).apply { background = GradientDrawable(GradientDrawable.Orientation.TL_BR, intArrayOf(0xFF0E1222.toInt(), 0xFF151020.toInt())) }
+        val body = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            clipChildren = false
+            clipToPadding = false
+            setPadding((dm.widthPixels * 90 / 1920f).toInt(), (dm.heightPixels * 60 / 1080f).toInt(), (dm.widthPixels * 90 / 1920f).toInt(), dp(60))
+        }
+        body.addView(label(title, 30f, bold = true).apply { maxLines = 2 })
+        status = label(getString(R.string.sources_searching), 16f, color = Palette.TEXT_DIM)
+        body.addView(status, LinearLayout.LayoutParams(WRAP, WRAP).apply { topMargin = dp(6); bottomMargin = dp(12) })
+        list = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; clipChildren = false; clipToPadding = false; setPadding(dp(10), dp(8), dp(10), dp(8)) }
+        body.addView(list)
+        root.addView(ScrollView(this).apply {
+            clipChildren = false
+            clipToPadding = false
+            isVerticalScrollBarEnabled = false
+            isSmoothScrollingEnabled = true
+            addView(body)
+        }, FrameLayout.LayoutParams(MATCH, MATCH))
+        setContentView(root)
+        job = scope.launch {
+            addons.refresh()
+            var last = emptyList<AddonStream>()
+            addons.streams(type, videoId).collect { last = it; show(StreamRank.sorted(it)) }
+            status.text = if (last.isEmpty()) getString(R.string.sources_none) else getString(R.string.sources_count, last.size)
+        }
+    }
+
+    override fun onDestroy() {
+        scope.cancel()
+        super.onDestroy()
+    }
+
+    private fun show(streams: List<AddonStream>) {
+        val focusedIndex = (0 until list.childCount).firstOrNull { list.getChildAt(it).hasFocus() } ?: -1
+        list.removeAllViews()
+        status.text = getString(R.string.sources_found, streams.size)
+        streams.forEach { s -> list.addView(row(s), LinearLayout.LayoutParams(MATCH, WRAP).apply { bottomMargin = dp(8) }) }
+        // Con la lista che cresce il focus resta sulla stessa riga; la prima volta va sulla migliore.
+        list.getChildAt(if (focusedIndex >= 0) focusedIndex.coerceAtMost(list.childCount - 1) else 0)?.requestFocus()
+    }
+
+    private fun row(s: AddonStream): View {
+        val q = StreamRank.quality(s)
+        val badges = listOfNotNull(q.label.ifEmpty { null }, if (StreamRank.italian(s)) "ITA" else null, if (!StreamRank.playable(s)) getString(R.string.sources_torrent) else null)
+        val card = GlassFrame(this, 14f)
+        card.addView(LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(20), dp(12), dp(20), dp(12))
+            addView(LinearLayout(context).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+                addView(label(s.name.ifEmpty { s.addon }, 17f, bold = true).apply { maxLines = 1 }, LinearLayout.LayoutParams(0, WRAP, 1f))
+                if (badges.isNotEmpty()) addView(label(badges.joinToString("  ·  "), 14f, bold = true, color = Palette.ACCENT).apply { maxLines = 1 })
+            })
+            if (s.title.isNotEmpty()) addView(label(s.title, 14f, color = Palette.TEXT_DIM).apply { maxLines = 3 }, LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = dp(4) })
+        })
+        card.alpha = if (StreamRank.playable(s)) 1f else 0.55f
+        card.contentDescription = "${s.name} ${s.title}"
+        card.focusScale(1.02f)
+        card.setOnClickListener { play(s) }
+        return card
+    }
+
+    private fun play(s: AddonStream) {
+        if (!StreamRank.playable(s)) return Toast.makeText(this, R.string.sources_torrent_later, Toast.LENGTH_LONG).show()
+        startActivity(Intent(this, PlayerActivity::class.java).putExtra(PlayerActivity.EXTRA_URL, s.url).putExtra(PlayerActivity.EXTRA_TITLE, title)
+            .putExtra(PlayerActivity.EXTRA_KEY, intent.getStringExtra(EXTRA_VIDEO_ID).orEmpty()))
+    }
+
+    companion object {
+        const val EXTRA_TYPE = "type"
+        const val EXTRA_TITLE = "title"
+        const val EXTRA_VIDEO_ID = "videoId"
+    }
+}

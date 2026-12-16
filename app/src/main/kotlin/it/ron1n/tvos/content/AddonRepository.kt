@@ -1,0 +1,99 @@
+package it.ron1n.tvos.content
+
+import android.content.Context
+import it.ron1n.tvos.core.content.AddonManifest
+import it.ron1n.tvos.core.content.AddonStream
+import it.ron1n.tvos.core.content.MediaType
+import it.ron1n.tvos.core.content.StreamAggregator
+import it.ron1n.tvos.core.content.StremioAddonClient
+import it.ron1n.tvos.core.log.RotatingLog
+import it.ron1n.tvos.settings.AppSettings
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
+import kotlinx.serialization.builtins.ListSerializer
+import kotlinx.serialization.json.Json
+import java.io.File
+
+/**
+ * Gli addon Stremio (ADR 0016): Cinemeta e TMDB in italiano sempre presenti, più quelli aggiunti
+ * dall'utente. I manifest si tengono su disco; le fonti si chiedono a tutti insieme (ADR 0018).
+ */
+class AddonRepository(
+    context: Context,
+    private val client: StremioAddonClient,
+    private val settings: AppSettings,
+    private val json: Json,
+    private val log: RotatingLog,
+) {
+    private val file = File(context.filesDir, "content/addon-manifests.json")
+    private val mutex = Mutex()
+    private var manifests: Map<String, AddonManifest> = readFile()
+
+    /** Gli indirizzi in uso: preinstallati, poi quelli dell'utente (senza doppioni). */
+    fun urls(): List<String> = (DEFAULTS + settings.current.addons).map(StremioAddonClient::normalize).distinct()
+
+    fun isDefault(url: String) = StremioAddonClient.normalize(url) in DEFAULTS.map(StremioAddonClient::normalize)
+
+    /** I manifest noti, nell'ordine degli indirizzi; quelli mai scaricati mancano. */
+    fun installed(): List<AddonManifest> = urls().mapNotNull { manifests[it] }
+
+    /** Scarica i manifest che mancano o, con [force], tutti. Un addon che non risponde si salta. */
+    suspend fun refresh(force: Boolean = false) = mutex.withLock {
+        val todo = urls().filter { force || it !in manifests }
+        if (todo.isEmpty()) return@withLock
+        val got = withContext(Dispatchers.IO) {
+            coroutineScope {
+                todo.map { u -> async { runCatching { client.manifest(u) }.onFailure { log.w(TAG, "manifest $u: ${it.message}") }.getOrNull() } }.awaitAll()
+            }
+        }
+        manifests = manifests + got.filterNotNull().associateBy { it.baseUrl }
+        write()
+    }
+
+    /** Aggiunge un addon dall'indirizzo: scarica il manifest per controllarlo, poi lo salva. */
+    suspend fun add(url: String): Result<AddonManifest> = runCatching {
+        val m = client.manifest(url)
+        manifests = manifests + (m.baseUrl to m)
+        write()
+        settings.edit { it.copy(addons = (it.addons + m.baseUrl).distinct()) }
+        m
+    }
+
+    fun remove(url: String) {
+        val u = StremioAddonClient.normalize(url)
+        if (isDefault(u)) return
+        settings.edit { it.copy(addons = it.addons.filterNot { a -> StremioAddonClient.normalize(a) == u }) }
+        manifests = manifests - u
+        write()
+    }
+
+    private val aggregator = StreamAggregator({ a, t, id -> client.streams(a, t, id) })
+
+    /** Le fonti di [videoId] (`tt123` o `tt123:1:2`), che arrivano man mano. */
+    fun streams(type: MediaType, videoId: String): Flow<List<AddonStream>> = aggregator.collect(installed(), type, videoId)
+
+    private fun readFile(): Map<String, AddonManifest> =
+        runCatching { json.decodeFromString(ListSerializer(AddonManifest.serializer()), file.readText()).associateBy { it.baseUrl } }.getOrDefault(emptyMap())
+
+    private fun write() {
+        runCatching {
+            file.parentFile?.mkdirs()
+            file.writeText(json.encodeToString(ListSerializer(AddonManifest.serializer()), manifests.values.toList()))
+        }
+    }
+
+    companion object {
+        private const val TAG = "Addon"
+        /** Cinemeta (cataloghi e metadati) e l'addon TMDB in italiano già usato in ron1n-tv. */
+        val DEFAULTS = listOf(
+            "https://v3-cinemeta.strem.io",
+            "https://tmdb.elfhosted.com/N4IgNghgdg5grhGBTEAuEBLALgWgJIAqIANCAMYRYRgD2MAzmgNqgYAmaIWAtmwEYA6LACckUNhlgkuATwAOKdNxoA3DClL0AFjQDueKAAka3RSLhIAvsVYd0PfkNHjJMaVnmKQ9JMPWNNHX0jEzNhC2tbTgdBLBo5d09OZTUNbyCDY1M0cysbTDsuXlj4xIVOHz8kAPS9TNCc8Lyo+2KBSCxqrDKvFPVpbTqQ7NRcyILoto6unorffwGM4bCIgF1NJAhhMi0AUSgIPjAkQtyQSyA",
+        )
+    }
+}

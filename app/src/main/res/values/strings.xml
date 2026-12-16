@@ -144,4 +144,16 @@
     <string name="detail_error">Could not load this title</string>
     <string name="detail_minutes">%1$d min</string>
     <string name="detail_no_overview">No description available.</string>
+    <string name="sources_searching">Looking for sources…</string>
+    <string name="sources_none">No sources found</string>
+    <string name="sources_count">%1$d sources</string>
+    <string name="sources_found">%1$d sources so far…</string>
+    <string name="sources_torrent">Torrent</string>
+    <string name="sources_torrent_later">Torrent sources arrive in the last phase</string>
+    <string name="sources_no_imdb">This title has no IMDb id, so add-ons cannot find sources</string>
+    <string name="player_audio">Audio</string>
+    <string name="player_subtitles">Subtitles</string>
+    <string name="player_off">Off</string>
+    <string name="player_track">Track %1$d</string>
+    <string name="player_error">Cannot play this source</string>
 </resources>

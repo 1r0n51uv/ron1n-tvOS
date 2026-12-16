@@ -142,4 +142,16 @@
     <string name="detail_error">Non riesco a caricare questo titolo</string>
     <string name="detail_minutes">%1$d min</string>
     <string name="detail_no_overview">Nessuna trama disponibile.</string>
+    <string name="sources_searching">Cerco le fonti…</string>
+    <string name="sources_none">Nessuna fonte trovata</string>
+    <string name="sources_count">%1$d fonti</string>
+    <string name="sources_found">%1$d fonti finora…</string>
+    <string name="sources_torrent">Torrent</string>
+    <string name="sources_torrent_later">Le fonti torrent arrivano nell\'ultima fase</string>
+    <string name="sources_no_imdb">Questo titolo non ha un id IMDb: gli addon non possono cercare le fonti</string>
+    <string name="player_audio">Audio</string>
+    <string name="player_subtitles">Sottotitoli</string>
+    <string name="player_off">Nessuno</string>
+    <string name="player_track">Traccia %1$d</string>
+    <string name="player_error">Non riesco a riprodurre questa fonte</string>
 </resources>
