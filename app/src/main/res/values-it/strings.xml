@@ -175,4 +175,21 @@
     <string name="player_skip_credits">Salta i titoli</string>
     <string name="player_next">Prossimo episodio S%1$d E%2$d tra %3$d s</string>
     <string name="player_next_hint">OK per guardarlo subito · Indietro per annullare</string>
+    <string name="sec_iptv">IPTV</string>
+    <string name="set_iptv_account">Account</string>
+    <string name="set_iptv_phone">Configura l\'IPTV dal telefono (QR)</string>
+    <string name="set_iptv_refresh">Ricarica i canali</string>
+    <string name="set_iptv_remove">Togli l\'account IPTV</string>
+    <string name="iptv_not_configured">Nessun account IPTV: aggiungilo in Impostazioni → IPTV</string>
+    <string name="iptv_saved">Salvato. Puoi chiudere questa pagina.</string>
+    <string name="iptv_failed">Con questi dati non riesco ad accedere</string>
+    <string name="iptv_favorites">Preferiti</string>
+    <string name="iptv_all">Tutti i canali</string>
+    <string name="iptv_other">Altri</string>
+    <string name="iptv_count">%1$d canali</string>
+    <string name="iptv_no_favorites">Ancora nessun preferito: tieni premuto OK su un canale per aggiungerlo</string>
+    <string name="iptv_now">Ora</string>
+    <string name="iptv_next">Dopo</string>
+    <string name="iptv_fav_added">Aggiunto ai preferiti</string>
+    <string name="iptv_fav_removed">Tolto dai preferiti</string>
 </resources>

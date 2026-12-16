@@ -327,6 +327,8 @@ class HomeActivity : Activity(), HomeActions {
     override fun openAllApps() = startActivity(Intent(this, AllAppsActivity::class.java))
     override fun openSettings() = startActivity(Intent(this, SettingsActivity::class.java))
 
+    override fun openLiveTv() = startActivity(Intent(this, it.ron1n.tvos.iptv.LiveTvActivity::class.java))
+
     override fun openSearch() = startActivity(Intent(this, SearchActivity::class.java))
 
     override fun openCatalog(type: it.ron1n.tvos.core.content.MediaType) =

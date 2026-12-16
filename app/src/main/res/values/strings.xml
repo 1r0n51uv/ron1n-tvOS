@@ -177,4 +177,21 @@
     <string name="player_skip_credits">Skip credits</string>
     <string name="player_next">Next episode S%1$d E%2$d in %3$d s</string>
     <string name="player_next_hint">OK to play now · Back to cancel</string>
+    <string name="sec_iptv">IPTV</string>
+    <string name="set_iptv_account">Account</string>
+    <string name="set_iptv_phone">Set up IPTV from your phone (QR)</string>
+    <string name="set_iptv_refresh">Reload channels</string>
+    <string name="set_iptv_remove">Remove the IPTV account</string>
+    <string name="iptv_not_configured">No IPTV account: add one in Settings → IPTV</string>
+    <string name="iptv_saved">Saved. You can close this page.</string>
+    <string name="iptv_failed">Could not sign in with these details</string>
+    <string name="iptv_favorites">Favourites</string>
+    <string name="iptv_all">All channels</string>
+    <string name="iptv_other">Other</string>
+    <string name="iptv_count">%1$d channels</string>
+    <string name="iptv_no_favorites">No favourites yet: hold OK on a channel to add it</string>
+    <string name="iptv_now">Now</string>
+    <string name="iptv_next">Next</string>
+    <string name="iptv_fav_added">Added to favourites</string>
+    <string name="iptv_fav_removed">Removed from favourites</string>
 </resources>

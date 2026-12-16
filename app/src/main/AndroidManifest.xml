@@ -31,6 +31,7 @@
     <uses-feature android:name="android.hardware.touchscreen" android:required="false" />
 
     <application
+        android:usesCleartextTraffic="true"
         android:name=".Ron1nApp"
         android:allowBackup="false"
         android:banner="@drawable/banner"
@@ -68,6 +69,7 @@
             android:exported="false"
             android:screenOrientation="landscape" />
 
+        <activity android:name=".iptv.LiveTvActivity" android:exported="false" android:screenOrientation="landscape" />
         <activity android:name=".content.CatalogActivity" android:exported="false" android:screenOrientation="landscape" />
         <activity android:name=".content.SearchActivity" android:exported="false" android:screenOrientation="landscape"
             android:windowSoftInputMode="adjustResize" />

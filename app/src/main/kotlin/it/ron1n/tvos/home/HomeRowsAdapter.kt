@@ -65,6 +65,7 @@ interface HomeActions {
     fun openTitle(title: Title)
     fun openSearch()
     fun openCatalog(type: it.ron1n.tvos.core.content.MediaType)
+    fun openLiveTv()
     fun refreshWeather()
     fun refreshFootball()
     /** Per le cose che arrivano nelle fasi dopo (riprendi, dettaglio, ricerca). */

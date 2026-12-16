@@ -74,5 +74,17 @@ object PhoneLink {
         <input name="value" autofocus autocomplete="off" autocapitalize="off"><button>Invia</button></form>
         <div class="m">${esc(message)}</div></body></html>""".trimIndent()
 
+    /** Pagina per l'account IPTV: server (o indirizzo M3U), utente e password; se l'utente è vuoto è una playlist M3U. */
+    fun iptvPage(title: String, message: String = ""): String = """
+        <!doctype html><html lang="it"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+        <title>${esc(title)}</title><style>body{font-family:system-ui;margin:0;padding:24px;background:#0e1222;color:#f2f4f8}
+        input,button{font-size:18px;padding:14px;border-radius:12px;border:0;width:100%;box-sizing:border-box;margin-top:12px}
+        button{background:#6ea8fe;color:#0e1222;font-weight:600}.m{margin-top:16px;color:#7fe0a0}small{color:#9aa}</style></head>
+        <body><h2>${esc(title)}</h2><form method="post" action="/iptv">
+        <label>Server Xtream (http://host:porta) o indirizzo della playlist M3U</label><input name="server" autofocus autocomplete="off" autocapitalize="off">
+        <label>Utente <small>(vuoto per una playlist M3U)</small></label><input name="user" autocomplete="off" autocapitalize="off">
+        <label>Password</label><input name="pass" type="password" autocomplete="off"><button>Salva</button></form>
+        <div class="m">${esc(message)}</div></body></html>""".trimIndent()
+
     private fun esc(s: String) = s.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;").replace("\"", "&quot;")
 }

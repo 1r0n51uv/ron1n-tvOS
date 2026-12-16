@@ -68,6 +68,9 @@ class PlayerActivity : Activity() {
     private var title = ""
     private var hideAt = 0L
     private var autoSubsDone = false
+    private val live get() = intent.getBooleanExtra(EXTRA_LIVE, false)
+    private val iptv: it.ron1n.tvos.iptv.IptvRepository by inject()
+    private var zapped = false
     private val addons: it.ron1n.tvos.content.AddonRepository by inject()
     private val sources: it.ron1n.tvos.content.SourcesRepository by inject()
     private val content: it.ron1n.tvos.content.ContentRepository by inject()
@@ -95,8 +98,11 @@ class PlayerActivity : Activity() {
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         key = intent.getStringExtra(EXTRA_KEY).orEmpty()
         title = intent.getStringExtra(EXTRA_TITLE).orEmpty()
+        val ch = if (live) it.ron1n.tvos.iptv.LiveSession.current() else null
+        if (ch != null) title = ch.name
         buildViews()
-        start(intent.getStringExtra(EXTRA_URL).orEmpty())
+        start(ch?.url ?: intent.getStringExtra(EXTRA_URL).orEmpty())
+        if (ch != null) showChannelInfo(ch)
         scope.launch {
             var saved = 0
             while (isActive) {
@@ -210,7 +216,7 @@ class PlayerActivity : Activity() {
         p.playWhenReady = true
         player = p
         log.i(TAG, "avvio: ${if (url.startsWith("data:")) "data-uri" else Uri.parse(url).host} (${mimeFor(url) ?: "auto"})")
-        loadExtras(p, url, subs)
+        if (!live) loadExtras(p, url, subs)
     }
 
     /** Il tipo di flusso, quando l'indirizzo lo dice: i plugin danno spesso playlist HLS come `data:` o senza estensione. */
@@ -275,6 +281,32 @@ class PlayerActivity : Activity() {
         log.i(TAG, "fonte del prossimo: ${nextStream?.addon}")
     }
 
+    /** Diretta: nome del canale e programma in onda per qualche secondo. */
+    private fun showChannelInfo(ch: it.ron1n.tvos.iptv.IptvChannel) {
+        title = ch.name
+        (controls.getChildAt(0) as? TextView)?.text = ch.name
+        extend()
+        scope.launch {
+            val e = iptv.nowNext(ch)
+            val now = System.currentTimeMillis()
+            val cur = e.firstOrNull { it.isNow(now) }
+            val nxt = e.firstOrNull { it.startMs >= (cur?.endMs ?: now) }
+            timeText.text = listOfNotNull(cur?.title, nxt?.let { "→ ${it.title}" }).joinToString("   ")
+            if (cur != null) progress.layoutParams = (progress.layoutParams as FrameLayout.LayoutParams).apply { width = (progressBg.width * ((now - cur.startMs).toFloat() / (cur.endMs - cur.startMs)).coerceIn(0f, 1f)).toInt() }
+        }
+    }
+
+    /** Su e giù cambiano canale (tra quelli della lista aperta). */
+    private fun zap(delta: Int) {
+        val ch = it.ron1n.tvos.iptv.LiveSession.step(delta) ?: return
+        val p = player ?: return
+        zapped = true
+        p.setMediaItem(item(ch.url))
+        p.prepare()
+        p.playWhenReady = true
+        showChannelInfo(ch)
+    }
+
     private fun startNext() {
         val (ns, ne) = next ?: return
         val st = nextStream ?: return
@@ -326,6 +358,10 @@ class PlayerActivity : Activity() {
 
     private fun tick() {
         val p = player ?: return
+        if (live) {
+            if (controls.visibility == View.VISIBLE && System.currentTimeMillis() > hideAt && !controls.hasFocus()) controls.visibility = View.GONE
+            return
+        }
         val dur = p.duration.takeIf { it > 0 } ?: return
         val pos = p.currentPosition
         timeText.text = "${fmt(pos)} / ${fmt(dur)}"
@@ -360,6 +396,14 @@ class PlayerActivity : Activity() {
 
     override fun dispatchKeyEvent(e: KeyEvent): Boolean {
         val p = player
+        if (live && p != null && e.action == KeyEvent.ACTION_DOWN && !(controls.visibility == View.VISIBLE && controls.hasFocus())) {
+            when (e.keyCode) {
+                KeyEvent.KEYCODE_DPAD_UP, KeyEvent.KEYCODE_CHANNEL_UP -> { zap(-1); return true }
+                KeyEvent.KEYCODE_DPAD_DOWN, KeyEvent.KEYCODE_CHANNEL_DOWN -> { zap(1); return true }
+                KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER -> { it.ron1n.tvos.iptv.LiveSession.current()?.let(::showChannelInfo); return true }
+                KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_DPAD_RIGHT -> return true
+            }
+        }
         if (p != null && e.action == KeyEvent.ACTION_DOWN && !(controls.visibility == View.VISIBLE && controls.hasFocus())) {
             when (e.keyCode) {
                 KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER, KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE -> {
@@ -411,6 +455,7 @@ class PlayerActivity : Activity() {
         const val EXTRA_TITLE = "title"
         const val EXTRA_KEY = "key"
         const val EXTRA_HEADERS = "headers"
+        const val EXTRA_LIVE = "live"
         const val EXTRA_VIDEO_ID = "videoId"
         const val EXTRA_TYPE = "type"
         const val EXTRA_TMDB_ID = "tmdbId"

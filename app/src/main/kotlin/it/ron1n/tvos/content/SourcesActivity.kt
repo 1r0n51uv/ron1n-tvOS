@@ -83,7 +83,7 @@ class SourcesActivity : Activity() {
             val tmdb = intent.getIntExtra(EXTRA_TMDB_ID, 0)
             val season = intent.getIntExtra(EXTRA_SEASON, -1).takeIf { it >= 0 }
             val episode = intent.getIntExtra(EXTRA_EPISODE, -1).takeIf { it >= 0 }
-            sources.streams(type, videoId, tmdb, season, episode).collect { last = it; show(StreamRank.sorted(it)) }
+            sources.streams(type, videoId, tmdb, season, episode, intent.getStringExtra(EXTRA_SHOW) ?: title.substringBefore(" · S"), intent.getStringExtra(EXTRA_YEAR).orEmpty()).collect { last = it; show(StreamRank.sorted(it)) }
             status.text = if (last.isEmpty()) getString(R.string.sources_none) else getString(R.string.sources_count, last.size)
         }
     }
@@ -148,5 +148,6 @@ class SourcesActivity : Activity() {
         const val EXTRA_SEASON = "season"
         const val EXTRA_EPISODE = "episode"
         const val EXTRA_SHOW = "show"
+        const val EXTRA_YEAR = "year"
     }
 }
