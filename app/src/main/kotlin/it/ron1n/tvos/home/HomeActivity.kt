@@ -27,6 +27,7 @@ import it.ron1n.tvos.apps.AppEntry
 import it.ron1n.tvos.apps.AppsRepository
 import it.ron1n.tvos.content.CatalogActivity
 import it.ron1n.tvos.content.ContentRepository
+import it.ron1n.tvos.content.RecommendationsRepository
 import it.ron1n.tvos.content.SearchActivity
 import it.ron1n.tvos.content.DetailActivity
 import it.ron1n.tvos.core.content.Title
@@ -74,6 +75,7 @@ class HomeActivity : Activity(), HomeActions {
     private val football: FootballRepository by inject()
     private val wallpapers: WallpaperRepository by inject()
     private val content: ContentRepository by inject()
+    private val recs: RecommendationsRepository by inject()
 
     private val state = HomeState()
     private lateinit var adapter: HomeRowsAdapter
@@ -202,6 +204,7 @@ class HomeActivity : Activity(), HomeActions {
                 adapter.refresh(RowType.CLOCK)
             }
         }
+        recs.slots.forEach { s -> scope.launch { s.state.collect { loadContent(); showRows() } } }
         scope.launch { content.movies.state.collect { loadContent(); showRows() } }
         scope.launch { content.series.state.collect { loadContent(); showRows() } }
         scope.launch {
@@ -245,6 +248,8 @@ class HomeActivity : Activity(), HomeActions {
     private fun loadContent() {
         state.movies = content.movies.state.value?.data.orEmpty()
         state.series = content.series.state.value?.data.orEmpty()
+        state.recs = List(RecommendationsRepository.SLOTS) { recs.titles(it) }
+        state.recTitles = List(RecommendationsRepository.SLOTS) { recs.title(it) }
         state.banner = content.banner().map { t ->
             BannerPick(t.name, listOf(t.year, if (t.rating > 0) "★ %.1f".format(t.rating) else "").filter { it.isNotEmpty() }.joinToString(" · ") +
                 (if (t.overview.isNotEmpty()) " — " + t.overview.take(90).trimEnd() + "…" else ""), t.backdrop, t)
@@ -283,6 +288,7 @@ class HomeActivity : Activity(), HomeActions {
         while (scope.isActive) {
             runCatching { weather.refresh() }.onFailure { log.w(TAG, "meteo: ${it.message}") }
             runCatching { football.refresh() }.onFailure { log.w(TAG, "calcio: ${it.message}") }
+            runCatching { recs.refresh() }.onFailure { log.w(TAG, "consigli: ${it.message}") }
             runCatching { content.refresh() }.onFailure { log.w(TAG, "contenuti: ${it.message}") }
             content.warmUp()
             if (wallpapers.refresh()) loadWallpaper()
@@ -327,7 +333,8 @@ class HomeActivity : Activity(), HomeActions {
         startActivity(Intent(this, CatalogActivity::class.java).putExtra(CatalogActivity.EXTRA_TYPE, type.name))
 
     override fun openTitle(title: Title) = startActivity(
-        Intent(this, DetailActivity::class.java).putExtra(DetailActivity.EXTRA_TYPE, title.type.name).putExtra(DetailActivity.EXTRA_ID, title.id),
+        Intent(this, DetailActivity::class.java).putExtra(DetailActivity.EXTRA_TYPE, title.type.name).putExtra(DetailActivity.EXTRA_ID, title.id)
+            .putExtra(DetailActivity.EXTRA_IMDB, title.imdbId),
     )
 
     override fun openInput(input: Input) {
@@ -375,6 +382,7 @@ class HomeActivity : Activity(), HomeActions {
         RowType.SOURCES -> R.string.row_sources
         RowType.MOVIES -> R.string.row_movies
         RowType.SERIES -> R.string.row_series
+        RowType.REC1, RowType.REC2, RowType.REC3, RowType.REC4 -> R.string.row_recs
     }
 
     // ------------------------------------------------------------------ sposta riga (OK tenuto premuto)

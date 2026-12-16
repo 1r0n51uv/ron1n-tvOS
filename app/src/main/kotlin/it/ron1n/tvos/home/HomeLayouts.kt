@@ -20,6 +20,8 @@ enum class RowType {
     MOVIES,
     /** Serie in tendenza da TMDB. Si nasconde da sola finché non ci sono dati. */
     SERIES,
+    /** Righe di consigli da un addon (Recommendr): «Per te» e i primi cataloghi tematici. */
+    REC1, REC2, REC3, REC4,
 }
 
 /** Un layout è solo una lista ordinata di righe (ADR 0013). */
@@ -36,7 +38,7 @@ data class HomeLayout(
 
 object HomeLayouts {
     /** Il template: barra a sinistra, banner \"In riproduzione\", Continua a guardare e app; widget a destra. */
-    val TV = HomeLayout("tv", listOf(RowType.BANNER, RowType.CONTINUE, RowType.MOVIES, RowType.SERIES, RowType.APPS, RowType.SOURCES), bannerHeight = 0.66f, smallClock = false, chrome = true)
+    val TV = HomeLayout("tv", listOf(RowType.BANNER, RowType.CONTINUE, RowType.REC1, RowType.REC2, RowType.REC3, RowType.REC4, RowType.MOVIES, RowType.SERIES, RowType.APPS, RowType.SOURCES), bannerHeight = 0.66f, smallClock = false, chrome = true)
 
     /** Banner grande in alto, poi app, widget e sorgenti. */
     val CINEMA = HomeLayout("cinema", listOf(RowType.BANNER, RowType.APPS, RowType.WIDGETS, RowType.SOURCES))

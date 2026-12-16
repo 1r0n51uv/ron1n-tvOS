@@ -172,4 +172,5 @@
     <string name="search_hint">Search movies and series</string>
     <string name="search_none">No results</string>
     <string name="plugin_row">Plugin repository</string>
+    <string name="row_recs">Recommended</string>
 </resources>

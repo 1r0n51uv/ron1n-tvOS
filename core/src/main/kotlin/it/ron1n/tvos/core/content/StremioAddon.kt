@@ -34,6 +34,7 @@ data class AddonManifest(
 }
 
 /** Un elemento di catalogo di un addon (id di solito IMDb, es. `tt0068646`). */
+@Serializable
 data class AddonItem(val id: String, val type: MediaType, val name: String, val poster: String, val background: String, val year: String)
 
 /** Una fonte restituita da `/stream/`. Può essere un indirizzo diretto o un torrent (`infoHash`). */

@@ -2,9 +2,9 @@
 
 Una sezione per versione, la più nuova in alto (ADR 0011).
 
-## [Non rilasciato]
+## [0.3.0] - 2026-12-16
 
-Fase 2, contenuti (in corso).
+Fase 2, contenuti; avvio della Fase 3 (player).
 
 - Client TMDB in italiano (titoli, trame, immagini, cast, stagioni, episodi) e client del protocollo addon Stremio (manifest, catalogo, fonti), nel modulo `core`, con test.
 - Home: righe «Film in tendenza» e «Serie in tendenza» da TMDB, con copia su disco; il banner usa i titoli veri.
@@ -15,6 +15,7 @@ Fase 2, contenuti (in corso).
 - Addon dal telefono: QR + pagina servita dalla TV (ADR 0030); sezione Contenuti nelle impostazioni con elenco e rimozione.
 - Plugin QuickJS compatibili Nuvio (repository PriSynx, EasyStreams…): stessi URL di ron1n-tv; fonti insieme a quelle degli addon, con intestazioni http passate al player.
 - Corretti: crash del server «dal telefono» su Android 11, righe doppie e focus che saltava nelle impostazioni, IPv4 per prima nelle connessioni.
+- Righe di consigli da un addon come Recommendr («Per te» e i primi cataloghi tematici), con copia su disco; il dettaglio abbina l'id IMDb a TMDB.
 - Film, Serie e Cerca dalla barra: griglie popolari a pagine e ricerca su TMDB.
 
 ## [0.2.0] - 2026-12-16

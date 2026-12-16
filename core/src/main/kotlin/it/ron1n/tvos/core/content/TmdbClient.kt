@@ -45,6 +45,14 @@ class TmdbClient(
         parseList(getJson("/search/${type.tmdb}", "query" to query, "include_adult" to "false"), type)
 
     /** Se TMDB non ha la trama in italiano, si prende quella in inglese: meglio di una pagina vuota. */
+    /** Abbina un id IMDb (`tt123`) al titolo TMDB, per aprire il dettaglio di quello che dà un addon. */
+    suspend fun findByImdb(imdbId: String, type: MediaType): Title? {
+        val j = getJson("/find/$imdbId", "external_source" to "imdb_id")
+        val key = if (type == MediaType.MOVIE) "movie_results" else "tv_results"
+        return parseList(JsonObject(mapOf("results" to (j[key] ?: JsonArray(emptyList())))), type).firstOrNull()
+            ?: (j[key] as? JsonArray)?.firstOrNull()?.jsonObject?.let { toTitle(it, type) }
+    }
+
     suspend fun detail(type: MediaType, id: Int): TitleDetail {
         val d = parseDetail(getJson("/${type.tmdb}/$id", "append_to_response" to "credits,external_ids"), type)
         if (d.title.overview.isNotEmpty()) return d
