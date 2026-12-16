@@ -29,6 +29,12 @@ class TmdbClient(
 ) {
     val enabled: Boolean get() = apiKey.isNotBlank()
 
+    /**
+     * Tiene pronta la connessione (DNS, TLS) mentre la home è aperta: sulla Fire TV la prima richiesta
+     * dopo una pausa può metterci diversi secondi, e senza questo si pagherebbe aprendo un titolo.
+     */
+    suspend fun warmUp() { getJson("/configuration") }
+
     suspend fun trending(type: MediaType): List<Title> =
         parseList(getJson("/trending/${type.tmdb}/week"), type)
 
@@ -38,8 +44,13 @@ class TmdbClient(
     suspend fun search(query: String, type: MediaType): List<Title> =
         parseList(getJson("/search/${type.tmdb}", "query" to query, "include_adult" to "false"), type)
 
-    suspend fun detail(type: MediaType, id: Int): TitleDetail =
-        parseDetail(getJson("/${type.tmdb}/$id", "append_to_response" to "credits,external_ids"), type)
+    /** Se TMDB non ha la trama in italiano, si prende quella in inglese: meglio di una pagina vuota. */
+    suspend fun detail(type: MediaType, id: Int): TitleDetail {
+        val d = parseDetail(getJson("/${type.tmdb}/$id", "append_to_response" to "credits,external_ids"), type)
+        if (d.title.overview.isNotEmpty()) return d
+        val en = runCatching { getJson("/${type.tmdb}/$id", "language" to "en-US")["overview"]?.jsonPrimitive?.contentOrNull.orEmpty() }.getOrDefault("")
+        return d.copy(title = d.title.copy(overview = en))
+    }
 
     suspend fun episodes(tvId: Int, season: Int): List<Episode> =
         parseEpisodes(getJson("/tv/$tvId/season/$season"))
@@ -47,7 +58,7 @@ class TmdbClient(
     private suspend fun getJson(path: String, vararg params: Pair<String, String>): JsonObject = withContext(Dispatchers.IO) {
         if (!enabled) throw IOException("chiave TMDB mancante")
         val url = (baseUrl + path).toHttpUrl().newBuilder().addQueryParameter("api_key", apiKey)
-            .addQueryParameter("language", language).apply { params.forEach { (k, v) -> addQueryParameter(k, v) } }.build()
+            .setQueryParameter("language", language).apply { params.forEach { (k, v) -> setQueryParameter(k, v) } }.build()
         http.newCall(Request.Builder().url(url).build()).execute().use { r ->
             // Mai la chiave nei messaggi d'errore.
             if (!r.isSuccessful) throw IOException("TMDB $path: HTTP ${r.code}")

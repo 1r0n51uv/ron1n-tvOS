@@ -144,7 +144,6 @@ class DetailActivity : Activity() {
             body.addView(episodesBox)
             loadEpisodes(d.seasons.first().number)
         }
-        body.getChildAt(0)?.let { top.findViewWithTag<View>("play")?.requestFocus() }
         buttons.getChildAt(0).requestFocus()
     }
 
@@ -194,11 +193,11 @@ class DetailActivity : Activity() {
                 setBackgroundColor(0x33FFFFFF)
                 if (m.photo.isNotEmpty()) load(m.photo)
             }, LinearLayout.LayoutParams(dp(64), dp(64)))
-            addView(label(m.name, 13f, bold = true).apply { maxLines = 2; gravity = Gravity.CENTER }, LinearLayout.LayoutParams(dp(100), WRAP).apply { topMargin = dp(8) })
-            if (m.role.isNotEmpty()) addView(label(m.role, 12f, color = Palette.TEXT_DIM).apply { maxLines = 1; gravity = Gravity.CENTER }, LinearLayout.LayoutParams(dp(100), WRAP))
+            addView(label(m.name, 13f, bold = true).apply { maxLines = 2; ellipsize = android.text.TextUtils.TruncateAt.END; gravity = Gravity.CENTER }, LinearLayout.LayoutParams(dp(100), WRAP).apply { topMargin = dp(8) })
+            if (m.role.isNotEmpty()) addView(label(m.role.substringBefore(" / "), 12f, color = Palette.TEXT_DIM).apply { maxLines = 2; ellipsize = android.text.TextUtils.TruncateAt.END; gravity = Gravity.CENTER }, LinearLayout.LayoutParams(dp(100), WRAP))
         })
         card.focusScale()
-        card.layoutParams = LinearLayout.LayoutParams(dp(116), WRAP)
+        card.layoutParams = LinearLayout.LayoutParams(dp(116), dp(150))
         return card
     }
 

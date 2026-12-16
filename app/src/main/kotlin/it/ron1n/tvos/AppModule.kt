@@ -24,6 +24,6 @@ val appModule = module {
     single { FootballRepository(androidContext(), get(), get(), get()) }
     single { TmdbClient(get(), get(), BuildConfig.TMDB_API_KEY) }
     single { StremioAddonClient(get(), get()) }
-    single { ContentRepository(androidContext(), get(), get()) }
+    single { ContentRepository(androidContext(), get(), get(), get()) }
     single { WallpaperRepository(androidContext(), get(), get(), get(), get()) }
 }

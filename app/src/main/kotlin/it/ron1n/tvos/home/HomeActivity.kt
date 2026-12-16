@@ -282,6 +282,7 @@ class HomeActivity : Activity(), HomeActions {
             runCatching { weather.refresh() }.onFailure { log.w(TAG, "meteo: ${it.message}") }
             runCatching { football.refresh() }.onFailure { log.w(TAG, "calcio: ${it.message}") }
             runCatching { content.refresh() }.onFailure { log.w(TAG, "contenuti: ${it.message}") }
+            content.warmUp()
             if (wallpapers.refresh()) loadWallpaper()
             delay(60_000)
         }

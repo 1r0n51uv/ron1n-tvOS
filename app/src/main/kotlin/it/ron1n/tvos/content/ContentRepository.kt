@@ -6,6 +6,7 @@ import it.ron1n.tvos.core.content.MediaType
 import it.ron1n.tvos.core.content.TmdbClient
 import it.ron1n.tvos.core.content.Title
 import it.ron1n.tvos.core.content.TitleDetail
+import it.ron1n.tvos.core.log.RotatingLog
 import it.ron1n.tvos.widgets.CachedData
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -17,7 +18,7 @@ import java.io.File
  * I contenuti della home (ADR 0016): film e serie in tendenza da TMDB, con copia su disco come i
  * widget (ADR 0015): la home mostra subito l'ultima copia e la rete rinfresca dopo.
  */
-class ContentRepository(private val context: Context, val tmdb: TmdbClient, private val json: Json) {
+class ContentRepository(private val context: Context, val tmdb: TmdbClient, private val json: Json, private val log: RotatingLog) {
     private fun cache(name: String) = CachedData(File(context.filesDir, "content/$name.json"), ListSerializer(Title.serializer()), json)
 
     val movies = cache("film-tendenza")
@@ -32,6 +33,8 @@ class ContentRepository(private val context: Context, val tmdb: TmdbClient, priv
         a || b
     }
 
+    suspend fun warmUp() { if (tmdb.enabled) runCatching { tmdb.warmUp() } }
+
     /** I titoli del banner: i più in vista tra film e serie, in alternanza, solo con sfondo. */
     fun banner(): List<Title> {
         val m = movies.state.value?.data.orEmpty().filter { it.backdrop.isNotEmpty() }
@@ -39,8 +42,15 @@ class ContentRepository(private val context: Context, val tmdb: TmdbClient, priv
         return m.zip(s).flatMap { listOf(it.first, it.second) }.take(BANNER_SIZE)
     }
 
-    suspend fun detail(type: MediaType, id: Int): TitleDetail = tmdb.detail(type, id)
-    suspend fun episodes(tvId: Int, season: Int): List<Episode> = tmdb.episodes(tvId, season)
+    suspend fun detail(type: MediaType, id: Int): TitleDetail = timed("dettaglio $type $id") { tmdb.detail(type, id) }
+    suspend fun episodes(tvId: Int, season: Int): List<Episode> = timed("episodi $tvId S$season") { tmdb.episodes(tvId, season) }
+
+    /** Tempi di rete nel log: sulla TV le richieste a TMDB possono essere lente (DNS, IPv6). */
+    private suspend fun <T> timed(what: String, block: suspend () -> T): T {
+        val t0 = System.currentTimeMillis()
+        return try { block().also { log.i("Contenuti", "$what: ${System.currentTimeMillis() - t0} ms") } }
+        catch (e: Exception) { log.w("Contenuti", "$what: errore dopo ${System.currentTimeMillis() - t0} ms: ${e.message}"); throw e }
+    }
 
     companion object {
         const val REFRESH_MS = 6 * 3_600_000L
