@@ -25,6 +25,9 @@ import it.ron1n.tvos.R
 import it.ron1n.tvos.apps.AllAppsActivity
 import it.ron1n.tvos.apps.AppEntry
 import it.ron1n.tvos.apps.AppsRepository
+import it.ron1n.tvos.content.ContentRepository
+import it.ron1n.tvos.content.DetailActivity
+import it.ron1n.tvos.core.content.Title
 import it.ron1n.tvos.core.log.RotatingLog
 import it.ron1n.tvos.settings.AppSettings
 import it.ron1n.tvos.settings.Settings
@@ -68,6 +71,7 @@ class HomeActivity : Activity(), HomeActions {
     private val weather: WeatherRepository by inject()
     private val football: FootballRepository by inject()
     private val wallpapers: WallpaperRepository by inject()
+    private val content: ContentRepository by inject()
 
     private val state = HomeState()
     private lateinit var adapter: HomeRowsAdapter
@@ -98,6 +102,7 @@ class HomeActivity : Activity(), HomeActions {
         // Prima i dati salvati: la home è completa anche senza rete (ADR 0015).
         state.weather = weather.cache.state.value?.data
         state.matches = football.pick(football.cache.state.value?.data.orEmpty(), MATCHES)
+        loadContent()
         applySettings(settings.current)
         observe()
         if (Build.VERSION.SDK_INT >= 33) {
@@ -195,6 +200,8 @@ class HomeActivity : Activity(), HomeActions {
                 adapter.refresh(RowType.CLOCK)
             }
         }
+        scope.launch { content.movies.state.collect { loadContent(); showRows() } }
+        scope.launch { content.series.state.collect { loadContent(); showRows() } }
         scope.launch {
             football.cache.state.collect {
                 state.matches = football.pick(it?.data.orEmpty(), MATCHES)
@@ -232,6 +239,17 @@ class HomeActivity : Activity(), HomeActions {
         }
     }
 
+    /** Copia i titoli salvati nello stato della home (le righe si nascondono se sono vuoti). */
+    private fun loadContent() {
+        state.movies = content.movies.state.value?.data.orEmpty()
+        state.series = content.series.state.value?.data.orEmpty()
+        state.banner = content.banner().map { t ->
+            BannerPick(t.name, listOf(t.year, if (t.rating > 0) "★ %.1f".format(t.rating) else "").filter { it.isNotEmpty() }.joinToString(" · ") +
+                (if (t.overview.isNotEmpty()) " — " + t.overview.take(90).trimEnd() + "…" else ""), t.backdrop, t)
+        }
+        if (::adapter.isInitialized) adapter.refresh(RowType.BANNER)
+    }
+
     private fun showRows() {
         adapter.submit(HomeLayouts.visibleRows(state.layout, settings.current.rows[state.layout.id]))
     }
@@ -263,6 +281,7 @@ class HomeActivity : Activity(), HomeActions {
         while (scope.isActive) {
             runCatching { weather.refresh() }.onFailure { log.w(TAG, "meteo: ${it.message}") }
             runCatching { football.refresh() }.onFailure { log.w(TAG, "calcio: ${it.message}") }
+            runCatching { content.refresh() }.onFailure { log.w(TAG, "contenuti: ${it.message}") }
             if (wallpapers.refresh()) loadWallpaper()
             delay(60_000)
         }
@@ -298,6 +317,10 @@ class HomeActivity : Activity(), HomeActions {
 
     override fun openAllApps() = startActivity(Intent(this, AllAppsActivity::class.java))
     override fun openSettings() = startActivity(Intent(this, SettingsActivity::class.java))
+
+    override fun openTitle(title: Title) = startActivity(
+        Intent(this, DetailActivity::class.java).putExtra(DetailActivity.EXTRA_TYPE, title.type.name).putExtra(DetailActivity.EXTRA_ID, title.id),
+    )
 
     override fun openInput(input: Input) {
         if (!inputs.open(input)) Toast.makeText(this, R.string.source_unavailable, Toast.LENGTH_SHORT).show()
@@ -342,6 +365,8 @@ class HomeActivity : Activity(), HomeActions {
         RowType.APPS -> R.string.row_apps
         RowType.WIDGETS -> R.string.row_widgets
         RowType.SOURCES -> R.string.row_sources
+        RowType.MOVIES -> R.string.row_movies
+        RowType.SERIES -> R.string.row_series
     }
 
     // ------------------------------------------------------------------ sposta riga (OK tenuto premuto)

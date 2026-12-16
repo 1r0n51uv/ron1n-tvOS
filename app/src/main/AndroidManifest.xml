@@ -64,6 +64,11 @@
             android:screenOrientation="landscape" />
 
         <activity
+            android:name=".content.DetailActivity"
+            android:exported="false"
+            android:screenOrientation="landscape" />
+
+        <activity
             android:name=".settings.SettingsActivity"
             android:exported="false"
             android:screenOrientation="landscape" />

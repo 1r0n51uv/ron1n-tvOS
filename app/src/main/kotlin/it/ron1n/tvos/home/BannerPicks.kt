@@ -1,7 +1,7 @@
 package it.ron1n.tvos.home
 
 /** Un titolo del banner. In Fase 1 sono finti; dalla Fase 2 arrivano da TMDB e dagli addon. */
-data class BannerPick(val title: String, val subtitle: String, val backdrop: String)
+data class BannerPick(val title: String, val subtitle: String, val backdrop: String, val source: it.ron1n.tvos.core.content.Title? = null)
 
 object BannerPicks {
     private fun art(imdb: String) = "https://images.metahub.space/background/medium/$imdb/img"

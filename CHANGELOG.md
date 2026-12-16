@@ -2,6 +2,15 @@
 
 Una sezione per versione, la più nuova in alto (ADR 0011).
 
+## [Non rilasciato]
+
+Fase 2, contenuti (in corso).
+
+- Client TMDB in italiano (titoli, trame, immagini, cast, stagioni, episodi) e client del protocollo addon Stremio (manifest, catalogo, fonti), nel modulo `core`, con test.
+- Home: righe «Film in tendenza» e «Serie in tendenza» da TMDB, con copia su disco; il banner usa i titoli veri.
+- Pagina dettaglio: locandina, trama, cast, stagioni ed episodi.
+- La chiave TMDB si legge da `local.properties` o dalla variabile `TMDB_API_KEY`; senza chiave le righe restano nascoste.
+
 ## [0.2.0] - 2026-12-16
 
 Fase 1, home in stile Apple TV (ADR 0028).

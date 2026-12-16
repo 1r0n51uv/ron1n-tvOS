@@ -133,4 +133,15 @@
     <string name="glass_clear">Clear</string>
     <string name="glass_dark">Dark</string>
     <string name="glass_reset">Back to default glass</string>
+    <string name="row_movies">Trending movies</string>
+    <string name="row_series">Trending series</string>
+    <string name="detail_play">Play</string>
+    <string name="detail_cast">Cast</string>
+    <string name="detail_seasons">Seasons</string>
+    <string name="detail_season">Season %1$d</string>
+    <string name="detail_episodes">Episodes</string>
+    <string name="detail_loading">Loading…</string>
+    <string name="detail_error">Could not load this title</string>
+    <string name="detail_minutes">%1$d min</string>
+    <string name="detail_no_overview">No description available.</string>
 </resources>

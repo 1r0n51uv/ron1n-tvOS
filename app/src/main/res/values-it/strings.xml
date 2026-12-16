@@ -131,4 +131,15 @@
     <string name="glass_clear">Chiara</string>
     <string name="glass_dark">Scura</string>
     <string name="glass_reset">Vetro come all\'inizio</string>
+    <string name="row_movies">Film in tendenza</string>
+    <string name="row_series">Serie in tendenza</string>
+    <string name="detail_play">Riproduci</string>
+    <string name="detail_cast">Cast</string>
+    <string name="detail_seasons">Stagioni</string>
+    <string name="detail_season">Stagione %1$d</string>
+    <string name="detail_episodes">Episodi</string>
+    <string name="detail_loading">Carico…</string>
+    <string name="detail_error">Non riesco a caricare questo titolo</string>
+    <string name="detail_minutes">%1$d min</string>
+    <string name="detail_no_overview">Nessuna trama disponibile.</string>
 </resources>

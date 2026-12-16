@@ -1,0 +1,49 @@
+package it.ron1n.tvos.content
+
+import android.content.Context
+import it.ron1n.tvos.core.content.Episode
+import it.ron1n.tvos.core.content.MediaType
+import it.ron1n.tvos.core.content.TmdbClient
+import it.ron1n.tvos.core.content.Title
+import it.ron1n.tvos.core.content.TitleDetail
+import it.ron1n.tvos.widgets.CachedData
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import kotlinx.serialization.builtins.ListSerializer
+import kotlinx.serialization.json.Json
+import java.io.File
+
+/**
+ * I contenuti della home (ADR 0016): film e serie in tendenza da TMDB, con copia su disco come i
+ * widget (ADR 0015): la home mostra subito l'ultima copia e la rete rinfresca dopo.
+ */
+class ContentRepository(private val context: Context, val tmdb: TmdbClient, private val json: Json) {
+    private fun cache(name: String) = CachedData(File(context.filesDir, "content/$name.json"), ListSerializer(Title.serializer()), json)
+
+    val movies = cache("film-tendenza")
+    val series = cache("serie-tendenza")
+
+    /** Rinfresca le righe se hanno più di [REFRESH_MS]. Senza chiave TMDB non fa nulla. */
+    suspend fun refresh(force: Boolean = false): Boolean = withContext(Dispatchers.IO) {
+        if (!tmdb.enabled) return@withContext false
+        val age = if (force) 0 else REFRESH_MS
+        val a = movies.refreshIfOlder(age) { tmdb.trending(MediaType.MOVIE) }
+        val b = series.refreshIfOlder(age) { tmdb.trending(MediaType.SERIES) }
+        a || b
+    }
+
+    /** I titoli del banner: i più in vista tra film e serie, in alternanza, solo con sfondo. */
+    fun banner(): List<Title> {
+        val m = movies.state.value?.data.orEmpty().filter { it.backdrop.isNotEmpty() }
+        val s = series.state.value?.data.orEmpty().filter { it.backdrop.isNotEmpty() }
+        return m.zip(s).flatMap { listOf(it.first, it.second) }.take(BANNER_SIZE)
+    }
+
+    suspend fun detail(type: MediaType, id: Int): TitleDetail = tmdb.detail(type, id)
+    suspend fun episodes(tvId: Int, season: Int): List<Episode> = tmdb.episodes(tvId, season)
+
+    companion object {
+        const val REFRESH_MS = 6 * 3_600_000L
+        const val BANNER_SIZE = 6
+    }
+}

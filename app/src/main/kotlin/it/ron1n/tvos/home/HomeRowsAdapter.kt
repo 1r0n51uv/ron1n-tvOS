@@ -19,6 +19,7 @@ import coil3.load
 import coil3.request.crossfade
 import it.ron1n.tvos.R
 import it.ron1n.tvos.apps.AppEntry
+import it.ron1n.tvos.core.content.Title
 import it.ron1n.tvos.sources.Input
 import it.ron1n.tvos.ui.FadeFrame
 import it.ron1n.tvos.ui.GlassFrame
@@ -44,6 +45,10 @@ class HomeState {
     var weather: WeatherData? = null
     var matches: List<Match> = emptyList()
     var moving: RowType? = null
+    /** Titoli veri da TMDB (Fase 2). Vuoti = righe nascoste e banner di prova. */
+    var banner: List<BannerPick> = emptyList()
+    var movies: List<Title> = emptyList()
+    var series: List<Title> = emptyList()
     /** Margine sicuro a sinistra e a destra, in px: le righe scorrono fino al bordo ma partono da qui. */
     var inset: Int = 0
 }
@@ -54,6 +59,7 @@ interface HomeActions {
     fun openAllApps()
     fun openSettings()
     fun openInput(input: Input)
+    fun openTitle(title: Title)
     fun refreshWeather()
     fun refreshFootball()
     /** Per le cose che arrivano nelle fasi dopo (riprendi, dettaglio, ricerca). */
@@ -81,7 +87,10 @@ class HomeRowsAdapter(
 
     fun submit(newRows: List<RowType>) {
         // Le sorgenti spariscono se la TV non ha ingressi.
-        val filtered = newRows.filter { it != RowType.SOURCES || state.inputs.isNotEmpty() }
+        val filtered = newRows.filter {
+            (it != RowType.SOURCES || state.inputs.isNotEmpty()) &&
+                (it != RowType.MOVIES || state.movies.isNotEmpty()) && (it != RowType.SERIES || state.series.isNotEmpty())
+        }
         if (filtered == rows) return
         rows = filtered
         notifyDataSetChanged()
@@ -107,6 +116,8 @@ class HomeRowsAdapter(
             RowType.WIDGETS -> WidgetsHolder(c)
             RowType.CONTINUE -> ContinueHolder(c)
             RowType.SOURCES -> SourcesHolder(c)
+            RowType.MOVIES -> PosterHolder(c, RowType.MOVIES, R.string.row_movies) { state.movies }
+            RowType.SERIES -> PosterHolder(c, RowType.SERIES, R.string.row_series) { state.series }
         }
     }
 
@@ -200,8 +211,9 @@ class HomeRowsAdapter(
             // Nel template il banner va da bordo a bordo e sfuma in basso nello sfondo, come la Top Shelf.
             card.addView(fade, FrameLayout.LayoutParams(MATCH, MATCH))
             card.addView(text, textParams)
-            buttons.addView(pill(c, R.string.resume, primary = true), LinearLayout.LayoutParams(WRAP, dp(44)))
-            buttons.addView(pill(c, R.string.more_info, primary = false), LinearLayout.LayoutParams(WRAP, dp(44)).apply { leftMargin = dp(14) })
+            buttons.addView(pill(c, R.string.resume, primary = true) { actions.comingSoon() }, LinearLayout.LayoutParams(WRAP, dp(44)))
+            buttons.addView(pill(c, R.string.more_info, primary = false) { picks()[index].source?.let(actions::openTitle) ?: actions.comingSoon() },
+                LinearLayout.LayoutParams(WRAP, dp(44)).apply { leftMargin = dp(14) })
             card.focusScale(1.02f)
             card.rowLongPress()
             card.setOnKeyListener { _, keyCode, event ->
@@ -217,7 +229,9 @@ class HomeRowsAdapter(
         }
 
         /** Pulsante a pillola: pieno (Riprendi) o trasparente con bordo (Altre info). */
-        private fun pill(c: Context, text: Int, primary: Boolean): View {
+        private fun picks() = state.banner.ifEmpty { BannerPicks.DEMO }
+
+        private fun pill(c: Context, text: Int, primary: Boolean, onClick: () -> Unit): View {
             val v = c.label(c.getString(text), 17f, bold = true, color = Palette.TEXT).apply {
                 gravity = Gravity.CENTER
                 setPadding(dp(26), 0, dp(26), 0)
@@ -235,7 +249,7 @@ class HomeRowsAdapter(
                 x.background = bg(has)
                 (x as TextView).setTextColor(if (has) 0xFF101218.toInt() else Palette.TEXT)
             }
-            v.setOnClickListener { actions.comingSoon() }
+            v.setOnClickListener { onClick() }
             v.setOnLongClickListener { actions.rowMenu(RowType.BANNER, null); true }
             return v
         }
@@ -269,7 +283,7 @@ class HomeRowsAdapter(
         }
 
         private fun show(i: Int) {
-            val picks = BannerPicks.DEMO
+            val picks = picks()
             index = (i + picks.size) % picks.size
             val pick = picks[index]
             title.text = pick.title
@@ -283,6 +297,65 @@ class HomeRowsAdapter(
                         setColor(if (d == index) Color.WHITE else 0x66FFFFFF)
                     }
                 }, LinearLayout.LayoutParams(dp(if (d == index) 22 else 8), dp(8)).apply { rightMargin = dp(6) })
+            }
+        }
+    }
+
+    // ------------------------------------------------------------------ film e serie (TMDB)
+
+    /** Riga di locandine: una per titolo, OK apre il dettaglio. */
+    inner class PosterHolder(c: Context, private val type: RowType, title: Int, private val items: () -> List<Title>) :
+        RowHolder(LinearLayout(c)) {
+        private val list = RecyclerView(c).apply {
+            layoutManager = LinearLayoutManager(c, LinearLayoutManager.HORIZONTAL, false)
+            clipChildren = false
+            clipToPadding = false
+            setPadding(state.inset, dp(10), state.inset, dp(14))
+            itemAnimator = null
+        }
+        private val posters = PostersAdapter()
+
+        init {
+            list.adapter = posters
+            titled(itemView as LinearLayout, title, list)
+        }
+
+        override fun bind() { posters.items = items() }
+
+        inner class PostersAdapter : RecyclerView.Adapter<PosterCard>() {
+            var items: List<Title> = emptyList()
+                set(v) {
+                    if (v == field) return
+                    field = v
+                    notifyDataSetChanged()
+                }
+            override fun getItemCount() = items.size
+            override fun onCreateViewHolder(parent: ViewGroup, viewType: Int) = PosterCard(parent.context)
+            override fun onBindViewHolder(holder: PosterCard, position: Int) = holder.bind(items[position])
+        }
+
+        inner class PosterCard(c: Context) : RecyclerView.ViewHolder(GlassFrame(c, 14f)) {
+            private val frame = itemView as GlassFrame
+            private val image = ImageView(c).apply { scaleType = ImageView.ScaleType.CENTER_CROP }
+            private var title: Title? = null
+
+            init {
+                frame.layoutParams = RecyclerView.LayoutParams(c.dp(POSTER_W), c.dp(POSTER_H)).apply { rightMargin = c.dp(16) }
+                frame.clipToOutline = true
+                frame.outlineProvider = object : android.view.ViewOutlineProvider() {
+                    override fun getOutline(view: View, outline: android.graphics.Outline) =
+                        outline.setRoundRect(0, 0, view.width, view.height, view.dp(14f).toFloat())
+                }
+                frame.addView(image, FrameLayout.LayoutParams(MATCH, MATCH))
+                frame.focusScale()
+                frame.setOnClickListener { title?.let(actions::openTitle) }
+                frame.setOnLongClickListener { actions.rowMenu(type, null); true }
+            }
+
+            fun bind(t: Title) {
+                title = t
+                frame.contentDescription = t.name
+                image.load(t.poster) { crossfade(true) }
             }
         }
     }
@@ -541,6 +614,8 @@ class HomeRowsAdapter(
         const val TILE_W = 176
         const val TILE_H = 99
         const val WIDGET_H = 150
+        const val POSTER_W = 128
+        const val POSTER_H = 192
         const val CONTINUE_W = 230
         const val CONTINUE_H = 130
         const val CAROUSEL_MS = 8_000L
