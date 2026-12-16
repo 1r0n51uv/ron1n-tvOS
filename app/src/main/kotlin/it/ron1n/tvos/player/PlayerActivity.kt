@@ -71,6 +71,7 @@ class PlayerActivity : Activity() {
     private val live get() = intent.getBooleanExtra(EXTRA_LIVE, false)
     private val iptv: it.ron1n.tvos.iptv.IptvRepository by inject()
     private val prefs: it.ron1n.tvos.settings.AppSettings by inject()
+    private val torrent: it.ron1n.tvos.core.torrent.TorrentEngine by inject()
     private var zapped = false
     private val addons: it.ron1n.tvos.content.AddonRepository by inject()
     private val sources: it.ron1n.tvos.content.SourcesRepository by inject()
@@ -459,6 +460,11 @@ class PlayerActivity : Activity() {
     }
 
     override fun onDestroy() {
+        // Uscendo dal player la sessione torrent si chiude e la cache si svuota (ADR 0022). Se parte il prossimo
+        // episodio il nuovo player riavvia il motore da capo, quindi si pulisce solo se non sta partendo un altro.
+        if (intent.getBooleanExtra(EXTRA_TORRENT, false) && !nextStarted) {
+            kotlinx.coroutines.GlobalScope.launch(kotlinx.coroutines.Dispatchers.IO) { runCatching { torrent.stopAndClear() } }
+        }
         scope.cancel()
         player?.release()
         player = null
@@ -471,6 +477,7 @@ class PlayerActivity : Activity() {
         const val EXTRA_KEY = "key"
         const val EXTRA_HEADERS = "headers"
         const val EXTRA_LIVE = "live"
+        const val EXTRA_TORRENT = "torrent"
         const val EXTRA_BACKDROP = "backdrop"
         const val EXTRA_VIDEO_ID = "videoId"
         const val EXTRA_TYPE = "type"

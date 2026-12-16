@@ -54,14 +54,17 @@ object StreamRank {
     fun italian(s: AddonStream): Boolean =
         Regex("""\b(ita|italiano|italian)\b|🇮🇹""", RegexOption.IGNORE_CASE).containsMatchIn("${s.name} ${s.title}")
 
-    /** I torrent hanno bisogno del motore della Fase 6: per ora si vedono ma non si possono avviare. */
-    fun playable(s: AddonStream) = s.url.isNotEmpty()
+    fun isTorrent(s: AddonStream) = s.url.isEmpty() && s.infoHash.isNotEmpty()
 
-    /** Ordine: riproducibili prima, poi italiano, poi qualità. */
+    /** Un link diretto o un torrent (il motore della Fase 6 lo trasforma in un link locale). */
+    fun playable(s: AddonStream) = s.url.isNotEmpty() || s.infoHash.isNotEmpty()
+
+    /** Ordine (ADR 0022): italiano, poi qualità, poi i link diretti prima dei torrent; chi non si può avviare in fondo. */
     fun sorted(list: List<AddonStream>): List<AddonStream> =
         list.sortedWith(
             compareByDescending<AddonStream> { playable(it) }
                 .thenByDescending { italian(it) }
-                .thenBy { quality(it).ordinal },
+                .thenBy { quality(it).ordinal }
+                .thenBy { isTorrent(it) },
         )
 }

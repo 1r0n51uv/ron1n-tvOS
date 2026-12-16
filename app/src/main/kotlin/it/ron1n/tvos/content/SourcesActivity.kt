@@ -14,6 +14,8 @@ import android.widget.TextView
 import android.widget.Toast
 import it.ron1n.tvos.AppLocale
 import it.ron1n.tvos.R
+import android.app.AlertDialog
+import kotlinx.coroutines.delay
 import it.ron1n.tvos.core.content.AddonStream
 import it.ron1n.tvos.core.content.MediaType
 import it.ron1n.tvos.core.content.StreamRank
@@ -89,6 +91,7 @@ class SourcesActivity : Activity() {
     }
 
     override fun onDestroy() {
+        torrentJob?.cancel()
         scope.cancel()
         super.onDestroy()
     }
@@ -124,9 +127,40 @@ class SourcesActivity : Activity() {
         return card
     }
 
+    private val torrent: it.ron1n.tvos.core.torrent.TorrentEngine by inject()
+    private var torrentJob: Job? = null
+
+    /** Avvia un torrent: overlay con peer e velocità; dopo 30 s senza partire chiede se aspettare o cambiare fonte (ADR 0022). */
+    private fun playTorrent(s: AddonStream) {
+        torrentJob?.cancel()
+        val shownTitle = status.text
+        torrentJob = scope.launch {
+            val watcher = launch {
+                torrent.stats.collect { st -> status.text = getString(R.string.torrent_loading, st.peers, st.downloadBps / 1024) }
+            }
+            val asker = launch {
+                delay(30_000)
+                if (!isFinishing) AlertDialog.Builder(this@SourcesActivity).setTitle(R.string.torrent_slow)
+                    .setPositiveButton(R.string.torrent_wait, null)
+                    .setNegativeButton(R.string.torrent_change) { _, _ -> torrentJob?.cancel(); scope.launch { torrent.stopAndClear() }; status.text = shownTitle }
+                    .show()
+            }
+            val url = runCatching { torrent.start(s.infoHash, s.fileIdx, null) }.onFailure { status.text = getString(R.string.torrent_failed) }.getOrNull()
+            watcher.cancel(); asker.cancel()
+            if (url != null) {
+                status.text = shownTitle
+                startPlayer(s, url, torrent = true)
+            }
+        }
+    }
+
     private fun play(s: AddonStream) {
-        if (!StreamRank.playable(s)) return Toast.makeText(this, R.string.sources_torrent_later, Toast.LENGTH_LONG).show()
-        startActivity(Intent(this, PlayerActivity::class.java).putExtra(PlayerActivity.EXTRA_URL, s.url).putExtra(PlayerActivity.EXTRA_TITLE, title)
+        if (!StreamRank.playable(s)) return
+        if (StreamRank.isTorrent(s)) return playTorrent(s)
+        startPlayer(s, s.url, torrent = false)
+    }
+
+    private fun startPlayer(s: AddonStream, url: String, torrent: Boolean) {        startActivity(Intent(this, PlayerActivity::class.java).putExtra(PlayerActivity.EXTRA_URL, url).putExtra(PlayerActivity.EXTRA_TORRENT, torrent).putExtra(PlayerActivity.EXTRA_TITLE, title)
             .putExtra(PlayerActivity.EXTRA_HEADERS, HashMap(s.headers))
             .putExtra(PlayerActivity.EXTRA_KEY, intent.getStringExtra(EXTRA_VIDEO_ID).orEmpty())
             .putExtra(PlayerActivity.EXTRA_VIDEO_ID, intent.getStringExtra(EXTRA_VIDEO_ID).orEmpty())

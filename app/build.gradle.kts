@@ -81,6 +81,8 @@ dependencies {
     implementation(libs.coil.network.okhttp)
     implementation(libs.zxing.core)
     implementation(files("libs/quickjs-kt-android-1.0.5-nuvio.aar"))
+    // Motore torrent (ADR 0022): l'AAR lo incorpora l'app, il modulo `torrent` lo usa solo per compilare.
+    implementation(files("libs/lib-nuvio-engine-android-0.1.7.aar"))
     implementation(libs.media3.exoplayer)
     implementation(libs.media3.exoplayer.hls)
     implementation(libs.media3.exoplayer.dash)

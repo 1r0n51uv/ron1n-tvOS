@@ -205,4 +205,9 @@
     <string name="sec_player">Player</string>
     <string name="set_auto_skip">Skip intros and credits automatically</string>
     <string name="set_auto_next">Play the next episode automatically</string>
+    <string name="torrent_loading">Connecting to the torrent… %1$d peers · %2$d KB/s</string>
+    <string name="torrent_slow">This torrent is slow to start</string>
+    <string name="torrent_wait">Keep waiting</string>
+    <string name="torrent_change">Change source</string>
+    <string name="torrent_failed">Could not start this torrent</string>
 </resources>

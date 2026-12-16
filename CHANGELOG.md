@@ -2,6 +2,15 @@
 
 Una sezione per versione, la più nuova in alto (ADR 0011).
 
+## [0.7.0] - 2026-12-16
+
+Fase 6, torrent (ADR 0022).
+
+- Le fonti torrent degli addon (Torrentio…) si avviano come un link normale: motore torrent dietro l'interfaccia `TorrentEngine` (per ora il motore di Nuvio, piano B previsto dall'ADR), download dei pezzi in ordine e server http locale verso ExoPlayer.
+- Cache su disco fino a 2 GB, svuotata uscendo dal player; upload senza limiti mentre si guarda.
+- Overlay di caricamento con peer e velocità; dopo 30 secondi chiede se aspettare o cambiare fonte.
+- Ordine delle fonti: italiano, qualità, link diretti prima dei torrent.
+
 ## [0.6.0] - 2026-12-16
 
 Fase 5, libreria, impostazioni e sync (ADR 0031).
