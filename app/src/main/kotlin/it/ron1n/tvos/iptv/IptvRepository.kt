@@ -21,9 +21,10 @@ class IptvRepository(
     private val http: OkHttpClient,
     json: Json,
     private val log: RotatingLog,
+    val epg: EpgStore,
 ) {
     private val prefs = context.getSharedPreferences("iptv", Context.MODE_PRIVATE)
-    val channels = CachedData(File(context.filesDir, "iptv/canali.json"), ListSerializer(IptvChannel.serializer()), json)
+    val channels = CachedData(File(context.filesDir, "iptv/canali-v2.json"), ListSerializer(IptvChannel.serializer()), json)
     private val epgCache = HashMap<String, Pair<Long, List<EpgEntry>>>()
 
     fun account(): XtreamAccount? {
@@ -87,12 +88,52 @@ class IptvRepository(
 
     // ------------------------------------------------------------------ guida
 
-    /** Ora e dopo (copia di 5 minuti). Per M3U non c'è guida in questa versione. */
+    /** Un indirizzo XMLTV in più (opzionale), oltre a quello del provider. */
+    fun extraXmltv(): String? = prefs.getString("xmltv", null)
+    fun setExtraXmltv(url: String?) { prefs.edit().apply { if (url.isNullOrBlank()) remove("xmltv") else putString("xmltv", url.trim()) }.apply() }
+
+    /**
+     * Scarica la guida XMLTV (provider più indirizzo extra) e la scrive a flusso nel database: solo i
+     * canali della lista e solo i prossimi 7 giorni. Si rifà ogni 12 ore, o subito con [force].
+     */
+    suspend fun refreshGuide(force: Boolean = false): Int = withContext(Dispatchers.IO) {
+        val urls = listOfNotNull(account()?.let { xtream.xmltvUrl(it) }, extraXmltv())
+        if (urls.isEmpty()) return@withContext 0
+        val last = prefs.getLong("guida_ts", 0)
+        if (!force && System.currentTimeMillis() - last < 12 * 3_600_000L && epg.count() > 0) return@withContext 0
+        val wanted = all().map { it.epgId }.filter { it.isNotEmpty() }.toHashSet()
+        val now = System.currentTimeMillis()
+        val horizon = now + 7 * 24 * 3_600_000L
+        val n = runCatching {
+            epg.replace { insert ->
+                // Un indirizzo che non risponde non butta via gli altri: si prende quello che arriva.
+                urls.forEach { u ->
+                    runCatching {
+                        http.newCall(Request.Builder().url(u).header("User-Agent", "ron1n-tvOS").build()).execute().use { r ->
+                            if (!r.isSuccessful) throw java.io.IOException("HTTP ${r.code}")
+                            var seen = 0; var kept = 0
+                            XmltvParser.parse(r.body!!.byteStream(), { ch, a, b -> seen++; (b > now && a < horizon && (wanted.isEmpty() || ch in wanted)) }) { kept++; insert(it.channel, it.startMs, it.stopMs, it.title) }
+                            log.i("IPTV", "guida (${u.substringAfter("//").substringBefore('/')}): letti $seen, tenuti $kept")
+                        }
+                    }.onFailure { log.w("IPTV", "guida (${u.substringAfter("//").substringBefore('/')}): ${it.message?.take(60)}") }
+                }
+            }
+        }.onFailure { log.w("IPTV", "guida: ${it.message?.take(80)}") }.getOrDefault(-1)
+        if (n > 0) { prefs.edit().putLong("guida_ts", System.currentTimeMillis()).apply(); log.i("IPTV", "guida: $n programmi") } else log.w("IPTV", "guida: nessun programma, si tiene quella di prima")
+        n
+    }
+
+    /** In onda ora per molti canali (dal database della guida). */
+    fun nowFor(channels: List<IptvChannel>): Map<String, EpgEntry> = epg.nowFor(channels.map { it.epgId.ifEmpty { it.id } }.distinct())
+
+    /** Ora e dopo: prima dal database della guida, poi dalla guida breve del provider (copia di 5 minuti). */
     suspend fun nowNext(ch: IptvChannel): List<EpgEntry> {
+        val fromDb = epg.nowNext(ch.epgId.ifEmpty { ch.id })
+        if (fromDb.isNotEmpty()) return fromDb
         val a = account() ?: return emptyList()
         val hit = epgCache[ch.id]
         if (hit != null && System.currentTimeMillis() - hit.first < 5 * 60_000) return hit.second
-        val list = runCatching { xtream.shortEpg(a, ch.epgId.ifEmpty { ch.id }) }.getOrDefault(emptyList())
+        val list = runCatching { xtream.shortEpg(a, ch.id) }.getOrDefault(emptyList())
         epgCache[ch.id] = System.currentTimeMillis() to list
         return list
     }

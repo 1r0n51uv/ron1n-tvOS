@@ -41,6 +41,14 @@ data class Episode(
     val runtimeMin: Int = 0,
 )
 
+/** Un episodio in arrivo o appena uscito di una serie seguita («In arrivo»). [date] è `AAAA-MM-GG`. */
+@Serializable
+data class AiringEpisode(val season: Int, val episode: Int, val name: String, val date: String)
+
+/** Lo stato di uscita di una serie: ultimo episodio andato in onda e prossimo. */
+@Serializable
+data class Airing(val last: AiringEpisode? = null, val next: AiringEpisode? = null)
+
 @Serializable
 data class Season(val number: Int, val name: String, val episodeCount: Int = 0)
 

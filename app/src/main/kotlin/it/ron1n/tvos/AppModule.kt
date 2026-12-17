@@ -2,12 +2,15 @@ package it.ron1n.tvos
 
 import it.ron1n.tvos.apps.AppsRepository
 import it.ron1n.tvos.content.AddonRepository
+import it.ron1n.tvos.iptv.EpgStore
 import it.ron1n.tvos.iptv.IptvRepository
 import it.ron1n.tvos.iptv.XtreamClient
 import it.ron1n.tvos.content.ContentRepository
 import it.ron1n.tvos.content.FavoritesRepository
 import it.ron1n.tvos.content.RecommendationsRepository
 import it.ron1n.tvos.content.SourcesRepository
+import it.ron1n.tvos.content.UpcomingRepository
+import it.ron1n.tvos.core.content.AniSkipClient
 import it.ron1n.tvos.core.content.IntroDbClient
 import it.ron1n.tvos.core.content.StremioAddonClient
 import it.ron1n.tvos.core.content.TmdbClient
@@ -37,10 +40,13 @@ val appModule = module {
     single { TmdbClient(get(), get(), BuildConfig.TMDB_API_KEY) }
     single { StremioAddonClient(get(), get()) }
     single { IntroDbClient(get(), get(), BuildConfig.INTRODB_API_URL) }
+    single { AniSkipClient(get(), get(), BuildConfig.TMDB_API_KEY) }
     single { AddonRepository(androidContext(), get(), get(), get(), get()) }
     single { XtreamClient(get(), get(), java.io.File(androidContext().filesDir, "iptv")) }
-    single { IptvRepository(androidContext(), get(), get(), get(), get()) }
+    single { EpgStore(androidContext()) }
+    single { IptvRepository(androidContext(), get(), get(), get(), get(), get()) }
     single { FavoritesRepository(androidContext(), get()) }
+    single { UpcomingRepository(androidContext(), get(), get(), get(), get()) }
     single { SourcesRepository(get(), get(), get()) }
     single { SyncRepository(get(), get(), get(), get(), get(), get(), get()) }
     single { RecommendationsRepository(androidContext(), get(), get(), get(), get()) }

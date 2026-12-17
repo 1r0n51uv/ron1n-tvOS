@@ -77,6 +77,7 @@ class PlayerActivity : Activity() {
     private val sources: it.ron1n.tvos.content.SourcesRepository by inject()
     private val content: it.ron1n.tvos.content.ContentRepository by inject()
     private val introDb: it.ron1n.tvos.core.content.IntroDbClient by inject()
+    private val aniSkip: it.ron1n.tvos.core.content.AniSkipClient by inject()
     private lateinit var skipButton: TextView
     private lateinit var nextCard: LinearLayout
     private lateinit var nextText: TextView
@@ -258,8 +259,14 @@ class PlayerActivity : Activity() {
             }
         }
         if (imdb.isNotEmpty()) scope.launch {
-            segments = introDb.segments(imdb, season, episode, mediaType == it.ron1n.tvos.core.content.MediaType.MOVIE)
-            log.i(TAG, "salti: ${segments.map { s -> s.kind }}")
+            val movie = mediaType == it.ron1n.tvos.core.content.MediaType.MOVIE
+            segments = introDb.segments(imdb, season, episode, movie)
+            // Anime: AniSkip riempie intro, riassunto e sigla finale che IntroDB non ha.
+            val s = season; val e = episode
+            if (!movie && s != null && e != null && segments.none { it.kind == "intro" } ) {
+                segments = it.ron1n.tvos.core.content.AniSkipClient.merge(segments, aniSkip.segments(imdb, s, e))
+            }
+            log.i(TAG, "salti: ${segments.map { s -> "${s.kind}@${s.start.toInt()}" }}")
         }
         val tmdb = intent.getIntExtra(EXTRA_TMDB_ID, 0)
         val s = season; val e = episode

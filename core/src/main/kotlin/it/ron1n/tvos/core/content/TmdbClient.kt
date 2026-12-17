@@ -60,6 +60,9 @@ class TmdbClient(
         return d.copy(title = d.title.copy(overview = en))
     }
 
+    /** Ultimo e prossimo episodio di una serie (`last_episode_to_air`, `next_episode_to_air`). */
+    suspend fun airing(tvId: Int): Airing = parseAiring(getJson("/tv/$tvId"))
+
     suspend fun episodes(tvId: Int, season: Int): List<Episode> =
         parseEpisodes(getJson("/tv/$tvId/season/$season"))
 
@@ -114,6 +117,14 @@ class TmdbClient(
                 genres = o.arr("genres").map { it.jsonObject.str("name") }.filter { it.isNotEmpty() },
                 runtimeMin = runtime, cast = cast, seasons = seasons,
             )
+        }
+
+        fun parseAiring(o: JsonObject): Airing {
+            fun ep(k: String): AiringEpisode? = (o[k] as? JsonObject)?.let {
+                val d = it.str("air_date").ifEmpty { return null }
+                AiringEpisode(it.int("season_number"), it.int("episode_number"), it.str("name"), d)
+            }
+            return Airing(ep("last_episode_to_air"), ep("next_episode_to_air"))
         }
 
         fun parseEpisodes(o: JsonObject): List<Episode> = o.arr("episodes").map { it.jsonObject }.map {

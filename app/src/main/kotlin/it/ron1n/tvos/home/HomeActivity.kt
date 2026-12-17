@@ -84,6 +84,8 @@ class HomeActivity : Activity(), HomeActions {
     private val content: ContentRepository by inject()
     private val recs: RecommendationsRepository by inject()
     private val favorites: FavoritesRepository by inject()
+    private val iptv: it.ron1n.tvos.iptv.IptvRepository by inject()
+    private val upcoming: it.ron1n.tvos.content.UpcomingRepository by inject()
     private val positions: PlaybackPositions by inject()
     private val nextCache = HashMap<String, WatchEntry?>()
 
@@ -215,6 +217,7 @@ class HomeActivity : Activity(), HomeActions {
             }
         }
         recs.slots.forEach { s -> scope.launch { s.state.collect { loadContent(); showRows() } } }
+        scope.launch { upcoming.items.state.collect { loadContent(); showRows() } }
         scope.launch { content.movies.state.collect { loadContent(); showRows() } }
         scope.launch { content.series.state.collect { loadContent(); showRows() } }
         scope.launch {
@@ -259,6 +262,9 @@ class HomeActivity : Activity(), HomeActions {
         state.movies = content.movies.state.value?.data.orEmpty()
         state.series = content.series.state.value?.data.orEmpty()
         state.library = favorites.all()
+        state.channelsFav = iptv.favorites()
+        state.onAir = iptv.favorites().let { fav -> val now = iptv.nowFor(fav); fav.map { it to now[it.epgId.ifEmpty { it.id }] } }
+        state.upcoming = upcoming.items.state.value?.data.orEmpty()
         state.continueItems = continueList()
         state.recs = List(RecommendationsRepository.SLOTS) { recs.titles(it) }
         state.recTitles = List(RecommendationsRepository.SLOTS) { recs.title(it) }
@@ -266,7 +272,7 @@ class HomeActivity : Activity(), HomeActions {
             BannerPick(t.name, listOf(t.year, if (t.rating > 0) "★ %.1f".format(t.rating) else "").filter { it.isNotEmpty() }.joinToString(" · ") +
                 (if (t.overview.isNotEmpty()) " — " + t.overview.take(90).trimEnd() + "…" else ""), t.backdrop, t)
         }
-        if (::adapter.isInitialized) adapter.refresh(RowType.BANNER)
+        if (::adapter.isInitialized) { adapter.refresh(RowType.BANNER) }
     }
 
     /** In sospeso (oltre 2 minuti, sotto il 90%) e, per le serie finite, il prossimo episodio (ADR 0024). */
@@ -307,7 +313,9 @@ class HomeActivity : Activity(), HomeActions {
     }
 
     private fun showRows() {
-        adapter.submit(HomeLayouts.visibleRows(state.layout, settings.current.rows[state.layout.id]))
+        val changed = adapter.submit(HomeLayouts.visibleRows(state.layout, settings.current.rows[state.layout.id]))
+        // Se l'elenco delle righe è lo stesso, i dati dentro le righe si aggiornano comunque.
+        if (!changed) adapter.refreshData()
     }
 
     override fun onResume() {
@@ -340,6 +348,8 @@ class HomeActivity : Activity(), HomeActions {
         while (scope.isActive) {
             runCatching { weather.refresh() }.onFailure { log.w(TAG, "meteo: ${it.message}") }
             runCatching { football.refresh() }.onFailure { log.w(TAG, "calcio: ${it.message}") }
+            runCatching { upcoming.refresh() }.onFailure { log.w(TAG, "in arrivo: ${it.message}") }
+            runCatching { if (iptv.configured()) { iptv.refresh(); iptv.refreshGuide(); loadContent(); showRows() } }.onFailure { log.w(TAG, "iptv: ${it.message}") }
             runCatching { recs.refresh() }.onFailure { log.w(TAG, "consigli: ${it.message}") }
             runCatching { content.refresh() }.onFailure { log.w(TAG, "contenuti: ${it.message}") }
             content.warmUp()
@@ -378,6 +388,12 @@ class HomeActivity : Activity(), HomeActions {
 
     override fun openAllApps() = startActivity(Intent(this, AllAppsActivity::class.java))
     override fun openSettings() = startActivity(Intent(this, SettingsActivity::class.java))
+
+    override fun openChannel(list: List<it.ron1n.tvos.iptv.IptvChannel>, index: Int) {
+        it.ron1n.tvos.iptv.LiveSession.channels = list
+        it.ron1n.tvos.iptv.LiveSession.index = index
+        startActivity(Intent(this, PlayerActivity::class.java).putExtra(PlayerActivity.EXTRA_LIVE, true))
+    }
 
     override fun openLiveTv() = startActivity(Intent(this, it.ron1n.tvos.iptv.LiveTvActivity::class.java))
 
@@ -438,6 +454,9 @@ class HomeActivity : Activity(), HomeActions {
         RowType.SERIES -> R.string.row_series
         RowType.REC1, RowType.REC2, RowType.REC3, RowType.REC4 -> R.string.row_recs
         RowType.LIBRARY -> R.string.row_library
+        RowType.CHANNELS -> R.string.row_channels
+        RowType.ON_AIR -> R.string.row_on_air
+        RowType.UPCOMING -> R.string.row_upcoming
     }
 
     // ------------------------------------------------------------------ sposta riga (OK tenuto premuto)

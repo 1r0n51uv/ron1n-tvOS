@@ -2,6 +2,15 @@
 
 Una sezione per versione, la più nuova in alto (ADR 0011).
 
+## [0.8.0] - 2026-12-17
+
+Righe in home, guida a 7 giorni, canali nella ricerca, AniSkip.
+
+- Home: righe «Canali preferiti», «In onda ora» e «In arrivo» (nuovi episodi e prossime uscite delle serie in libreria, da TMDB).
+- Guida XMLTV a 7 giorni (quella del provider o un XMLTV extra dalle impostazioni), salvata in SQLite e letta in streaming; «ora/dopo» e «In onda ora» ne usano i dati.
+- La ricerca mostra anche i canali IPTV.
+- AniSkip: intro e titoli di coda degli anime quando IntroDB non ha dati.
+
 ## [0.7.0] - 2026-12-16
 
 Fase 6, torrent (ADR 0022).

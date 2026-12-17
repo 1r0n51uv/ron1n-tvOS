@@ -28,6 +28,13 @@ http://s/sky.ts
         assertEquals("Italia", c.single().group)
     }
 
+    @Test fun `orari XMLTV con fuso e senza`() {
+        assertEquals(1_000_000_000_000L, XmltvParser.parseTime("20010909014640"))
+        assertEquals(1_000_000_000_000L, XmltvParser.parseTime("20010909034640 +0200"))
+        assertEquals(1_000_000_000_000L, XmltvParser.parseTime("20010908204640 -0500"))
+        assertEquals(null, XmltvParser.parseTime("domani"))
+    }
+
     @Test fun `guida breve con titoli in base64`() {
         val t = Base64.getEncoder().encodeToString("Il Tg".toByteArray())
         val e = XtreamClient.parseEpg(Json.parseToJsonElement("""{"epg_listings":[{"title":"$t","start_timestamp":"1000","stop_timestamp":"2000"}]}"""))
