@@ -66,6 +66,7 @@ class PlayerActivity : Activity(), PlayerControls {
     private lateinit var overlay: PlayerOverlay
     private lateinit var stateText: TextView
     private lateinit var loading: LoadingView
+    private lateinit var videoFrame: androidx.media3.ui.AspectRatioFrameLayout
     private lateinit var spinner: SpinnerView
     private lateinit var seekHud: SeekHud
     private var firstFrame = false
@@ -156,8 +157,11 @@ class PlayerActivity : Activity(), PlayerControls {
 
     private fun buildViews() {
         val root = FrameLayout(this).apply { setBackgroundColor(Color.BLACK) }
+        // Come in Nuvio: il video sta in un riquadro che ne rispetta le proporzioni (Adatta, Riempi, Ritaglia, Larghezza, Altezza).
         surface = SurfaceView(this)
-        root.addView(surface, FrameLayout.LayoutParams(MATCH, MATCH))
+        videoFrame = androidx.media3.ui.AspectRatioFrameLayout(this).apply { resizeMode = devicePrefs.getInt("resize", androidx.media3.ui.AspectRatioFrameLayout.RESIZE_MODE_FIT) }
+        videoFrame.addView(surface, FrameLayout.LayoutParams(MATCH, MATCH))
+        root.addView(videoFrame, FrameLayout.LayoutParams(MATCH, MATCH, Gravity.CENTER))
         subtitles = SubtitleView(this).apply { setUserDefaultStyle(); setUserDefaultTextSize(); setBottomPaddingFraction(0.12f) }
         root.addView(subtitles, FrameLayout.LayoutParams(MATCH, MATCH))
         stateText = label("", 28f, bold = true).apply { gravity = Gravity.CENTER; visibility = View.GONE }
@@ -253,6 +257,29 @@ class PlayerActivity : Activity(), PlayerControls {
         tick()
     }
 
+    /** Cambia le proporzioni del video come in Nuvio: Adatta → Riempi → Ritaglia → Larghezza → Altezza. */
+    override fun aspect() {
+        val m = androidx.media3.ui.AspectRatioFrameLayout.RESIZE_MODE_FIT
+        val next = when (videoFrame.resizeMode) {
+            androidx.media3.ui.AspectRatioFrameLayout.RESIZE_MODE_FIT -> androidx.media3.ui.AspectRatioFrameLayout.RESIZE_MODE_FILL
+            androidx.media3.ui.AspectRatioFrameLayout.RESIZE_MODE_FILL -> androidx.media3.ui.AspectRatioFrameLayout.RESIZE_MODE_ZOOM
+            androidx.media3.ui.AspectRatioFrameLayout.RESIZE_MODE_ZOOM -> androidx.media3.ui.AspectRatioFrameLayout.RESIZE_MODE_FIXED_WIDTH
+            androidx.media3.ui.AspectRatioFrameLayout.RESIZE_MODE_FIXED_WIDTH -> androidx.media3.ui.AspectRatioFrameLayout.RESIZE_MODE_FIXED_HEIGHT
+            else -> m
+        }
+        videoFrame.resizeMode = next
+        devicePrefs.edit().putInt("resize", next).apply()
+        val label = when (next) {
+            androidx.media3.ui.AspectRatioFrameLayout.RESIZE_MODE_FILL -> R.string.player_aspect_stretch
+            androidx.media3.ui.AspectRatioFrameLayout.RESIZE_MODE_ZOOM -> R.string.player_aspect_crop
+            androidx.media3.ui.AspectRatioFrameLayout.RESIZE_MODE_FIXED_WIDTH -> R.string.player_aspect_fit_width
+            androidx.media3.ui.AspectRatioFrameLayout.RESIZE_MODE_FIXED_HEIGHT -> R.string.player_aspect_fit_height
+            else -> R.string.player_aspect_fit
+        }
+        android.widget.Toast.makeText(this, label, android.widget.Toast.LENGTH_SHORT).show()
+        extend()
+    }
+
     override fun audio() = audioPanel()
     override fun subtitles() = subtitlePanel()
     /** Torna all'elenco delle fonti da cui si è partiti. */
@@ -306,6 +333,9 @@ class PlayerActivity : Activity(), PlayerControls {
         p.addListener(object : Player.Listener {
             override fun onCues(cueGroup: androidx.media3.common.text.CueGroup) = onEmbeddedCues(cueGroup.cues)
             override fun onTracksChanged(tracks: Tracks) = onTracks(tracks)
+            override fun onVideoSizeChanged(size: androidx.media3.common.VideoSize) {
+                if (size.height > 0) videoFrame.setAspectRatio(size.width * size.pixelWidthHeightRatio / size.height)
+            }
             override fun onRenderedFirstFrame() { firstFrame = true; loading.dismiss(); spinner.visibility = View.GONE }
             override fun onPlaybackStateChanged(state: Int) {
                 // Dopo il primo fotogramma, se si ferma a caricare compare solo un cerchio che gira, senza testo.
@@ -384,6 +414,8 @@ class PlayerActivity : Activity(), PlayerControls {
             val seasons = runCatching { content.detail(mediaType, tmdb).seasons }.getOrDefault(emptyList())
             next = it.ron1n.tvos.core.content.NextEpisode.after(s, e, seasons)
             log.i(TAG, "prossimo: $next")
+            // Si cerca la fonte del prossimo solo negli ultimi minuti: farlo subito raddoppiava le richieste ai plugin (e scattava il 429).
+            while (isActive && player?.let { it.duration <= 0 || it.duration - it.currentPosition > 6 * 60_000 } != false) delay(5_000)
             next?.let { (ns, ne) -> prepareNext(imdb, tmdb, ns, ne) }
         }
     }
