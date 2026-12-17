@@ -282,8 +282,8 @@ class SettingsActivity : Activity() {
             Section.PLUGINS -> pluginsSection()
             Section.PLAYER -> {
                 item("subSize", R.string.player_sub_size, "${s.subtitleSize}%") { settings.edit { it.copy(subtitleSize = if (it.subtitleSize >= 200) 50 else it.subtitleSize + 10) } }
-                item("autoSkip", R.string.set_auto_skip, getString(if (s.autoSkip) R.string.on else R.string.off)) { settings.edit { it.copy(autoSkip = !it.autoSkip) } }
-                item("autoNext", R.string.set_auto_next, getString(if (s.autoNext) R.string.on else R.string.off)) { settings.edit { it.copy(autoNext = !it.autoNext) } }
+                item("autoSkip", R.string.set_auto_skip, "", s.autoSkip) { settings.edit { it.copy(autoSkip = !it.autoSkip) } }
+                item("autoNext", R.string.set_auto_next, "", s.autoNext) { settings.edit { it.copy(autoNext = !it.autoNext) } }
                 item("playerStyle", R.string.set_player_style, getString(if (s.playerStyle == PlayerStyle.NUVIO) R.string.player_style_nuvio else R.string.player_style_apple)) {
                     settings.edit { it.copy(playerStyle = if (it.playerStyle == PlayerStyle.NUVIO) PlayerStyle.APPLE else PlayerStyle.NUVIO) }
                 }
@@ -291,7 +291,7 @@ class SettingsActivity : Activity() {
             Section.MEDIA -> media(s)
             Section.IPTV -> iptvSection()
             Section.WIDGETS -> {
-        item("widgetsAlways", R.string.set_widgets_always, getString(if (s.widgetsAlways) R.string.on else R.string.off)) { settings.edit { it.copy(widgetsAlways = !it.widgetsAlways) } }
+        item("widgetsAlways", R.string.set_widgets_always, "", s.widgetsAlways) { settings.edit { it.copy(widgetsAlways = !it.widgetsAlways) } }
                 item("city", R.string.set_city, s.weatherPlace?.name ?: getString(R.string.city_auto)) { chooseCity() }
                 item("leagues", R.string.set_leagues, football.activeLeagues().joinToString(", ") { FootballRepository.LEAGUE_NAMES[it] ?: it }) { chooseLeagues() }
                 item("teams", R.string.set_teams, s.footballTeams.joinToString(", ")) { chooseTeams() }
@@ -336,8 +336,8 @@ class SettingsActivity : Activity() {
             settings.edit { it.copy(font = next) }
             it.ron1n.tvos.ui.Fonts.use(this, next); recreate()
         }
-        item("q-skip", R.string.set_auto_skip, getString(if (s.autoSkip) R.string.on else R.string.off)) { settings.edit { it.copy(autoSkip = !it.autoSkip) } }
-        item("q-next", R.string.set_auto_next, getString(if (s.autoNext) R.string.on else R.string.off)) { settings.edit { it.copy(autoNext = !it.autoNext) } }
+        item("q-skip", R.string.set_auto_skip, "", s.autoSkip) { settings.edit { it.copy(autoSkip = !it.autoSkip) } }
+        item("q-next", R.string.set_auto_next, "", s.autoNext) { settings.edit { it.copy(autoNext = !it.autoNext) } }
         item("q-glass", R.string.set_surface, getString(if (s.surface == SurfaceKind.GLASS) R.string.surface_glass else R.string.surface_dark)) {
             settings.edit { it.copy(surface = if (it.surface == SurfaceKind.GLASS) SurfaceKind.DARK else SurfaceKind.GLASS) }
         }
@@ -345,15 +345,15 @@ class SettingsActivity : Activity() {
 
     /** Trailer nello sfondo e salvaschermo. */
     private fun media(s: Settings) {
-        item("trailerAuto", R.string.set_trailer_auto, getString(if (s.trailerAuto) R.string.on else R.string.off)) { settings.edit { it.copy(trailerAuto = !it.trailerAuto) } }
+        item("trailerAuto", R.string.set_trailer_auto, "", s.trailerAuto) { settings.edit { it.copy(trailerAuto = !it.trailerAuto) } }
         if (s.trailerAuto) {
             item("trailerDelay", R.string.set_trailer_delay, "${s.trailerDelaySec} s") {
                 val opts = listOf(3, 5, 7, 10, 15)
                 settings.edit { it.copy(trailerDelaySec = opts[(opts.indexOf(it.trailerDelaySec).let { i -> if (i < 0) 2 else i } + 1) % opts.size]) }
             }
-            item("trailerSound", R.string.set_trailer_sound, getString(if (s.trailerSound) R.string.on else R.string.off)) { settings.edit { it.copy(trailerSound = !it.trailerSound) } }
+            item("trailerSound", R.string.set_trailer_sound, "", s.trailerSound) { settings.edit { it.copy(trailerSound = !it.trailerSound) } }
         }
-        item("screensaver", R.string.set_screensaver, getString(if (s.screensaver) R.string.on else R.string.off)) { settings.edit { it.copy(screensaver = !it.screensaver) } }
+        item("screensaver", R.string.set_screensaver, "", s.screensaver) { settings.edit { it.copy(screensaver = !it.screensaver) } }
         if (s.screensaver) item("screensaverMin", R.string.set_screensaver_min, getString(R.string.minutes_n, s.screensaverMinutes)) {
             val opts = listOf(1, 2, 5, 10, 15, 30)
             settings.edit { it.copy(screensaverMinutes = opts[(opts.indexOf(it.screensaverMinutes).let { i -> if (i < 0) 2 else i } + 1) % opts.size]) }
@@ -364,15 +364,19 @@ class SettingsActivity : Activity() {
     private fun homeRows(s: Settings) {
         val layout = HomeLayouts.byId(s.layout)
         val prefs = s.rows[layout.id]
+        group("homeRows", getString(R.string.set_home_rows), "${HomeLayouts.visibleRows(layout, prefs).size}/${HomeLayouts.orderedRows(layout, prefs).size}") {
         HomeLayouts.orderedRows(layout, prefs).forEach { row ->
             val hidden = prefs?.hidden?.contains(row.name) == true
-            item("row:${row.name}", R.string.set_home_row, "${getString(rowTitle(row))} · ${getString(if (hidden) R.string.off else R.string.on)}") {
+            // OK accende o spegne la riga; tenendo premuto si sposta su o giù.
+            item("row:${row.name}", rowTitle(row), "", !hidden, onLong = {
                 glassMenu(getString(rowTitle(row)), items = listOf(
                     MenuItem(getString(R.string.move_up), R.drawable.ic_chevron_left) { settings.edit { st -> st.copy(rows = st.rows + (layout.id to HomeLayouts.move(layout, st.rows[layout.id], row, -1))) }; render() },
                     MenuItem(getString(R.string.move_down), R.drawable.ic_chevron_right) { settings.edit { st -> st.copy(rows = st.rows + (layout.id to HomeLayouts.move(layout, st.rows[layout.id], row, 1))) }; render() },
-                    MenuItem(getString(if (hidden) R.string.show_row else R.string.menu_row_hide), R.drawable.ic_eye) { settings.edit { st -> st.copy(rows = st.rows + (layout.id to HomeLayouts.toggleHidden(layout, st.rows[layout.id], row))) }; render() },
                 ))
+            }) {
+                settings.edit { st -> st.copy(rows = st.rows + (layout.id to HomeLayouts.toggleHidden(layout, st.rows[layout.id], row))) }
             }
+        }
         }
     }
 
@@ -529,24 +533,28 @@ class SettingsActivity : Activity() {
         addonRepo.installedAll().forEachIndexed { n, m ->
             val default = addonRepo.isDefault(m.baseUrl)
             val on = addonRepo.isEnabled(m.baseUrl)
-            val info = listOfNotNull("${n + 1}.", m.name, m.version.ifEmpty { null }, if (default) getString(R.string.addon_default) else null,
-                getString(if (on) R.string.on else R.string.off)).joinToString(" · ")
-            item("addon:${m.id}", R.string.addon_row, info) {
-                val items = mutableListOf(MenuItem(getString(if (on) R.string.disable else R.string.enable), R.drawable.ic_check) { addonRepo.setEnabled(m.baseUrl, !on); render() })
+            // OK accende o spegne; tenendo premuto: ordine e rimozione.
+            itemTextLong("addon:${m.id}", "${n + 1}. ${m.name}${if (m.version.isNotEmpty()) " ${m.version}" else ""}${if (default) "  ·  " + getString(R.string.addon_default) else ""}", on, onLong = {
+                val items = mutableListOf<MenuItem>()
                 if (!default) {
                     items += MenuItem(getString(R.string.move_up), R.drawable.ic_chevron_left) { addonRepo.move(m.baseUrl, -1); render() }
                     items += MenuItem(getString(R.string.move_down), R.drawable.ic_chevron_right) { addonRepo.move(m.baseUrl, 1); render() }
                     items += MenuItem(getString(R.string.remove), R.drawable.ic_eye) { addonRepo.remove(m.baseUrl); render() }
                 }
-                glassMenu(m.name, listOf(m.types.joinToString(", "), m.resources.joinToString(", ")).filter { it.isNotEmpty() }.joinToString(" · "), items)
-            }
+                if (items.isNotEmpty()) glassMenu(m.name, listOf(m.types.joinToString(", "), m.resources.joinToString(", ")).filter { it.isNotEmpty() }.joinToString(" · "), items)
+            }) { addonRepo.setEnabled(m.baseUrl, !on) }
         }
     }
 
-    /** Plugin come in Nuvio: interruttore generale, repository (aggiungi, aggiorna, rimuovi) e ogni plugin acceso o spento. */
+    private fun itemTextLong(tag: String, title: String, on: Boolean, onLong: () -> Unit, onToggle: () -> Unit) {
+        itemText(tag, title, on, onToggle)
+        content.getChildAt(content.childCount - 1).setOnLongClickListener { onLong(); true }
+    }
+
+    /** Plugin come in Nuvio: interruttore generale, repository (a tendina, con i loro plugin) e ogni plugin con il suo interruttore. */
     private fun pluginsSection() {
         val s = settings.current
-        item("pluginsOn", R.string.set_plugins_on, getString(if (s.pluginsOn) R.string.on else R.string.off)) {
+        item("pluginsOn", R.string.set_plugins_on, "", s.pluginsOn) {
             val on = !settings.current.pluginsOn
             settings.edit { it.copy(pluginsOn = on) }; pluginMgr.enabled = on
         }
@@ -566,20 +574,47 @@ class SettingsActivity : Activity() {
         }
         pluginMgr.repos().forEach { repo ->
             val on = repo.scrapers.count { it.enabled }
-            item("repo:${repo.url}", R.string.plugin_row, "${repo.name} · $on/${repo.scrapers.size}") {
-                glassMenu(repo.name, repo.url, listOf(
-                    MenuItem(getString(R.string.refresh), R.drawable.ic_swap) { scope.launch { pluginMgr.refreshRepo(repo.url); render() } },
-                    MenuItem(getString(R.string.enable_all), R.drawable.ic_check) { pluginMgr.setAllEnabled(repo.url, true); render() },
-                    MenuItem(getString(R.string.disable_all), R.drawable.ic_eye) { pluginMgr.setAllEnabled(repo.url, false); render() },
-                    MenuItem(getString(R.string.remove), R.drawable.ic_add) { pluginMgr.removeRepo(repo.url); render() },
-                ))
-            }
-            repo.scrapers.forEach { sc ->
-                item("sc:${repo.url}:${sc.id}", R.string.plugin_item, "${sc.name}${if (sc.version.isNotEmpty()) " ${sc.version}" else ""} · ${sc.supportedTypes.joinToString("/")} · ${getString(if (sc.enabled) R.string.on else R.string.off)}") {
-                    pluginMgr.setScraperEnabled(repo.url, sc.id, !sc.enabled); render()
+            group("repo:${repo.url}", repo.name, "$on/${repo.scrapers.size}") {
+                glassRowActions(repo)
+                repo.scrapers.forEach { sc ->
+                    val name = "${sc.name}${if (sc.version.isNotEmpty()) " ${sc.version}" else ""}  ·  ${sc.supportedTypes.joinToString("/")}"
+                    itemText("sc:${repo.url}:${sc.id}", name, sc.enabled) { pluginMgr.setScraperEnabled(repo.url, sc.id, !sc.enabled) }
                 }
             }
         }
+    }
+
+    /** Le azioni del repository (aggiorna, attiva o disattiva tutti, rimuovi) come righe dentro la tendina. */
+    private fun glassRowActions(repo: it.ron1n.tvos.plugins.PluginRepo) {
+        item("ra:${repo.url}", R.string.refresh, "") { scope.launch { pluginMgr.refreshRepo(repo.url); render() } }
+        item("re:${repo.url}", R.string.enable_all, "") { pluginMgr.setAllEnabled(repo.url, true); render() }
+        item("rd:${repo.url}", R.string.disable_all, "") { pluginMgr.setAllEnabled(repo.url, false); render() }
+        item("rr:${repo.url}", R.string.remove, "") { pluginMgr.removeRepo(repo.url); render() }
+    }
+
+    /** Come [item] ma con un titolo già pronto (non una risorsa): per nomi di plugin, addon, ecc. */
+    private fun itemText(tag: String, title: String, on: Boolean, onToggle: () -> Unit) {
+        val row = FrameLayout(this).apply { this.tag = tag; isFocusable = true }
+        val name = label(title, 17f).apply { setShadowLayer(0f, 0f, 0f, 0) }
+        val sw = it.ron1n.tvos.ui.SwitchView(this).apply { set(on) }
+        row.addView(LinearLayout(this).apply {
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(22), dp(14), dp(22), dp(14))
+            addView(name, LinearLayout.LayoutParams(0, WRAP, 1f))
+            addView(sw, LinearLayout.LayoutParams(dp(46), dp(26)).apply { leftMargin = dp(16) })
+        })
+        fun paint(has: Boolean) {
+            row.background = android.graphics.drawable.LayerDrawable(arrayOf(
+                GradientDrawable().apply { cornerRadius = dp(8f).toFloat(); setColor(if (has) 0x2EFFFFFF else 0) },
+                GradientDrawable().apply { setColor(if (has) 0 else 0x14FFFFFF) },
+            )).apply { setLayerInset(1, dp(10), 0, dp(10), 0); setLayerGravity(1, Gravity.BOTTOM); setLayerHeight(1, dp(1)) }
+            name.typeface = if (has) it.ron1n.tvos.ui.Fonts.bold else it.ron1n.tvos.ui.Fonts.regular
+            sw.onLight = has
+        }
+        paint(false)
+        row.setOnFocusChangeListener { v, has -> if (has) paneTag = v.tag; paint(has) }
+        row.setOnClickListener { sw.checked = !sw.checked; onToggle() }
+        content.addView(row, LinearLayout.LayoutParams(MATCH, WRAP).apply { bottomMargin = dp(2) })
     }
 
     /** IPTV (ADR 0023): account Xtream o playlist M3U, dal telefono o dall'indirizzo. La password resta solo sulla TV. */
@@ -685,18 +720,45 @@ class SettingsActivity : Activity() {
     }
 
     /** Riga di opzione: titolo a sinistra (anche su più righe) e valore a destra, mai tagliati. */
-    private fun item(tag: String, title: Int, value: String, onClick: () -> Unit) {
+    /** Gruppi a tendina aperti (si ricordano finché la schermata resta aperta). */
+    private val openGroups = mutableSetOf<String>()
+
+    /** Intestazione che apre e chiude un elenco lungo; [rows] disegna le righe solo se è aperto. */
+    private fun group(tag: String, title: String, summary: String, rows: () -> Unit) {
+        val open = tag in openGroups
+        val row = FrameLayout(this).apply { this.tag = "g:$tag"; isFocusable = true }
+        val name = label(title, 17f, bold = true).apply { setShadowLayer(0f, 0f, 0f, 0); setSingleLine() }
+        val sum = label(summary, 15f, color = Palette.TEXT_DIM).apply { setShadowLayer(0f, 0f, 0f, 0); setSingleLine(); gravity = Gravity.END }
+        val chev = ImageView(this).apply { setImageResource(R.drawable.ic_chevron_right); rotation = if (open) 90f else 0f; imageTintList = ColorStateList.valueOf(Palette.TEXT) }
+        row.addView(LinearLayout(this).apply {
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(22), dp(14), dp(18), dp(14))
+            addView(chev, LinearLayout.LayoutParams(dp(22), dp(22)).apply { rightMargin = dp(12) })
+            addView(name, LinearLayout.LayoutParams(0, WRAP, 1f))
+            addView(sum, LinearLayout.LayoutParams(0, WRAP, 1f))
+        })
+        fun paint(has: Boolean) { row.background = GradientDrawable().apply { cornerRadius = dp(8f).toFloat(); setColor(if (has) 0x2EFFFFFF else 0x14FFFFFF) }; chev.imageTintList = ColorStateList.valueOf(Palette.TEXT) }
+        paint(false)
+        row.setOnFocusChangeListener { v, has -> if (has) paneTag = v.tag; paint(has) }
+        row.setOnClickListener { if (open) openGroups -= tag else openGroups += tag; render() }
+        content.addView(row, LinearLayout.LayoutParams(MATCH, WRAP).apply { bottomMargin = dp(4) })
+        if (open) rows()
+    }
+
+    private fun item(tag: String, title: Int, value: String, switch: Boolean? = null, onLong: (() -> Unit)? = null, onClick: () -> Unit) {
         // Righe piatte (niente pillole): testo e valore, un velo chiaro col focus e una linea sottile tra una e l'altra.
         val row = FrameLayout(this)
         row.tag = tag
         val name = label(getString(title), 17f).apply { setShadowLayer(0f, 0f, 0f, 0) }
+        val sw = it.ron1n.tvos.ui.SwitchView(this).apply { if (switch != null) set(switch) }
         val valueView = label(value, 16f, color = Palette.TEXT_DIM).apply { maxLines = 2; gravity = Gravity.END; setShadowLayer(0f, 0f, 0f, 0) }
         val line = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
             setPadding(dp(22), dp(14), dp(22), dp(14))
             addView(name, LinearLayout.LayoutParams(0, WRAP, 1f))
-            if (value.isNotEmpty()) addView(valueView, LinearLayout.LayoutParams(0, WRAP, 1f).apply { leftMargin = dp(16) })
+            if (switch != null) addView(sw, LinearLayout.LayoutParams(dp(46), dp(26)).apply { leftMargin = dp(16) })
+            else if (value.isNotEmpty()) addView(valueView, LinearLayout.LayoutParams(0, WRAP, 1f).apply { leftMargin = dp(16) })
         }
         row.addView(line)
         row.contentDescription = if (value.isEmpty()) getString(title) else "${getString(title)}: $value"
@@ -708,13 +770,15 @@ class SettingsActivity : Activity() {
             )).apply { setLayerInset(1, dp(10), 0, dp(10), 0); setLayerGravity(1, Gravity.BOTTOM); setLayerHeight(1, dp(1)) }
             name.typeface = if (has) it.ron1n.tvos.ui.Fonts.bold else it.ron1n.tvos.ui.Fonts.regular
             valueView.setTextColor(if (has) Palette.TEXT else Palette.TEXT_DIM)
+            sw.onLight = has
         }
         paint(false)
         row.setOnFocusChangeListener { v, has ->
             if (has) paneTag = v.tag
             paint(has)
         }
-        row.setOnClickListener { onClick() }
+        row.setOnClickListener { if (switch != null) sw.checked = !sw.checked; onClick() }
+        if (onLong != null) row.setOnLongClickListener { onLong(); true }
         content.addView(row, LinearLayout.LayoutParams(MATCH, WRAP).apply { bottomMargin = dp(2) })
     }
 

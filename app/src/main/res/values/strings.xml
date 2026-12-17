@@ -376,4 +376,5 @@
     <string name="episodes_mark_season_unwatched">Mark season unwatched</string>
     <string name="episodes_mark_season_watched">Mark season watched</string>
     <string name="episodes_mark_previous_watched">Mark previous as watched</string>
+    <string name="set_home_rows">Home rows</string>
 </resources>
