@@ -379,17 +379,51 @@ class PlayerActivity : Activity(), PlayerControls {
             val l = langs.getOrNull(i).orEmpty().ifEmpty { "it" }
             ExtSub(langName(l), if (l.lowercase().startsWith("it")) "it" else l.lowercase().take(2), u)
         }
-        p.setMediaItem(item(url))
-        positions.get(key)?.takeIf { PlaybackPositions.resumable(it) }?.let { p.seekTo(it.positionMs) }
-        p.prepare()
-        p.playWhenReady = true
         player = p
-        log.i(TAG, "avvio: ${if (url.startsWith("data:")) "data-uri" else Uri.parse(url).host} (${mimeFor(url) ?: "auto"})")
-        if (!live) loadExtras(p, url, own)
+        fun begin() {
+            if (player !== p) return
+            p.setMediaItem(item(url))
+            positions.get(key)?.takeIf { PlaybackPositions.resumable(it) }?.let { p.seekTo(it.positionMs) }
+            p.prepare()
+            p.playWhenReady = true
+            log.i(TAG, "avvio: ${if (url.startsWith("data:")) "data-uri" else Uri.parse(url).host} (${mimeFor(url) ?: "auto"})")
+            if (!live) loadExtras(p, url, own)
+        }
+        // Come Nuvio: se l'indirizzo non dice che flusso è (es. le playlist HLS di VixCloud senza .m3u8) si chiede al server
+        // (Content-Type, poi i primi byte «#EXTM3U») prima di partire; senza questo ExoPlayer non riconosce il contenitore.
+        if (mimeFor(url) == null && (url.startsWith("http://") || url.startsWith("https://"))) {
+            scope.launch {
+                withContext(Dispatchers.IO) { probeMime(url, headers) }?.let { probed[url] = it }
+                begin()
+            }
+        } else begin()
     }
+
+    private val probed = HashMap<String, String>()
+
+    private fun probeMime(url: String, headers: Map<String, String>): String? = runCatching {
+        val b = okhttp3.Request.Builder().url(url).header("Range", "bytes=0-2048")
+        headers.forEach { (k, v) -> if (!k.equals("Range", true)) b.header(k, v) }
+        if (headers.none { it.key.equals("User-Agent", true) }) b.header("User-Agent", "Mozilla/5.0 (Linux; Android 11) AppleWebKit/537.36 Chrome/120 Safari/537.36")
+        http.newCall(b.build()).execute().use { r ->
+            val ct = r.header("Content-Type")?.substringBefore(';')?.trim()?.lowercase()
+            val byType = when (ct) {
+                "application/vnd.apple.mpegurl", "application/mpegurl", "application/x-mpegurl", "audio/mpegurl", "audio/x-mpegurl", "application/m3u8" -> androidx.media3.common.MimeTypes.APPLICATION_M3U8
+                "application/dash+xml" -> androidx.media3.common.MimeTypes.APPLICATION_MPD
+                "video/mp4" -> androidx.media3.common.MimeTypes.VIDEO_MP4
+                "video/x-matroska" -> androidx.media3.common.MimeTypes.VIDEO_MATROSKA
+                else -> null
+            }
+            byType ?: run {
+                val head = r.body?.byteStream()?.use { st -> val buf = ByteArray(512); val n = st.read(buf); if (n > 0) String(buf, 0, n, Charsets.UTF_8) else "" }.orEmpty().trimStart().lowercase()
+                when { head.startsWith("#extm3u") -> androidx.media3.common.MimeTypes.APPLICATION_M3U8; head.startsWith("<?xml") && "<mpd" in head -> androidx.media3.common.MimeTypes.APPLICATION_MPD; else -> null }
+            }
+        }
+    }.getOrNull()
 
     /** Il tipo di flusso, quando l'indirizzo lo dice: i plugin danno spesso playlist HLS come `data:` o senza estensione. */
     private fun mimeFor(url: String): String? {
+        probed[url]?.let { return it }
         val u = url.lowercase()
         return when {
             u.startsWith("data:application/vnd.apple.mpegurl") || u.startsWith("data:application/x-mpegurl") -> androidx.media3.common.MimeTypes.APPLICATION_M3U8

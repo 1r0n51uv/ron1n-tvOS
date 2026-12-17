@@ -330,6 +330,8 @@ class HomeRowsAdapter(
             buttons.visibility = if (chrome) View.VISIBLE else View.GONE
             title.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, if (chrome) 44f else 34f)
             card.isFocusable = !chrome
+            // Nel template il banner non ha vetro: altrimenti il blur coprirebbe il trailer che gli gira dietro.
+            card.flat = chrome
             fade.visibility = if (chrome) View.VISIBLE else View.GONE
             frame.fadeFraction = 0.22f
             frame.fadeBottom = chrome
