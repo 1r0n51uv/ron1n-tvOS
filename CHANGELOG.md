@@ -2,6 +2,11 @@
 
 Una sezione per versione, la più nuova in alto (ADR 0011).
 
+## [0.12.3] - 2026-12-17
+
+- Player: il tipo di flusso si riconosce anche senza estensione nell'URL (come in Nuvio, sondando i primi byte): la sorgente predefinita (es. vixcloud, HLS) ora parte.
+- Home: il trailer del carosello non è più coperto dal vetro sfocato del banner.
+
 ## [0.12.2] - 2026-12-17
 
 - Home: fondo nero puro (senza sfondo del tema dietro) così la sfumatura dell'immagine si fonde con la barra laterale nera, senza stacchi.
