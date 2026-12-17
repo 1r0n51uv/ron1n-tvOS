@@ -84,6 +84,9 @@ class NuvioLink(
         return s.accessToken
     }
 
+    /** Per confrontare gli indirizzi dei repository: senza spazi, barra finale e maiuscole. */
+    private fun repoKey(url: String) = url.trim().trimEnd('/').lowercase()
+
     private fun managed(key: String): MutableMap<String, String> =
         runCatching { json.decodeFromString(map, prefs.getString(key, "{}").orEmpty()).toMutableMap() }.getOrDefault(mutableMapOf())
 
@@ -112,6 +115,11 @@ class NuvioLink(
             wantedRepos.filter { u -> plugins.repos().none { it.url == u } }.forEach { u -> plugins.addRepo(u).onFailure { log.w(TAG, "plugin $u: ${it.message}") } }
             (managedRepos.keys - wantedRepos).forEach { plugins.removeRepo(it) }
             saveManaged("repos", wantedRepos.filter { u -> plugins.repos().any { it.url == u } }.associateWith { it })
+            // La TV è lo specchio dell'account: i repository che non sono più su Nuvio si tolgono anche se erano stati aggiunti qui a mano.
+            // (Se Nuvio non ne ha nessuno non si tocca nulla: meglio un resto che perdere tutto per un errore.)
+            var prunedRepos = 0
+            val wantedRepoKeys = wantedRepos.map(::repoKey).toSet()
+            if (wantedRepoKeys.isNotEmpty()) plugins.repos().map { it.url }.filter { repoKey(it) !in wantedRepoKeys }.forEach { plugins.removeRepo(it); prunedRepos++ }
 
             // Addon Stremio: l'indirizzo di Nuvio e quello salvato qui (normalizzato) possono differire.
             val managedAddons = managed("addons")
@@ -122,6 +130,10 @@ class NuvioLink(
             }
             (managedAddons.keys - wantedAddons).forEach { u -> managedAddons[u]?.let(addons::remove); nowAddons.remove(u) }
             saveManaged("addons", nowAddons)
+            var prunedAddons = 0
+            val wantedAddonKeys = wantedAddons.map(it.ron1n.tvos.core.content.StremioAddonClient::normalize).toSet()
+            if (wantedAddonKeys.isNotEmpty()) addons.installedAll().map { it.baseUrl }.filter { it !in wantedAddonKeys && !addons.isDefault(it) }.forEach { addons.remove(it); prunedAddons++ }
+            if (prunedAddons + prunedRepos > 0) log.i(TAG, "specchio di Nuvio: tolti $prunedAddons addon e $prunedRepos repository di plugin che su Nuvio non ci sono più")
 
             val added = importLibrary(library)
             val progress = runCatching { importProgress(token) }.onFailure { log.w(TAG, "progressi: ${it.message}") }.getOrDefault(0)

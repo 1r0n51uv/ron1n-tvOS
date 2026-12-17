@@ -2,6 +2,10 @@
 
 Una sezione per versione, la più nuova in alto (ADR 0011).
 
+## [0.14.2] - 2026-12-17
+
+- Nuvio: la TV è davvero lo specchio dell'account: gli addon e i repository di plugin che su Nuvio non ci sono più si tolgono anche se erano stati aggiunti qui a mano (prima si toglievano solo quelli arrivati da una sincronizzazione). Se Nuvio non ne ha nessuno non si tocca nulla; gli addon predefiniti restano. Il log (`Nuvio:`) dice quanti sono stati tolti.
+
 ## [0.14.1] - 2026-12-17
 
 - «Prossimo episodio» corretto per le serie con la numerazione assoluta (One Piece su TMDB ha la stagione 7 numerata 196–228): ora si guardano gli episodi veri della stagione e si passa alla successiva solo a fine stagione (prima saltava alla stagione 8). Vale per la Home, il dettaglio e la card del player.
