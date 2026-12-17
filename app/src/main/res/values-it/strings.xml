@@ -375,4 +375,5 @@
     <string name="episodes_mark_season_watched">Segna la stagione come vista</string>
     <string name="episodes_mark_previous_watched">Segna i precedenti come visti</string>
     <string name="set_home_rows">Righe della home</string>
+    <string name="player_skip_recap">Salta riassunto</string>
 </resources>

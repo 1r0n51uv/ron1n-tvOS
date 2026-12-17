@@ -66,7 +66,7 @@ class XtreamClient(private val http: OkHttpClient, private val json: Json, priva
      * Fonti VOD per un titolo TMDB: prima per id TMDB (se il provider lo dà), poi per titolo e anno.
      * Per le serie [season] ed [episode] scelgono l'episodio.
      */
-    suspend fun vodStreams(a: XtreamAccount, tmdbId: Int, title: String, year: String, series: Boolean, season: Int?, episode: Int?): List<AddonStream> {
+    suspend fun vodStreams(a: XtreamAccount, tmdbId: Int, title: String, year: String, series: Boolean, season: Int?, episode: Int?, absolute: Int? = null): List<AddonStream> {
         val index = ensureIndex(a, series)
         val ids = scanIndex(index, tmdbId, title, year)
         return ids.take(3).flatMap { (id, ext, name) ->
@@ -74,15 +74,20 @@ class XtreamClient(private val http: OkHttpClient, private val json: Json, priva
                 val info = runCatching { (json.parseToJsonElement(get(api(a, "get_vod_info", "&vod_id=$id"))) as? JsonObject)?.get("info") as? JsonObject }.getOrNull()
                 listOf(AddonStream("On Demand", "On Demand", describe(name, ext, info), url = "${a.base}/movie/${a.user}/${a.password}/$id.$ext"))
             }
-            else episodeStreams(a, id, season, episode)
+            else episodeStreams(a, id, season, episode, absolute)
         }
     }
 
-    private suspend fun episodeStreams(a: XtreamAccount, seriesId: String, season: Int?, episode: Int?): List<AddonStream> {
+    private suspend fun episodeStreams(a: XtreamAccount, seriesId: String, season: Int?, episode: Int?, absolute: Int? = null): List<AddonStream> {
         val info = json.parseToJsonElement(get(api(a, "get_series_info", "&series_id=$seriesId"))) as? JsonObject ?: return emptyList()
         val eps = (info["episodes"] as? JsonObject).orEmpty()
-        val list = (eps[season.toString()] as? JsonArray).orEmpty().map { it.jsonObject }
-        return list.filter { it.str("episode_num") == episode.toString() }.map {
+        var list = (eps[season.toString()] as? JsonArray).orEmpty().map { it.jsonObject }.filter { it.str("episode_num") == episode.toString() }
+        // I provider numerano spesso le serie lunghe (One Piece) in modo diverso da TMDB: si ripiega sul numero assoluto dell'episodio.
+        if (list.isEmpty() && absolute != null) {
+            val flat = eps.entries.sortedBy { it.key.toIntOrNull() ?: 0 }.flatMap { (_, v) -> (v as? JsonArray).orEmpty().map { it.jsonObject }.sortedBy { e -> e.str("episode_num").toIntOrNull() ?: 0 } }
+            list = flat.filter { it.str("episode_num") == absolute.toString() }.ifEmpty { listOfNotNull(flat.getOrNull(absolute - 1)) }
+        }
+        return list.map {
             val ext = it.str("container_extension").ifEmpty { "mkv" }
             AddonStream("On Demand", "On Demand", describe(it.str("title"), ext, it["info"] as? JsonObject), url = "${a.base}/series/${a.user}/${a.password}/${it.str("id")}.$ext")
         }
@@ -164,6 +169,11 @@ class XtreamClient(private val http: OkHttpClient, private val json: Json, priva
                 if (tmdbId > 0 && p[0] == tmdbId.toString()) byId += Triple(p[3], p[4], p[5])
                 // Per nome solo se la riga non ha un suo id TMDB diverso: quello è un altro titolo con lo stesso nome.
                 else if (p[1] == target && (p[0].isEmpty() || p[0] == tmdbId.toString()) && (year.isEmpty() || p[2].isEmpty() || p[2] == year)) byName += Triple(p[3], p[4], p[5])
+            }
+            // Ultimo ripiego: il nome del provider comincia col titolo (es. «One Piece (Sub ITA)»).
+            if (byId.isEmpty() && byName.isEmpty() && target.length >= 4) file.forEachLine { line ->
+                val p = line.split('\t')
+                if (p.size >= 6 && p[1].startsWith(target) && (p[0].isEmpty() || p[0] == tmdbId.toString()) && byName.size < 3) byName += Triple(p[3], p[4], p[5])
             }
             return byId.ifEmpty { byName }
         }

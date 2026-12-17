@@ -587,7 +587,17 @@ class PluginRuntime(private val tmdbApiKey: String = "", private val appVersion:
             inFlightCalls.add(call)
 
             try {
-                val response = call.execute()
+                var response = call.execute()
+                // Servizi come la mappatura di AnimeUnity rispondono 429 (con Retry-After) se si fanno più richieste insieme:
+                // si riprova una o due volte dopo l'attesa indicata, come fa il resto del mondo, invece di arrendersi.
+                var tries = 0
+                while (response.code == 429 && method.uppercase() == "GET" && tries < 2) {
+                    val wait = (response.header("Retry-After")?.trim()?.toLongOrNull() ?: 5L).coerceIn(1L, 10L)
+                    response.close()
+                    Thread.sleep(wait * 1000 + 500)
+                    tries++
+                    response = client.newCall(request).execute()
+                }
 
                 response.use { httpResponse ->
                     val bodyContentType = httpResponse.body?.contentType()

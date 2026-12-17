@@ -140,8 +140,8 @@ class IptvRepository(
 
     // ------------------------------------------------------------------ VOD
 
-    suspend fun vod(tmdbId: Int, title: String, year: String, series: Boolean, season: Int?, episode: Int?) =
-        account()?.let { a -> runCatching { xtream.vodStreams(a, tmdbId, title, year, series, season, episode) }.onFailure { log.w("IPTV", "vod: ${it.message?.take(80)}") }.getOrDefault(emptyList()) }.orEmpty()
+    suspend fun vod(tmdbId: Int, title: String, year: String, series: Boolean, season: Int?, episode: Int?, absolute: Int? = null) =
+        account()?.let { a -> runCatching { xtream.vodStreams(a, tmdbId, title, year, series, season, episode, absolute) }.onFailure { log.w("IPTV", "vod: ${it.message?.take(80)}") }.getOrDefault(emptyList()) }.orEmpty()
 }
 
 /** I canali della lista aperta nel player live, per cambiare canale con su e giù. */

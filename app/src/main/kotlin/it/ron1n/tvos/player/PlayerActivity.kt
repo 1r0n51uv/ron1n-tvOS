@@ -709,7 +709,7 @@ class PlayerActivity : Activity(), PlayerControls {
         skipTarget = seg
         // Salto automatico (Impostazioni → Player): entra nel tratto e salta da solo.
         if (seg != null && prefs.current.autoSkip && seg.kind != "post-credits") { p.seekTo((seg.end * 1000).toLong()); skipTarget = null; return }
-        skipButton.setPillText(getString(if (seg?.isCredits == true || seg?.kind == "post-credits") R.string.player_skip_credits else R.string.player_skip))
+        skipButton.setPillText(getString(when { seg?.isCredits == true || seg?.kind == "post-credits" -> R.string.player_skip_credits; seg?.kind == "recap" -> R.string.player_skip_recap; else -> R.string.player_skip }))
         // Il bordo si riempie in modo continuo in 8 secondi (animatore a 60 fps), poi il pulsante sparisce fino al prossimo tratto.
         if (seg !== skipSeg) {
             skipSeg = seg; skipShownAt = now; skipDone = false
