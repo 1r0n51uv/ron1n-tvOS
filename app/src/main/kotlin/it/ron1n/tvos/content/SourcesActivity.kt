@@ -175,6 +175,16 @@ class SourcesActivity : Activity() {
         root.addView(panel, FrameLayout.LayoutParams((dm.widthPixels * 0.56f).toInt(), MATCH, Gravity.END).apply { setMargins(0, safeY, safeX, safeY) })
         setContentView(root)
         videoIdArg = videoId
+        // Dal player col prossimo episodio già pronto: parte subito (loader del player); la lista si carica lo stesso, per tornare indietro.
+        intent.getStringExtra(EXTRA_PRE_URL)?.takeIf { it.isNotEmpty() }?.let { u ->
+            @Suppress("UNCHECKED_CAST")
+            val s = AddonStream(addon = intent.getStringExtra(EXTRA_PRE_ADDON).orEmpty(), name = intent.getStringExtra(EXTRA_PRE_ADDON).orEmpty(), title = "", url = u,
+                headers = (intent.getSerializableExtra(EXTRA_PRE_HEADERS) as? HashMap<String, String>).orEmpty(),
+                subtitleUrls = intent.getStringArrayListExtra(EXTRA_PRE_SUBS).orEmpty(), subtitleLangs = intent.getStringArrayListExtra(EXTRA_PRE_SUBLANGS).orEmpty(),
+                audioDelayMs = intent.getIntExtra(EXTRA_PRE_DELAY, 0))
+            autoTried = true
+            root.post { play(s, auto = true) }
+        }
         reload()
     }
 
@@ -407,6 +417,9 @@ class SourcesActivity : Activity() {
         const val EXTRA_BACKDROP = "backdrop"
         const val EXTRA_LOGO = "logo"
         const val EXTRA_EPISODE_TITLE = "episodeTitle"
+        /** La fonte già pronta del prossimo episodio (dal player): parte subito, senza aspettare la ricerca. */
+        const val EXTRA_PRE_URL = "preUrl"; const val EXTRA_PRE_ADDON = "preAddon"; const val EXTRA_PRE_HEADERS = "preHeaders"
+        const val EXTRA_PRE_SUBS = "preSubs"; const val EXTRA_PRE_SUBLANGS = "preSubLangs"; const val EXTRA_PRE_DELAY = "preDelay"
         /** Dove stava il logo nella schermata di prima (x, y, larghezza, altezza in pixel): il logo si sposta da lì. */
         const val EXTRA_LOGO_RECT = "logoRect"
         /** Ignora la sorgente predefinita e mostra sempre la lista («Riproduci manualmente»). */

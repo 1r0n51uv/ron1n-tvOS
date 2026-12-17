@@ -50,6 +50,13 @@ open class GlassButton(context: Context, radiusDp: Float) : GlassFrame(context, 
     var fullFill = false
     /** Col focus il pulsante diventa bianco (predefinito); spento resta vetro e si ingrandisce soltanto (pulsanti «Salta»). */
     var whiteOnFocus = true
+    /** Finito il riempimento, se il pulsante ha il focus resta tutto bianco; torna liquid appena il focus si sposta. */
+    var holdFilledOnFocus = false
+
+    override fun onFocusChanged(gainFocus: Boolean, direction: Int, previouslyFocusedRect: android.graphics.Rect?) {
+        super.onFocusChanged(gainFocus, direction, previouslyFocusedRect)
+        if (!gainFocus && holdFilledOnFocus && fill == null && progress >= 1f) { progress = 0f }
+    }
     private val fillPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0xFFFFFFFF.toInt() }
 
     private fun firstText(v: View): android.widget.TextView? {
@@ -89,7 +96,12 @@ open class GlassButton(context: Context, radiusDp: Float) : GlassFrame(context, 
             addListener(object : android.animation.AnimatorListenerAdapter() {
                 var cancelled = false
                 override fun onAnimationCancel(a: android.animation.Animator) { cancelled = true }
-                override fun onAnimationEnd(a: android.animation.Animator) { if (!cancelled) onDone() }
+                override fun onAnimationEnd(a: android.animation.Animator) {
+                    if (cancelled) return
+                    fill = null
+                    // Col focus resta bianco (riempito) finché il focus non si sposta; altrimenti torna liquid.
+                    if (holdFilledOnFocus && isFocused) progress = 1f else onDone()
+                }
             })
             start()
         }

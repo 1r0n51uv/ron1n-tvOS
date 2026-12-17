@@ -52,6 +52,11 @@ class ColumnFocus {
         val tol = maxOf(band.height() / 2, 24)
         val cy = band.centerY()
         val fromY = centerY(from)
+        // La stagione scelta e l'episodio in corso/da guardare hanno la precedenza anche se la riga scorre e sono fuori schermo (si scorre fino a loro).
+        fun yMid(v: View): Int { val l = IntArray(2); v.getLocationOnScreen(l); return l[1] + v.height / 2 }
+        all.filter { v -> (v.tag == "seasonSel" || v.tag == "episodeSel") && v !== from && v.isShown && kotlin.math.abs(yMid(v) - cy) <= tol &&
+            (if (dir == View.FOCUS_DOWN) yMid(v) > fromY else yMid(v) < fromY) }
+            .let { tagged -> (tagged.firstOrNull { it.tag == "seasonSel" } ?: tagged.firstOrNull { it.tag == "episodeSel" })?.let { return it } }
         val pool = all.filter { v ->
             v !== from && v.isShown && v.getGlobalVisibleRect(r) &&
                 (if (next is ViewGroup && !next.isFocusable) r.centerY() in band.top..band.bottom else kotlin.math.abs(r.centerY() - cy) <= tol) &&

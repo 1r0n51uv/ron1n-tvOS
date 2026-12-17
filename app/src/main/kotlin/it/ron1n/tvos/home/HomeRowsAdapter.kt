@@ -262,6 +262,8 @@ class HomeRowsAdapter(
         /** Il logo del titolo del carosello (se si vede) e il suo indirizzo: il dettaglio lo fa «volare» al suo posto. */
         val logoView get() = logo
         var logoUrl = ""
+        /** Lo sfondo del titolo del carosello: il dettaglio lo tiene uguale. */
+        var backdropUrl = ""
         /** Sul primo pulsante, se non è il primo titolo, «sinistra» torna al titolo prima invece di aprire la barra laterale. */
         fun canGoBack(focus: View?) = focus === playPill && index > 0
         private val advance = object : Runnable {
@@ -382,6 +384,7 @@ class HomeRowsAdapter(
             val picks = picks()
             index = (i + picks.size) % picks.size
             val pick = picks[index]
+            backdropUrl = pick.backdrop
             title.text = pick.title
             actions.onBannerPick(pick.source)
             // Il logo del titolo, quando c'è (come Nuvio); altrimenti il nome in grande.
@@ -789,8 +792,14 @@ class HomeRowsAdapter(
             titled(itemView as LinearLayout, R.string.row_continue, scroll)
         }
 
+        private var lastItems: List<it.ron1n.tvos.player.WatchEntry>? = null
+        private var lastLoading = false
+
         override fun bind() {
             val c = itemView.context
+            // Se i dati sono gli stessi non si ricostruiscono le card: tornando dalla Home il focus non si perde e non si riprende due volte (l'hero non lampeggia).
+            if (box.childCount > 0 && state.continueItems == lastItems && state.continueLoading == lastLoading) return
+            lastItems = state.continueItems; lastLoading = state.continueLoading
             box.removeAllViews()
             if (state.continueItems.isEmpty() && state.continueLoading) {
                 repeat(4) { box.addView(SkeletonView(c, 12f), LinearLayout.LayoutParams(c.dp(CONTINUE_W), c.dp(CONTINUE_H)).apply { rightMargin = c.dp(14) }) }
