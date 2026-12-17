@@ -27,6 +27,9 @@ import java.io.IOException
 data class DeviceLogin(val deviceCode: String, val userCode: String, val verifyUrl: String, val expiresAt: String, val pollSeconds: Int)
 
 /** Le chiavi di una sessione: [expiresAtMs] è quando scade il token di accesso. */
+/** Un profilo dell'account Nuvio: i dati (progressi, libreria, addon, plugin) sono per profilo; alcuni profili usano addon/plugin del principale. */
+data class NuvioProfile(val index: Int, val name: String, val usesPrimaryAddons: Boolean = false, val usesPrimaryPlugins: Boolean = false)
+
 data class NuvioSession(val accessToken: String, val refreshToken: String, val expiresAtMs: Long)
 
 data class NuvioAddon(val url: String, val name: String, val enabled: Boolean)
@@ -73,6 +76,9 @@ class NuvioAccount(private val http: OkHttpClient, private val json: Json, baseU
     suspend fun refresh(refreshToken: String): Result<NuvioSession> = runCatching {
         parseSession(call("/auth/v1/token?grant_type=refresh_token", buildJsonObject { put("refresh_token", refreshToken) }))
     }
+
+    /** I profili dell'account (il primo è il principale). */
+    suspend fun profiles(token: String): List<NuvioProfile> = parseProfiles(call("/rest/v1/rpc/sync_pull_profiles", buildJsonObject {}, token))
 
     /** L'utente a cui appartengono i dati (se questo dispositivo è collegato a un altro, quello). */
     suspend fun owner(token: String): String = parseOwner(call("/rest/v1/rpc/get_sync_owner", buildJsonObject {}, token))
@@ -159,6 +165,10 @@ class NuvioAccount(private val http: OkHttpClient, private val json: Json, baseU
 
         /** `get_sync_owner` risponde con una stringa JSON (l'id utente). */
         fun parseOwner(text: String): String = parser.parseToJsonElement(text).jsonPrimitive.content
+
+        fun parseProfiles(text: String) = rows(text).filter { (it["profile_index"] as? JsonPrimitive)?.intOrNull != null }.map {
+            NuvioProfile((it["profile_index"] as JsonPrimitive).intOrNull!!, it.str("name"), (it["uses_primary_addons"] as? JsonPrimitive)?.booleanOrNull ?: false, (it["uses_primary_plugins"] as? JsonPrimitive)?.booleanOrNull ?: false)
+        }.sortedBy { it.index }
 
         fun parseAddons(text: String) = rows(text).filter { it.str("url").isNotEmpty() }
             .map { NuvioAddon(it.str("url"), it.str("name"), (it["enabled"] as? JsonPrimitive)?.booleanOrNull ?: true) }

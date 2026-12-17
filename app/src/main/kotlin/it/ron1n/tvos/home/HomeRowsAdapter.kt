@@ -24,6 +24,7 @@ import it.ron1n.tvos.core.content.MediaType
 import it.ron1n.tvos.core.content.Title
 import it.ron1n.tvos.settings.FocusStyle
 import it.ron1n.tvos.sources.Input
+import it.ron1n.tvos.ui.SkeletonView
 import it.ron1n.tvos.ui.FadeFrame
 import it.ron1n.tvos.ui.GlassFrame
 import it.ron1n.tvos.ui.MATCH
@@ -69,6 +70,8 @@ class HomeState {
     var upcoming: List<it.ron1n.tvos.content.UpcomingItem> = emptyList()
     /** Cosa riprendere: in sospeso e prossimi episodi. Vuoto = riga nascosta. */
     var continueItems: List<it.ron1n.tvos.player.WatchEntry> = emptyList()
+    /** All'avvio, con Nuvio collegato e niente da riprendere in locale: la riga mostra uno scheletro finché non arriva la sincronizzazione. */
+    var continueLoading = false
     /** Margine sicuro a sinistra e a destra, in px: le righe scorrono fino al bordo ma partono da qui. */
     var inset: Int = 0
     /** Come reagiscono le locandine al focus (Impostazioni → Aspetto). */
@@ -136,7 +139,7 @@ class HomeRowsAdapter(
                 (it != RowType.MOVIES || state.movies.isNotEmpty()) && (it != RowType.SERIES || state.series.isNotEmpty()) &&
                 recIndex(it).let { i -> i < 0 || state.recs[i].isNotEmpty() } &&
                 (it != RowType.LIBRARY || state.library.isNotEmpty()) && (it != RowType.CHANNELS || state.channelsFav.isNotEmpty()) &&
-                (it != RowType.ON_AIR || state.onAir.isNotEmpty()) && (it != RowType.UPCOMING || state.upcoming.isNotEmpty()) && (it != RowType.CONTINUE || state.continueItems.isNotEmpty())
+                (it != RowType.ON_AIR || state.onAir.isNotEmpty()) && (it != RowType.UPCOMING || state.upcoming.isNotEmpty()) && (it != RowType.CONTINUE || state.continueItems.isNotEmpty() || state.continueLoading)
         }
         if (filtered == rows) return false
         rows = filtered
@@ -767,6 +770,10 @@ class HomeRowsAdapter(
         override fun bind() {
             val c = itemView.context
             box.removeAllViews()
+            if (state.continueItems.isEmpty() && state.continueLoading) {
+                repeat(4) { box.addView(SkeletonView(c, 12f), LinearLayout.LayoutParams(c.dp(CONTINUE_W), c.dp(CONTINUE_H)).apply { rightMargin = c.dp(14) }) }
+                return
+            }
             state.continueItems.forEach { e ->
                 val card = FrameLayout(c).apply { setBackgroundColor(0x1FFFFFFF); rounded(12f) }
                 card.addView(ImageView(c).apply { scaleType = ImageView.ScaleType.CENTER_CROP; load(e.backdrop) },

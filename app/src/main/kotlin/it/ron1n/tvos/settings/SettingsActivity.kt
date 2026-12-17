@@ -338,6 +338,8 @@ class SettingsActivity : Activity() {
         }
         item("q-skip", R.string.set_auto_skip, "", s.autoSkip) { settings.edit { it.copy(autoSkip = !it.autoSkip) } }
         item("q-next", R.string.set_auto_next, "", s.autoNext) { settings.edit { it.copy(autoNext = !it.autoNext) } }
+        // Sincronizza ora: addon, plugin, libreria e progressi di visione dall'account Nuvio.
+        if (nuvio.linked) item("q-sync", R.string.nuvio_sync_now, if (nuvio.lastSyncMs == 0L) "" else getString(R.string.nuvio_synced_at, android.text.format.DateFormat.format("d MMM HH:mm", nuvio.lastSyncMs))) { nuvioSync() }
         item("q-glass", R.string.set_surface, getString(if (s.surface == SurfaceKind.GLASS) R.string.surface_glass else R.string.surface_dark)) {
             settings.edit { it.copy(surface = if (it.surface == SurfaceKind.GLASS) SurfaceKind.DARK else SurfaceKind.GLASS) }
         }
@@ -459,6 +461,27 @@ class SettingsActivity : Activity() {
                     if (which == 0) nuvioSync() else { nuvio.logout(); render() }
                 }.show()
         }
+        if (nuvio.linked) {
+            val known = nuvio.knownProfiles()
+            val current = known.firstOrNull { it.index == nuvio.profile }
+            item("nuvioProfile", R.string.set_nuvio_profile, current?.name?.ifEmpty { null } ?: "${nuvio.profile}") { nuvioPickProfile() }
+        }
+    }
+
+    /** Sceglie il profilo Nuvio da cui leggere (e su cui scrivere): l'elenco si rilegge dall'account. */
+    private fun nuvioPickProfile() {
+        Toast.makeText(this, R.string.nuvio_profile_loading, Toast.LENGTH_SHORT).show()
+        scope.launch {
+            val list = nuvio.refreshProfiles()
+            if (list.isEmpty()) { Toast.makeText(this@SettingsActivity, R.string.nuvio_profile_none, Toast.LENGTH_SHORT).show(); return@launch }
+            val names = list.mapIndexed { i, p -> (p.name.ifEmpty { "Profilo ${p.index}" }) + (if (i == 0) " (" + getString(R.string.nuvio_profile_main) + ")" else "") + if (p.index == nuvio.profile) "  ✓" else "" }
+            GlassDialog.Builder(this@SettingsActivity).setTitle(R.string.nuvio_profile_pick).setItems(names.toTypedArray()) { _, which ->
+                val p = list[which]
+                nuvio.setProfile(p.index)
+                Toast.makeText(this@SettingsActivity, getString(R.string.nuvio_profile_set, p.name.ifEmpty { "${p.index}" }), Toast.LENGTH_SHORT).show()
+                nuvioSync()
+            }.show()
+        }
     }
 
     private fun nuvioSync() {
@@ -512,13 +535,14 @@ class SettingsActivity : Activity() {
         }
     }
 
-    private val webPanel by lazy { it.ron1n.tvos.phone.WebPanel(this, pluginMgr, settings, weather, sourcesRepo, addonRepo, iptvRepo) { runOnUiThread { render() } } }
+    private val webPanel by lazy { it.ron1n.tvos.phone.WebPanel(this, pluginMgr, settings, weather, sourcesRepo, addonRepo, iptvRepo, { nuvio.linked }) { runOnUiThread { render() } } }
 
     /** Il pannello web dal telefono: profilo, addon, plugin e IPTV in un'unica pagina. */
     private fun openWebPanel() = PhoneLink.show(this, R.string.set_web_panel, R.string.phone_hint) { req -> webPanel.handle(req) to false }
 
     private fun contentSection() {
-        item("webPanel", R.string.set_web_panel, "") { openWebPanel() }
+        // Collegato a Nuvio, il pannello web resta per IPTV e impostazioni nostre: addon e plugin si gestiscono in Nuvio.
+        if (!nuvio.linked) item("webPanel", R.string.set_web_panel, "") { openWebPanel() }
         if (nuvio.available) nuvioRows()
         item("userName", R.string.set_user_name, settings.current.userName.ifEmpty { "—" }) {
             editText(R.string.set_user_name, settings.current.userName) { n -> settings.edit { it.copy(userName = n.trim()) } }
@@ -528,13 +552,16 @@ class SettingsActivity : Activity() {
 
     /** Addon come in Nuvio: aggiungi (telefono o indirizzo), poi l'elenco in ordine di priorità; OK su uno apre le azioni. */
     private fun addonsSection() {
-        item("addonPhone", R.string.set_add_addon_phone, "") { openWebPanel() }
-        item("addonUrl", R.string.set_add_addon_url, "") {
-            editText(R.string.set_add_addon_url, "", hint = R.string.addon_page_label) { url ->
-                scope.launch {
-                    sourcesRepo.add(url)
-                        .onSuccess { Toast.makeText(this@SettingsActivity, getString(R.string.addon_added, it), Toast.LENGTH_SHORT).show(); render() }
-                        .onFailure { Toast.makeText(this@SettingsActivity, R.string.addon_failed, Toast.LENGTH_LONG).show() }
+        if (nuvio.linked) item("addonsNuvio", R.string.set_managed_by_nuvio, getString(R.string.set_managed_by_nuvio_hint)) { nuvioSync() }
+        else {
+            item("addonPhone", R.string.set_add_addon_phone, "") { openWebPanel() }
+            item("addonUrl", R.string.set_add_addon_url, "") {
+                editText(R.string.set_add_addon_url, "", hint = R.string.addon_page_label) { url ->
+                    scope.launch {
+                        sourcesRepo.add(url)
+                            .onSuccess { Toast.makeText(this@SettingsActivity, getString(R.string.addon_added, it), Toast.LENGTH_SHORT).show(); render() }
+                            .onFailure { Toast.makeText(this@SettingsActivity, R.string.addon_failed, Toast.LENGTH_LONG).show() }
+                    }
                 }
             }
         }
@@ -545,7 +572,7 @@ class SettingsActivity : Activity() {
             // OK accende o spegne; tenendo premuto: ordine e rimozione.
             itemTextLong("addon:${m.id}", "${n + 1}. ${m.name}${if (m.version.isNotEmpty()) " ${m.version}" else ""}${if (default) "  ·  " + getString(R.string.addon_default) else ""}", on, onLong = {
                 val items = mutableListOf<MenuItem>()
-                if (!default) {
+                if (!default && !nuvio.linked) {
                     items += MenuItem(getString(R.string.move_up), R.drawable.ic_chevron_left) { addonRepo.move(m.baseUrl, -1); render() }
                     items += MenuItem(getString(R.string.move_down), R.drawable.ic_chevron_right) { addonRepo.move(m.baseUrl, 1); render() }
                     items += MenuItem(getString(R.string.remove), R.drawable.ic_eye) { addonRepo.remove(m.baseUrl); render() }
@@ -567,13 +594,16 @@ class SettingsActivity : Activity() {
             val on = !settings.current.pluginsOn
             settings.edit { it.copy(pluginsOn = on) }; pluginMgr.enabled = on
         }
-        item("repoPhone", R.string.set_add_repo, "") { openWebPanel() }
-        item("repoUrl", R.string.set_add_repo_url, "") {
-            editText(R.string.set_add_repo_url, "", hint = R.string.addon_page_label) { url ->
-                scope.launch {
-                    pluginMgr.addRepo(url)
-                        .onSuccess { Toast.makeText(this@SettingsActivity, getString(R.string.addon_added, it.name), Toast.LENGTH_SHORT).show(); render() }
-                        .onFailure { Toast.makeText(this@SettingsActivity, R.string.addon_failed, Toast.LENGTH_LONG).show() }
+        if (nuvio.linked) item("reposNuvio", R.string.set_managed_by_nuvio, getString(R.string.set_managed_by_nuvio_hint)) { nuvioSync() }
+        else {
+            item("repoPhone", R.string.set_add_repo, "") { openWebPanel() }
+            item("repoUrl", R.string.set_add_repo_url, "") {
+                editText(R.string.set_add_repo_url, "", hint = R.string.addon_page_label) { url ->
+                    scope.launch {
+                        pluginMgr.addRepo(url)
+                            .onSuccess { Toast.makeText(this@SettingsActivity, getString(R.string.addon_added, it.name), Toast.LENGTH_SHORT).show(); render() }
+                            .onFailure { Toast.makeText(this@SettingsActivity, R.string.addon_failed, Toast.LENGTH_LONG).show() }
+                    }
                 }
             }
         }
@@ -598,7 +628,7 @@ class SettingsActivity : Activity() {
         item("ra:${repo.url}", R.string.refresh, "") { scope.launch { pluginMgr.refreshRepo(repo.url); render() } }
         item("re:${repo.url}", R.string.enable_all, "") { pluginMgr.setAllEnabled(repo.url, true); render() }
         item("rd:${repo.url}", R.string.disable_all, "") { pluginMgr.setAllEnabled(repo.url, false); render() }
-        item("rr:${repo.url}", R.string.remove, "") { pluginMgr.removeRepo(repo.url); render() }
+        if (!nuvio.linked) item("rr:${repo.url}", R.string.remove, "") { pluginMgr.removeRepo(repo.url); render() }
     }
 
     /** Come [item] ma con un titolo già pronto (non una risorsa): per nomi di plugin, addon, ecc. */

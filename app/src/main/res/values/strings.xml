@@ -407,4 +407,12 @@
     <string name="cal_more">+%1$d</string>
     <string name="cal_prev">Previous month</string>
     <string name="cal_next">Next month</string>
+    <string name="set_nuvio_profile">Nuvio profile</string>
+    <string name="nuvio_profile_pick">Choose the profile to use</string>
+    <string name="nuvio_profile_loading">Reading profiles…</string>
+    <string name="nuvio_profile_none">No profiles found</string>
+    <string name="nuvio_profile_main">main</string>
+    <string name="nuvio_profile_set">Profile “%1$s”: syncing…</string>
+    <string name="set_managed_by_nuvio">Managed by your Nuvio account</string>
+    <string name="set_managed_by_nuvio_hint">Edit them in the Nuvio app, then press here to sync</string>
 </resources>

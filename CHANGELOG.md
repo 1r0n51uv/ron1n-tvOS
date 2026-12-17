@@ -2,6 +2,13 @@
 
 Una sezione per versione, la più nuova in alto (ADR 0011).
 
+## [0.14.0] - in lavorazione
+
+- Nuvio: si sceglie il profilo dell'account (Impostazioni → Contenuti → Profilo Nuvio) da cui leggere e su cui scrivere progressi, libreria, addon e plugin; i profili che usano gli addon/plugin del principale li ereditano. Il log dice quanti progressi arrivano e quanti si scartano.
+- «Sincronizza ora» tra le impostazioni rapide; sincronizzazione anche all'avvio e al ritorno in Home (ogni 5 minuti al massimo).
+- Con Nuvio collegato, addon e plugin si gestiscono solo in Nuvio (la TV li scarica); il pannello web locale resta per IPTV.
+- Home: «Continua a guardare» mostra uno scheletro mentre arriva la sincronizzazione (al più 4 secondi).
+
 ## [0.13.2] - 2026-12-17
 
 - Calendario: frecce del mese al posto dell'icona di scambio; nel mese il focus parte sul giorno di oggi.

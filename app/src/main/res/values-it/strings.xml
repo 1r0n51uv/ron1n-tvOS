@@ -405,4 +405,12 @@
     <string name="cal_more">+%1$d</string>
     <string name="cal_prev">Mese precedente</string>
     <string name="cal_next">Mese successivo</string>
+    <string name="set_nuvio_profile">Profilo Nuvio</string>
+    <string name="nuvio_profile_pick">Scegli il profilo da usare</string>
+    <string name="nuvio_profile_loading">Leggo i profili…</string>
+    <string name="nuvio_profile_none">Nessun profilo trovato</string>
+    <string name="nuvio_profile_main">principale</string>
+    <string name="nuvio_profile_set">Profilo «%1$s»: sincronizzo…</string>
+    <string name="set_managed_by_nuvio">Gestiti dall\'account Nuvio</string>
+    <string name="set_managed_by_nuvio_hint">Modificali nell\'app Nuvio, poi premi qui per sincronizzare</string>
 </resources>

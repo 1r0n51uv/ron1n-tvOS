@@ -44,6 +44,24 @@ class NuvioLink(
     val linked get() = prefs.getString("refresh", null) != null
     val lastSyncMs get() = prefs.getLong("last", 0L)
 
+    /** Il profilo Nuvio da cui si legge e su cui si scrive (progressi, libreria, addon, plugin); 1 se non scelto. */
+    val profile: Int get() = prefs.getInt("profilo", 1)
+
+    /** Cambia profilo: la sincronizzazione dopo riparte da zero per quel profilo. */
+    fun setProfile(index: Int) { prefs.edit().putInt("profilo", index).putLong("last", 0L).apply(); lastProgressPull = 0L }
+
+    /** L'ultimo elenco di profili letto (indice e nome), per mostrarlo anche senza rete. */
+    fun knownProfiles(): List<it.ron1n.tvos.core.nuvio.NuvioProfile> =
+        prefs.getString("profili", "").orEmpty().split(';').mapNotNull { r -> r.split('|').takeIf { it.size >= 4 }?.let { p -> p[0].toIntOrNull()?.let { i -> it.ron1n.tvos.core.nuvio.NuvioProfile(i, p[1], p[2] == "1", p[3] == "1") } } }
+
+    /** Rilegge i profili dall'account e li ricorda. */
+    suspend fun refreshProfiles(): List<it.ron1n.tvos.core.nuvio.NuvioProfile> {
+        val t = token() ?: return knownProfiles()
+        val list = runCatching { account.profiles(t) }.onFailure { log.w(TAG, "profili: ${it.message}") }.getOrNull() ?: return knownProfiles()
+        if (list.isNotEmpty()) prefs.edit().putString("profili", list.joinToString(";") { "${it.index}|${it.name.replace(';', ',').replace('|', '/')}|${if (it.usesPrimaryAddons) 1 else 0}|${if (it.usesPrimaryPlugins) 1 else 0}" }).apply()
+        return list
+    }
+
     /** Salva una sessione appena ottenuta dal login. */
     fun save(s: it.ron1n.tvos.core.nuvio.NuvioSession) {
         prefs.edit().putString("access", s.accessToken).putString("refresh", s.refreshToken).putLong("expires", s.expiresAtMs).remove("owner").apply()
@@ -79,9 +97,14 @@ class NuvioLink(
         runCatching {
             val token = token() ?: error("non collegato")
             val owner = prefs.getString("owner", null) ?: account.owner(token).also { prefs.edit().putString("owner", it).apply() }
-            val remoteAddons = account.addons(token, owner).filter { it.enabled }
-            val remotePlugins = account.plugins(token, owner).filter { it.enabled }
-            val library = account.library(token)
+            val profiles = refreshProfiles()
+            val me = profiles.firstOrNull { it.index == profile }
+            val primary = profiles.firstOrNull()?.index ?: 1
+            // I profili secondari possono usare gli addon/plugin del principale.
+            val remoteAddons = account.addons(token, owner, if (me?.usesPrimaryAddons == true) primary else profile).filter { it.enabled }
+            val remotePlugins = account.plugins(token, owner, if (me?.usesPrimaryPlugins == true) primary else profile).filter { it.enabled }
+            val library = account.library(token, profile)
+            log.i(TAG, "profilo $profile${me?.let { " «${it.name}»" }.orEmpty()} (${profiles.size} profili sull'account): ${remoteAddons.size} addon, ${remotePlugins.size} plugin, ${library.size} in libreria")
 
             // Repository di plugin.
             val managedRepos = managed("repos")
@@ -102,6 +125,7 @@ class NuvioLink(
 
             val added = importLibrary(library)
             val progress = runCatching { importProgress(token) }.onFailure { log.w(TAG, "progressi: ${it.message}") }.getOrDefault(0)
+            lastProgressPull = System.currentTimeMillis()
             prefs.edit().putLong("last", System.currentTimeMillis()).apply()
             log.i(TAG, "sync: ${wantedAddons.size} addon, ${wantedRepos.size} repository di plugin, ${library.size} in libreria (+$added nuovi), $progress progressi")
             NuvioSyncResult(wantedAddons.size, wantedRepos.size, added)
@@ -126,7 +150,7 @@ class NuvioLink(
         return add.size
     }
 
-    private var lastProgressPull = 0L
+    @Volatile private var lastProgressPull = 0L
 
     /** Solo i progressi di visione, al più ogni [everyMs]: serve a «Continua a guardare» quando si torna sulla home. Torna quanti nuovi. */
     suspend fun syncProgressIfDue(everyMs: Long = 120_000L): Int {
@@ -159,32 +183,33 @@ class NuvioLink(
                 val imdb = e.key.substringBefore(':')
                 account.pushWatchProgress(token, listOf(it.ron1n.tvos.core.nuvio.NuvioProgress(
                     imdb, if (e.type == "SERIES") "series" else "movie", if (e.isEpisode) "$imdb:${e.season}:${e.episode}" else imdb,
-                    e.season.takeIf { e.isEpisode }, e.episode.takeIf { e.isEpisode }, e.positionMs, e.durationMs, now, progressKey(e))), clientId)
+                    e.season.takeIf { e.isEpisode }, e.episode.takeIf { e.isEpisode }, e.positionMs, e.durationMs, now, progressKey(e))), clientId, profile)
             }.onFailure { log.w(TAG, "progresso non inviato: ${it.message}") }
         }
     }
 
     /** Porta qui i progressi di Nuvio che mancano o sono più recenti; i titoli si abbinano a TMDB (al più [MAX_PROGRESS] per volta). */
     private suspend fun importProgress(token: String): Int {
-        val remote = account.watchProgress(token, limit = 1000).filter { it.contentId.startsWith("tt") && it.duration > 1 }
+        val all = account.watchProgress(token, profile, limit = 1000)
+        val remote = all.filter { it.contentId.startsWith("tt") && it.duration > 1 }
         // Gli episodi finiti su Nuvio vanno tutti tra i «visti» (insieme senza limite, nessuna richiesta a TMDB):
         // la lista di «Continua a guardare» tiene solo 60 voci, e One Piece da solo ne ha centinaia.
-        positions.markSeen(remote.filter { it.season != null && it.episode != null && it.position >= it.duration * 0.9 }
-            .map { "${it.contentId}:${it.season}:${it.episode}" })
-        var n = 0
+        val finishedEps = remote.filter { it.season != null && it.episode != null && it.position >= it.duration * 0.9 }
+        positions.markSeen(finishedEps.map { "${it.contentId}:${it.season}:${it.episode}" })
+        var n = 0; var older = 0; var noMatch = 0; var sameShow = 0
         val shows = HashSet<String>()
         for (p in remote.sortedByDescending { it.lastWatched }) {
             if (n >= MAX_PROGRESS) break
             val episode = p.season != null && p.episode != null
             val finished = p.position >= p.duration * 0.9
             // Per ogni serie basta la voce più recente (serve a proporre l'episodio dopo); le altre finite sono già tra i visti.
-            if (episode && finished && !shows.add(p.contentId)) continue
+            if (episode && finished && !shows.add(p.contentId)) { sameShow++; continue }
             if (episode && !finished) shows.add(p.contentId)
             val key = if (episode) "${p.contentId}:${p.season}:${p.episode}" else p.contentId
             val mine = positions.get(key)
-            if (mine != null && mine.savedAt >= p.lastWatched - 1_000) continue
+            if (mine != null && mine.savedAt >= p.lastWatched - 1_000) { older++; continue }
             val type = if (p.contentType.equals("movie", true)) MediaType.MOVIE else MediaType.SERIES
-            val t = runCatching { content.tmdb.findByImdb(p.contentId, type) }.getOrNull() ?: continue
+            val t = runCatching { content.tmdb.findByImdb(p.contentId, type) }.getOrNull() ?: run { noMatch++; null } ?: continue
             positions.saveRaw(it.ron1n.tvos.player.WatchEntry(
                 key = key, title = if (episode) "${t.name} · S${p.season}E${p.episode}" else t.name, type = type.name, tmdbId = t.id,
                 show = if (episode) t.name else "", season = if (episode) p.season!! else -1, episode = if (episode) p.episode!! else -1,
@@ -193,6 +218,8 @@ class NuvioLink(
             ))
             n++
         }
+        // Diagnostica: dove si perde qualcosa (profilo sbagliato = 0 dal server; id non IMDb = scartati; già aggiornati qui; senza corrispondenza TMDB).
+        log.i(TAG, "progressi (profilo $profile): ${all.size} dal server, ${all.size - remote.size} scartati (id non IMDb o durata nulla), ${finishedEps.size} episodi finiti → visti, $n importati, $older già aggiornati qui, $sameShow finiti di serie già coperte, $noMatch senza corrispondenza TMDB")
         return n
     }
 
