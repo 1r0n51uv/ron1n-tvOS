@@ -87,6 +87,9 @@
             android:launchMode="singleTop"
             android:screenOrientation="landscape" />
 
+        <activity android:name=".wizard.WizardActivity" android:exported="false" android:screenOrientation="landscape"
+            android:windowSoftInputMode="adjustResize" />
+
         <activity
             android:name=".screensaver.ScreensaverActivity"
             android:exported="false"

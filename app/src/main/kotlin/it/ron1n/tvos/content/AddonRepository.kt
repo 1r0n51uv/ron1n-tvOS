@@ -41,7 +41,27 @@ class AddonRepository(
     fun isDefault(url: String) = StremioAddonClient.normalize(url) in DEFAULTS.map(StremioAddonClient::normalize)
 
     /** I manifest noti, nell'ordine degli indirizzi; quelli mai scaricati mancano. */
-    fun installed(): List<AddonManifest> = urls().mapNotNull { manifests[it] }
+    fun installedAll(): List<AddonManifest> = urls().mapNotNull { manifests[it] }
+
+    /** Solo gli addon accesi: sono quelli che le fonti, i sottotitoli e i consigli interrogano. */
+    fun installed(): List<AddonManifest> = installedAll().filter { it.baseUrl !in settings.current.addonsOff }
+
+    fun isEnabled(url: String) = StremioAddonClient.normalize(url) !in settings.current.addonsOff
+
+    fun setEnabled(url: String, on: Boolean) {
+        val u = StremioAddonClient.normalize(url)
+        settings.edit { it.copy(addonsOff = if (on) it.addonsOff - u else it.addonsOff + u) }
+    }
+
+    /** Sposta un addon dell'utente nell'ordine (priorità delle fonti); i preinstallati restano in cima. */
+    fun move(url: String, delta: Int) {
+        val u = StremioAddonClient.normalize(url)
+        settings.edit { st ->
+            val l = st.addons.map(StremioAddonClient::normalize).toMutableList()
+            val i = l.indexOf(u); val j = i + delta
+            if (i < 0 || j !in l.indices) st else { java.util.Collections.swap(l, i, j); st.copy(addons = l) }
+        }
+    }
 
     /** Scarica i manifest che mancano o, con [force], tutti. Un addon che non risponde si salta. */
     suspend fun refresh(force: Boolean = false): Boolean = mutex.withLock {

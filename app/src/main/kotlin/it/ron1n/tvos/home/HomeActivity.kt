@@ -603,6 +603,8 @@ class HomeActivity : Activity(), HomeActions {
         refresher = scope.launch { refreshLoop() }
         scope.launch { updates.autoCheck() }
         armIdle()
+        // La prima volta si apre la configurazione guidata (una volta sola).
+        if (!settings.current.wizardDone) { settings.edit { it.copy(wizardDone = true) }; startActivity(Intent(this, it.ron1n.tvos.wizard.WizardActivity::class.java)) }
     }
 
     /** Salvaschermo: dopo qualche minuto senza tasti si apre con gli sfondi dei titoli della home. */

@@ -35,6 +35,8 @@ import it.ron1n.tvos.home.HomeLayouts
 import it.ron1n.tvos.ui.MATCH
 import it.ron1n.tvos.ui.Surfaces
 import it.ron1n.tvos.ui.Palette
+import it.ron1n.tvos.ui.MenuItem
+import it.ron1n.tvos.ui.glassMenu
 import it.ron1n.tvos.ui.WRAP
 import it.ron1n.tvos.ui.dp
 import it.ron1n.tvos.ui.focusScale
@@ -58,6 +60,8 @@ class SettingsActivity : Activity() {
         LOOK(R.string.sec_look, R.drawable.ic_home),
         GLASS(R.string.sec_glass, R.drawable.ic_explore),
         CONTENT(R.string.sec_content, R.drawable.ic_movie),
+        ADDONS(R.string.sec_addons, R.drawable.ic_add),
+        PLUGINS(R.string.sec_plugins, R.drawable.ic_swap),
         PLAYER(R.string.sec_player, R.drawable.ic_tv),
         IPTV(R.string.sec_iptv, R.drawable.ic_live_tv),
         WIDGETS(R.string.sec_widgets, R.drawable.ic_apps),
@@ -140,6 +144,7 @@ class SettingsActivity : Activity() {
         root.addView(bar, FrameLayout.LayoutParams(MATCH, WRAP, Gravity.TOP).apply { setMargins(dm.widthPixels * 90 / 1920, dm.heightPixels * 30 / 1080, dm.widthPixels * 90 / 1920, 0) })
         setContentView(root)
         scope.launch { settings.state.collect { applyStyle(it); render() } }
+        if (intent.getBooleanExtra(EXTRA_NUVIO_LOGIN, false) && !nuvio.linked) root.post { nuvioLogin() }
     }
 
     private fun applyStyle(s: Settings) {
@@ -269,6 +274,8 @@ class SettingsActivity : Activity() {
             Section.LOOK -> look(s)
             Section.GLASS -> glass(s)
             Section.CONTENT -> contentSection()
+            Section.ADDONS -> addonsSection()
+            Section.PLUGINS -> pluginsSection()
             Section.PLAYER -> {
                 item("autoSkip", R.string.set_auto_skip, getString(if (s.autoSkip) R.string.on else R.string.off)) { settings.edit { it.copy(autoSkip = !it.autoSkip) } }
                 item("autoNext", R.string.set_auto_next, getString(if (s.autoNext) R.string.on else R.string.off)) { settings.edit { it.copy(autoNext = !it.autoNext) } }
@@ -448,21 +455,23 @@ class SettingsActivity : Activity() {
         }
     }
 
-    /** Addon: aggiunta dal telefono o dall'indirizzo, elenco con rimozione (ADR 0016, 0030). */
+    private val webPanel by lazy { it.ron1n.tvos.phone.WebPanel(this, pluginMgr, settings, weather, sourcesRepo, addonRepo, iptvRepo) { runOnUiThread { render() } } }
+
+    /** Il pannello web dal telefono: profilo, addon, plugin e IPTV in un'unica pagina. */
+    private fun openWebPanel() = PhoneLink.show(this, R.string.set_web_panel, R.string.phone_hint) { req -> webPanel.handle(req) to false }
+
     private fun contentSection() {
+        item("webPanel", R.string.set_web_panel, "") { openWebPanel() }
         if (nuvio.available) nuvioRows()
-        item("addonPhone", R.string.set_add_addon_phone, "") {
-            PhoneLink.show(this, R.string.set_add_addon_phone, R.string.phone_hint) { req ->
-                if (req.method == "POST" && req.path == "/addon") {
-                    val r = kotlinx.coroutines.runBlocking { sourcesRepo.add(req.form["value"].orEmpty()) }
-                    runOnUiThread { render() }
-                    r.fold(
-                        { HttpResponse(body = PhoneLink.page(getString(R.string.addon_page_title), getString(R.string.addon_page_label), "/addon", getString(R.string.addon_added, it))) to true },
-                        { HttpResponse(body = PhoneLink.page(getString(R.string.addon_page_title), getString(R.string.addon_page_label), "/addon", getString(R.string.addon_failed))) to false },
-                    )
-                } else HttpResponse(body = PhoneLink.page(getString(R.string.addon_page_title), getString(R.string.addon_page_label), "/addon")) to false
-            }
+        item("userName", R.string.set_user_name, settings.current.userName.ifEmpty { "—" }) {
+            editText(R.string.set_user_name, settings.current.userName) { n -> settings.edit { it.copy(userName = n.trim()) } }
         }
+        item("wizard", R.string.set_wizard, "") { startActivity(Intent(this, it.ron1n.tvos.wizard.WizardActivity::class.java)) }
+    }
+
+    /** Addon come in Nuvio: aggiungi (telefono o indirizzo), poi l'elenco in ordine di priorità; OK su uno apre le azioni. */
+    private fun addonsSection() {
+        item("addonPhone", R.string.set_add_addon_phone, "") { openWebPanel() }
         item("addonUrl", R.string.set_add_addon_url, "") {
             editText(R.string.set_add_addon_url, "", hint = R.string.addon_page_label) { url ->
                 scope.launch {
@@ -472,19 +481,59 @@ class SettingsActivity : Activity() {
                 }
             }
         }
-        pluginMgr.repos().forEach { repo ->
-            item("repo:${repo.url}", R.string.plugin_row, "${repo.name} · ${repo.scrapers.size}") {
-                AlertDialog.Builder(this).setMessage(getString(R.string.set_addon_remove, repo.name))
-                    .setPositiveButton(R.string.remove) { _, _ -> pluginMgr.removeRepo(repo.url); render() }.setNegativeButton(android.R.string.cancel, null).show()
+        scope.launch { if (addonRepo.refresh()) render() }
+        addonRepo.installedAll().forEachIndexed { n, m ->
+            val default = addonRepo.isDefault(m.baseUrl)
+            val on = addonRepo.isEnabled(m.baseUrl)
+            val info = listOfNotNull("${n + 1}.", m.name, m.version.ifEmpty { null }, if (default) getString(R.string.addon_default) else null,
+                getString(if (on) R.string.on else R.string.off)).joinToString(" · ")
+            item("addon:${m.id}", R.string.addon_row, info) {
+                val items = mutableListOf(MenuItem(getString(if (on) R.string.disable else R.string.enable), R.drawable.ic_check) { addonRepo.setEnabled(m.baseUrl, !on); render() })
+                if (!default) {
+                    items += MenuItem(getString(R.string.move_up), R.drawable.ic_chevron_left) { addonRepo.move(m.baseUrl, -1); render() }
+                    items += MenuItem(getString(R.string.move_down), R.drawable.ic_chevron_right) { addonRepo.move(m.baseUrl, 1); render() }
+                    items += MenuItem(getString(R.string.remove), R.drawable.ic_eye) { addonRepo.remove(m.baseUrl); render() }
+                }
+                glassMenu(m.name, listOf(m.types.joinToString(", "), m.resources.joinToString(", ")).filter { it.isNotEmpty() }.joinToString(" · "), items)
             }
         }
-        // Solo se arriva qualcosa di nuovo si ridisegna: un render a ogni render faceva un ciclo infinito che toglieva il focus.
-        scope.launch { if (addonRepo.refresh()) render() }
-        addonRepo.installed().forEach { m ->
-            val default = addonRepo.isDefault(m.baseUrl)
-            item("addon:${m.id}", R.string.addon_row, listOfNotNull(m.name, m.version.ifEmpty { null }, if (default) getString(R.string.addon_default) else null).joinToString(" · ")) {
-                if (!default) AlertDialog.Builder(this).setMessage(getString(R.string.set_addon_remove, m.name))
-                    .setPositiveButton(R.string.remove) { _, _ -> addonRepo.remove(m.baseUrl); render() }.setNegativeButton(android.R.string.cancel, null).show()
+    }
+
+    /** Plugin come in Nuvio: interruttore generale, repository (aggiungi, aggiorna, rimuovi) e ogni plugin acceso o spento. */
+    private fun pluginsSection() {
+        val s = settings.current
+        item("pluginsOn", R.string.set_plugins_on, getString(if (s.pluginsOn) R.string.on else R.string.off)) {
+            val on = !settings.current.pluginsOn
+            settings.edit { it.copy(pluginsOn = on) }; pluginMgr.enabled = on
+        }
+        item("repoPhone", R.string.set_add_repo, "") { openWebPanel() }
+        item("repoUrl", R.string.set_add_repo_url, "") {
+            editText(R.string.set_add_repo_url, "", hint = R.string.addon_page_label) { url ->
+                scope.launch {
+                    pluginMgr.addRepo(url)
+                        .onSuccess { Toast.makeText(this@SettingsActivity, getString(R.string.addon_added, it.name), Toast.LENGTH_SHORT).show(); render() }
+                        .onFailure { Toast.makeText(this@SettingsActivity, R.string.addon_failed, Toast.LENGTH_LONG).show() }
+                }
+            }
+        }
+        item("repoRefresh", R.string.set_refresh_repos, "") {
+            Toast.makeText(this, R.string.widget_refreshing, Toast.LENGTH_SHORT).show()
+            scope.launch { pluginMgr.refresh(); render() }
+        }
+        pluginMgr.repos().forEach { repo ->
+            val on = repo.scrapers.count { it.enabled }
+            item("repo:${repo.url}", R.string.plugin_row, "${repo.name} · $on/${repo.scrapers.size}") {
+                glassMenu(repo.name, repo.url, listOf(
+                    MenuItem(getString(R.string.refresh), R.drawable.ic_swap) { scope.launch { pluginMgr.refreshRepo(repo.url); render() } },
+                    MenuItem(getString(R.string.enable_all), R.drawable.ic_check) { pluginMgr.setAllEnabled(repo.url, true); render() },
+                    MenuItem(getString(R.string.disable_all), R.drawable.ic_eye) { pluginMgr.setAllEnabled(repo.url, false); render() },
+                    MenuItem(getString(R.string.remove), R.drawable.ic_add) { pluginMgr.removeRepo(repo.url); render() },
+                ))
+            }
+            repo.scrapers.forEach { sc ->
+                item("sc:${repo.url}:${sc.id}", R.string.plugin_item, "${sc.name}${if (sc.version.isNotEmpty()) " ${sc.version}" else ""} · ${sc.supportedTypes.joinToString("/")} · ${getString(if (sc.enabled) R.string.on else R.string.off)}") {
+                    pluginMgr.setScraperEnabled(repo.url, sc.id, !sc.enabled); render()
+                }
             }
         }
     }
@@ -494,17 +543,7 @@ class SettingsActivity : Activity() {
         val a = iptvRepo.account()
         val summary = when { a != null -> "Xtream · ${a.host.removePrefix("http://")} · ${a.user}"; iptvRepo.m3uUrl() != null -> "M3U"; else -> getString(R.string.iptv_not_configured) }
         item("iptvState", R.string.set_iptv_account, summary) { }
-        item("iptvPhone", R.string.set_iptv_phone, "") {
-            PhoneLink.show(this, R.string.set_iptv_phone, R.string.phone_hint) { req ->
-                fun page(msg: String = "") = HttpResponse(body = PhoneLink.iptvPage(getString(R.string.set_iptv_phone), msg))
-                if (req.method == "POST" && req.path == "/iptv") {
-                    val server = req.form["server"].orEmpty().trim(); val user = req.form["user"].orEmpty().trim(); val pass = req.form["pass"].orEmpty()
-                    val ok = kotlinx.coroutines.runBlocking { if (user.isEmpty()) iptvRepo.setM3u(server) else iptvRepo.setXtream(it.ron1n.tvos.iptv.XtreamAccount(server, user, pass)) }
-                    runOnUiThread { render() }
-                    if (ok) page(getString(R.string.iptv_saved)) to true else page(getString(R.string.iptv_failed)) to false
-                } else page() to false
-            }
-        }
+        item("iptvPhone", R.string.set_iptv_phone, "") { openWebPanel() }
         if (iptvRepo.configured()) {
             item("iptvRefresh", R.string.set_iptv_refresh, "") {
                 Toast.makeText(this, R.string.widget_refreshing, Toast.LENGTH_SHORT).show()
@@ -781,8 +820,9 @@ class SettingsActivity : Activity() {
         }
     }
 
-    private companion object {
-        const val REQ_STORAGE = 7
-        const val SYNC_FILE = "ron1n-tvos-sync.json"
+    companion object {
+        const val EXTRA_NUVIO_LOGIN = "nuvioLogin"
+        private const val REQ_STORAGE = 7
+        private const val SYNC_FILE = "ron1n-tvos-sync.json"
     }
 }

@@ -103,6 +103,10 @@ data class Settings(
     val subtitleSize: Int = 100,
     /** Il nome con cui la home ti saluta; vuoto = solo «Bentornato». */
     val userName: String = "",
+    /** Addon spenti (indirizzo normalizzato): restano installati ma non si interrogano. */
+    val addonsOff: Set<String> = emptySet(),
+    /** Interruttore generale dei plugin. */
+    val pluginsOn: Boolean = true,
     /** La configurazione guidata è stata completata (o saltata). */
     val wizardDone: Boolean = false,
 )
