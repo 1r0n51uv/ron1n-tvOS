@@ -148,8 +148,11 @@ class SettingsActivity : Activity() {
         root.addView(columns, FrameLayout.LayoutParams(MATCH, MATCH))
         val bar = it.ron1n.tvos.ui.UpdateBar(this, updates)
         bar.bind(scope)
-        root.addView(bar, FrameLayout.LayoutParams(MATCH, WRAP, Gravity.TOP).apply { setMargins(dm.widthPixels * 130 / 1920, dm.heightPixels * 30 / 1080, dm.widthPixels * 130 / 1920, 0) })
-        setContentView(root)
+        // La barra degli aggiornamenti si prende il suo spazio in alto e spinge giù il resto.
+        val outer = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setBackgroundColor(0xFF000000.toInt()) }
+        outer.addView(bar, LinearLayout.LayoutParams(MATCH, WRAP).apply { setMargins(dm.widthPixels * 130 / 1920, dm.heightPixels * 30 / 1080, dm.widthPixels * 130 / 1920, dp(8)) })
+        outer.addView(root, LinearLayout.LayoutParams(MATCH, 0, 1f))
+        setContentView(outer)
         scope.launch { settings.state.collect { applyStyle(it); render() } }
         if (intent.getBooleanExtra(EXTRA_NUVIO_LOGIN, false) && !nuvio.linked) root.post { nuvioLogin() }
     }

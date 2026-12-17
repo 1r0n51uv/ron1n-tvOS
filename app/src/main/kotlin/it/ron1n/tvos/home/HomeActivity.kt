@@ -301,8 +301,11 @@ class HomeActivity : Activity(), HomeActions {
         })
         val bar = it.ron1n.tvos.ui.UpdateBar(this, updates)
         bar.bind(scope)
-        root.addView(bar, FrameLayout.LayoutParams(MATCH, WRAP, Gravity.TOP).apply { setMargins(safeX, safeY / 2, safeX, 0) })
-        setContentView(root)
+        // Come Nuvio: la barra degli aggiornamenti si prende il suo spazio in alto e spinge giù il resto (non sta sopra i contenuti).
+        val outer = android.widget.LinearLayout(this).apply { orientation = android.widget.LinearLayout.VERTICAL; setBackgroundColor(0xFF000000.toInt()) }
+        outer.addView(bar, android.widget.LinearLayout.LayoutParams(MATCH, WRAP).apply { setMargins(safeX, safeY / 2, safeX, dp(8)) })
+        outer.addView(root, android.widget.LinearLayout.LayoutParams(MATCH, 0, 1f))
+        setContentView(outer)
     }
 
     private fun defaultWallpaper() = GradientDrawable(
@@ -492,13 +495,17 @@ class HomeActivity : Activity(), HomeActions {
     }
 
     /** Dopo [Settings.trailerDelaySec] secondi col focus fermo sullo stesso titolo parte il trailer nello sfondo. */
-    private fun scheduleTrailer(key: String, youtubeId: String) {
+    private fun scheduleTrailer(key: String, youtubeId: String, resume: it.ron1n.tvos.player.WatchEntry? = null) {
         trailerJob?.cancel()
         val s = settings.current
-        if (!s.trailerAuto || youtubeId.isEmpty()) return
+        if (!s.trailerAuto || (youtubeId.isEmpty() && resume == null)) return
         trailerJob = scope.launch {
             delay(s.trailerDelaySec * 1000L)
-            if (heroKey == key && heroOn && foreground && !sidebarOpen) playTrailer(youtubeId)
+            if (heroKey != key || !heroOn || !foreground || sidebarOpen) return@launch
+            // «Continua a guardare»: al posto del trailer riprende lo streaming qualche secondo prima; se non parte, il trailer.
+            if (resume != null) trailer.playStream(resume.url, resume.headers, resume.positionMs - 8_000, s.trailerSound,
+                onFail = { trailerOnScreen(false); if (youtubeId.isNotEmpty() && heroKey == key && heroOn) playTrailer(youtubeId) }, onPlaying = { trailerOnScreen(true) })
+            else playTrailer(youtubeId)
         }
     }
 
@@ -573,7 +580,7 @@ class HomeActivity : Activity(), HomeActions {
                 backdrop = info.backdrop.ifEmpty { d.title.backdrop },
             )
             showHero(full)
-            scheduleTrailer(key, d.trailer)
+            scheduleTrailer(key, d.trailer, info.resume)
             // Il voto IMDb arriva da Cinemeta, a parte.
             if (full.imdb.isEmpty() && d.imdbId.isNotEmpty()) {
                 val r = cinemeta.imdbRating(t.type, d.imdbId)

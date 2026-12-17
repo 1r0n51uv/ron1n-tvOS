@@ -2,6 +2,17 @@
 
 Una sezione per versione, la più nuova in alto (ADR 0011).
 
+## [0.15.0] - 2026-12-17
+
+- Player: la barra di avanzamento ha solo due strati: il tratto in buffer, grigio, e il progresso vero in liquid glass dinamico (niente capsula esterna né strato bianco).
+- Player: il menu è al centro; Play/Pausa in mezzo, a destra prossimo episodio, sottotitoli e audio, a sinistra tutti gli altri comandi; il tempo sta sotto Play/Pausa. L'orologio in alto a destra è più grande.
+- Player: le icone dei salti di 10 secondi sono senza vetro e più vicine al centro.
+- Player: «Salta» in focus resta vetro e si ingrandisce soltanto (non diventa bianco).
+- Prossimo episodio: si cerca in anticipo solo nella fonte preferita del titolo (se c'è) o, come ripiego, in quella in riproduzione, con una richiesta mirata invece di interrogare tutte le fonti. Il pulsante «Prossimo» è sempre disponibile e, se non c'è una fonte pronta, apre direttamente la selezione fonte del prossimo episodio (prima passava dalla home); la card con il conto alla rovescia parte solo con una fonte pronta.
+- Passaggio al dettaglio delle fonti: il logo già caricato si sposta dalla posizione che aveva nel dettaglio a quella nuova, e i segnaposto luccicano (filtri, righe, trama dell'episodio) finché non arriva tutto, senza lasciare il vuoto tra le due schermate.
+- Home, «Continua a guardare»: con la card in focus, al posto del trailer riprende lo streaming una decina di secondi prima del punto in cui eri (senza audio se il trailer è muto); se non parte, il trailer. Il titolo sulla card si nasconde in focus, la barra di avanzamento resta; OK avvia il player.
+- La barra degli aggiornamenti non sta più sopra i contenuti: si prende il suo spazio in alto e spinge giù il resto (Home e Impostazioni).
+
 ## [0.14.4] - 2026-12-17
 
 - Player: «Salta intro/riassunto/titoli» parte da una base bianca e, avanzando, diventa liquid glass dinamico (testo scuro sul bianco, chiaro sul vetro). A comandi chiusi sta in basso a sinistra e prende subito il focus (ingrandito); quando si aprono i comandi sale sopra il titolo invece di coprirlo e resta raggiungibile col telecomando.
