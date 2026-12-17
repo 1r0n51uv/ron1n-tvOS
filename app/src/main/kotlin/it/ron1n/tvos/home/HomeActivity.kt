@@ -225,7 +225,7 @@ class HomeActivity : Activity(), HomeActions {
             addView(heroName, LinearLayout.LayoutParams(dp(760), WRAP))
             addView(heroMeta, LinearLayout.LayoutParams(dp(900), WRAP).apply { topMargin = dp(14) })
             addView(heroMeta2, LinearLayout.LayoutParams(dp(900), WRAP).apply { topMargin = dp(6) })
-            addView(heroOverview, LinearLayout.LayoutParams(dp(720), WRAP).apply { topMargin = dp(10) })
+            addView(heroOverview, LinearLayout.LayoutParams(dp(760), heroOverview.boxHeight()).apply { topMargin = dp(10) })
             addView(heroSkel, LinearLayout.LayoutParams(WRAP, WRAP).apply { topMargin = dp(14) })
         }
         root.addView(heroText, FrameLayout.LayoutParams(WRAP, WRAP, Gravity.BOTTOM or Gravity.START).apply {

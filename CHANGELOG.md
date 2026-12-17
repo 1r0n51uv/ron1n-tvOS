@@ -2,6 +2,17 @@
 
 Una sezione per versione, la più nuova in alto (ADR 0011).
 
+## [0.12.0] - 2026-12-17
+
+- Home: barra laterale tutta nera, sfondo del carosello a destra (fondo nero a sinistra), trailer nello stesso riquadro e senza immagine sotto; il trailer non viene più interrotto dal carosello né dal salvaschermo. Hero su tre righe (tipo/generi/durata; data/divieto/voti; trama che scorre da sola). Carosello configurabile (tendenza, film, serie, libreria, consigli) in Impostazioni → Aspetto.
+- Dettaglio: trama sempre visibile e non selezionabile, meno spazio verticale, card episodi più in alto; scendendo dalla stagione si arriva all'episodio in corso. Popup della stagione (vista/non vista, precedenti, nascondi l'etichetta «Stagione») e dell'episodio (anche riproduci manualmente). Opzione per sfocare le anteprime non viste.
+- Sorgente predefinita per titolo: «Riproduci» prova prima solo quella; si imposta dalla lista delle fonti (tenendo premuto) e «Riproduci manualmente» la ignora. Fonti: lista che non «balla», titolo dell'episodio, fonte predefinita per prima con filtro «Preferita», pulsante di ricarica non tagliato, titolo delle fonti dei plugin come in Nuvio.
+- On Demand: ripiego sul numero assoluto dell'episodio (One Piece) e sul nome del provider.
+- Plugin: i 429 (AnimeUnity) si riprovano dopo l'attesa indicata.
+- Impostazioni: elenchi a tendina (righe della home, repository di plugin e loro plugin) e veri interruttori; tutte le finestre di sistema sono ora popup in Liquid Glass con checkbox nostri.
+- Player: «Salta riassunto».
+- Widget: il riquadro bianco del focus non viene più tagliato agli angoli.
+
 ## [0.11.5] - 2026-12-17
 
 - Sfondo del carosello della home come in Nuvio (a destra, sfumato a sinistra e in basso); il trailer ha la stessa sfumatura, niente più bordo.

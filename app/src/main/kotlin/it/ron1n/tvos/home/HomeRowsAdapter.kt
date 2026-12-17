@@ -283,10 +283,10 @@ class HomeRowsAdapter(
                 setPadding(dp(8), dp(8), dp(8), dp(8))  // margine per il focus ingrandito dei pulsanti
                 addView(kicker)
                 addView(title, LinearLayout.LayoutParams(WRAP, WRAP).apply { topMargin = dp(4) })
-                addView(logo, LinearLayout.LayoutParams(dp(460), dp(140)).apply { topMargin = dp(8) })
+                addView(logo, LinearLayout.LayoutParams(dp(420), dp(120)).apply { topMargin = dp(6) })
                 addView(meta, LinearLayout.LayoutParams(WRAP, WRAP).apply { topMargin = dp(12) })
                 addView(meta2, LinearLayout.LayoutParams(WRAP, WRAP).apply { topMargin = dp(6) })
-                addView(subtitle, LinearLayout.LayoutParams(dp(720), WRAP).apply { topMargin = dp(8) })
+                addView(subtitle, LinearLayout.LayoutParams(dp(760), subtitle.boxHeight()).apply { topMargin = dp(8) })
                 addView(buttons, LinearLayout.LayoutParams(WRAP, WRAP).apply { topMargin = dp(16) })
                 addView(dots, LinearLayout.LayoutParams(WRAP, WRAP).apply { topMargin = dp(16) })
             }
