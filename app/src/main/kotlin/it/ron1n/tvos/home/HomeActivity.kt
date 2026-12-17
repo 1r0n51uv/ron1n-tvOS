@@ -59,8 +59,6 @@ import it.ron1n.tvos.ui.MetaRow
 import it.ron1n.tvos.ui.Fonts
 import it.ron1n.tvos.ui.prettyDate
 import it.ron1n.tvos.ui.prettyRuntime
-import it.ron1n.tvos.update.AppUpdater
-import it.ron1n.tvos.update.Release
 import it.ron1n.tvos.wallpaper.WallpaperRepository
 import it.ron1n.tvos.widgets.FootballRepository
 import it.ron1n.tvos.widgets.WeatherRepository
@@ -82,7 +80,7 @@ class HomeActivity : Activity(), HomeActions {
 
     private val scope = MainScope()
     private val log: RotatingLog by inject()
-    private val updater: AppUpdater by inject()
+    private val updates: it.ron1n.tvos.update.UpdateCoordinator by inject()
     private val settings: AppSettings by inject()
     private val appsRepo: AppsRepository by inject()
     private val inputs: Inputs by inject()
@@ -99,6 +97,7 @@ class HomeActivity : Activity(), HomeActions {
     private val nuvio: it.ron1n.tvos.nuvio.NuvioLink by inject()
     private val nextCache = HashMap<String, WatchEntry?>()
 
+    private val column = it.ron1n.tvos.ui.ColumnFocus()
     private val state = HomeState()
     private lateinit var adapter: HomeRowsAdapter
     private lateinit var list: RecyclerView
@@ -134,7 +133,6 @@ class HomeActivity : Activity(), HomeActions {
     private var beforeSidebar: View? = null
     private var swallowUp = -1
     private var refresher: Job? = null
-    private var updateChecked = false
     private var shown: Settings? = null
     private var wallpaperLoaded = false
 
@@ -174,7 +172,7 @@ class HomeActivity : Activity(), HomeActions {
         val dm = resources.displayMetrics
         val safeX = (dm.widthPixels * 90 / 1920f).toInt()
         safeY = (dm.heightPixels * 60 / 1080f).toInt()
-        val railLeft = safeX / 2
+        val railLeft = 0
         // Le righe partono a destra della colonna di icone.
         state.inset = railLeft + dp(HomeChrome.RAIL_W) + dp(28)
         heroRowTop = (dm.heightPixels * 0.50f).toInt()
@@ -198,9 +196,9 @@ class HomeActivity : Activity(), HomeActions {
             orientation = LinearLayout.VERTICAL
             alpha = 0f
             addView(heroLogo, LinearLayout.LayoutParams(dp(400), dp(120)))
-            addView(heroName, LinearLayout.LayoutParams(dp(640), WRAP))
-            addView(heroMeta, LinearLayout.LayoutParams(dp(640), WRAP).apply { topMargin = dp(14) })
-            addView(heroOverview, LinearLayout.LayoutParams(dp(600), WRAP).apply { topMargin = dp(10) })
+            addView(heroName, LinearLayout.LayoutParams(dp(760), WRAP))
+            addView(heroMeta, LinearLayout.LayoutParams(dp(900), WRAP).apply { topMargin = dp(14) })
+            addView(heroOverview, LinearLayout.LayoutParams(dp(720), WRAP).apply { topMargin = dp(10) })
         }
         root.addView(heroText, FrameLayout.LayoutParams(WRAP, WRAP, Gravity.BOTTOM or Gravity.START).apply {
             leftMargin = state.inset
@@ -233,9 +231,7 @@ class HomeActivity : Activity(), HomeActions {
             visibility = View.GONE
         }
         root.addView(scrim, FrameLayout.LayoutParams(MATCH, MATCH))
-        root.addView(chrome.sidebar, FrameLayout.LayoutParams(dp(HomeChrome.RAIL_W), WRAP, Gravity.START or Gravity.CENTER_VERTICAL).apply {
-            leftMargin = railLeft
-        })
+        root.addView(chrome.sidebar, FrameLayout.LayoutParams(dp(HomeChrome.RAIL_W), MATCH, Gravity.START))
         list.viewTreeObserver.addOnGlobalFocusChangeListener { _, _ -> fadeRowsAbove() }
 
         smallClock = TextClock(this).apply {
@@ -258,6 +254,9 @@ class HomeActivity : Activity(), HomeActions {
         root.addView(hint, FrameLayout.LayoutParams(WRAP, WRAP, Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL).apply {
             bottomMargin = dp(28)
         })
+        val bar = it.ron1n.tvos.ui.UpdateBar(this, updates)
+        bar.bind(scope)
+        root.addView(bar, FrameLayout.LayoutParams(MATCH, WRAP, Gravity.TOP).apply { setMargins(safeX, safeY / 2, safeX, 0) })
         setContentView(root)
     }
 
@@ -299,6 +298,8 @@ class HomeActivity : Activity(), HomeActions {
         shown = s
         if (old?.surface != s.surface) Surfaces.setKind(s.surface)
         Surfaces.setGlass(s.glass.refraction, s.glass.rim, s.glass.tint)
+        if (old?.userName != s.userName) { chrome.userName = s.userName; if (old != null) chrome.bind(state) }
+        if (old != null && old.widgetsAlways != s.widgetsAlways) chrome.fadeHeader(headerShown, s.widgetsAlways)
         if (old?.dock != s.dock) {
             state.dock = appsRepo.dock(appsRepo.apps.value, s.dock)
             adapter.refresh(RowType.APPS)
@@ -540,10 +541,7 @@ class HomeActivity : Activity(), HomeActions {
         }
         if (!wallpaperLoaded) loadWallpaper()
         refresher = scope.launch { refreshLoop() }
-        if (!updateChecked) {
-            updateChecked = true
-            scope.launch { updater.check()?.let(::offerUpdate) }
-        }
+        scope.launch { updates.autoCheck() }
     }
 
     override fun onPause() {
@@ -746,8 +744,7 @@ class HomeActivity : Activity(), HomeActions {
         if (show == headerShown) return
         headerShown = show
         chrome.setHeaderFocusable(show)
-        chrome.header.animate().alpha(if (show) 1f else 0f).translationY(if (show) 0f else -dp(16).toFloat())
-            .setDuration(200).start()
+        chrome.fadeHeader(show, settings.current.widgetsAlways)
     }
 
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
@@ -770,7 +767,7 @@ class HomeActivity : Activity(), HomeActions {
         }
         // Il rilascio del tasto già usato per aprire o chiudere la barra non deve fare altro (es. Indietro).
         if (event.action == KeyEvent.ACTION_UP && event.keyCode == swallowUp) { swallowUp = -1; return true }
-        if (state.moving == null) return super.dispatchKeyEvent(event)
+        if (state.moving == null) return (!sidebarOpen && column.handle(this, event)) || super.dispatchKeyEvent(event)
         if (event.action == KeyEvent.ACTION_DOWN) when (event.keyCode) {
             KeyEvent.KEYCODE_DPAD_UP -> moveBy(-1)
             KeyEvent.KEYCODE_DPAD_DOWN -> moveBy(1)
@@ -781,21 +778,6 @@ class HomeActivity : Activity(), HomeActions {
     }
 
     // ------------------------------------------------------------------ resto
-
-    private fun offerUpdate(release: Release) {
-        if (isFinishing) return
-        AlertDialog.Builder(this)
-            .setTitle(getString(R.string.update_title, release.version))
-            .setMessage(release.notes.ifBlank { getString(R.string.update_no_notes) })
-            .setPositiveButton(R.string.update_install) { _, _ ->
-                scope.launch {
-                    runCatching { updater.downloadAndInstall(release) }
-                        .onFailure { log.e(TAG, "aggiornamento fallito", it) }
-                }
-            }
-            .setNegativeButton(R.string.update_later, null)
-            .show()
-    }
 
     /**
      * Indietro torna in cima alla home; se è già in cima la manda dietro senza chiuderla, così

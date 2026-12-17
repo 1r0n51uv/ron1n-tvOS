@@ -13,7 +13,6 @@ import android.widget.LinearLayout
 import android.widget.TextClock
 import android.widget.TextView
 import it.ron1n.tvos.R
-import it.ron1n.tvos.ui.GlassFrame
 import it.ron1n.tvos.ui.Tv
 import it.ron1n.tvos.ui.MATCH
 import it.ron1n.tvos.ui.Palette
@@ -31,13 +30,17 @@ import java.util.Locale
  */
 class HomeChrome(c: Context, private val actions: HomeActions, private val onHome: () -> Unit) {
 
-    val sidebar: GlassFrame
+    val sidebar: it.ron1n.tvos.ui.SidebarPanel
+    /** Le due metà dell'intestazione: il saluto (sfuma scendendo) e i widget (restano se l'impostazione lo chiede). */
+    lateinit var greetingBlock: View
+    lateinit var widgetsBlock: View
     val header: FrameLayout
 
     private val greeting: TextView = c.label(sizeSp = 24f, bold = true).apply { setSingleLine() }
     private val weather = WeatherWidget(c, compact = true, onClick = { actions.refreshWeather() }, onLongClick = { actions.comingSoon() })
     private val football = FootballWidget(c, rowsShown = 1, onClick = { actions.refreshFootball() }, onLongClick = { actions.comingSoon() })
     private val memory = MemoryWidget(c)
+    var userName = ""
     private lateinit var homeItem: View
     /** Le voci della barra, dall'alto in basso: su e giù le scorrono senza cercare fuori dalla barra. */
     val items = mutableListOf<View>()
@@ -48,8 +51,8 @@ class HomeChrome(c: Context, private val actions: HomeActions, private val onHom
 
     companion object {
         /** Larghezza della colonna chiusa (solo icone) e aperta (icone e nomi), in dp. */
-        const val RAIL_W = 64
-        const val RAIL_OPEN_W = 230
+        const val RAIL_W = 84
+        const val RAIL_OPEN_W = 300
     }
 
 
@@ -70,7 +73,9 @@ class HomeChrome(c: Context, private val actions: HomeActions, private val onHom
             in 18..22 -> R.string.greeting_evening
             else -> R.string.greeting_night
         }
-        return c.getString(R.string.greeting, c.getString(part))
+        val name = userName.trim()
+        return if (name.isEmpty()) c.getString(R.string.greeting, c.getString(part))
+        else "${c.getString(part).replaceFirstChar { it.titlecase() }}, $name"
     }
 
     // ------------------------------------------------------------------ colonna di icone a sinistra
@@ -84,16 +89,17 @@ class HomeChrome(c: Context, private val actions: HomeActions, private val onHom
      * Colonna di icone sempre visibile, come Nuvio (ADR 0032), in una capsula di Liquid Glass.
      * Quando il focus ci arriva si allarga e mostra i nomi; uscendo torna stretta.
      */
-    private fun buildSidebar(c: Context): GlassFrame {
-        val panel = GlassFrame(c, RAIL_W / 2f, lensDp = 12f).apply { elevation = dp(10f).toFloat() }
+    private fun buildSidebar(c: Context): it.ron1n.tvos.ui.SidebarPanel {
+        val panel = it.ron1n.tvos.ui.SidebarPanel(c)
         val bar = LinearLayout(c).apply {
             orientation = LinearLayout.VERTICAL
             clipChildren = false
             clipToPadding = false  // il focus ingrandisce la voce oltre il padding: non va tagliata
-            setPadding(dp(10), dp(14), dp(10), dp(14))
+            setPadding(dp(14), dp(14), dp(14), dp(14))
         }
         panel.clipChildren = false
-        panel.addView(bar, FrameLayout.LayoutParams(MATCH, WRAP))
+        // Le voci stanno al centro in verticale, a tutta altezza la barra fa solo da sfondo.
+        panel.addView(bar, FrameLayout.LayoutParams(dp(RAIL_OPEN_W - 36), WRAP, Gravity.CENTER_VERTICAL))
         appName = c.label(c.getString(R.string.app_name), 18f, bold = true).apply {
             setSingleLine()
             setPadding(dp(12), dp(2), 0, dp(10))
@@ -130,9 +136,13 @@ class HomeChrome(c: Context, private val actions: HomeActions, private val onHom
         val from = lp.width
         val to = dp(if (on) RAIL_OPEN_W else RAIL_W)
         android.animation.ValueAnimator.ofInt(from, to).apply {
-            duration = 200
+            duration = 220
             interpolator = android.view.animation.DecelerateInterpolator()
-            addUpdateListener { a -> lp.width = a.animatedValue as Int; sidebar.layoutParams = lp }
+            addUpdateListener { a ->
+                lp.width = a.animatedValue as Int
+                sidebar.layoutParams = lp
+                sidebar.openness = (lp.width - dp(RAIL_W)).toFloat() / (dp(RAIL_OPEN_W) - dp(RAIL_W))
+            }
             start()
         }
     }
@@ -193,6 +203,7 @@ class HomeChrome(c: Context, private val actions: HomeActions, private val onHom
         }
         // Larghezza fissa: con WRAP il saluto restava largo quanto la data e veniva tagliato.
         box.addView(left, FrameLayout.LayoutParams(dp(640), WRAP, Gravity.TOP or Gravity.START))
+        greetingBlock = left
 
         val right = LinearLayout(c).apply {
             orientation = LinearLayout.VERTICAL
@@ -211,6 +222,7 @@ class HomeChrome(c: Context, private val actions: HomeActions, private val onHom
         right.addView(football, LinearLayout.LayoutParams(MATCH, dp(64)).apply { bottomMargin = dp(8) })
         right.addView(memory, LinearLayout.LayoutParams(MATCH, dp(56)))
         box.addView(right, FrameLayout.LayoutParams(dp(290), WRAP, Gravity.TOP or Gravity.END))
+        widgetsBlock = right
         box.layoutParams = FrameLayout.LayoutParams(MATCH, WRAP, Gravity.TOP)
         return box
     }
@@ -218,6 +230,14 @@ class HomeChrome(c: Context, private val actions: HomeActions, private val onHom
     /** Il saluto e i widget si possono raggiungere col focus solo quando si vedono. */
     fun setHeaderFocusable(on: Boolean) {
         header.descendantFocusability = if (on) ViewGroup.FOCUS_AFTER_DESCENDANTS else ViewGroup.FOCUS_BLOCK_DESCENDANTS
+    }
+
+    /** Il saluto, e i widget se non sono fissi, sfumano scendendo nelle righe. */
+    fun fadeHeader(show: Boolean, widgetsAlways: Boolean) {
+        val dy = if (show) 0f else -dp(16).toFloat()
+        greetingBlock.animate().alpha(if (show) 1f else 0f).translationY(dy).setDuration(200).start()
+        val keep = show || widgetsAlways
+        widgetsBlock.animate().alpha(if (keep) 1f else 0f).translationY(if (keep) 0f else dy).setDuration(200).start()
     }
 
     // In fondo: le liste usate da buildSidebar devono essere già create.

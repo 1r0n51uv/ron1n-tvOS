@@ -32,7 +32,6 @@ import it.ron1n.tvos.core.server.HttpResponse
 import it.ron1n.tvos.phone.PhoneLink
 import it.ron1n.tvos.firetv.HomeFixService
 import it.ron1n.tvos.home.HomeLayouts
-import it.ron1n.tvos.ui.GlassFrame
 import it.ron1n.tvos.ui.MATCH
 import it.ron1n.tvos.ui.Surfaces
 import it.ron1n.tvos.ui.Palette
@@ -77,6 +76,7 @@ class SettingsActivity : Activity() {
     private val sync: SyncRepository by inject()
     private val nuvio: it.ron1n.tvos.nuvio.NuvioLink by inject()
     private val appLog: it.ron1n.tvos.core.log.RotatingLog by inject()
+    private val updates: it.ron1n.tvos.update.UpdateCoordinator by inject()
     private val scope = MainScope()
     private lateinit var content: LinearLayout
     private lateinit var pane: ScrollView
@@ -110,7 +110,7 @@ class SettingsActivity : Activity() {
             clipToPadding = false  // il focus ingrandisce la voce oltre il padding: non va tagliata
             setPadding(dp(14), dp(18), dp(14), dp(18))
         }
-        val left = GlassFrame(this, 28f)
+        val left = FrameLayout(this)
         left.clipChildren = false
         left.addView(sections, FrameLayout.LayoutParams(MATCH, MATCH))
         sections.addView(label(getString(R.string.settings), 26f, bold = true).apply { setPadding(dp(12), dp(2), 0, dp(14)); setShadowLayer(0f, 0f, 0f, 0) })
@@ -135,6 +135,9 @@ class SettingsActivity : Activity() {
         }
         columns.addView(pane, LinearLayout.LayoutParams(0, MATCH, 1f))
         root.addView(columns, FrameLayout.LayoutParams(MATCH, MATCH))
+        val bar = it.ron1n.tvos.ui.UpdateBar(this, updates)
+        bar.bind(scope)
+        root.addView(bar, FrameLayout.LayoutParams(MATCH, WRAP, Gravity.TOP).apply { setMargins(dm.widthPixels * 90 / 1920, dm.heightPixels * 30 / 1080, dm.widthPixels * 90 / 1920, 0) })
         setContentView(root)
         scope.launch { settings.state.collect { applyStyle(it); render() } }
     }
@@ -170,27 +173,32 @@ class SettingsActivity : Activity() {
         }
         fun paint(focused: Boolean) {
             val selected = sec == current
-            v.background = GradientDrawable().apply {
-                cornerRadius = dp(14f).toFloat()
-                setColor(if (focused) 0xFFECECEC.toInt() else if (selected) 0x26FFFFFF else 0)
-            }
-            name.setTextColor(if (focused) 0xFF101218.toInt() else Palette.TEXT)
-            glyph.imageTintList = ColorStateList.valueOf(if (focused) 0xFF101218.toInt() else Palette.TEXT)
+            v.background = flat(focused, selected)
+            name.setTextColor(if (focused || selected) Palette.TEXT else Palette.TEXT_DIM)
+            name.typeface = if (focused || selected) it.ron1n.tvos.ui.Fonts.bold else it.ron1n.tvos.ui.Fonts.regular
+            glyph.imageTintList = ColorStateList.valueOf(if (focused || selected) Palette.TEXT else Palette.TEXT_DIM)
         }
         paint(false)
-        v.focusScale(1.03f)
+        v.isFocusable = true
         val prev = v.onFocusChangeListener
         v.setOnFocusChangeListener { x, has ->
             prev?.onFocusChange(x, has)
             // Come nel launcher: basta passarci sopra per vedere la sezione.
             // Mentre si ridisegna il focus può finire per caso sulla prima sezione: non deve cambiare pagina.
             if (has && current != sec && !rendering) { current = sec; render() }
-            sectionViews.forEach { (k, view) -> if (view !== x) view.background = GradientDrawable().apply { cornerRadius = dp(14f).toFloat(); setColor(if (k == this@SettingsActivity.current) 0x26FFFFFF else 0) } }
+            sectionViews.forEach { (k, view) -> if (view !== x) view.background = flat(false, k == this@SettingsActivity.current) }
             paint(has)
         }
         v.setOnClickListener { enterPane() }
         v.layoutParams = LinearLayout.LayoutParams(MATCH, dp(46)).apply { bottomMargin = dp(4) }
         return v
+    }
+
+    /** Sfondo piatto delle voci (niente pillole): una barretta a sinistra per la voce scelta, un velo chiaro col focus. */
+    private fun flat(focused: Boolean, selected: Boolean): android.graphics.drawable.Drawable {
+        val fill = GradientDrawable().apply { cornerRadius = dp(6f).toFloat(); setColor(if (focused) 0x2EFFFFFF else 0) }
+        val bar = GradientDrawable().apply { cornerRadius = dp(2f).toFloat(); setColor(if (selected) Palette.TEXT else 0) }
+        return android.graphics.drawable.LayerDrawable(arrayOf(fill, bar)).apply { setLayerInset(1, 0, dp(10), dp(300), dp(10)) }
     }
 
     private fun enterPane() { content.getChildAt(firstRow())?.requestFocus() }
@@ -274,9 +282,22 @@ class SettingsActivity : Activity() {
                 item("teams", R.string.set_teams, s.footballTeams.joinToString(", ")) { editTeams() }
             }
             Section.SYSTEM -> system(s)
-            Section.ABOUT -> item("version", R.string.set_version, "${BuildConfig.VERSION_NAME} · ${profile.type.label} ${profile.model}") { }
+            Section.ABOUT -> {
+                item("version", R.string.set_version, "${BuildConfig.VERSION_NAME} · ${profile.type.label} ${profile.model}") { }
+                item("updateNow", R.string.update_check_now, "") { checkUpdateNow() }
+            }
         }
         focusedTag?.let { content.findViewWithTag<View>(it)?.requestFocus() }
+    }
+
+    /** «Controlla ora»: se c'è una versione nuova la barra in alto si apre (anche qui) con Installa / Più tardi. */
+    private fun checkUpdateNow() {
+        Toast.makeText(this, R.string.update_checking, Toast.LENGTH_SHORT).show()
+        scope.launch {
+            val found = updates.check(manual = true)
+            val r = (updates.ui.value as? it.ron1n.tvos.update.UpdateUi.Available)?.release
+            Toast.makeText(this@SettingsActivity, if (found && r != null) getString(R.string.update_found, r.version) else getString(R.string.update_up_to_date), Toast.LENGTH_LONG).show()
+        }
     }
 
     private fun fontName(f: FontChoice) = when (f) {
@@ -559,8 +580,8 @@ class SettingsActivity : Activity() {
 
     /** Riga di opzione: titolo a sinistra (anche su più righe) e valore a destra, mai tagliati. */
     private fun item(tag: String, title: Int, value: String, onClick: () -> Unit) {
-        // Come i pulsanti di tvOS (ADR 0032): vetro, col focus bianco pieno con testo scuro.
-        val row = it.ron1n.tvos.ui.GlassButton(this, 16f)
+        // Righe piatte (niente pillole): testo e valore, un velo chiaro col focus e una linea sottile tra una e l'altra.
+        val row = FrameLayout(this)
         row.tag = tag
         val name = label(getString(title), 17f).apply { setShadowLayer(0f, 0f, 0f, 0) }
         val valueView = label(value, 16f, color = Palette.TEXT_DIM).apply { maxLines = 2; gravity = Gravity.END; setShadowLayer(0f, 0f, 0f, 0) }
@@ -573,17 +594,22 @@ class SettingsActivity : Activity() {
         }
         row.addView(line)
         row.contentDescription = if (value.isEmpty()) getString(title) else "${getString(title)}: $value"
-        row.focusScale(1.02f)
-        val prev = row.onFocusChangeListener
+        row.isFocusable = true
+        fun paint(has: Boolean) {
+            row.background = android.graphics.drawable.LayerDrawable(arrayOf(
+                GradientDrawable().apply { cornerRadius = dp(8f).toFloat(); setColor(if (has) 0x2EFFFFFF else 0) },
+                GradientDrawable().apply { setColor(if (has) 0 else 0x14FFFFFF) },
+            )).apply { setLayerInset(1, dp(10), 0, dp(10), 0); setLayerGravity(1, Gravity.BOTTOM); setLayerHeight(1, dp(1)) }
+            name.typeface = if (has) it.ron1n.tvos.ui.Fonts.bold else it.ron1n.tvos.ui.Fonts.regular
+            valueView.setTextColor(if (has) Palette.TEXT else Palette.TEXT_DIM)
+        }
+        paint(false)
         row.setOnFocusChangeListener { v, has ->
-            prev?.onFocusChange(v, has)
             if (has) paneTag = v.tag
-            name.setTextColor(it.ron1n.tvos.ui.Tv.ink(has))
-            valueView.setTextColor(if (has) 0xB3101218.toInt() else Palette.TEXT_DIM)
-            v.invalidate()
+            paint(has)
         }
         row.setOnClickListener { onClick() }
-        content.addView(row, LinearLayout.LayoutParams(MATCH, WRAP).apply { bottomMargin = dp(8) })
+        content.addView(row, LinearLayout.LayoutParams(MATCH, WRAP).apply { bottomMargin = dp(2) })
     }
 
     private fun layoutName(id: String) = when (HomeLayouts.byId(id)) {

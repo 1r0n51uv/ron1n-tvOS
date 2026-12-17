@@ -33,6 +33,7 @@ import it.ron1n.tvos.ui.dp
 import it.ron1n.tvos.ui.focusScale
 import it.ron1n.tvos.ui.label
 import it.ron1n.tvos.ui.glassPill
+import it.ron1n.tvos.ui.glassRound
 import it.ron1n.tvos.ui.chip
 import it.ron1n.tvos.ui.posterFocus
 import it.ron1n.tvos.ui.resetPosterWidth
@@ -271,7 +272,8 @@ class HomeRowsAdapter(
             card.addView(fade, FrameLayout.LayoutParams(MATCH, MATCH))
             card.addView(text, textParams)
             buttons.addView(c.glassPill(c.getString(R.string.resume), R.drawable.ic_play, 46) { actions.comingSoon() }.also { it.bannerKeys() })
-            buttons.addView(c.glassPill(c.getString(R.string.more_info), R.drawable.ic_info, 46) { picks()[index].source?.let(actions::openTitle) ?: actions.comingSoon() }.also {
+            // «Altre info» è solo l'icona, in un pulsante rotondo di vetro.
+            buttons.addView(c.glassRound(R.drawable.ic_info, c.getString(R.string.more_info), 46) { picks()[index].source?.let(actions::openTitle) ?: actions.comingSoon() }.also {
                 it.bannerKeys(); (it.layoutParams as LinearLayout.LayoutParams).leftMargin = dp(16)
             })
             card.focusScale(1.02f)

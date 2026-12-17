@@ -88,6 +88,23 @@ data class Settings(
      * che resta la home (scelta del 2026-12-16).
      */
     val homeFix: Boolean = false,
+    /** Widget (meteo, calcio, memoria) sempre visibili sulla home, anche scorrendo le righe. */
+    val widgetsAlways: Boolean = false,
+    /** Dopo quanti ms col focus fermo su una locandina si allarga (stile largo, come Nuvio). 0 = subito. */
+    val cardDelayMs: Int = 600,
+    /** Trailer nello sfondo della home dopo qualche secondo di focus fermo su un titolo. */
+    val trailerAuto: Boolean = true,
+    val trailerDelaySec: Int = 7,
+    val trailerSound: Boolean = false,
+    /** Salvaschermo con le immagini dei titoli dopo qualche minuto senza tasti. */
+    val screensaver: Boolean = true,
+    val screensaverMinutes: Int = 5,
+    /** Dimensione dei sottotitoli in percentuale (100 = normale). */
+    val subtitleSize: Int = 100,
+    /** Il nome con cui la home ti saluta; vuoto = solo «Bentornato». */
+    val userName: String = "",
+    /** La configurazione guidata è stata completata (o saltata). */
+    val wizardDone: Boolean = false,
 )
 
 /**

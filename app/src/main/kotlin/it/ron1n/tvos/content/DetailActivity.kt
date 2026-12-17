@@ -113,6 +113,10 @@ class DetailActivity : Activity() {
         }
     }
 
+    private val column = it.ron1n.tvos.ui.ColumnFocus()
+
+    override fun dispatchKeyEvent(event: android.view.KeyEvent) = column.handle(this, event) || super.dispatchKeyEvent(event)
+
     override fun onDestroy() {
         scope.cancel()
         super.onDestroy()
