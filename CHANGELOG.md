@@ -2,6 +2,10 @@
 
 Una sezione per versione, la più nuova in alto (ADR 0011).
 
+## [0.12.2] - 2026-12-17
+
+- Home: fondo nero puro (senza sfondo del tema dietro) così la sfumatura dell'immagine si fonde con la barra laterale nera, senza stacchi.
+
 ## [0.12.1] - 2026-12-17
 
 - Fonti: se parte la sorgente predefinita la lista si costruisce comunque (prima restava vuota: mancava «Tutte»); se la sorgente predefinita non parte, si torna alla lista. Il logo torna anche da «Continua a guardare». Nessuna barra laterale nella schermata delle fonti.

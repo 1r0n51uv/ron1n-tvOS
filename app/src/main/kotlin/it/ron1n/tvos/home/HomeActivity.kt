@@ -106,6 +106,7 @@ class HomeActivity : Activity(), HomeActions {
     private lateinit var adapter: HomeRowsAdapter
     private lateinit var list: RecyclerView
     private lateinit var wallpaper: ImageView
+    private lateinit var veil: View
     private lateinit var smallClock: TextClock
     private lateinit var hint: TextView
     private lateinit var chrome: HomeChrome
@@ -176,9 +177,11 @@ class HomeActivity : Activity(), HomeActions {
         }
         root.addView(wallpaper, FrameLayout.LayoutParams(MATCH, MATCH))
         // Velo scuro in basso per leggere bene righe e widget.
-        root.addView(View(this).apply {
+        veil = View(this).apply {
             background = GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM, intArrayOf(0x33000000, 0x8C000000.toInt(), 0xD9000000.toInt()))
-        }, FrameLayout.LayoutParams(MATCH, MATCH))
+        }
+        root.addView(veil, FrameLayout.LayoutParams(MATCH, MATCH))
+        root.setBackgroundColor(0xFF000000.toInt())
 
         // Area sicura di tvOS (1920×1080: 90 px ai lati, 60 px sopra e sotto): niente sulle cornici dei TV con overscan.
         val dm = resources.displayMetrics
@@ -344,6 +347,9 @@ class HomeActivity : Activity(), HomeActions {
         if (old?.layout != s.layout || old.rows != s.rows) {
             state.layout = HomeLayouts.byId(s.layout)
             val chromeOn = state.layout.chrome
+            // Con la barra nera e lo sfondo sfumato il fondo è nero puro: lo sfondo del tema non deve fare da «stacco» dietro la sfumatura.
+            wallpaper.visibility = if (chromeOn) View.GONE else View.VISIBLE
+            veil.visibility = if (chromeOn) View.GONE else View.VISIBLE
             chrome.sidebar.visibility = if (chromeOn) View.VISIBLE else View.GONE
             if (!chromeOn) onHero(null)
             smallClock.visibility = if (state.layout.smallClock && !chromeOn) View.VISIBLE else View.GONE
