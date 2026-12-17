@@ -39,7 +39,7 @@ data class ScraperInfo(
 )
 
 @Serializable
-data class PluginRepo(val url: String, val name: String, val scrapers: List<ScraperInfo>)
+data class PluginRepo(val url: String, val name: String, val scrapers: List<ScraperInfo>, /** Acceso/spento a livello di repository (come su Nuvio): spento, nessun plugin del repository viene interrogato. */ val enabled: Boolean = true)
 
 /**
  * Repository di plugin e loro esecuzione (ADR 0017): stesso formato di Nuvio, quindi gli URL di
@@ -87,9 +87,25 @@ class PluginManager(
         val old = repos.firstOrNull { it.url == url } ?: return false
         val fresh = runCatching { withContext(Dispatchers.IO) { parseManifest(url, get(url)) } }.getOrNull() ?: return false
         val was = old.scrapers.associate { it.id to it.enabled }
-        repos = repos.map { if (it.url == url) fresh.copy(scrapers = fresh.scrapers.map { sc -> sc.copy(enabled = was[sc.id] ?: sc.enabled) }) else it }
+        repos = repos.map { if (it.url == url) fresh.copy(enabled = old.enabled, scrapers = fresh.scrapers.map { sc -> sc.copy(enabled = was[sc.id] ?: sc.enabled) }) else it }
         writeRepos()
         return true
+    }
+
+    /** Accende o spegne un repository intero (come lo stato su Nuvio). */
+    fun setRepoEnabled(url: String, on: Boolean) {
+        if (repos.none { it.url == url && it.enabled != on }) return
+        repos = repos.map { if (it.url == url) it.copy(enabled = on) else it }
+        writeRepos()
+    }
+
+    /** Mette i repository nell'ordine dato (quelli non nominati in fondo, come stanno). */
+    fun setRepoOrder(urls: List<String>) {
+        val byUrl = repos.associateBy { it.url }
+        val sorted = urls.mapNotNull { byUrl[it] } + repos.filter { it.url !in urls }
+        if (sorted.map { it.url } == repos.map { it.url }) return
+        repos = sorted
+        writeRepos()
     }
 
     fun removeRepo(url: String) {
@@ -99,12 +115,12 @@ class PluginManager(
 
     /** Ricarica l'elenco dei plugin di ogni repository (nuove versioni, nuovi plugin). */
     suspend fun refresh() {
-        val fresh = repos.map { r -> runCatching { withContext(Dispatchers.IO) { parseManifest(r.url, get(r.url)) } }.map { n -> val was = r.scrapers.associate { it.id to it.enabled }; n.copy(scrapers = n.scrapers.map { sc -> sc.copy(enabled = was[sc.id] ?: sc.enabled) }) }.getOrDefault(r) }
+        val fresh = repos.map { r -> runCatching { withContext(Dispatchers.IO) { parseManifest(r.url, get(r.url)) } }.map { n -> val was = r.scrapers.associate { it.id to it.enabled }; n.copy(enabled = r.enabled, scrapers = n.scrapers.map { sc -> sc.copy(enabled = was[sc.id] ?: sc.enabled) }) }.getOrDefault(r) }
         repos = fresh
         writeRepos()
     }
 
-    fun scrapers(): List<Pair<PluginRepo, ScraperInfo>> = if (!enabled) emptyList() else repos.flatMap { r -> r.scrapers.filter { it.enabled }.map { r to it } }
+    fun scrapers(): List<Pair<PluginRepo, ScraperInfo>> = if (!enabled) emptyList() else repos.filter { it.enabled }.flatMap { r -> r.scrapers.filter { it.enabled }.map { r to it } }
 
     /**
      * Le fonti dei plugin per un film o un episodio; la lista cresce man mano che rispondono.

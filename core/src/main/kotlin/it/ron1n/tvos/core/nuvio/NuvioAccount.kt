@@ -89,6 +89,43 @@ class NuvioAccount(private val http: OkHttpClient, private val json: Json, baseU
     suspend fun plugins(token: String, owner: String, profile: Int = 1): List<NuvioPlugin> =
         parsePlugins(get("/rest/v1/plugins?user_id=eq.$owner&profile_id=eq.$profile&select=url,name,enabled,sort_order&order=sort_order.asc", token))
 
+    /** Le righe complete degli addon (tutti i campi), per riscriverle cambiando solo quello che serve. */
+    suspend fun addonRows(token: String, owner: String, profile: Int = 1): List<JsonObject> =
+        rows(get("/rest/v1/addons?user_id=eq.$owner&profile_id=eq.$profile&select=*&order=sort_order.asc", token))
+
+    suspend fun pluginRows(token: String, owner: String, profile: Int = 1): List<JsonObject> =
+        rows(get("/rest/v1/plugins?user_id=eq.$owner&profile_id=eq.$profile&select=*&order=sort_order.asc", token))
+
+    /** Riscrive l'elenco degli addon dell'account (come Nuvio: url, ordine, acceso, nome). Ritorna solo a scrittura riuscita. */
+    suspend fun pushAddons(token: String, rows: List<JsonObject>, originClientId: String, profile: Int = 1) {
+        call("/rest/v1/rpc/sync_push_addons", buildJsonObject {
+            put("p_addons", JsonArray(rows.mapIndexed { i, r ->
+                buildJsonObject {
+                    put("url", r.str("url")); put("sort_order", i)
+                    put("enabled", (r["enabled"] as? JsonPrimitive)?.booleanOrNull ?: true)
+                    r.str("name").takeIf { it.isNotBlank() }?.let { put("name", it) }
+                }
+            }))
+            put("p_profile_id", profile)
+            put("p_origin_client_id", originClientId)
+        }, token)
+    }
+
+    suspend fun pushPlugins(token: String, rows: List<JsonObject>, originClientId: String, profile: Int = 1) {
+        call("/rest/v1/rpc/sync_push_plugins", buildJsonObject {
+            put("p_plugins", JsonArray(rows.mapIndexed { i, r ->
+                buildJsonObject {
+                    put("url", r.str("url")); put("name", r.str("name"))
+                    put("enabled", (r["enabled"] as? JsonPrimitive)?.booleanOrNull ?: true)
+                    put("sort_order", i)
+                    r.str("repo_type").takeIf { it.isNotBlank() }?.let { put("repo_type", it) }
+                }
+            }))
+            put("p_profile_id", profile)
+            put("p_origin_client_id", originClientId)
+        }, token)
+    }
+
     /** La libreria, a pagine da 200 (limite di sicurezza: 2000 elementi). */
     suspend fun library(token: String, profile: Int = 1): List<NuvioLibraryItem> {
         val all = mutableListOf<NuvioLibraryItem>()

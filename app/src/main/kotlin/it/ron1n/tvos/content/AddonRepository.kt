@@ -25,20 +25,31 @@ import java.io.File
  * dall'utente. I manifest si tengono su disco; le fonti si chiedono a tutti insieme (ADR 0018).
  */
 class AddonRepository(
-    context: Context,
+    private val appContext: Context,
     private val client: StremioAddonClient,
     private val settings: AppSettings,
     private val json: Json,
     private val log: RotatingLog,
 ) {
-    private val file = File(context.filesDir, "content/addon-manifests.json")
+    private val file = File(appContext.filesDir, "content/addon-manifests.json")
     private val mutex = Mutex()
     private var manifests: Map<String, AddonManifest> = readFile()
 
     /** Gli indirizzi in uso: preinstallati, poi quelli dell'utente (senza doppioni). */
-    fun urls(): List<String> = (DEFAULTS + settings.current.addons).map(StremioAddonClient::normalize).distinct()
+    fun urls(): List<String> = ((if (linked()) emptyList() else DEFAULTS) + settings.current.addons).map(StremioAddonClient::normalize).distinct()
 
-    fun isDefault(url: String) = StremioAddonClient.normalize(url) in DEFAULTS.map(StremioAddonClient::normalize)
+    /** Con l'account Nuvio collegato non ci sono addon preinstallati: tutto viene da Nuvio (e si toglie/riordina come lì). */
+    private fun linked() = appContext.getSharedPreferences("nuvio", Context.MODE_PRIVATE).getString("refresh", null) != null
+
+    fun isDefault(url: String) = !linked() && StremioAddonClient.normalize(url) in DEFAULTS.map(StremioAddonClient::normalize)
+
+    /** Mette gli addon nell'ordine dato (quello di Nuvio); gli altri in fondo, come stanno. */
+    fun setOrder(order: List<String>) {
+        val want = order.map(StremioAddonClient::normalize)
+        val now = settings.current.addons.map(StremioAddonClient::normalize)
+        val next = (want.filter { it in now } + now.filter { it !in want }).distinct()
+        if (next != now) settings.edit { it.copy(addons = next) }
+    }
 
     /** I manifest noti, nell'ordine degli indirizzi; quelli mai scaricati mancano. */
     fun installedAll(): List<AddonManifest> = urls().mapNotNull { manifests[it] }

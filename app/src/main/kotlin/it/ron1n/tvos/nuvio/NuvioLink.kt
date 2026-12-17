@@ -104,12 +104,12 @@ class NuvioLink(
             val me = profiles.firstOrNull { it.index == profile }
             val primary = profiles.firstOrNull()?.index ?: 1
             // I profili secondari possono usare gli addon/plugin del principale.
-            val remoteAddons = account.addons(token, owner, if (me?.usesPrimaryAddons == true) primary else profile).filter { it.enabled }
-            val remotePlugins = account.plugins(token, owner, if (me?.usesPrimaryPlugins == true) primary else profile).filter { it.enabled }
+            val remoteAddons = account.addons(token, owner, if (me?.usesPrimaryAddons == true) primary else profile)
+            val remotePlugins = account.plugins(token, owner, if (me?.usesPrimaryPlugins == true) primary else profile)
             val library = account.library(token, profile)
             log.i(TAG, "profilo $profile${me?.let { " «${it.name}»" }.orEmpty()} (${profiles.size} profili sull'account): ${remoteAddons.size} addon, ${remotePlugins.size} plugin, ${library.size} in libreria")
 
-            // Repository di plugin.
+            // Repository di plugin: acceso/spento e ordine come su Nuvio.
             val managedRepos = managed("repos")
             val wantedRepos = remotePlugins.map { it.url.trim() }.toSet()
             wantedRepos.filter { u -> plugins.repos().none { it.url == u } }.forEach { u -> plugins.addRepo(u).onFailure { log.w(TAG, "plugin $u: ${it.message}") } }
@@ -120,6 +120,8 @@ class NuvioLink(
             var prunedRepos = 0
             val wantedRepoKeys = wantedRepos.map(::repoKey).toSet()
             if (wantedRepoKeys.isNotEmpty()) plugins.repos().map { it.url }.filter { repoKey(it) !in wantedRepoKeys }.forEach { plugins.removeRepo(it); prunedRepos++ }
+            remotePlugins.forEach { p -> plugins.repos().firstOrNull { repoKey(it.url) == repoKey(p.url) }?.let { plugins.setRepoEnabled(it.url, p.enabled) } }
+            plugins.setRepoOrder(remotePlugins.mapNotNull { p -> plugins.repos().firstOrNull { repoKey(it.url) == repoKey(p.url) }?.url })
 
             // Addon Stremio: l'indirizzo di Nuvio e quello salvato qui (normalizzato) possono differire.
             val managedAddons = managed("addons")
@@ -133,6 +135,9 @@ class NuvioLink(
             var prunedAddons = 0
             val wantedAddonKeys = wantedAddons.map(it.ron1n.tvos.core.content.StremioAddonClient::normalize).toSet()
             if (wantedAddonKeys.isNotEmpty()) addons.installedAll().map { it.baseUrl }.filter { it !in wantedAddonKeys && !addons.isDefault(it) }.forEach { addons.remove(it); prunedAddons++ }
+            // Acceso/spento e ordine come su Nuvio.
+            remoteAddons.forEach { a -> addons.setEnabled(a.url, a.enabled) }
+            addons.setOrder(remoteAddons.map { it.url })
             if (prunedAddons + prunedRepos > 0) log.i(TAG, "specchio di Nuvio: tolti $prunedAddons addon e $prunedRepos repository di plugin che su Nuvio non ci sono più")
 
             val added = importLibrary(library)
@@ -142,6 +147,50 @@ class NuvioLink(
             log.i(TAG, "sync: ${wantedAddons.size} addon, ${wantedRepos.size} repository di plugin, ${library.size} in libreria (+$added nuovi), $progress progressi")
             NuvioSyncResult(wantedAddons.size, wantedRepos.size, added)
         }.onFailure { log.w(TAG, "sync: ${it.message}") }
+    }
+
+    /**
+     * Accende o spegne un addon **su Nuvio**: legge le righe dell'account, cambia solo quella, le riscrive e poi risincronizza.
+     * Ritorna solo a conferma avvenuta: finché non c'è risposta di Nuvio l'interruttore sulla TV non cambia e nulla si salva.
+     */
+    suspend fun setAddonEnabled(url: String, on: Boolean): Result<Unit> = lock.withLock {
+        runCatching {
+            val t = token() ?: error("non collegato")
+            val owner = prefs.getString("owner", null) ?: account.owner(t).also { prefs.edit().putString("owner", it).apply() }
+            val pid = writeProfile(primaryForAddons = true)
+            val rows = account.addonRows(t, owner, pid)
+            val key = it.ron1n.tvos.core.content.StremioAddonClient.normalize(url)
+            if (rows.none { r -> it.ron1n.tvos.core.content.StremioAddonClient.normalize((r["url"] as? kotlinx.serialization.json.JsonPrimitive)?.content.orEmpty()) == key }) error("addon non trovato su Nuvio")
+            val patched = rows.map { r ->
+                if (it.ron1n.tvos.core.content.StremioAddonClient.normalize((r["url"] as? kotlinx.serialization.json.JsonPrimitive)?.content.orEmpty()) == key)
+                    kotlinx.serialization.json.JsonObject(r + ("enabled" to kotlinx.serialization.json.JsonPrimitive(on))) else r
+            }
+            account.pushAddons(t, patched, clientId, pid)
+            addons.setEnabled(url, on)
+        }.onFailure { log.w(TAG, "addon $url → ${if (on) "acceso" else "spento"}: ${it.message}") }
+    }
+
+    /** Come [setAddonEnabled] ma per un repository di plugin. */
+    suspend fun setRepoEnabled(url: String, on: Boolean): Result<Unit> = lock.withLock {
+        runCatching {
+            val t = token() ?: error("non collegato")
+            val owner = prefs.getString("owner", null) ?: account.owner(t).also { prefs.edit().putString("owner", it).apply() }
+            val pid = writeProfile(primaryForAddons = false)
+            val rows = account.pluginRows(t, owner, pid)
+            val k = repoKey(url)
+            if (rows.none { r -> repoKey((r["url"] as? kotlinx.serialization.json.JsonPrimitive)?.content.orEmpty()) == k }) error("repository non trovato su Nuvio")
+            val patched = rows.map { r -> if (repoKey((r["url"] as? kotlinx.serialization.json.JsonPrimitive)?.content.orEmpty()) == k) kotlinx.serialization.json.JsonObject(r + ("enabled" to kotlinx.serialization.json.JsonPrimitive(on))) else r }
+            account.pushPlugins(t, patched, clientId, pid)
+            plugins.setRepoEnabled(url, on)
+        }.onFailure { log.w(TAG, "repository $url → ${if (on) "acceso" else "spento"}: ${it.message}") }
+    }
+
+    /** Il profilo su cui si scrive: quello scelto, o il principale se quel profilo usa gli addon/plugin del principale. */
+    private suspend fun writeProfile(primaryForAddons: Boolean): Int {
+        val profiles = knownProfiles()
+        val me = profiles.firstOrNull { it.index == profile }
+        val usesPrimary = if (primaryForAddons) me?.usesPrimaryAddons == true else me?.usesPrimaryPlugins == true
+        return if (usesPrimary) (profiles.firstOrNull()?.index ?: 1) else profile
     }
 
     /** Porta nei preferiti gli elementi della libreria di Nuvio che mancano qui; torna quanti. */
