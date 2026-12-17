@@ -489,6 +489,7 @@ class HomeActivity : Activity(), HomeActions {
             delay(s.trailerDelaySec * 1000L)
             if (heroOn || !foreground || bannerTitle !== title || sidebarOpen) return@launch
             val d = runCatching { content.detail(title.type, title.id) }.getOrNull() ?: return@launch
+            log.i(TAG, "trailer carosello: ${title.name} -> '${d.trailer}'")
             if (d.trailer.isNotEmpty() && !heroOn && foreground && bannerTitle === title) playTrailer(d.trailer)
         }
     }
