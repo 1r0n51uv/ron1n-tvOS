@@ -143,12 +143,12 @@ class FootballWidget(c: Context, private var rowsShown: Int, onClick: () -> Unit
             m.finished -> c.label(c.getString(R.string.match_finished), 12f, color = Palette.TEXT_DIM)
             else -> c.label(startText(m.startMs), 12f, color = Palette.TEXT_DIM)
         }
-        addView(status.apply { maxLines = 1 }, LinearLayout.LayoutParams(c.dp(62), WRAP))
+        addView(status.apply { maxLines = 1; setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 11f) }, LinearLayout.LayoutParams(c.dp(44), WRAP))
         addView(logo(c, m.homeLogo))
         addView(c.label(m.home, 13f).apply { maxLines = 1; gravity = Gravity.END },
             LinearLayout.LayoutParams(0, WRAP, 1f).apply { leftMargin = c.dp(5) })
         val score = if (m.live || m.finished) "${m.homeScore}-${m.awayScore}" else "-"
-        addView(c.label(score, 13f, bold = true).apply { gravity = Gravity.CENTER }, LinearLayout.LayoutParams(c.dp(44), WRAP))
+        addView(c.label(score, 13f, bold = true).apply { gravity = Gravity.CENTER }, LinearLayout.LayoutParams(c.dp(30), WRAP))
         addView(c.label(m.away, 13f).apply { maxLines = 1 }, LinearLayout.LayoutParams(0, WRAP, 1f).apply { rightMargin = c.dp(5) })
         addView(logo(c, m.awayLogo))
     }

@@ -24,6 +24,8 @@ import it.ron1n.tvos.core.content.MediaType
 import it.ron1n.tvos.core.content.TitleDetail
 import it.ron1n.tvos.core.log.RotatingLog
 import it.ron1n.tvos.ui.GlassButton
+import it.ron1n.tvos.ui.MenuItem
+import it.ron1n.tvos.ui.glassMenu
 import it.ron1n.tvos.ui.glassPill
 import it.ron1n.tvos.ui.glassRound
 import it.ron1n.tvos.ui.loadBackdrop
@@ -274,6 +276,38 @@ class DetailActivity : Activity() {
     }
 
     private var currentSeason = -1
+    private var currentEps: List<Episode> = emptyList()
+
+    /** Il popup di un episodio come in Nuvio: riproduci, ricomincia, visto / non visto, stagione, episodi precedenti. */
+    private fun episodeMenu(e: Episode) {
+        val d = detail ?: return
+        val imdb = d.imdbId
+        if (imdb.isEmpty()) return
+        fun key(s: Int, n: Int) = "$imdb:$s:$n"
+        fun mark(s: Int, n: Int) = positions.markWatched(key(s, n), "${d.title.name} · S${s}E$n", "SERIES", d.title.id, d.title.name, s, n, d.title.backdrop)
+        val seen = positions.isWatched(key(e.season, e.number))
+        val items = mutableListOf<MenuItem>()
+        items += MenuItem(getString(R.string.episodes_play), R.drawable.ic_play) { openSources("${d.title.name} · S${e.season}E${e.number}", key(e.season, e.number), e.season, e.number, e.stillLarge) }
+        if (positions.get(key(e.season, e.number)) != null && !seen) items += MenuItem(getString(R.string.cw_start_over), R.drawable.ic_swap) {
+            positions.forget(key(e.season, e.number)); openSources("${d.title.name} · S${e.season}E${e.number}", key(e.season, e.number), e.season, e.number, e.stillLarge)
+        }
+        items += MenuItem(getString(if (seen) R.string.episodes_mark_unwatched else R.string.episodes_mark_watched), R.drawable.ic_eye) {
+            if (seen) positions.forget(key(e.season, e.number)) else mark(e.season, e.number); loadEpisodes(e.season)
+        }
+        val seasonSeen = currentEps.isNotEmpty() && currentEps.all { positions.isWatched(key(it.season, it.number)) }
+        items += MenuItem(getString(if (seasonSeen) R.string.episodes_mark_season_unwatched else R.string.episodes_mark_season_watched), R.drawable.ic_check) {
+            currentEps.forEach { if (seasonSeen) positions.forget(key(it.season, it.number)) else mark(it.season, it.number) }; loadEpisodes(e.season)
+        }
+        items += MenuItem(getString(R.string.episodes_mark_previous_watched), R.drawable.ic_list) {
+            scope.launch {
+                currentEps.filter { it.number < e.number }.forEach { mark(it.season, it.number) }
+                d.seasons.filter { it.number < e.season }.forEach { s -> runCatching { content.episodes(id, s.number) }.getOrDefault(emptyList()).forEach { mark(it.season, it.number) } }
+                loadEpisodes(e.season)
+                Toast.makeText(this@DetailActivity, R.string.detail_watched_done, Toast.LENGTH_SHORT).show()
+            }
+        }
+        glassMenu(e.name, getString(R.string.detail_season, e.season) + " · " + getString(R.string.detail_episode_n, e.number), items)
+    }
 
     /** La stagione come copertina: locandina e «Stagione N» sotto; col focus il filo bianco, la scelta resta in evidenza. */
     private fun seasonCard(s: it.ron1n.tvos.core.content.Season): View {
@@ -336,6 +370,7 @@ class DetailActivity : Activity() {
         scope.launch {
             runCatching { content.episodes(id, season) }
                 .onSuccess { eps ->
+                    currentEps = eps
                     box.removeAllViews(); box.addView(strip(eps.map(::episodeCard), gap = 20))
                     if (changeBackdrop) eps.firstOrNull()?.stillLarge?.let(::showBackdrop)
                     showRatings(season, eps)
@@ -461,6 +496,7 @@ class DetailActivity : Activity() {
             v.animate().scaleX(if (has) 1.05f else 1f).scaleY(if (has) 1.05f else 1f).translationZ(if (has) dp(14f).toFloat() else 0f).setDuration(150).start()
             if (has) showBackdrop(e.stillLarge)
         }
+        card.setOnLongClickListener { episodeMenu(e); true }
         card.setOnClickListener { openSources("${detail?.title?.name.orEmpty()} · S${e.season}E${e.number}", "${detail?.imdbId}:${e.season}:${e.number}", e.season, e.number, e.stillLarge) }
         card.layoutParams = LinearLayout.LayoutParams(w, h)
         return card

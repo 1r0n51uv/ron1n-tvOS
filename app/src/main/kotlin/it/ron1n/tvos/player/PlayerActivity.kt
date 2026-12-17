@@ -66,7 +66,10 @@ class PlayerActivity : Activity(), PlayerControls {
     private lateinit var overlay: PlayerOverlay
     private lateinit var stateText: TextView
     private lateinit var loading: LoadingView
-    private lateinit var videoFrame: androidx.media3.ui.AspectRatioFrameLayout
+    private lateinit var videoFrame: FrameLayout
+    /** Proporzioni del video (larghezza/altezza con il pixel ratio); 0 finché non si sa. */
+    private var videoRatio = 0f
+    private var resizeMode = 0
     private lateinit var spinner: SpinnerView
     private lateinit var seekHud: SeekHud
     private var firstFrame = false
@@ -116,6 +119,7 @@ class PlayerActivity : Activity(), PlayerControls {
     private var skipTarget: it.ron1n.tvos.core.content.SkipSegment? = null
     private var skipSeg: it.ron1n.tvos.core.content.SkipSegment? = null
     private var skipShownAt = 0L
+    private var skipDone = false
     private var next: Pair<Int, Int>? = null          // prossimo episodio (stagione, episodio)
     private var nextStream: it.ron1n.tvos.core.content.AddonStream? = null
     private var nextCountdownAt = 0L
@@ -159,8 +163,10 @@ class PlayerActivity : Activity(), PlayerControls {
         val root = FrameLayout(this).apply { setBackgroundColor(Color.BLACK) }
         // Come in Nuvio: il video sta in un riquadro che ne rispetta le proporzioni (Adatta, Riempi, Ritaglia, Larghezza, Altezza).
         surface = SurfaceView(this)
-        videoFrame = androidx.media3.ui.AspectRatioFrameLayout(this).apply { resizeMode = devicePrefs.getInt("resize", androidx.media3.ui.AspectRatioFrameLayout.RESIZE_MODE_FIT) }
-        videoFrame.addView(surface, FrameLayout.LayoutParams(MATCH, MATCH))
+        videoFrame = FrameLayout(this)
+        resizeMode = devicePrefs.getInt("resizeMode", 0)
+        videoFrame.addView(surface, FrameLayout.LayoutParams(MATCH, MATCH, Gravity.CENTER))
+        videoFrame.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> applyResize() }
         root.addView(videoFrame, FrameLayout.LayoutParams(MATCH, MATCH, Gravity.CENTER))
         subtitles = SubtitleView(this).apply { setUserDefaultStyle(); setUserDefaultTextSize(); setBottomPaddingFraction(0.12f) }
         root.addView(subtitles, FrameLayout.LayoutParams(MATCH, MATCH))
@@ -257,23 +263,34 @@ class PlayerActivity : Activity(), PlayerControls {
         tick()
     }
 
-    /** Cambia le proporzioni del video come in Nuvio: Adatta → Riempi → Ritaglia → Larghezza → Altezza. */
-    override fun aspect() {
-        val m = androidx.media3.ui.AspectRatioFrameLayout.RESIZE_MODE_FIT
-        val next = when (videoFrame.resizeMode) {
-            androidx.media3.ui.AspectRatioFrameLayout.RESIZE_MODE_FIT -> androidx.media3.ui.AspectRatioFrameLayout.RESIZE_MODE_FILL
-            androidx.media3.ui.AspectRatioFrameLayout.RESIZE_MODE_FILL -> androidx.media3.ui.AspectRatioFrameLayout.RESIZE_MODE_ZOOM
-            androidx.media3.ui.AspectRatioFrameLayout.RESIZE_MODE_ZOOM -> androidx.media3.ui.AspectRatioFrameLayout.RESIZE_MODE_FIXED_WIDTH
-            androidx.media3.ui.AspectRatioFrameLayout.RESIZE_MODE_FIXED_WIDTH -> androidx.media3.ui.AspectRatioFrameLayout.RESIZE_MODE_FIXED_HEIGHT
-            else -> m
+    /**
+     * Disegna il video secondo la modalità, come in Nuvio: 0 Adatta, 1 Riempi (deforma), 2 Ritaglia (riempie tagliando),
+     * 3 Larghezza (adatta alla larghezza), 4 Altezza (adatta all'altezza). Si dimensiona la SurfaceView a mano.
+     */
+    private fun applyResize() {
+        val w = videoFrame.width; val h = videoFrame.height
+        if (w <= 0 || h <= 0 || videoRatio <= 0f) return
+        val (tw, th) = when (resizeMode) {
+            1 -> w to h
+            2 -> if (w.toFloat() / h > videoRatio) w to (w / videoRatio).toInt() else (h * videoRatio).toInt() to h
+            3 -> w to (w / videoRatio).toInt()
+            4 -> (h * videoRatio).toInt() to h
+            else -> if (w.toFloat() / h > videoRatio) (h * videoRatio).toInt() to h else w to (w / videoRatio).toInt()
         }
-        videoFrame.resizeMode = next
-        devicePrefs.edit().putInt("resize", next).apply()
-        val label = when (next) {
-            androidx.media3.ui.AspectRatioFrameLayout.RESIZE_MODE_FILL -> R.string.player_aspect_stretch
-            androidx.media3.ui.AspectRatioFrameLayout.RESIZE_MODE_ZOOM -> R.string.player_aspect_crop
-            androidx.media3.ui.AspectRatioFrameLayout.RESIZE_MODE_FIXED_WIDTH -> R.string.player_aspect_fit_width
-            androidx.media3.ui.AspectRatioFrameLayout.RESIZE_MODE_FIXED_HEIGHT -> R.string.player_aspect_fit_height
+        val lp = surface.layoutParams as FrameLayout.LayoutParams
+        if (lp.width != tw || lp.height != th) { lp.width = tw; lp.height = th; lp.gravity = Gravity.CENTER; surface.layoutParams = lp }
+    }
+
+    /** Cambia le proporzioni del video: Adatta → Riempi → Ritaglia → Larghezza → Altezza, e le ricorda. */
+    override fun aspect() {
+        resizeMode = (resizeMode + 1) % 5
+        devicePrefs.edit().putInt("resizeMode", resizeMode).apply()
+        applyResize()
+        val label = when (resizeMode) {
+            1 -> R.string.player_aspect_stretch
+            2 -> R.string.player_aspect_crop
+            3 -> R.string.player_aspect_fit_width
+            4 -> R.string.player_aspect_fit_height
             else -> R.string.player_aspect_fit
         }
         android.widget.Toast.makeText(this, label, android.widget.Toast.LENGTH_SHORT).show()
@@ -334,7 +351,7 @@ class PlayerActivity : Activity(), PlayerControls {
             override fun onCues(cueGroup: androidx.media3.common.text.CueGroup) = onEmbeddedCues(cueGroup.cues)
             override fun onTracksChanged(tracks: Tracks) = onTracks(tracks)
             override fun onVideoSizeChanged(size: androidx.media3.common.VideoSize) {
-                if (size.height > 0) videoFrame.setAspectRatio(size.width * size.pixelWidthHeightRatio / size.height)
+                if (size.height > 0) { videoRatio = size.width * size.pixelWidthHeightRatio / size.height; applyResize() }
             }
             override fun onRenderedFirstFrame() { firstFrame = true; loading.dismiss(); spinner.visibility = View.GONE }
             override fun onPlaybackStateChanged(state: Int) {
@@ -692,10 +709,12 @@ class PlayerActivity : Activity(), PlayerControls {
         // Salto automatico (Impostazioni → Player): entra nel tratto e salta da solo.
         if (seg != null && prefs.current.autoSkip && seg.kind != "post-credits") { p.seekTo((seg.end * 1000).toLong()); skipTarget = null; return }
         skipButton.setPillText(getString(if (seg?.isCredits == true || seg?.kind == "post-credits") R.string.player_skip_credits else R.string.player_skip))
-        if (seg !== skipSeg) { skipSeg = seg; skipShownAt = now }
-        val skipLeft = (now - skipShownAt).toFloat() / SKIP_MS
-        skipButton.progress = if (seg != null) skipLeft.coerceIn(0.02f, 1f) else 0f
-        skipButton.visibility = if (seg != null && skipLeft < 1f && nextCard.visibility != View.VISIBLE && !overlay.panelOpen) View.VISIBLE else View.GONE
+        // Il bordo si riempie in modo continuo in 8 secondi (animatore a 60 fps), poi il pulsante sparisce fino al prossimo tratto.
+        if (seg !== skipSeg) {
+            skipSeg = seg; skipShownAt = now; skipDone = false
+            if (seg != null) skipButton.fillProgress(SKIP_MS) { skipDone = true; skipButton.visibility = View.GONE } else skipButton.stopFill()
+        }
+        skipButton.visibility = if (seg != null && !skipDone && nextCard.visibility != View.VISIBLE && !overlay.panelOpen) View.VISIBLE else View.GONE
         // Prossimo episodio: negli ultimi 25 s o quando iniziano i titoli.
         val credits = segments.firstOrNull { it.isCredits }
         val nearEnd = dur - pos < 25_000 || (credits != null && posS >= credits.start)

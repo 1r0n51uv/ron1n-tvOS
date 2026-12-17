@@ -231,7 +231,7 @@ class HomeRowsAdapter(
         init { banner = this }
         private val frame = itemView as FadeFrame
         private val card = GlassFrame(c, 22f)
-        private val image = ImageView(c).apply { scaleType = ImageView.ScaleType.CENTER_CROP }
+        private val image = it.ron1n.tvos.ui.FadedImageView(c).apply { scaleType = ImageView.ScaleType.CENTER_CROP }
         private val kicker = c.label(c.getString(R.string.now_playing), 15f, bold = true, color = Palette.TEXT_DIM)
         private val title = c.label(sizeSp = 34f, bold = true)
         private val logo = ImageView(c).apply { scaleType = ImageView.ScaleType.FIT_START; adjustViewBounds = true; visibility = View.GONE }
@@ -265,7 +265,8 @@ class HomeRowsAdapter(
                 override fun getOutline(view: View, outline: android.graphics.Outline) =
                     outline.setRoundRect(0, 0, view.width, view.height, view.dp(radius).toFloat())
             }
-            card.addView(image, FrameLayout.LayoutParams(MATCH, MATCH))
+            // Come in Nuvio: l'immagine sta a destra e sfuma a sinistra e in basso, non riempie tutto lo schermo.
+            card.addView(image, FrameLayout.LayoutParams((c.resources.displayMetrics.widthPixels * 0.78f).toInt(), MATCH, Gravity.END))
             card.addView(View(c).apply {
                 background = GradientDrawable(
                     GradientDrawable.Orientation.LEFT_RIGHT, intArrayOf(0xE6000000.toInt(), 0x66000000, Color.TRANSPARENT),

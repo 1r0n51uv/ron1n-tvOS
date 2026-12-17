@@ -782,12 +782,28 @@ class HomeActivity : Activity(), HomeActions {
         if (title != null) {
             items += MenuItem(getString(R.string.menu_details), R.drawable.ic_info) { openTitle(title) }
             val fav = favorites.isFavorite(title)
+            // Visto / da vedere (per i film, come l'occhio di Nuvio).
+            val imdb = title.imdbId.ifEmpty { content.cachedDetail(title.type, title.id)?.imdbId.orEmpty() }
+            if (title.type == MediaType.MOVIE && imdb.isNotEmpty()) {
+                val seen = positions.isWatched(imdb)
+                items += MenuItem(getString(if (seen) R.string.detail_unwatched else R.string.detail_watched), R.drawable.ic_eye) {
+                    if (seen) positions.forget(imdb) else positions.markWatched(imdb, title.name, "MOVIE", title.id, backdrop = title.backdrop)
+                    loadContent(); showRows()
+                }
+            }
             items += MenuItem(getString(if (fav) R.string.detail_unfav else R.string.detail_fav), if (fav) R.drawable.ic_check else R.drawable.ic_add) {
                 favorites.toggle(title); loadContent(); showRows()
                 Toast.makeText(this, if (fav) R.string.detail_fav_removed else R.string.detail_fav_added, Toast.LENGTH_SHORT).show()
             }
         }
         if (entry != null) {
+            if (entry.tmdbId > 0) items += MenuItem(getString(R.string.menu_details), R.drawable.ic_info) {
+                startActivity(Intent(this, DetailActivity::class.java).putExtra(DetailActivity.EXTRA_TYPE, entry.type).putExtra(DetailActivity.EXTRA_ID, entry.tmdbId))
+            }
+            items += MenuItem(getString(R.string.cw_start_over), R.drawable.ic_swap) { positions.forget(entry.key); openContinue(entry.copy(positionMs = 0)) }
+            items += MenuItem(getString(R.string.detail_watched), R.drawable.ic_eye) {
+                positions.markWatched(entry.key, entry.title, entry.type, entry.tmdbId, entry.show, entry.season, entry.episode, entry.backdrop); loadContent(); showRows()
+            }
             items += MenuItem(getString(R.string.menu_remove_continue), R.drawable.ic_eye) { positions.forget(entry.key); nextCache.remove(entry.key); loadContent(); showRows() }
         }
         if (app != null) {

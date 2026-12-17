@@ -45,6 +45,25 @@ open class GlassButton(context: Context, radiusDp: Float) : GlassFrame(context, 
     var progress = 0f
         set(v) { field = v; invalidate() }
     private val bar = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0xFFFFFFFF.toInt() }
+    private var fill: ValueAnimator? = null
+
+    /** Riempie la barra del bordo in [ms] in modo continuo (60 fps), poi chiama [onDone]. */
+    fun fillProgress(ms: Long, onDone: () -> Unit = {}) {
+        fill?.cancel()
+        fill = ValueAnimator.ofFloat(0.02f, 1f).apply {
+            duration = ms
+            interpolator = android.view.animation.LinearInterpolator()
+            addUpdateListener { progress = it.animatedValue as Float }
+            addListener(object : android.animation.AnimatorListenerAdapter() {
+                var cancelled = false
+                override fun onAnimationCancel(a: android.animation.Animator) { cancelled = true }
+                override fun onAnimationEnd(a: android.animation.Animator) { if (!cancelled) onDone() }
+            })
+            start()
+        }
+    }
+
+    fun stopFill() { fill?.cancel(); fill = null; progress = 0f }
 
     override fun dispatchDraw(canvas: Canvas) {
         super.dispatchDraw(canvas)
