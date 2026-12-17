@@ -405,7 +405,8 @@ class HomeActivity : Activity(), HomeActions {
 
     /** In sospeso (oltre 2 minuti, sotto il 90%) e, per le serie finite, il prossimo episodio (ADR 0024). */
     private fun continueList(): List<WatchEntry> {
-        val all = positions.all()
+        // Quelli tolti a mano restano fuori finché non si guardano di nuovo (le voci importate da Nuvio hanno il loro vecchio orario).
+        val all = positions.all().filterNot { positions.isDismissed(it) }
         val pending = all.filter { PlaybackPositions.resumable(it) }
         val nexts = all.filter { it.fraction >= 0.9f && it.isEpisode }.distinctBy { it.show }.mapNotNull { nextCache[it.key] }
         return (pending + nexts).sortedByDescending { it.savedAt }.distinctBy { it.show.ifEmpty { it.key } }.take(12)
@@ -415,7 +416,7 @@ class HomeActivity : Activity(), HomeActions {
     private suspend fun resolveNexts() {
         positions.all().filter { it.fraction >= 0.9f && it.isEpisode && it.key !in nextCache && it.tmdbId > 0 }.take(4).forEach { e ->
             val seasons = runCatching { content.detail(MediaType.SERIES, e.tmdbId).seasons }.getOrDefault(emptyList())
-            val n = NextEpisode.after(e.season, e.episode, seasons)
+            val n = content.nextEpisode(e.tmdbId, e.season, e.episode, seasons)
             nextCache[e.key] = n?.let { (s, ep) ->
                 val imdb = e.key.substringBefore(':')
                 e.copy(key = "$imdb:$s:$ep", title = "${e.show} · S${s}E$ep", season = s, episode = ep, positionMs = 0, durationMs = 0, url = "")
@@ -850,7 +851,7 @@ class HomeActivity : Activity(), HomeActions {
             items += MenuItem(getString(R.string.detail_watched), R.drawable.ic_eye) {
                 positions.markWatched(entry.key, entry.title, entry.type, entry.tmdbId, entry.show, entry.season, entry.episode, entry.backdrop); loadContent(); showRows()
             }
-            items += MenuItem(getString(R.string.menu_remove_continue), R.drawable.ic_eye) { positions.forget(entry.key); nextCache.remove(entry.key); loadContent(); showRows() }
+            items += MenuItem(getString(R.string.menu_remove_continue), R.drawable.ic_eye) { positions.dismiss(entry); if (PlaybackPositions.resumable(entry)) nuvio.deleteProgress(entry); positions.forget(entry.key); nextCache.remove(entry.key); loadContent(); showRows() }
         }
         if (app != null) {
             items += MenuItem(getString(R.string.menu_app_left), R.drawable.ic_chevron_left) { appsRepo.moveInDock(app.packageName, -1) }

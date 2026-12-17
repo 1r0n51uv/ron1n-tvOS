@@ -118,7 +118,13 @@ class DetailActivity : Activity() {
             runCatching {
                 // Dai consigli di un addon arriva solo l'id IMDb: si abbina prima a TMDB.
                 if (id == 0 && imdb.isNotEmpty()) id = content.tmdb.findByImdb(imdb, type)?.id ?: error("titolo non trovato su TMDB")
-                content.detail(type, id)
+                content.detail(type, id).also { d ->
+                    // Il «prossimo episodio» si calcola sugli episodi veri (vedi ContentRepository.nextEpisode).
+                    if (type == MediaType.SERIES && d.imdbId.isNotEmpty()) {
+                        val last = positions.all().filter { it.key.startsWith(d.imdbId + ":") && it.season > 0 }.maxByOrNull { it.savedAt }
+                        if (last != null && last.durationMs > 0 && last.fraction >= 0.9f) resolvedNext = last.key to content.nextEpisode(id, last.season, last.episode, d.seasons)
+                    }
+                }
             }
                 .onSuccess(::show)
                 .onFailure { log.w(TAG, "dettaglio $type $id: ${it.message}"); skeleton.visibility = View.GONE; status.visibility = View.VISIBLE; status.text = getString(R.string.detail_error) }
@@ -378,6 +384,8 @@ class DetailActivity : Activity() {
         frame.layoutParams = LinearLayout.LayoutParams(dp(96), dp(144))
         return frame
     }
+    /** (chiave dell'ultimo episodio finito, prossimo episodio calcolato sugli episodi veri). */
+    private var resolvedNext: Pair<String, Pair<Int, Int>?>? = null
     private val seasonPills = HashMap<Int, View>()
     private var ratingsBox: LinearLayout? = null
     private var ratingsTitle: View? = null
@@ -388,7 +396,8 @@ class DetailActivity : Activity() {
         val last = positions.all().filter { it.key.startsWith(d.imdbId + ":") && it.season > 0 }.maxByOrNull { it.savedAt }
             ?: return Triple(d.seasons.firstOrNull()?.number ?: 1, 1, false)
         if (last.durationMs > 0 && last.fraction < 0.9f) return Triple(last.season, last.episode, true)
-        val next = it.ron1n.tvos.core.content.NextEpisode.after(last.season, last.episode, d.seasons) ?: return Triple(last.season, last.episode, false)
+        val next = (if (resolvedNext?.first == last.key) resolvedNext?.second else it.ron1n.tvos.core.content.NextEpisode.after(last.season, last.episode, d.seasons))
+            ?: return Triple(last.season, last.episode, false)
         return Triple(next.first, next.second, false)
     }
 

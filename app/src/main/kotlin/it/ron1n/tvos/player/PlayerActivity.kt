@@ -493,7 +493,7 @@ class PlayerActivity : Activity(), PlayerControls {
         val s = season; val e = episode
         if (mediaType == it.ron1n.tvos.core.content.MediaType.SERIES && tmdb > 0 && s != null && e != null) scope.launch {
             val seasons = runCatching { content.detail(mediaType, tmdb).seasons }.getOrDefault(emptyList())
-            next = it.ron1n.tvos.core.content.NextEpisode.after(s, e, seasons)
+            next = content.nextEpisode(tmdb, s, e, seasons)
             log.i(TAG, "prossimo: $next")
             // Si cerca la fonte del prossimo solo negli ultimi minuti: farlo subito raddoppiava le richieste ai plugin (e scattava il 429).
             while (isActive && player?.let { it.duration <= 0 || it.duration - it.currentPosition > 6 * 60_000 } != false) delay(5_000)

@@ -188,6 +188,15 @@ class NuvioLink(
         }
     }
 
+    /** Toglie anche da Nuvio un progresso in sospeso rimosso da «Continua a guardare» (solo quella voce, mai i «visti»). */
+    fun deleteProgress(e: it.ron1n.tvos.player.WatchEntry) {
+        if (!linked || !e.key.startsWith("tt")) return
+        scope.launch {
+            runCatching { account.deleteWatchProgress(token() ?: return@launch, listOf(progressKey(e)), clientId, profile) }
+                .onFailure { log.w(TAG, "progresso non rimosso: ${it.message}") }
+        }
+    }
+
     /** Porta qui i progressi di Nuvio che mancano o sono più recenti; i titoli si abbinano a TMDB (al più [MAX_PROGRESS] per volta). */
     private suspend fun importProgress(token: String): Int {
         val all = account.watchProgress(token, profile, limit = 1000)

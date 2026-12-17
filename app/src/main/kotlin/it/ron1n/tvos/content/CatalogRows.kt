@@ -18,9 +18,13 @@ data class CatalogRef(val addonBase: String, val addonName: String, val type: St
 class CatalogRows(context: Context, private val addons: AddonRepository) {
     private val prefs = context.getSharedPreferences("catalogi_home", Context.MODE_PRIVATE)
 
+    /** I cataloghi dei consigli (Recommendr: «Per te» e le righe tematiche) vengono prima degli altri: sono quelli che la home mostrava già. */
     fun available(): List<CatalogRef> = addons.installed().flatMap { m ->
         m.catalogs.filter { !it.needsExtra && it.id.isNotEmpty() }.map { CatalogRef(m.baseUrl, m.name, it.type, it.id, it.name) }
-    }.distinctBy { it.key }
+    }.distinctBy { it.key }.let { all ->
+        val recs = all.filter { it.type == "recommendr" }
+        recs.sortedBy { if (it.id == "for-you") 0 else 1 } + all.filter { it.type != "recommendr" }
+    }
 
     /** Tutti i cataloghi disponibili nell'ordine scelto (i nuovi in fondo, nell'ordine degli addon). */
     fun ordered(): List<CatalogRef> {

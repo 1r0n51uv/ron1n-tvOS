@@ -122,6 +122,16 @@ class NuvioAccount(private val http: OkHttpClient, private val json: Json, baseU
         }, token)
     }
 
+    /** Toglie dei progressi dall'account (come «Rimuovi» da «Continua a guardare» in Nuvio); le chiavi sono quelle di Nuvio (`ttXXX` o `ttXXX_s1e2`). */
+    suspend fun deleteWatchProgress(token: String, keys: List<String>, originClientId: String, profile: Int = 1) {
+        if (keys.isEmpty()) return
+        call("/rest/v1/rpc/sync_delete_watch_progress", buildJsonObject {
+            put("p_keys", JsonArray(keys.map { JsonPrimitive(it) }))
+            put("p_profile_id", profile)
+            put("p_origin_client_id", originClientId)
+        }, token)
+    }
+
     private suspend fun call(path: String, body: JsonObject, token: String? = null): String = send(path, token) { post(body.toString().toRequestBody(JSON)) }
     private suspend fun get(path: String, token: String): String = send(path, token) { get() }
 
