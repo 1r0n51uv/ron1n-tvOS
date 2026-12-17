@@ -451,8 +451,9 @@ class HomeRowsAdapter(
                 val t = title ?: return
                 val useWide = wide && t.backdrop.isNotEmpty()
                 image.load(if (useWide) t.backdrop else t.poster) { crossfade(true) }
-                name.visibility = if (useWide) View.VISIBLE else View.GONE
-                shade.visibility = name.visibility
+                // Estesa non si ripete il nome: l'hero sopra lo mostra già.
+                name.visibility = View.GONE
+                shade.visibility = View.GONE
             }
 
             fun bind(t: Title) {
@@ -775,7 +776,10 @@ class HomeRowsAdapter(
                 if (e.durationMs > 0 && e.positionMs > 0) card.addView(View(c).apply {
                     background = GradientDrawable().apply { setColor(0xFFFFFFFF.toInt()) }
                 }, FrameLayout.LayoutParams((c.dp(CONTINUE_W) * e.fraction).toInt().coerceAtLeast(c.dp(6)), c.dp(4), Gravity.BOTTOM))
-                card.cardFocus { actions.onHero(HeroInfo(e.title, if (e.positionMs > 0) c.getString(R.string.minutes_left, e.minutesLeft) else c.getString(R.string.next_episode), "", e.backdrop)) }
+                card.cardFocus {
+                    val t = if (e.tmdbId > 0) Title(e.tmdbId, if (e.type == "SERIES") MediaType.SERIES else MediaType.MOVIE, e.show.ifEmpty { e.title }, backdrop = e.backdrop) else null
+                    actions.onHero(HeroInfo(e.title, if (e.positionMs > 0) c.getString(R.string.minutes_left, e.minutesLeft) else c.getString(R.string.next_episode), "", e.backdrop, title = t))
+                }
                 card.contentDescription = e.title
                 card.setOnClickListener { actions.openContinue(e) }
                 card.rowLongPress(entry = e)

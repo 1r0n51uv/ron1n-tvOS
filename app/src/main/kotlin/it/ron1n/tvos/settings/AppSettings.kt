@@ -107,6 +107,10 @@ data class Settings(
     val addonsOff: Set<String> = emptySet(),
     /** Interruttore generale dei plugin. */
     val pluginsOn: Boolean = true,
+    /** Margine di sicurezza: molte TV tagliano i bordi (overscan), l'interfaccia si rimpicciolisce a questa percentuale. */
+    val safeScale: Int = 92,
+    /** Campionati attivi nel widget sport (codici ESPN); vuoto = tutti. */
+    val leagues: Set<String> = emptySet(),
     /** La configurazione guidata è stata completata (o saltata). */
     val wizardDone: Boolean = false,
 )

@@ -113,6 +113,8 @@ class PlayerActivity : Activity(), PlayerControls {
     private lateinit var nextText: TextView
     private var segments: List<it.ron1n.tvos.core.content.SkipSegment> = emptyList()
     private var skipTarget: it.ron1n.tvos.core.content.SkipSegment? = null
+    private var skipSeg: it.ron1n.tvos.core.content.SkipSegment? = null
+    private var skipShownAt = 0L
     private var next: Pair<Int, Int>? = null          // prossimo episodio (stagione, episodio)
     private var nextStream: it.ron1n.tvos.core.content.AddonStream? = null
     private var nextCountdownAt = 0L
@@ -177,7 +179,8 @@ class PlayerActivity : Activity(), PlayerControls {
         val above = (dm.heightPixels * 60 / 1080f).toInt() + dp(150)
         // «Salta»: compare sopra i comandi quando si è dentro un'intro o nei titoli; OK lo preme.
         skipButton = playerPill(getString(R.string.player_skip)) { skipTarget?.let { player?.seekTo((it.end * 1000).toLong()) } }.apply { visibility = View.GONE; isFocusable = false }
-        root.addView(skipButton, FrameLayout.LayoutParams(WRAP, dp(48), Gravity.BOTTOM or Gravity.END).apply { setMargins(0, 0, sideX, above) })
+        // A sinistra, come in Nuvio: il bordo in basso si riempie in pochi secondi, poi il pulsante sparisce.
+        root.addView(skipButton, FrameLayout.LayoutParams(WRAP, dp(48), Gravity.BOTTOM or Gravity.START).apply { setMargins(sideX, 0, 0, above) })
         // Scheda del prossimo episodio, in vetro: parte da sola dopo 10 s, Indietro annulla.
         nextText = label("", 18f, bold = true)
         nextCard = GlassFrameCard(this).apply {
@@ -642,11 +645,11 @@ class PlayerActivity : Activity(), PlayerControls {
         val now = System.currentTimeMillis()
         val idle = now - lastKeyAt > HIDE_MS
         if (live) {
-            if ((overlay.visible || overlay.panelOpen) && now - lastGrab > 800) grabBackdrop()
+            if ((overlay.visible || overlay.panelOpen) && now - lastGrab > 3000) grabBackdrop()
             if (overlay.visible && idle && now > hideAt) overlay.hide()
             return
         }
-        if ((overlay.visible || overlay.panelOpen || overlay.pauseShown) && now - lastGrab > 800) grabBackdrop()
+        if ((overlay.visible || overlay.panelOpen || overlay.pauseShown) && now - lastGrab > 3000) grabBackdrop()
         val dur = p.duration.takeIf { it > 0 } ?: return
         val pos = p.currentPosition
         overlay.update(pos, dur, p.bufferedPosition, p.playWhenReady)
@@ -657,7 +660,10 @@ class PlayerActivity : Activity(), PlayerControls {
         // Salto automatico (Impostazioni → Player): entra nel tratto e salta da solo.
         if (seg != null && prefs.current.autoSkip && seg.kind != "post-credits") { p.seekTo((seg.end * 1000).toLong()); skipTarget = null; return }
         skipButton.setPillText(getString(if (seg?.isCredits == true || seg?.kind == "post-credits") R.string.player_skip_credits else R.string.player_skip))
-        skipButton.visibility = if (seg != null && nextCard.visibility != View.VISIBLE && !overlay.panelOpen) View.VISIBLE else View.GONE
+        if (seg !== skipSeg) { skipSeg = seg; skipShownAt = now }
+        val skipLeft = (now - skipShownAt).toFloat() / SKIP_MS
+        skipButton.progress = if (seg != null) skipLeft.coerceIn(0.02f, 1f) else 0f
+        skipButton.visibility = if (seg != null && skipLeft < 1f && nextCard.visibility != View.VISIBLE && !overlay.panelOpen) View.VISIBLE else View.GONE
         // Prossimo episodio: negli ultimi 25 s o quando iniziano i titoli.
         val credits = segments.firstOrNull { it.isCredits }
         val nearEnd = dur - pos < 25_000 || (credits != null && posS >= credits.start)
@@ -796,6 +802,7 @@ class PlayerActivity : Activity(), PlayerControls {
         const val EXTRA_AUDIO_DELAY = "audioDelay"
         const val EXTRA_AUDIO_DELAY_LANG = "audioDelayLang"
         private const val HIDE_MS = 5_000L
+        private const val SKIP_MS = 8_000L
         private const val PAUSE_INFO_MS = 6_000L
         private const val TAG = "Player"
     }

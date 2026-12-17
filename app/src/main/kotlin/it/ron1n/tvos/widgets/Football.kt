@@ -68,12 +68,30 @@ class FootballRepository(
     suspend fun refresh(force: Boolean = false): Boolean = withContext(Dispatchers.IO) {
         cache.refreshIfOlder(if (force) 0 else refreshEveryMs()) {
             val all = coroutineScope {
-                LEAGUES.map { code ->
+                activeLeagues().map { code ->
                     async { runCatching { parseScoreboard(json.parseToJsonElement(get(scoreboardUrl(code))), code) }.getOrNull() }
                 }.awaitAll()
             }
             if (all.all { it == null }) throw IOException("nessuna competizione raggiungibile")
             all.filterNotNull().flatten().distinctBy { it.id }
+        }
+    }
+
+    /** I campionati accesi nelle impostazioni (vuoto = tutti). */
+    fun activeLeagues(): List<String> = settings.current.leagues.let { on -> if (on.isEmpty()) LEAGUES else LEAGUES.filter { it in on } }
+
+    /** Le squadre dei campionati accesi (da ESPN), per sceglierle come preferite. */
+    suspend fun teams(): List<String> = withContext(Dispatchers.IO) {
+        coroutineScope {
+            activeLeagues().map { code ->
+                async {
+                    runCatching {
+                        (json.parseToJsonElement(get("https://site.api.espn.com/apis/site/v2/sports/soccer/$code/teams?limit=100")).jsonObject["sports"] as? JsonArray)
+                            ?.firstOrNull()?.jsonObject?.get("leagues").let { it as? JsonArray }?.firstOrNull()?.jsonObject?.get("teams").let { it as? JsonArray }
+                            ?.mapNotNull { (it.jsonObject["team"] as? JsonObject)?.let { t -> t.str("shortDisplayName").ifEmpty { t.str("displayName") } }?.ifEmpty { null } }.orEmpty()
+                    }.getOrDefault(emptyList())
+                }
+            }.awaitAll().flatten().distinct().sorted()
         }
     }
 
@@ -95,6 +113,7 @@ class FootballRepository(
         const val IDLE_MS = HOUR
 
         /** Competizioni europee seguite, Serie A per prima. */
+        val LEAGUE_NAMES = mapOf("ita.1" to "Serie A", "ita.coppa_italia" to "Coppa Italia", "uefa.champions" to "Champions League", "uefa.europa" to "Europa League", "uefa.europa.conf" to "Conference League", "eng.1" to "Premier League", "esp.1" to "LaLiga", "ger.1" to "Bundesliga", "fra.1" to "Ligue 1")
         val LEAGUES = listOf(
             "ita.1", "ita.coppa_italia", "uefa.champions", "uefa.europa", "uefa.europa.conf",
             "eng.1", "esp.1", "ger.1", "fra.1",

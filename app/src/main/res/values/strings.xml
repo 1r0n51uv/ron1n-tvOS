@@ -359,4 +359,8 @@
     <string name="set_home_row">Home row</string>
     <string name="show_row">Show row</string>
     <string name="sources_reload">Reload sources</string>
+    <string name="set_safe_scale">Safe margin (cropped edges)</string>
+    <string name="safe_scale_hint">Applies on the next screen</string>
+    <string name="set_leagues">Leagues</string>
+    <string name="set_teams_type">Type</string>
 </resources>

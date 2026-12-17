@@ -70,7 +70,7 @@ class ScreensaverActivity : Activity() {
         name = label(sizeSp = 44f, bold = true).apply { gravity = Gravity.CENTER; maxLines = 2 }
         genres = label(sizeSp = 17f, color = 0xD9F2F4F8.toInt()).apply { gravity = Gravity.START; setSingleLine() }
         meta = it.ron1n.tvos.ui.MetaRow(this)
-        overview = label(sizeSp = 16f).apply { maxLines = 3; ellipsize = android.text.TextUtils.TruncateAt.END; setLineSpacing(0f, 1.15f) }
+        overview = label(sizeSp = 15f).apply { setLineSpacing(0f, 1.15f) }
         info = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.START
@@ -79,7 +79,7 @@ class ScreensaverActivity : Activity() {
             addView(name, LinearLayout.LayoutParams(dp(700), WRAP))
             addView(meta, LinearLayout.LayoutParams(dp(900), WRAP).apply { topMargin = dp(12) })
             addView(genres, LinearLayout.LayoutParams(WRAP, WRAP).apply { topMargin = dp(8) })
-            addView(overview, LinearLayout.LayoutParams(dp(720), WRAP).apply { topMargin = dp(10) })
+            addView(overview, LinearLayout.LayoutParams(dp(860), WRAP).apply { topMargin = dp(10) })
         }
         root.addView(info, FrameLayout.LayoutParams(WRAP, WRAP, Gravity.BOTTOM or Gravity.START).apply { setMargins(dp(72), 0, dp(72), dp(64)) })
         setContentView(root)

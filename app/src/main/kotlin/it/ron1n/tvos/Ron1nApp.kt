@@ -34,6 +34,22 @@ class Ron1nApp : Application() {
             modules(allModules)
         }
         it.ron1n.tvos.ui.Fonts.use(this, get<it.ron1n.tvos.settings.AppSettings>().current.font)
+        // Overscan: su molte TV i bordi sono tagliati; tutte le schermate (tranne video e salvaschermo) si rimpiccioliscono un poco, con bordo nero.
+        registerActivityLifecycleCallbacks(object : android.app.Application.ActivityLifecycleCallbacks {
+            override fun onActivityStarted(a: android.app.Activity) {
+                if (a is it.ron1n.tvos.player.PlayerActivity || a is it.ron1n.tvos.screensaver.ScreensaverActivity) return
+                val k = get<it.ron1n.tvos.settings.AppSettings>().current.safeScale / 100f
+                val v = a.window.decorView
+                v.scaleX = k; v.scaleY = k
+                a.window.setBackgroundDrawable(android.graphics.drawable.ColorDrawable(0xFF000000.toInt()))
+            }
+            override fun onActivityCreated(a: android.app.Activity, b: android.os.Bundle?) {}
+            override fun onActivityResumed(a: android.app.Activity) {}
+            override fun onActivityPaused(a: android.app.Activity) {}
+            override fun onActivityStopped(a: android.app.Activity) {}
+            override fun onActivitySaveInstanceState(a: android.app.Activity, b: android.os.Bundle) {}
+            override fun onActivityDestroyed(a: android.app.Activity) {}
+        })
         get<it.ron1n.tvos.plugins.PluginManager>().enabled = get<it.ron1n.tvos.settings.AppSettings>().current.pluginsOn
         val log = get<RotatingLog>()
         val profile = get<DeviceProfile>()

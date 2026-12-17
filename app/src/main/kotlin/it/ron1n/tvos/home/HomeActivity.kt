@@ -347,6 +347,7 @@ class HomeActivity : Activity(), HomeActions {
         }
         if (old != null && old.wallpaper != s.wallpaper) scope.launch { wallpapers.refresh(); loadWallpaper() }
         if (old != null && old.weatherPlace != s.weatherPlace) scope.launch { weather.refresh(force = true) }
+        if (old != null && old.leagues != s.leagues) scope.launch { runCatching { football.refresh(force = true) } }
         if (old != null && old.footballTeams != s.footballTeams) {
             state.matches = football.pick(football.cache.state.value?.data.orEmpty(), MATCHES)
             adapter.refresh(RowType.WIDGETS)
@@ -656,8 +657,10 @@ class HomeActivity : Activity(), HomeActions {
         if (pool.isEmpty()) return
         scope.launch {
             // Logo, voti e trama servono al salvaschermo come nel dettaglio: si completano quelli che mancano (con un limite di tempo).
-            kotlinx.coroutines.withTimeoutOrNull(8_000) {
-                pool.filter { content.cachedDetail(it.type, it.id) == null }.take(12).forEach { t -> runCatching { content.detail(t.type, t.id).also { d -> cinemeta.imdbRating(t.type, d.imdbId) } } }
+            kotlinx.coroutines.withTimeoutOrNull(12_000) {
+                kotlinx.coroutines.coroutineScope {
+                    pool.filter { content.cachedDetail(it.type, it.id) == null }.map { t -> launch { runCatching { content.detail(t.type, t.id).also { d -> cinemeta.imdbRating(t.type, d.imdbId) } } } }.forEach { it.join() }
+                }
             }
             if (!foreground || isFinishing) return@launch
             it.ron1n.tvos.screensaver.ScreensaverSession.slides = pool.map { t ->
