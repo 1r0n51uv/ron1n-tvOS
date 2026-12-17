@@ -56,6 +56,7 @@ class CalendarActivity : Activity() {
     private var monthMode = false
     private var month = Calendar.getInstance().apply { set(Calendar.DAY_OF_MONTH, 1) }
     private var items: List<CalendarItem> = emptyList()
+    private var focusTarget: View? = null
     private val key = SimpleDateFormat("yyyy-MM-dd", Locale.US)
 
     override fun attachBaseContext(newBase: Context) = super.attachBaseContext(AppLocale.wrap(newBase))
@@ -74,10 +75,10 @@ class CalendarActivity : Activity() {
         val header = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; clipChildren = false; clipToPadding = false; setPadding(0, dp(6), 0, dp(6)) }
         header.addView(label(getString(R.string.nav_calendar), 30f, bold = true), LinearLayout.LayoutParams(0, WRAP, 1f))
         monthBar = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; clipChildren = false }
-        monthBar.addView(glassRound(R.drawable.ic_swap, getString(R.string.cal_prev), 42) { shift(-1) }.also { (it.layoutParams as? LinearLayout.LayoutParams)?.rightMargin = dp(8) })
+        monthBar.addView(glassRound(R.drawable.ic_chevron_left, getString(R.string.cal_prev), 42) { shift(-1) }.also { (it.layoutParams as? LinearLayout.LayoutParams)?.rightMargin = dp(8) })
         monthLabel = label("", 19f, bold = true).apply { gravity = Gravity.CENTER; minWidth = dp(190) }
         monthBar.addView(monthLabel)
-        monthBar.addView(glassRound(R.drawable.ic_swap, getString(R.string.cal_next), 42) { shift(1) }.also { (it.layoutParams as? LinearLayout.LayoutParams)?.leftMargin = dp(8) })
+        monthBar.addView(glassRound(R.drawable.ic_chevron_right, getString(R.string.cal_next), 42) { shift(1) }.also { (it.layoutParams as? LinearLayout.LayoutParams)?.leftMargin = dp(8) })
         header.addView(monthBar, LinearLayout.LayoutParams(WRAP, WRAP).apply { rightMargin = dp(24) })
         header.addView(glassPill(getString(R.string.cal_list), heightDp = 44) { setMode(false) }.also { (it.layoutParams as? LinearLayout.LayoutParams)?.rightMargin = dp(10) })
         header.addView(glassPill(getString(R.string.cal_month), heightDp = 44) { setMode(true) })
@@ -100,9 +101,9 @@ class CalendarActivity : Activity() {
 
     private fun render(focusFirst: Boolean) {
         monthBar.visibility = if (monthMode) View.VISIBLE else View.GONE
-        content.removeAllViews()
+        content.removeAllViews(); focusTarget = null
         if (monthMode) renderMonth() else renderList()
-        if (focusFirst) content.post { firstFocusable(content)?.requestFocus() }
+        if (focusFirst) content.post { (focusTarget ?: firstFocusable(content))?.requestFocus() }
     }
 
     private fun firstFocusable(v: View): View? {
@@ -184,13 +185,12 @@ class CalendarActivity : Activity() {
         val days = first.getActualMaximum(Calendar.DAY_OF_MONTH)
         val todayKey = key.format(Calendar.getInstance().time)
         val byDay = items.groupBy { it.date }
-        var firstWithItems: View? = null
         repeat(lead) { grid.addView(View(this), GridLayout.LayoutParams().apply { width = cellW; height = cellH }) }
         for (d in 1..days) {
             val date = key.format((month.clone() as Calendar).apply { set(Calendar.DAY_OF_MONTH, d) }.time)
             val list = byDay[date].orEmpty()
             val cell = dayCell(d, date == todayKey, list)
-            if (list.isNotEmpty() && firstWithItems == null && date >= todayKey) firstWithItems = cell
+            if (date == todayKey || (focusTarget == null && d == 1)) focusTarget = cell
             grid.addView(cell, GridLayout.LayoutParams().apply { width = cellW; height = cellH; setMargins(dp(3), dp(3), dp(3), dp(3)) })
         }
         col.addView(grid)
