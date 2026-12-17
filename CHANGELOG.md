@@ -2,6 +2,12 @@
 
 Una sezione per versione, la più nuova in alto (ADR 0011).
 
+## [0.10.0] - 2026-12-17
+
+Account Nuvio (ADR 0033).
+
+- Impostazioni → Contenuti → Account Nuvio: si collega l'account con un codice da `nuvio.tv/link` (come l'app Nuvio) e da lì addon, repository di plugin e libreria arrivano da soli, senza configurarli due volte. Sincronizza all'apertura della home (al più ogni ora) o a richiesta; sola lettura.
+
 ## [0.9.0] - 2026-12-17
 
 Ridisegno: grafica Apple con Liquid Glass, contenuti e player come Nuvio (ADR 0032).

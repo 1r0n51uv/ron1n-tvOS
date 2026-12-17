@@ -20,6 +20,11 @@ val tmdbKey: String = System.getenv("TMDB_API_KEY")
     ?: Properties().also { p -> rootProject.file("local.properties").takeIf { it.exists() }?.inputStream()?.use { p.load(it) } }
         .getProperty("TMDB_API_KEY", "")
 
+/** Un valore di configurazione: variabile d'ambiente (CI) oppure local.properties; mai in git. */
+fun config(name: String, vararg alt: String): String =
+    System.getenv(name) ?: Properties().also { p -> rootProject.file("local.properties").takeIf { it.exists() }?.inputStream()?.use { p.load(it) } }
+        .let { p -> (listOf(name) + alt).firstNotNullOfOrNull { p.getProperty(it) } ?: "" }
+
 android {
     namespace = "it.ron1n.tvos"
     compileSdk = 36
@@ -36,6 +41,9 @@ android {
         // Chiave TMDB (ADR 0016): da local.properties o dalla variabile TMDB_API_KEY (CI); mai in git.
         buildConfigField("String", "TMDB_API_KEY", "\"$tmdbKey\"")
         buildConfigField("String", "INTRODB_API_URL", "\"$introDbUrl\"")
+        // Account Nuvio (ADR 0033): backend pubblico di Nuvio. Senza questi valori il collegamento non compare.
+        buildConfigField("String", "NUVIO_SUPABASE_URL", "\"${config("NUVIO_SUPABASE_URL", "SUPABASE_URL")}\"")
+        buildConfigField("String", "NUVIO_SUPABASE_ANON_KEY", "\"${config("NUVIO_SUPABASE_ANON_KEY", "SUPABASE_ANON_KEY")}\"")
     }
 
     // Una sola chiave per sempre (ADR 0011): file e password arrivano da variabili d'ambiente.

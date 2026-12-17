@@ -12,6 +12,8 @@ import it.ron1n.tvos.content.SourcesRepository
 import it.ron1n.tvos.content.UpcomingRepository
 import it.ron1n.tvos.core.content.AniSkipClient
 import it.ron1n.tvos.core.content.Cinemeta
+import it.ron1n.tvos.core.nuvio.NuvioAccount
+import it.ron1n.tvos.nuvio.NuvioLink
 import it.ron1n.tvos.core.content.IntroDbClient
 import it.ron1n.tvos.core.content.StremioAddonClient
 import it.ron1n.tvos.core.content.TmdbClient
@@ -43,6 +45,9 @@ val appModule = module {
     single { IntroDbClient(get(), get(), BuildConfig.INTRODB_API_URL) }
     single { AniSkipClient(get(), get(), BuildConfig.TMDB_API_KEY) }
     single { Cinemeta(get(), get()) }
+    // Account Nuvio (ADR 0033): indirizzo e chiave pubblica del backend, da local.properties o dai secret della CI.
+    single { NuvioAccount(get(), get(), BuildConfig.NUVIO_SUPABASE_URL, BuildConfig.NUVIO_SUPABASE_ANON_KEY) }
+    single { NuvioLink(androidContext(), get(), get(), get(), get(), get(), get(), get()) }
     single { AddonRepository(androidContext(), get(), get(), get(), get()) }
     single { XtreamClient(get(), get(), java.io.File(androidContext().filesDir, "iptv")) }
     single { EpgStore(androidContext()) }

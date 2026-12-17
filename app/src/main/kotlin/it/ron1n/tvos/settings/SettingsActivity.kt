@@ -75,6 +75,7 @@ class SettingsActivity : Activity() {
     private val pluginMgr: PluginManager by inject()
     private val iptvRepo: it.ron1n.tvos.iptv.IptvRepository by inject()
     private val sync: SyncRepository by inject()
+    private val nuvio: it.ron1n.tvos.nuvio.NuvioLink by inject()
     private val appLog: it.ron1n.tvos.core.log.RotatingLog by inject()
     private val scope = MainScope()
     private lateinit var content: LinearLayout
@@ -341,8 +342,76 @@ class SettingsActivity : Activity() {
         }
     }
 
+    // ------------------------------------------------------------------ account Nuvio (ADR 0033)
+
+    private var nuvioJob: kotlinx.coroutines.Job? = null
+
+    private fun nuvioRows() {
+        val state = if (!nuvio.linked) getString(R.string.nuvio_not_linked) else if (nuvio.lastSyncMs == 0L) getString(R.string.nuvio_linked)
+            else getString(R.string.nuvio_synced_at, android.text.format.DateFormat.format("d MMM HH:mm", nuvio.lastSyncMs))
+        item("nuvio", R.string.set_nuvio, state) {
+            if (!nuvio.linked) nuvioLogin()
+            else AlertDialog.Builder(this).setTitle(R.string.set_nuvio)
+                .setItems(arrayOf(getString(R.string.nuvio_sync_now), getString(R.string.nuvio_logout))) { _, which ->
+                    if (which == 0) nuvioSync() else { nuvio.logout(); render() }
+                }.show()
+        }
+    }
+
+    private fun nuvioSync() {
+        Toast.makeText(this, R.string.nuvio_syncing, Toast.LENGTH_SHORT).show()
+        scope.launch {
+            nuvio.sync().fold(
+                { Toast.makeText(this@SettingsActivity, getString(R.string.nuvio_sync_done, it.addons, it.plugins, it.library), Toast.LENGTH_LONG).show() },
+                { Toast.makeText(this@SettingsActivity, getString(R.string.nuvio_sync_failed), Toast.LENGTH_LONG).show() },
+            )
+            render()
+        }
+    }
+
+    /** Il collegamento a codice di Nuvio: QR e codice da inserire su nuvio.tv/link, poi si attende l'approvazione. */
+    private fun nuvioLogin() {
+        val nonce = ByteArray(24).also { java.security.SecureRandom().nextBytes(it) }.let { android.util.Base64.encodeToString(it, android.util.Base64.URL_SAFE or android.util.Base64.NO_PADDING or android.util.Base64.NO_WRAP) }
+        val qr = ImageView(this)
+        val code = label("…", 34f, bold = true).apply { gravity = Gravity.CENTER; setShadowLayer(0f, 0f, 0f, 0) }
+        val status = label(getString(R.string.nuvio_preparing), 15f, color = Palette.TEXT_DIM).apply { gravity = Gravity.CENTER; setShadowLayer(0f, 0f, 0f, 0) }
+        val box = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER_HORIZONTAL
+            setPadding(dp(24), dp(16), dp(24), dp(8))
+            addView(qr, LinearLayout.LayoutParams(dp(220), dp(220)))
+            addView(label(nuvio.account.linkPage.removePrefix("https://"), 16f, color = Palette.TEXT_DIM).apply { setShadowLayer(0f, 0f, 0f, 0) }, LinearLayout.LayoutParams(WRAP, WRAP).apply { topMargin = dp(10) })
+            addView(code, LinearLayout.LayoutParams(WRAP, WRAP).apply { topMargin = dp(4) })
+            addView(status, LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = dp(8) })
+        }
+        val dialog = AlertDialog.Builder(this).setTitle(R.string.set_nuvio).setView(box).setNegativeButton(android.R.string.cancel, null).create()
+        dialog.setOnDismissListener { nuvioJob?.cancel() }
+        dialog.show()
+        nuvioJob = scope.launch {
+            val login = nuvio.account.start(nonce, android.os.Build.MODEL).getOrElse { status.text = getString(R.string.nuvio_failed); return@launch }
+            code.text = login.userCode
+            runCatching { qr.setImageBitmap(it.ron1n.tvos.phone.PhoneLink.qr(login.verifyUrl.ifEmpty { nuvio.account.linkPage }, 360)) }
+            status.text = getString(R.string.nuvio_waiting)
+            val every = (login.pollSeconds.coerceAtLeast(2)) * 1000L
+            repeat(200) {
+                kotlinx.coroutines.delay(every)
+                when (nuvio.account.poll(login.deviceCode, nonce).getOrDefault("")) {
+                    "approved" -> {
+                        nuvio.account.exchange(login.deviceCode, nonce).onSuccess { nuvio.save(it) }
+                            .onFailure { status.text = getString(R.string.nuvio_failed); return@launch }
+                        dialog.dismiss()
+                        nuvioSync()
+                        return@launch
+                    }
+                    "expired", "used", "cancelled" -> { status.text = getString(R.string.nuvio_expired); return@launch }
+                }
+            }
+        }
+    }
+
     /** Addon: aggiunta dal telefono o dall'indirizzo, elenco con rimozione (ADR 0016, 0030). */
     private fun contentSection() {
+        if (nuvio.available) nuvioRows()
         item("addonPhone", R.string.set_add_addon_phone, "") {
             PhoneLink.show(this, R.string.set_add_addon_phone, R.string.phone_hint) { req ->
                 if (req.method == "POST" && req.path == "/addon") {

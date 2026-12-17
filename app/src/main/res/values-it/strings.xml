@@ -265,4 +265,17 @@
     <string name="usb_exported">Salvato in %1$s</string>
     <string name="usb_failed">Non riesco a leggere o scrivere sulla chiavetta</string>
     <string name="usb_not_found">Nessun file ron1n-tvos-sync.json sulla chiavetta</string>
+    <string name="set_nuvio">Account Nuvio</string>
+    <string name="nuvio_not_linked">Non collegato: premi per collegarlo</string>
+    <string name="nuvio_linked">Collegato</string>
+    <string name="nuvio_synced_at">Sincronizzato il %1$s</string>
+    <string name="nuvio_sync_now">Sincronizza ora</string>
+    <string name="nuvio_logout">Scollega l\'account</string>
+    <string name="nuvio_syncing">Sincronizzo con Nuvio…</string>
+    <string name="nuvio_sync_done">Sincronizzato: %1$d addon, %2$d repository di plugin, %3$d titoli nuovi in libreria</string>
+    <string name="nuvio_sync_failed">Sincronizzazione con Nuvio non riuscita</string>
+    <string name="nuvio_preparing">Preparo il codice…</string>
+    <string name="nuvio_waiting">In attesa: inserisci il codice dal telefono</string>
+    <string name="nuvio_failed">Non riesco a collegarmi a Nuvio</string>
+    <string name="nuvio_expired">Codice scaduto: riprova</string>
 </resources>

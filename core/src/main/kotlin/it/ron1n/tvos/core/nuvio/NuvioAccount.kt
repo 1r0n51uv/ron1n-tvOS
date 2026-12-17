@@ -1,0 +1,148 @@
+package it.ron1n.tvos.core.nuvio
+
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.booleanOrNull
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.doubleOrNull
+import kotlinx.serialization.json.intOrNull
+import kotlinx.serialization.json.jsonArray
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
+import kotlinx.serialization.json.longOrNull
+import kotlinx.serialization.json.put
+import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.OkHttpClient
+import okhttp3.Request
+import okhttp3.RequestBody.Companion.toRequestBody
+import java.io.IOException
+
+/** Il codice da inserire su nuvio.tv/link per collegare questo dispositivo. */
+data class DeviceLogin(val deviceCode: String, val userCode: String, val verifyUrl: String, val expiresAt: String, val pollSeconds: Int)
+
+/** Le chiavi di una sessione: [expiresAtMs] è quando scade il token di accesso. */
+data class NuvioSession(val accessToken: String, val refreshToken: String, val expiresAtMs: Long)
+
+data class NuvioAddon(val url: String, val name: String, val enabled: Boolean)
+data class NuvioPlugin(val url: String, val name: String, val enabled: Boolean)
+
+/** Un elemento della libreria di Nuvio: [id] è l'id IMDb (`tt…`) o un altro id degli addon. */
+data class NuvioLibraryItem(
+    val id: String, val type: String, val name: String, val poster: String, val background: String,
+    val description: String, val releaseInfo: String, val imdbRating: Double, val addedAt: Long,
+)
+
+/**
+ * Il collegamento all'account Nuvio (ADR 0033), per non gestire noi addon, plugin e libreria:
+ * il backend di Nuvio è Supabase. Il login è quello a codice di nuvio.tv/link (la stessa cosa del
+ * QR di Nuvio TV); poi si leggono le tabelle dell'utente. Sola lettura: le modifiche si fanno in
+ * Nuvio. [baseUrl] e [anonKey] stanno in `local.properties` / secret della CI, mai in git.
+ */
+class NuvioAccount(private val http: OkHttpClient, private val json: Json, baseUrl: String, private val anonKey: String, val linkPage: String = "https://nuvio.tv/link") {
+    private val base = baseUrl.trim().trimEnd('/')
+    val enabled get() = base.isNotEmpty() && anonKey.isNotEmpty()
+
+    suspend fun start(nonce: String, deviceName: String): Result<DeviceLogin> = runCatching {
+        val body = call("/rest/v1/rpc/start_device_login_session", buildJsonObject {
+            put("p_device_nonce", nonce); put("p_redirect_base_url", linkPage); put("p_device_type", "tv"); put("p_device_name", deviceName)
+        })
+        parseLogin(body) ?: throw IOException("risposta vuota da Nuvio")
+    }
+
+    /** Stato del codice: `pending`, `approved`, `expired`, `used`, `cancelled`. */
+    suspend fun poll(code: String, nonce: String): Result<String> = runCatching {
+        parsePollStatus(call("/rest/v1/rpc/poll_tv_login_session", buildJsonObject { put("p_code", code); put("p_device_nonce", nonce) }))
+    }
+
+    suspend fun exchange(code: String, nonce: String): Result<NuvioSession> = runCatching {
+        parseSession(call("/functions/v1/tv-logins-exchange", buildJsonObject { put("code", code); put("device_nonce", nonce) }))
+    }
+
+    suspend fun refresh(refreshToken: String): Result<NuvioSession> = runCatching {
+        parseSession(call("/auth/v1/token?grant_type=refresh_token", buildJsonObject { put("refresh_token", refreshToken) }))
+    }
+
+    /** L'utente a cui appartengono i dati (se questo dispositivo è collegato a un altro, quello). */
+    suspend fun owner(token: String): String = parseOwner(call("/rest/v1/rpc/get_sync_owner", buildJsonObject {}, token))
+
+    suspend fun addons(token: String, owner: String, profile: Int = 1): List<NuvioAddon> =
+        parseAddons(get("/rest/v1/addons?user_id=eq.$owner&profile_id=eq.$profile&select=url,name,enabled,sort_order&order=sort_order.asc", token))
+
+    suspend fun plugins(token: String, owner: String, profile: Int = 1): List<NuvioPlugin> =
+        parsePlugins(get("/rest/v1/plugins?user_id=eq.$owner&profile_id=eq.$profile&select=url,name,enabled,sort_order&order=sort_order.asc", token))
+
+    /** La libreria, a pagine da 200 (limite di sicurezza: 2000 elementi). */
+    suspend fun library(token: String, profile: Int = 1): List<NuvioLibraryItem> {
+        val all = mutableListOf<NuvioLibraryItem>()
+        var offset = 0
+        while (offset < 2000) {
+            val page = parseLibrary(call("/rest/v1/rpc/sync_pull_library", buildJsonObject { put("p_profile_id", profile); put("p_limit", 200); put("p_offset", offset) }, token))
+            all += page
+            if (page.size < 200) break
+            offset += 200
+        }
+        return all
+    }
+
+    private suspend fun call(path: String, body: JsonObject, token: String? = null): String = send(path, token) { post(body.toString().toRequestBody(JSON)) }
+    private suspend fun get(path: String, token: String): String = send(path, token) { get() }
+
+    private suspend fun send(path: String, token: String?, build: Request.Builder.() -> Request.Builder): String = withContext(Dispatchers.IO) {
+        if (!enabled) throw IOException("Nuvio non configurato in questa build")
+        val req = Request.Builder().url(base + path).header("apikey", anonKey).header("Authorization", "Bearer ${token ?: anonKey}")
+            .header("Content-Type", "application/json").build(build)
+        http.newCall(req).execute().use { r ->
+            val text = r.body?.string().orEmpty()
+            // Mai le chiavi nei messaggi d'errore.
+            if (!r.isSuccessful) throw IOException("Nuvio ${path.substringBefore('?')}: HTTP ${r.code}")
+            text
+        }
+    }
+
+    private fun Request.Builder.build(f: Request.Builder.() -> Request.Builder) = f().build()
+
+    companion object {
+        private val JSON = "application/json".toMediaType()
+        private val parser = Json { ignoreUnknownKeys = true }
+
+        private fun JsonObject.str(k: String) = this[k]?.let { (it as? JsonPrimitive)?.contentOrNull }.orEmpty()
+        private fun rows(text: String): List<JsonObject> = (parser.parseToJsonElement(text) as? JsonArray)?.mapNotNull { it as? JsonObject }.orEmpty()
+
+        fun parseLogin(text: String): DeviceLogin? = rows(text).firstOrNull()?.let {
+            val device = it.str("device_code").ifEmpty { it.str("code") }
+            if (device.isEmpty()) null
+            else DeviceLogin(device, it.str("user_code").ifEmpty { device }, it.str("verification_uri_complete").ifEmpty { it.str("web_url") },
+                it.str("expires_at"), (it["poll_interval_seconds"] as? JsonPrimitive)?.intOrNull ?: 3)
+        }
+
+        fun parsePollStatus(text: String): String = rows(text).firstOrNull()?.str("status")?.lowercase().orEmpty()
+
+        fun parseSession(text: String, now: Long = System.currentTimeMillis()): NuvioSession {
+            val o = parser.parseToJsonElement(text).jsonObject
+            val access = o.str("access_token"); val refresh = o.str("refresh_token")
+            if (access.isEmpty() || refresh.isEmpty()) throw IOException("sessione Nuvio incompleta")
+            val ttl = (o["expires_in"] as? JsonPrimitive)?.longOrNull ?: 3600L
+            return NuvioSession(access, refresh, now + ttl * 1000)
+        }
+
+        /** `get_sync_owner` risponde con una stringa JSON (l'id utente). */
+        fun parseOwner(text: String): String = parser.parseToJsonElement(text).jsonPrimitive.content
+
+        fun parseAddons(text: String) = rows(text).filter { it.str("url").isNotEmpty() }
+            .map { NuvioAddon(it.str("url"), it.str("name"), (it["enabled"] as? JsonPrimitive)?.booleanOrNull ?: true) }
+
+        fun parsePlugins(text: String) = rows(text).filter { it.str("url").isNotEmpty() }
+            .map { NuvioPlugin(it.str("url"), it.str("name"), (it["enabled"] as? JsonPrimitive)?.booleanOrNull ?: true) }
+
+        fun parseLibrary(text: String) = rows(text).filter { it.str("content_id").isNotEmpty() }.map {
+            NuvioLibraryItem(it.str("content_id"), it.str("content_type"), it.str("name"), it.str("poster"), it.str("background"), it.str("description"),
+                it.str("release_info"), (it["imdb_rating"] as? JsonPrimitive)?.doubleOrNull ?: 0.0, (it["added_at"] as? JsonPrimitive)?.longOrNull ?: 0L)
+        }
+    }
+}
