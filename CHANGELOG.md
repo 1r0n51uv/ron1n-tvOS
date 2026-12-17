@@ -18,6 +18,7 @@ Una sezione per versione, la più nuova in alto (ADR 0011).
 - Home: le righe dei consigli diventano i cataloghi degli addon installati (nome · addon · tipo), fino a 12; si accendono, si spengono e si riordinano da Impostazioni → Home → «Cataloghi degli addon» (predefinite le prime 6). Niente più righe duplicate.
 - Widget Calcio: la prima riga è sempre la prossima partita della squadra preferita (Napoli di default), anche se in una competizione non scelta; le altre sono dei campionati scelti. Si leggono i prossimi 21 giorni, non solo la giornata in corso.
 - Calendario: il focus parte dalla prima card anche dopo l'arrivo dei dati; il log (`Calendario:`) dice quante serie, episodi e film.
+- Home: lo sfondo del carosello è alto quanto il trailer; si va al titolo dopo con «destra» sull'ultimo pulsante e al titolo prima con «sinistra» sul primo.
 
 ## [0.13.2] - 2026-12-17
 
