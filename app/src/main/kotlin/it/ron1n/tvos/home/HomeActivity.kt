@@ -197,6 +197,20 @@ class HomeActivity : Activity(), HomeActions {
         // Come in Nuvio: l'immagine sta in alto a destra e sfuma a sinistra e in basso.
         root.addView(heroImage, FrameLayout.LayoutParams((dm.widthPixels * 0.62f).toInt(), (dm.heightPixels * 0.82f).toInt(), Gravity.TOP or Gravity.END))
         trailer = it.ron1n.tvos.ui.TrailerView(this)
+        // Liquid glass dinamico: mentre gira il trailer il vetro (barra, pulsanti, popup) segue il video; la pausa si adatta al costo della copia.
+        val liveBmp = Bitmap.createBitmap(192, 108, Bitmap.Config.ARGB_8888)
+        scope.launch {
+            while (isActive) {
+                if (settings.current.liveBlur && foreground && state.trailerPlaying && trailer.active) {
+                    val t0 = android.os.SystemClock.uptimeMillis()
+                    if (trailer.grab(liveBmp)) {
+                        val blurred = withContext(Dispatchers.Default) { Blur.glass(liveBmp, saturation = 1.1f, gain = 0.75f, lift = 6f) }
+                        Surfaces.setBackdrop(blurred)
+                    }
+                    delay(((android.os.SystemClock.uptimeMillis() - t0) * 3).coerceIn(200L, 1500L))
+                } else delay(500)
+            }
+        }
         root.addView(trailer, FrameLayout.LayoutParams((dm.widthPixels * 0.62f).toInt(), (dm.heightPixels * 0.82f).toInt(), Gravity.TOP or Gravity.END))
         heroShade = View(this).apply {
             alpha = 0f

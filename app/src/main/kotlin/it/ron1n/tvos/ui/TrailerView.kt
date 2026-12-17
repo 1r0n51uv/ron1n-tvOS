@@ -74,6 +74,9 @@ class TrailerView(context: Context) : FadedFrameLayout(context) {
         }
     }
 
+    /** Copia l'immagine attuale del video (ridotta alla misura di [dst]); falso se il video non è ancora pronto. */
+    fun grab(dst: android.graphics.Bitmap): Boolean = runCatching { texture?.takeIf { it.isAvailable }?.getBitmap(dst) != null }.getOrDefault(false)
+
     /** Il video riempie il riquadro tagliando i bordi (come «Ritaglia»), senza deformarsi. */
     private fun cover(tv: TextureView, ratio: Float) {
         val w = width; val h = height
