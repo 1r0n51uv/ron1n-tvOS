@@ -180,7 +180,7 @@ class DetailActivity : Activity() {
         fillSecond(cinemeta.cached(d.imdbId).orEmpty())
         body.addView(second, LinearLayout.LayoutParams(WRAP, WRAP).apply { topMargin = dp(8) })
         if (d.imdbId.isNotEmpty() && cinemeta.cached(d.imdbId) == null) scope.launch { fillSecond(cinemeta.imdbRating(type, d.imdbId)) }
-        body.addView(scrollableText(d.title.overview.ifEmpty { getString(R.string.detail_no_overview) }), LinearLayout.LayoutParams(dp(640), dp(92)).apply { topMargin = dp(10) })
+        body.addView(scrollableText(d.title.overview.ifEmpty { getString(R.string.detail_no_overview) }), LinearLayout.LayoutParams(dp(640), dp(104)).apply { topMargin = dp(10) })
         if (d.directors.isNotEmpty()) body.addView(label(getString(if (type == MediaType.MOVIE) R.string.detail_directed else R.string.detail_created, d.directors.joinToString(", ")), 15f, color = Palette.TEXT_DIM),
             LinearLayout.LayoutParams(WRAP, WRAP).apply { topMargin = dp(8) })
 

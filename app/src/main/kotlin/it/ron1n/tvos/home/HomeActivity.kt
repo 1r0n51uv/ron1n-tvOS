@@ -652,14 +652,23 @@ class HomeActivity : Activity(), HomeActions {
     private fun startScreensaver() {
         if (!foreground || isFinishing) return
         val pool = (state.banner.map { it.source } + state.movies + state.series + state.library).filterNotNull().distinctBy { it.type to it.id }
-        val slides = pool.filter { it.backdrop.isNotEmpty() }.shuffled().take(30).map { t ->
-            val d = content.cachedDetail(t.type, t.id)
-            it.ron1n.tvos.screensaver.Slide(t.name, t.backdrop, d?.logo.orEmpty(), d?.genres.orEmpty().take(3))
+            .filter { it.backdrop.isNotEmpty() }.shuffled().take(24)
+        if (pool.isEmpty()) return
+        scope.launch {
+            // Logo, voti e trama servono al salvaschermo come nel dettaglio: si completano quelli che mancano (con un limite di tempo).
+            kotlinx.coroutines.withTimeoutOrNull(8_000) {
+                pool.filter { content.cachedDetail(it.type, it.id) == null }.take(12).forEach { t -> runCatching { content.detail(t.type, t.id).also { d -> cinemeta.imdbRating(t.type, d.imdbId) } } }
+            }
+            if (!foreground || isFinishing) return@launch
+            it.ron1n.tvos.screensaver.ScreensaverSession.slides = pool.map { t ->
+                val d = content.cachedDetail(t.type, t.id)
+                it.ron1n.tvos.screensaver.Slide(t.name, t.backdrop, d?.logo.orEmpty(), d?.genres.orEmpty().take(3),
+                    parts = if (d != null) detailParts(t.type, d) else listOf(t.year), overview = d?.title?.overview.orEmpty().ifEmpty { t.overview },
+                    imdb = d?.let { cinemeta.cached(it.imdbId) }.orEmpty(), tmdb = t.rating, cert = d?.certification.orEmpty())
+            }
+            stopTrailer()
+            startActivity(Intent(this@HomeActivity, it.ron1n.tvos.screensaver.ScreensaverActivity::class.java))
         }
-        if (slides.isEmpty()) return
-        it.ron1n.tvos.screensaver.ScreensaverSession.slides = slides
-        stopTrailer()
-        startActivity(Intent(this, it.ron1n.tvos.screensaver.ScreensaverActivity::class.java))
     }
 
     override fun onPause() {
