@@ -108,8 +108,8 @@ class SettingsActivity : Activity() {
         val columns = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             clipChildren = false
-            setPadding((dm.widthPixels * 90 / 1920f).toInt(), (dm.heightPixels * 60 / 1080f).toInt(),
-                (dm.widthPixels * 90 / 1920f).toInt(), (dm.heightPixels * 40 / 1080f).toInt())
+            setPadding((dm.widthPixels * 130 / 1920f).toInt(), (dm.heightPixels * 72 / 1080f).toInt(),
+                (dm.widthPixels * 130 / 1920f).toInt(), (dm.heightPixels * 40 / 1080f).toInt())
         }
         sections = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
@@ -144,7 +144,7 @@ class SettingsActivity : Activity() {
         root.addView(columns, FrameLayout.LayoutParams(MATCH, MATCH))
         val bar = it.ron1n.tvos.ui.UpdateBar(this, updates)
         bar.bind(scope)
-        root.addView(bar, FrameLayout.LayoutParams(MATCH, WRAP, Gravity.TOP).apply { setMargins(dm.widthPixels * 90 / 1920, dm.heightPixels * 30 / 1080, dm.widthPixels * 90 / 1920, 0) })
+        root.addView(bar, FrameLayout.LayoutParams(MATCH, WRAP, Gravity.TOP).apply { setMargins(dm.widthPixels * 130 / 1920, dm.heightPixels * 30 / 1080, dm.widthPixels * 130 / 1920, 0) })
         setContentView(root)
         scope.launch { settings.state.collect { applyStyle(it); render() } }
         if (intent.getBooleanExtra(EXTRA_NUVIO_LOGIN, false) && !nuvio.linked) root.post { nuvioLogin() }
@@ -662,9 +662,9 @@ class SettingsActivity : Activity() {
     }
 
     private fun system(s: Settings) {
-        item("safeScale", R.string.set_safe_scale, "${s.safeScale}%") {
+        item("safeMargin", R.string.set_safe_scale, "${s.safeMargin}%") {
             val opts = listOf(100, 96, 92, 88, 84)
-            settings.edit { it.copy(safeScale = opts[(opts.indexOf(it.safeScale).let { i -> if (i < 0) 2 else i } + 1) % opts.size]) }
+            settings.edit { it.copy(safeMargin = opts[(opts.indexOf(it.safeMargin).let { i -> if (i < 0) 2 else i } + 1) % opts.size]) }
             Toast.makeText(this, R.string.safe_scale_hint, Toast.LENGTH_SHORT).show()
         }
         backupRows()

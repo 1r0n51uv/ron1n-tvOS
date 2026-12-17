@@ -68,7 +68,7 @@ class LiveTvActivity : Activity() {
         val cols = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             clipChildren = false
-            setPadding((dm.widthPixels * 90 / 1920f).toInt(), (dm.heightPixels * 60 / 1080f).toInt(), (dm.widthPixels * 90 / 1920f).toInt(), (dm.heightPixels * 40 / 1080f).toInt())
+            setPadding((dm.widthPixels * 130 / 1920f).toInt(), (dm.heightPixels * 72 / 1080f).toInt(), (dm.widthPixels * 130 / 1920f).toInt(), (dm.heightPixels * 40 / 1080f).toInt())
         }
         val left = GlassFrame(this, 24f)
         cats = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; clipChildren = false; clipToPadding = false; setPadding(dp(12), dp(14), dp(12), dp(14)) }

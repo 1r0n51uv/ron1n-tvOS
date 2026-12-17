@@ -147,7 +147,7 @@ class TmdbClient(
             val cast = ((o["credits"] as? JsonObject)?.arr("cast") ?: JsonArray(emptyList())).map { it.jsonObject }.take(12)
                 .map { CastMember(it.str("name"), it.str("character"), photo(it.str("profile_path"))) }
             val seasons = o.arr("seasons").map { it.jsonObject }.filter { it.int("season_number") > 0 }
-                .map { Season(it.int("season_number"), it.str("name"), it.int("episode_count")) }
+                .map { Season(it.int("season_number"), it.str("name"), it.int("episode_count"), poster(it.str("poster_path"))) }
             return TitleDetail(
                 title = title, imdbId = imdb, tagline = o.str("tagline"),
                 genres = o.arr("genres").map { it.jsonObject.str("name") }.filter { it.isNotEmpty() },

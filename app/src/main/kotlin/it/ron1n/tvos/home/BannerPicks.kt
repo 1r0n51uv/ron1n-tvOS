@@ -23,6 +23,8 @@ data class HeroInfo(
     val certification: String = "",
     /** Le parti della riga dei dati quando ci sono (tipo, generi, durata, data); altrimenti si usa [meta]. */
     val parts: List<String> = emptyList(),
+    /** Una riga sotto il logo (es. «Stagione 1 · Episodio 3 · 19 min rimasti» per Continua a guardare). */
+    val extra: String = "",
 )
 
 object BannerPicks {

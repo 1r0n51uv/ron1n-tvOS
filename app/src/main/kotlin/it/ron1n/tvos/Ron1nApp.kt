@@ -38,7 +38,7 @@ class Ron1nApp : Application() {
         registerActivityLifecycleCallbacks(object : android.app.Application.ActivityLifecycleCallbacks {
             override fun onActivityStarted(a: android.app.Activity) {
                 if (a is it.ron1n.tvos.player.PlayerActivity || a is it.ron1n.tvos.screensaver.ScreensaverActivity) return
-                val k = get<it.ron1n.tvos.settings.AppSettings>().current.safeScale / 100f
+                val k = get<it.ron1n.tvos.settings.AppSettings>().current.safeMargin / 100f
                 val v = a.window.decorView
                 v.scaleX = k; v.scaleY = k
                 a.window.setBackgroundDrawable(android.graphics.drawable.ColorDrawable(0xFF000000.toInt()))

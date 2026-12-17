@@ -765,10 +765,11 @@ class HomeRowsAdapter(
                 card.addView(View(c).apply {
                     background = GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM, intArrayOf(Color.TRANSPARENT, 0xE6000000.toInt()))
                 }, FrameLayout.LayoutParams(MATCH, c.dp(64), Gravity.BOTTOM))
-                card.addView(LinearLayout(c).apply {
+                val nameBox = LinearLayout(c).apply {
                     orientation = LinearLayout.VERTICAL
                     addView(c.label(e.title, 15f, bold = true).apply { maxLines = 1 })
-                }, FrameLayout.LayoutParams(MATCH, WRAP, Gravity.BOTTOM).apply { setMargins(c.dp(12), 0, c.dp(12), c.dp(10)) })
+                }
+                card.addView(nameBox, FrameLayout.LayoutParams(MATCH, WRAP, Gravity.BOTTOM).apply { setMargins(c.dp(12), 0, c.dp(12), c.dp(10)) })
                 // Come Nuvio: quanto manca in un'etichetta in alto a destra.
                 card.addView(c.chip(if (e.positionMs > 0) c.getString(R.string.minutes_left, e.minutesLeft) else c.getString(R.string.next_episode), fill = 0xB3000000.toInt()),
                     FrameLayout.LayoutParams(WRAP, WRAP, Gravity.TOP or Gravity.END).apply { setMargins(0, c.dp(10), c.dp(10), 0) })
@@ -778,8 +779,13 @@ class HomeRowsAdapter(
                 }, FrameLayout.LayoutParams((c.dp(CONTINUE_W) * e.fraction).toInt().coerceAtLeast(c.dp(6)), c.dp(4), Gravity.BOTTOM))
                 card.cardFocus {
                     val t = if (e.tmdbId > 0) Title(e.tmdbId, if (e.type == "SERIES") MediaType.SERIES else MediaType.MOVIE, e.show.ifEmpty { e.title }, backdrop = e.backdrop) else null
-                    actions.onHero(HeroInfo(e.title, if (e.positionMs > 0) c.getString(R.string.minutes_left, e.minutesLeft) else c.getString(R.string.next_episode), "", e.backdrop, title = t))
+                    val left = if (e.positionMs > 0) c.getString(R.string.minutes_left, e.minutesLeft) else c.getString(R.string.next_episode)
+                    val extra = if (e.isEpisode) listOf(c.getString(R.string.detail_season, e.season), c.getString(R.string.detail_episode_n, e.episode), left).joinToString("  ·  ") else left
+                    actions.onHero(HeroInfo(e.show.ifEmpty { e.title }, left, "", e.backdrop, title = t, extra = extra))
                 }
+                // Il nome sparisce dalla card quando ha il focus: lo dice già l'hero.
+                val prevFocus = card.onFocusChangeListener
+                card.setOnFocusChangeListener { v, has -> prevFocus?.onFocusChange(v, has); nameBox.animate().alpha(if (has) 0f else 1f).setDuration(120).start() }
                 card.contentDescription = e.title
                 card.setOnClickListener { actions.openContinue(e) }
                 card.rowLongPress(entry = e)

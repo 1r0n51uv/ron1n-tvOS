@@ -78,8 +78,8 @@ class SourcesActivity : Activity() {
         title = intent.getStringExtra(EXTRA_TITLE).orEmpty()
         val videoId = intent.getStringExtra(EXTRA_VIDEO_ID).orEmpty()
         val dm = resources.displayMetrics
-        val safeX = (dm.widthPixels * 90 / 1920f).toInt()
-        val safeY = (dm.heightPixels * 60 / 1080f).toInt()
+        val safeX = (dm.widthPixels * 130 / 1920f).toInt()
+        val safeY = (dm.heightPixels * 72 / 1080f).toInt()
         // Come Nuvio (ADR 0032): sfondo del titolo, logo a sinistra, pannello di vetro con le fonti a destra.
         val root = FrameLayout(this).apply { setBackgroundColor(0xFF000000.toInt()) }
         val bg = ImageView(this).apply { scaleType = ImageView.ScaleType.CENTER_CROP }

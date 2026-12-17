@@ -175,8 +175,8 @@ class PlayerActivity : Activity(), PlayerControls {
         root.addView(overlay.root, FrameLayout.LayoutParams(MATCH, MATCH))
 
         val dm = resources.displayMetrics
-        val sideX = (dm.widthPixels * 90 / 1920f).toInt()
-        val above = (dm.heightPixels * 60 / 1080f).toInt() + dp(150)
+        val sideX = (dm.widthPixels * 130 / 1920f).toInt()
+        val above = (dm.heightPixels * 72 / 1080f).toInt() + dp(150)
         // «Salta»: compare sopra i comandi quando si è dentro un'intro o nei titoli; OK lo preme.
         skipButton = playerPill(getString(R.string.player_skip)) { skipTarget?.let { player?.seekTo((it.end * 1000).toLong()) } }.apply { visibility = View.GONE; isFocusable = false }
         // A sinistra, come in Nuvio: il bordo in basso si riempie in pochi secondi, poi il pulsante sparisce.
