@@ -2,6 +2,15 @@
 
 Una sezione per versione, la più nuova in alto (ADR 0011).
 
+## [0.11.1] - 2026-12-17
+
+- Fix: il player non partiva (ritardo audio).
+- Widget quadrati (meteo, memoria che libera RAM) e rettangolare (sport: prima la prossima della preferita); si nascondono col trailer.
+- Dettaglio: tre righe sotto il logo con trama scorrevole, card episodi più piccole; su/giù al primo elemento da sinistra.
+- Film e Serie con il layout della home; trailer anche sul carosello; salvaschermo con logo, voti e trama.
+- Fonti: riquadro a parte, pulsante di ricarica; Xtream con le info come le altre fonti.
+- Impostazioni raggruppate (Widget, Trailer e salvaschermo, righe della home); popup card senza sposta/nascondi; sidebar più stretta.
+
 ## [0.11.0] - 2026-12-17
 
 Rifiniture da Nuvio.
