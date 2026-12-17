@@ -370,6 +370,8 @@ class HomeActivity : Activity(), HomeActions {
     }
 
     /** Copia i titoli salvati nello stato della home (le righe si nascondono se sono vuoti). */
+    private var nuvioFirstDone = false
+
     private fun loadContent() {
         state.movies = content.movies.state.value?.data.orEmpty()
         state.series = content.series.state.value?.data.orEmpty()
@@ -663,7 +665,18 @@ class HomeActivity : Activity(), HomeActions {
         (if (heroOn) heroBlur else bannerBlur ?: wallpaperBlur)?.let { Surfaces.setBackdrop(it) }
         chrome.bind(state)
         // Tornando dal player la riga «Continua a guardare» e i preferiti vanno riletti.
+        // «Continua a guardare» è la prima cosa che si vede: con Nuvio collegato e niente in locale, scheletro finché non arriva la sincronizzazione (al più 4 s).
+        if (!nuvioFirstDone && nuvio.linked && continueList().isEmpty()) {
+            state.continueLoading = true
+            list.postDelayed({ if (state.continueLoading) { state.continueLoading = false; showRows() } }, 4000)
+        }
         loadContent(); showRows()
+        scope.launch {
+            runCatching { nuvio.syncIfDue(5 * 60_000L); nuvio.syncProgressIfDue() }.onFailure { log.w(TAG, "nuvio: ${it.message}") }
+            nuvioFirstDone = true
+            state.continueLoading = false
+            loadContent(); showRows()
+        }
         scope.launch { resolveNexts() }
         scope.launch { prefetchBannerLogos() }
         scope.launch {
@@ -728,7 +741,7 @@ class HomeActivity : Activity(), HomeActions {
             runCatching { football.refresh() }.onFailure { log.w(TAG, "calcio: ${it.message}") }
             runCatching { upcoming.refresh() }.onFailure { log.w(TAG, "in arrivo: ${it.message}") }
             runCatching { if (iptv.configured()) { iptv.refresh(); iptv.refreshGuide(); loadContent(); showRows() } }.onFailure { log.w(TAG, "iptv: ${it.message}") }
-            runCatching { nuvio.syncIfDue()?.getOrNull()?.let { loadContent(); showRows() } }.onFailure { log.w(TAG, "nuvio: ${it.message}") }
+            runCatching { nuvio.syncIfDue(5 * 60_000L)?.getOrNull()?.let { loadContent(); showRows() } }.onFailure { log.w(TAG, "nuvio: ${it.message}") }
             runCatching { if (nuvio.syncProgressIfDue() > 0) { loadContent(); showRows() } }.onFailure { log.w(TAG, "nuvio progressi: ${it.message}") }
             runCatching { recs.refresh() }.onFailure { log.w(TAG, "consigli: ${it.message}") }
             runCatching { content.refresh() }.onFailure { log.w(TAG, "contenuti: ${it.message}") }

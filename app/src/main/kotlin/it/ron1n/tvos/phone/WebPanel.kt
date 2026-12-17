@@ -23,6 +23,8 @@ class WebPanel(
     private val sources: SourcesRepository,
     private val addons: AddonRepository,
     private val iptv: IptvRepository,
+    /** Con l'account Nuvio collegato addon e plugin si gestiscono in Nuvio: da qui non si cambiano. */
+    private val readOnlyAddons: () -> Boolean = { false },
     private val onChange: () -> Unit,
 ) {
     private fun asset(n: String) = context.assets.open("web/$n").bufferedReader().use { it.readText() }
@@ -42,6 +44,8 @@ class WebPanel(
                 json("""{"addons":[${addons.installedAll().joinToString(",") { """{"url":${q(it.baseUrl)},"name":${q(it.name)},"description":${q(it.version)}}""" }}],"catalogs":[],"collections":[],"disabledCollectionKeys":[],"followAddonsOrder":false}""") }
             req.method == "GET" && req.path == "/api/repositories" ->
                 json("[" + plugins.repos().joinToString(",") { """{"url":${q(it.url)},"name":${q(it.name)},"description":${q("${it.scrapers.size} plugin")}}""" } + "]")
+            req.method == "POST" && (req.path == "/api/addons" || req.path == "/api/repositories") && readOnlyAddons() ->
+                HttpResponse(status = 403, body = """{"error":"Gestiti dall'account Nuvio: modificali nell'app Nuvio"}""", contentType = "application/json; charset=utf-8")
             req.method == "POST" && req.path == "/api/addons" -> {
                 val want = urls().map(it.ron1n.tvos.core.content.StremioAddonClient::normalize)
                 val have = addons.installedAll().map { it.baseUrl }
