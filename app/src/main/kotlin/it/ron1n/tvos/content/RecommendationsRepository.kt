@@ -17,30 +17,44 @@ import java.io.File
 data class RecSlot(val title: String, val items: List<AddonItem>)
 
 /**
- * Righe di consigli da addon come Recommendr (ADR 0016): un catalogo «Per te» e i primi cataloghi
- * tematici, con copia su disco. Servono gli addon con cataloghi di tipo `recommendr`.
+ * Le righe di cataloghi degli addon sulla home (come Nuvio): i cataloghi accesi in [CatalogRows], uno per riga
+ * (fino a [SLOTS]), con copia su disco. Le righe si chiamano ancora «consigli» per le posizioni (REC1…) nella home.
  */
 class RecommendationsRepository(
     context: Context,
     private val addons: AddonRepository,
     private val client: StremioAddonClient,
     private val log: RotatingLog,
+    private val rows: CatalogRows,
     json: Json,
 ) {
+    private val sig = context.getSharedPreferences("catalogi_home_cache", Context.MODE_PRIVATE)
     val slots = List(SLOTS) { i ->
         CachedData(File(context.filesDir, "content/consigli-$i.json"), RecSlot.serializer(), json)
     }
 
+    /** Il catalogo assegnato a ogni riga (vuoto oltre i cataloghi accesi). */
+    private fun assigned(): List<CatalogRef> = rows.enabled().take(SLOTS)
+
     suspend fun refresh(force: Boolean = false): Boolean = withContext(Dispatchers.IO) {
-        val addon = addons.installed().firstOrNull { m -> m.catalogs.any { it.type == "recommendr" } } ?: return@withContext false
-        val cats = addon.catalogs.filter { it.type == "recommendr" }
-        // Primo «Per te», poi i cataloghi tematici nell'ordine dell'addon.
-        val chosen = (cats.filter { it.id == "for-you" } + cats.filter { it.id.startsWith("row-") }).take(SLOTS)
+        val chosen = assigned()
+        val manifests = addons.installed().associateBy { it.baseUrl }
         var changed = false
-        chosen.forEachIndexed { i, cat ->
+        for (i in 0 until SLOTS) {
+            val ref = chosen.getOrNull(i)
+            if (ref == null) {
+                if (slots[i].state.value != null) { slots[i].clear(); sig.edit().remove("slot$i").apply(); changed = true }
+                continue
+            }
+            val addon = manifests[ref.addonBase] ?: continue
+            // Cambiato il catalogo di questa riga: si ricarica subito.
+            val moved = sig.getString("slot$i", null) != ref.key
+            val dup = chosen.count { it.name == ref.name } > 1
             changed = runCatching {
-                slots[i].refreshIfOlder(if (force) 0 else REFRESH_MS) { RecSlot(cat.name, client.catalog(addon, cat.type, cat.id)) }
-            }.onFailure { log.w("Consigli", "${cat.id}: ${it.message}") }.getOrDefault(false) || changed
+                slots[i].refreshIfOlder(if (force || moved) 0 else REFRESH_MS) {
+                    RecSlot(if (dup) "${ref.name.ifEmpty { ref.id }} · ${ref.addonName}" else ref.name.ifEmpty { ref.id }, client.catalog(addon, ref.type, ref.id))
+                }.also { if (it) sig.edit().putString("slot$i", ref.key).apply() }
+            }.onFailure { log.w("Cataloghi", "${ref.key}: ${it.message}") }.getOrDefault(false) || changed
         }
         changed
     }
@@ -52,5 +66,5 @@ class RecommendationsRepository(
 
     fun title(i: Int): String = slots[i].state.value?.data?.title.orEmpty()
 
-    companion object { const val SLOTS = 4; const val REFRESH_MS = 3 * 3_600_000L }
+    companion object { const val SLOTS = 12; const val REFRESH_MS = 3 * 3_600_000L }
 }

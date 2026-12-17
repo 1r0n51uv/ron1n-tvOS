@@ -16,8 +16,9 @@ import okhttp3.OkHttpClient
 import okhttp3.Request
 import java.io.IOException
 
+/** Un catalogo di un addon; [needsExtra] se serve un parametro (es. la ricerca): non può essere una riga della home. */
 @Serializable
-data class AddonCatalog(val type: String, val id: String, val name: String = "")
+data class AddonCatalog(val type: String, val id: String, val name: String = "", val needsExtra: Boolean = false)
 
 /** Il `manifest.json` di un addon. [baseUrl] è l'indirizzo dell'addon senza `/manifest.json`. */
 @Serializable
@@ -111,7 +112,11 @@ class StremioAddonClient(private val http: OkHttpClient, private val json: Json)
             version = o.str("version"),
             types = o.arr("types").map { it.jsonPrimitive.content },
             resources = o.arr("resources").map(::resourceName),
-            catalogs = o.arr("catalogs").map { it.jsonObject }.map { AddonCatalog(it.str("type"), it.str("id"), it.str("name")) },
+            catalogs = o.arr("catalogs").map { it.jsonObject }.map { cj ->
+                val required = (cj["extra"] as? JsonArray)?.any { e -> ((e as? JsonObject)?.get("isRequired") as? JsonPrimitive)?.contentOrNull == "true" } == true ||
+                    (cj["extraRequired"] as? JsonArray)?.isNotEmpty() == true
+                AddonCatalog(cj.str("type"), cj.str("id"), cj.str("name"), required)
+            },
         )
 
         fun parseCatalog(o: JsonObject): List<AddonItem> = o.arr("metas").map { it.jsonObject }.mapNotNull {

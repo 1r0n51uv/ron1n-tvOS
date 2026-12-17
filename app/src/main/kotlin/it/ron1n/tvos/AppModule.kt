@@ -8,6 +8,7 @@ import it.ron1n.tvos.iptv.XtreamClient
 import it.ron1n.tvos.content.ContentRepository
 import it.ron1n.tvos.content.FavoritesRepository
 import it.ron1n.tvos.content.RecommendationsRepository
+import it.ron1n.tvos.content.CatalogRows
 import it.ron1n.tvos.content.SourcesRepository
 import it.ron1n.tvos.content.UpcomingRepository
 import it.ron1n.tvos.content.CalendarRepository
@@ -57,10 +58,11 @@ val appModule = module {
     single { IptvRepository(androidContext(), get(), get(), get(), get(), get()) }
     single { FavoritesRepository(androidContext(), get()) }
     single { UpcomingRepository(androidContext(), get(), get(), get(), get()) }
-    single { CalendarRepository(androidContext(), get(), get(), get(), get()) }
+    single { CalendarRepository(androidContext(), get(), get(), get(), get(), get()) }
     single { SourcesRepository(get(), get(), get()) }
     single { SyncRepository(get(), get(), get(), get(), get(), get(), get()) }
-    single { RecommendationsRepository(androidContext(), get(), get(), get(), get()) }
+    single { CatalogRows(androidContext(), get()) }
+    single { RecommendationsRepository(androidContext(), get(), get(), get(), get(), get()) }
     single { ContentRepository(androidContext(), get(), get(), get()) }
     single { WallpaperRepository(androidContext(), get(), get(), get(), get()) }
 }

@@ -14,6 +14,10 @@ Una sezione per versione, la più nuova in alto (ADR 0011).
 - Dettaglio serie: bollino «visto» (cerchio bianco con spunta) anche per gli episodi segnati a mano; anteprime non viste con la sfocatura morbida di Nuvio.
 - Fonti: a sinistra la trama e il voto dell'episodio al posto del genere e del conteggio delle fonti.
 - Barra laterale: nera con il bordo destro sfumato.
+- Impostazioni: nella colonna delle sezioni solo quella scelta è in bianco, le altre restano grigie; gli interruttori non ripartono più dall'animazione quando si cambia un'altra impostazione.
+- Home: le righe dei consigli diventano i cataloghi degli addon installati (nome · addon · tipo), fino a 12; si accendono, si spengono e si riordinano da Impostazioni → Home → «Cataloghi degli addon» (predefinite le prime 6). Niente più righe duplicate.
+- Widget Calcio: la prima riga è sempre la prossima partita della squadra preferita (Napoli di default), anche se in una competizione non scelta; le altre sono dei campionati scelti. Si leggono i prossimi 21 giorni, non solo la giornata in corso.
+- Calendario: il focus parte dalla prima card anche dopo l'arrivo dei dati; il log (`Calendario:`) dice quante serie, episodi e film.
 
 ## [0.13.2] - 2026-12-17
 

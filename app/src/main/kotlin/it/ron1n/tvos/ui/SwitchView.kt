@@ -13,8 +13,10 @@ class SwitchView(context: Context) : View(context) {
     private val knob = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0xFFFFFFFF.toInt(); setShadowLayer(4f, 0f, 2f, 0x66000000) }
     private val rect = RectF()
     private var pos = 0f
+    private var silent = false
+    private var anim: ValueAnimator? = null
     var checked = false
-        set(v) { if (field == v) return; field = v; animate(v) }
+        set(v) { if (field == v) return; field = v; if (!silent) animate(v) }
     /** Colori quando la riga ha il focus (fondo chiaro): il binario si scurisce. */
     var onLight = false
         set(v) { field = v; invalidate() }
@@ -22,10 +24,11 @@ class SwitchView(context: Context) : View(context) {
     init { setLayerType(LAYER_TYPE_SOFTWARE, null) }
 
     /** Imposta senza animare (alla creazione della riga). */
-    fun set(v: Boolean) { checked = v; pos = if (v) 1f else 0f; invalidate() }
+    fun set(v: Boolean) { anim?.cancel(); silent = true; checked = v; silent = false; pos = if (v) 1f else 0f; invalidate() }
 
     private fun animate(v: Boolean) {
-        ValueAnimator.ofFloat(pos, if (v) 1f else 0f).apply { duration = 160; addUpdateListener { pos = it.animatedValue as Float; invalidate() }; start() }
+        anim?.cancel()
+        anim = ValueAnimator.ofFloat(pos, if (v) 1f else 0f).apply { duration = 160; addUpdateListener { pos = it.animatedValue as Float; invalidate() }; start() }
     }
 
     override fun onDraw(canvas: Canvas) {

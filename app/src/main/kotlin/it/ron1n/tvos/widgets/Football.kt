@@ -44,6 +44,8 @@ data class Match(
     /** Minuto o risultato finale come lo scrive ESPN (es. "67'", "FT"). */
     val detail: String = "",
     val startMs: Long,
+    /** Il codice della competizione (es. `ita.1`), per sapere se è tra quelle scelte nelle impostazioni. */
+    val code: String = "",
 ) {
     val live: Boolean get() = state == "in"
     val finished: Boolean get() = state == "post"
@@ -56,7 +58,7 @@ class FootballRepository(
     private val json: Json,
     private val settings: AppSettings,
 ) {
-    val cache = CachedData(File(context.filesDir, "widgets/calcio.json"), JsonArrayOfMatches, json)
+    val cache = CachedData(File(context.filesDir, "widgets/calcio2.json"), JsonArrayOfMatches, json)
 
     /** Ogni quanto rinfrescare: più spesso se c'è o sta per iniziare una partita. */
     fun refreshEveryMs(now: Long = System.currentTimeMillis()): Long {
@@ -67,8 +69,9 @@ class FootballRepository(
 
     suspend fun refresh(force: Boolean = false): Boolean = withContext(Dispatchers.IO) {
         cache.refreshIfOlder(if (force) 0 else refreshEveryMs()) {
+            // Con una squadra preferita si leggono tutte le competizioni seguite (la sua prossima partita può essere in una non scelta); il widget poi mostra le altre solo dei campionati scelti.
             val all = coroutineScope {
-                activeLeagues().map { code ->
+                (if (settings.current.footballTeams.isNotEmpty()) LEAGUES else activeLeagues()).map { code ->
                     async { runCatching { parseScoreboard(json.parseToJsonElement(get(scoreboardUrl(code))), code) }.getOrNull() }
                 }.awaitAll()
             }
@@ -97,7 +100,7 @@ class FootballRepository(
 
     /** Le partite da mostrare: in corso, poi quelle delle squadre preferite, poi le prossime. */
     fun pick(matches: List<Match>, limit: Int, now: Long = System.currentTimeMillis()): List<Match> =
-        pickWidget(matches, settings.current.footballTeams, limit, now)
+        pickWidget(matches, settings.current.footballTeams, limit, now, activeLeagues().toSet())
 
     private fun get(url: String): String {
         val req = Request.Builder().url(url).header("User-Agent", "ron1n-tvOS (Android TV)").build()
@@ -119,14 +122,19 @@ class FootballRepository(
             "eng.1", "esp.1", "ger.1", "fra.1",
         )
 
-        fun scoreboardUrl(code: String) = "https://site.api.espn.com/apis/site/v2/sports/soccer/$code/scoreboard?limit=100"
+        /** Le partite dei prossimi [days] giorni (non solo la «giornata attuale»), così la prossima della preferita c'è sempre. */
+        fun scoreboardUrl(code: String, days: Int = 21): String {
+            val f = SimpleDateFormat("yyyyMMdd", Locale.US).apply { timeZone = TimeZone.getTimeZone("UTC") }
+            val now = System.currentTimeMillis()
+            return "https://site.api.espn.com/apis/site/v2/sports/soccer/$code/scoreboard?limit=300&dates=${f.format(now - 86_400_000L)}-${f.format(now + days * 86_400_000L)}"
+        }
 
         fun parseScoreboard(root: JsonElement, code: String): List<Match> {
             val obj = root.jsonObject
             val leagueTitle = (obj["leagues"] as? JsonArray)?.firstOrNull()?.jsonObject
                 ?.let { it.str("abbreviation").ifEmpty { it.str("name") } }.orEmpty().ifEmpty { code }
             val events = obj["events"] as? JsonArray ?: return emptyList()
-            return events.mapNotNull { e -> runCatching { parseEvent(e.jsonObject, leagueTitle) }.getOrNull() }
+            return events.mapNotNull { e -> runCatching { parseEvent(e.jsonObject, leagueTitle)?.copy(code = code) }.getOrNull() }
         }
 
         private fun parseEvent(ev: JsonObject, leagueTitle: String): Match? {
@@ -175,12 +183,15 @@ class FootballRepository(
          * Per il widget rettangolare: prima la partita in corso o la prossima della squadra preferita, poi le altre
          * partite della stessa competizione (la prima salvata), poi le prossime delle altre.
          */
-        fun pickWidget(matches: List<Match>, teams: List<String>, limit: Int, now: Long): List<Match> {
+        fun pickWidget(matches: List<Match>, teams: List<String>, limit: Int, now: Long, active: Set<String> = emptySet()): List<Match> {
             val upcoming = matches.filter { !it.finished && it.startMs >= now - 3 * HOUR }.sortedBy { it.startMs }
+            // La prima riga è sempre la partita (in corso o la prossima) della squadra preferita, in qualunque competizione.
             val first = upcoming.firstOrNull { it.live && isFavorite(it, teams) } ?: upcoming.firstOrNull { isFavorite(it, teams) }
             val league = first?.league
-            val sameLeague = upcoming.filter { it.id != first?.id && it.league == league }
-            val rest = upcoming.filter { it.id != first?.id && it.league != league }
+            // Le altre righe: solo i campionati scelti nelle impostazioni.
+            val shown = upcoming.filter { it.id != first?.id && (active.isEmpty() || it.code in active) }
+            val sameLeague = shown.filter { it.league == league }
+            val rest = shown.filter { it.league != league }
             return (listOfNotNull(first) + sameLeague + rest).take(limit)
         }
 
