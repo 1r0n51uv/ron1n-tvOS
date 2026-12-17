@@ -53,7 +53,7 @@ private fun Activity.browseRoot(): Pair<FrameLayout, LinearLayout> {
         orientation = LinearLayout.VERTICAL
         clipChildren = false
         clipToPadding = false
-        setPadding((dm.widthPixels * 90 / 1920f).toInt(), (dm.heightPixels * 60 / 1080f).toInt(), (dm.widthPixels * 90 / 1920f).toInt(), 0)
+        setPadding((dm.widthPixels * 130 / 1920f).toInt(), (dm.heightPixels * 72 / 1080f).toInt(), (dm.widthPixels * 130 / 1920f).toInt(), 0)
     }
     root.addView(body, FrameLayout.LayoutParams(MATCH, MATCH))
     return root to body
@@ -156,7 +156,7 @@ class CatalogActivity : Activity() {
         super.onCreate(savedInstanceState)
         type = runCatching { MediaType.valueOf(intent.getStringExtra(EXTRA_TYPE).orEmpty()) }.getOrDefault(MediaType.MOVIE)
         val dm = resources.displayMetrics
-        val safeX = (dm.widthPixels * 90 / 1920f).toInt()
+        val safeX = (dm.widthPixels * 130 / 1920f).toInt()
         val root = FrameLayout(this).apply { setBackgroundColor(0xFF000000.toInt()) }
         backdrop = ImageView(this).apply { scaleType = ImageView.ScaleType.CENTER_CROP; alpha = 0f }
         root.addView(backdrop, FrameLayout.LayoutParams(MATCH, MATCH))
@@ -180,9 +180,9 @@ class CatalogActivity : Activity() {
             })
         }
         // Stessa posizione della home: a sinistra dopo la barra, appoggiato sopra le righe.
-        val inset = dp(58) + dp(28)
+        val inset = dp(84) + dp(28)
         root.addView(hero, FrameLayout.LayoutParams(WRAP, WRAP, Gravity.BOTTOM or Gravity.START).apply { setMargins(inset, 0, 0, (dm.heightPixels * 0.5f).toInt() + dp(6)) })
-        page = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; clipChildren = false; clipToPadding = false; setPadding(dp(58) + dp(20), 0, 0, dp(80)) }
+        page = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; clipChildren = false; clipToPadding = false; setPadding(dp(84) + dp(20), 0, 0, dp(80)) }
         scroll = android.widget.ScrollView(this).apply { clipChildren = false; clipToPadding = false; isVerticalScrollBarEnabled = false; isSmoothScrollingEnabled = true; addView(page) }
         root.addView(scroll, FrameLayout.LayoutParams(MATCH, (dm.heightPixels * 0.50f).toInt(), Gravity.BOTTOM))
         sidebar = it.ron1n.tvos.ui.AppSidebar(this, root, if (type == MediaType.MOVIE) 2 else 3)

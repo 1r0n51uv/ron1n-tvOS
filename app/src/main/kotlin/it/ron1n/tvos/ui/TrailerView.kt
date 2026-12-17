@@ -1,80 +1,85 @@
 package it.ron1n.tvos.ui
 
-import android.annotation.SuppressLint
 import android.content.Context
 import android.graphics.Color
-import android.os.Handler
-import android.os.Looper
-import android.view.View
-import android.webkit.JavascriptInterface
-import android.webkit.WebChromeClient
-import android.webkit.WebView
-import android.webkit.WebViewClient
+import android.view.TextureView
 import android.widget.FrameLayout
+import androidx.media3.common.MediaItem
+import androidx.media3.common.Player
+import androidx.media3.common.util.UnstableApi
+import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
+import androidx.media3.exoplayer.source.MergingMediaSource
+import androidx.media3.exoplayer.source.ProgressiveMediaSource
+import it.ron1n.tvos.trailer.InAppYouTubeExtractor
+import it.ron1n.tvos.trailer.YoutubeChunkedDataSourceFactory
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.launch
 
 /**
  * Il trailer nello sfondo della home dopo qualche secondo di focus fermo su un titolo (come Nuvio).
- * Usa il player incorporabile ufficiale di YouTube in una WebView, creata solo quando serve e
- * distrutta appena finisce, per non tenere in memoria 100 MB a riposo. Parte muto (salvo impostazione)
- * e compare in dissolvenza solo quando YouTube dice che sta davvero riproducendo; se il video non è
- * incorporabile (errore 101/150) non si vede nulla.
+ * L'indirizzo del video lo estrae lo stesso codice di Nuvio ([InAppYouTubeExtractor], poi ExoPlayer
+ * lo riproduce su una TextureView: video e audio separati si uniscono). Il player nasce quando serve e si
+ * rilascia appena finisce; parte muto (salvo impostazione) e compare in dissolvenza solo al primo fotogramma.
  */
+@UnstableApi
 class TrailerView(context: Context) : FrameLayout(context) {
-    private var web: WebView? = null
-    private val main = Handler(Looper.getMainLooper())
+    private var player: ExoPlayer? = null
+    private var texture: TextureView? = null
+    private var scope: CoroutineScope? = null
+    private var job: Job? = null
     private var videoId = ""
 
     init { alpha = 0f; setBackgroundColor(Color.BLACK); isClickable = false; isFocusable = false; descendantFocusability = FOCUS_BLOCK_DESCENDANTS }
 
-    val active get() = web != null
+    val active get() = videoId.isNotEmpty()
 
-    @SuppressLint("SetJavaScriptEnabled")
     fun play(id: String, sound: Boolean, onFail: () -> Unit = {}, onPlaying: () -> Unit = {}) {
-        if (id == videoId && web != null) return
+        if (id == videoId) return
         stop(immediate = true)
         videoId = id
+        val s = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate).also { scope = it }
         android.util.Log.i("ron1n", "I/Trailer: avvio $id")
-        val w = runCatching { WebView(context) }.onFailure { android.util.Log.w("ron1n", "W/Trailer: WebView non disponibile: ${it.message}") }.getOrNull() ?: return onFail()
-        web = w
-        w.apply {
-            setBackgroundColor(Color.BLACK)
-            isFocusable = false
-            isClickable = false
-            isVerticalScrollBarEnabled = false
-            isHorizontalScrollBarEnabled = false
-            settings.javaScriptEnabled = true
-            settings.domStorageEnabled = true
-            settings.mediaPlaybackRequiresUserGesture = false
-            webChromeClient = WebChromeClient()
-            webViewClient = WebViewClient()
-            addJavascriptInterface(object {
-                @JavascriptInterface fun playing() { android.util.Log.i("ron1n", "I/Trailer: in riproduzione"); main.post { if (web === w) { animate().alpha(1f).setDuration(700).start(); onPlaying() } } }
-                @JavascriptInterface fun ended() { main.post { if (web === w) stop() } }
-                @JavascriptInterface fun error(code: Int) { android.util.Log.w("ron1n", "W/Trailer: errore YouTube $code"); main.post { if (web === w) { stop(); onFail() } } }
-            }, "Android")
+        job = s.launch {
+            val source = runCatching { extractor.extractPlaybackSource("https://www.youtube.com/watch?v=$id", maxVideoHeight = 1080) }
+                .onFailure { android.util.Log.w("ron1n", "W/Trailer: estrazione: ${it.message}") }.getOrNull()
+            if (videoId != id) return@launch
+            if (source == null) { android.util.Log.w("ron1n", "W/Trailer: nessun flusso (limite YouTube o video non disponibile)"); videoId = ""; onFail(); return@launch }
+            val data = YoutubeChunkedDataSourceFactory()
+            val factory = DefaultMediaSourceFactory(data)
+            val video = factory.createMediaSource(MediaItem.fromUri(source.videoUrl))
+            val media = if (source.audioUrl != null) MergingMediaSource(video, ProgressiveMediaSource.Factory(data).createMediaSource(MediaItem.fromUri(source.audioUrl!!))) else video
+            val p = ExoPlayer.Builder(context).build()
+            val tv = TextureView(context)
+            addView(tv, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT))
+            p.setVideoTextureView(tv)
+            p.volume = if (sound) 0.35f else 0f
+            p.repeatMode = Player.REPEAT_MODE_OFF
+            p.addListener(object : Player.Listener {
+                override fun onRenderedFirstFrame() { android.util.Log.i("ron1n", "I/Trailer: in riproduzione"); animate().alpha(1f).setDuration(700).start(); onPlaying() }
+                override fun onPlaybackStateChanged(state: Int) { if (state == Player.STATE_ENDED) stop() }
+                override fun onPlayerError(e: androidx.media3.common.PlaybackException) { android.util.Log.w("ron1n", "W/Trailer: ${e.errorCodeName}"); stop(); onFail() }
+            })
+            p.setMediaSource(media)
+            p.prepare()
+            p.playWhenReady = true
+            player = p; texture = tv
         }
-        // Il video è 16:9 come lo schermo: la WebView riempie tutto e YouTube lo adatta.
-        addView(w, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT))
-        val vol = if (sound) "e.target.unMute();e.target.setVolume(35);" else "e.target.mute();"
-        val html = """<html><head><meta name="viewport" content="width=device-width,initial-scale=1"></head>
-<body style="margin:0;background:#000;overflow:hidden"><div id="p"></div>
-<script src="https://www.youtube.com/iframe_api"></script>
-<script>
-function onYouTubeIframeAPIReady(){
- new YT.Player('p',{width:'100%',height:'100%',videoId:'$id',
-  playerVars:{autoplay:1,mute:${if (sound) 0 else 1},controls:0,disablekb:1,fs:0,modestbranding:1,rel:0,iv_load_policy:3,playsinline:1,cc_load_policy:0,loop:0,origin:'https://www.youtube.com'},
-  events:{onReady:function(e){$vol e.target.playVideo();},
-   onStateChange:function(e){if(e.data==1)Android.playing();if(e.data==0)Android.ended();},
-   onError:function(e){Android.error(e.data);}}});}
-</script></body></html>"""
-        w.loadDataWithBaseURL("https://www.youtube.com", html, "text/html", "utf-8", null)
     }
 
     fun stop(immediate: Boolean = false) {
-        val w = web ?: return
-        web = null
+        if (videoId.isEmpty() && player == null) return
         videoId = ""
-        val done = Runnable { runCatching { removeView(w); w.stopLoading(); w.loadUrl("about:blank"); w.destroy() } }
-        if (immediate) { alpha = 0f; done.run() } else animate().alpha(0f).setDuration(350).withEndAction(done).start()
+        job?.cancel(); scope?.cancel(); scope = null
+        val p = player; val tv = texture
+        player = null; texture = null
+        val done = Runnable { runCatching { p?.release(); tv?.let { removeView(it) } } }
+        if (immediate || p == null) { alpha = 0f; done.run() } else animate().alpha(0f).setDuration(350).withEndAction(done).start()
     }
+
+    private companion object { val extractor by lazy { InAppYouTubeExtractor() } }
 }

@@ -44,9 +44,9 @@ class AppSidebar(private val activity: Activity, root: FrameLayout, private val 
             orientation = LinearLayout.VERTICAL
             clipChildren = false
             clipToPadding = false
-            setPadding(dp(8), dp(14), dp(14), dp(14))
+            setPadding(0, dp(14), 0, dp(14))
         }
-        panel.addView(bar, FrameLayout.LayoutParams(dp(264), ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.CENTER_VERTICAL))
+        panel.addView(bar, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.CENTER_VERTICAL))
         val entries = listOf(
             Entry(R.drawable.ic_home, R.string.nav_home) { go(HomeActivity::class.java) },
             Entry(R.drawable.ic_search, R.string.nav_search) { go(SearchActivity::class.java) },
@@ -60,7 +60,7 @@ class AppSidebar(private val activity: Activity, root: FrameLayout, private val 
         )
         entries.forEachIndexed { i, e -> bar.addView(item(e, i == selected).also { items += it }) }
         panel.descendantFocusability = ViewGroup.FOCUS_BLOCK_DESCENDANTS
-        root.addView(panel, FrameLayout.LayoutParams(dp(58), ViewGroup.LayoutParams.MATCH_PARENT, Gravity.START))
+        root.addView(panel, FrameLayout.LayoutParams(dp(84), ViewGroup.LayoutParams.MATCH_PARENT, Gravity.START))
     }
 
     /** Si va alla destinazione partendo dalla home: la pila resta Home → pagina. */
@@ -94,7 +94,7 @@ class AppSidebar(private val activity: Activity, root: FrameLayout, private val 
             glyph.imageTintList = ColorStateList.valueOf(if (has) Tv.DARK else Palette.TEXT)
         }
         v.setOnClickListener { e.go() }
-        v.layoutParams = LinearLayout.LayoutParams(dp(44), dp(44)).apply { bottomMargin = dp(6) }
+        v.layoutParams = LinearLayout.LayoutParams(dp(44), dp(44)).apply { bottomMargin = dp(6); gravity = Gravity.CENTER_HORIZONTAL }
         return v
     }
 
@@ -103,11 +103,11 @@ class AppSidebar(private val activity: Activity, root: FrameLayout, private val 
         open = on
         panel.descendantFocusability = if (on) ViewGroup.FOCUS_AFTER_DESCENDANTS else ViewGroup.FOCUS_BLOCK_DESCENDANTS
         labels.forEach { it.visibility = if (on) View.VISIBLE else View.GONE }
-        items.forEach { (it.layoutParams as LinearLayout.LayoutParams).width = if (on) ViewGroup.LayoutParams.MATCH_PARENT else dp(44); it.requestLayout() }
+        items.forEach { v -> (v.layoutParams as LinearLayout.LayoutParams).apply { width = if (on) ViewGroup.LayoutParams.MATCH_PARENT else dp(44); leftMargin = dp(if (on) 16 else 0); rightMargin = dp(if (on) 16 else 0); gravity = if (on) Gravity.NO_GRAVITY else Gravity.CENTER_HORIZONTAL }; v.requestLayout() }
         val lp = panel.layoutParams
-        android.animation.ValueAnimator.ofInt(lp.width, dp(if (on) 300 else 58)).apply {
+        android.animation.ValueAnimator.ofInt(lp.width, dp(if (on) 300 else 84)).apply {
             duration = 220
-            addUpdateListener { a -> lp.width = a.animatedValue as Int; panel.layoutParams = lp; panel.openness = (lp.width - dp(58)).toFloat() / dp(242) }
+            addUpdateListener { a -> lp.width = a.animatedValue as Int; panel.layoutParams = lp; panel.openness = (lp.width - dp(84)).toFloat() / dp(216) }
             start()
         }
     }

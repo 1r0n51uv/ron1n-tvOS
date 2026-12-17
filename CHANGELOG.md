@@ -2,6 +2,15 @@
 
 Una sezione per versione, la più nuova in alto (ADR 0011).
 
+## [0.11.3] - 2026-12-17
+
+- Trailer: estrazione e riproduzione prese da Nuvio (ExoPlayer, niente più WebView di YouTube).
+- Via la cornice nera: margini di sicurezza più larghi nei layout invece del rimpicciolimento (opzione in Sistema, 100% di base).
+- Sfondo della home come in Nuvio: immagine in alto a destra che sfuma a sinistra e in basso.
+- Barra laterale: larghezza di prima, padding uguale a sinistra e a destra.
+- Continua a guardare: nome nascosto sulla card col focus e, sotto il logo, stagione, episodio e minuti rimasti.
+- Dettaglio: più spazio per le card degli episodi e copertine delle stagioni al posto dei pulsanti quando ci sono.
+
 ## [0.11.2] - 2026-12-17
 
 - Margine di sicurezza (Impostazioni → Sistema, 92% di base) contro i bordi tagliati dalle TV; barra laterale in tutte le pagine tranne le impostazioni, più stretta; widget ancora più piccoli.

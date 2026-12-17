@@ -121,6 +121,7 @@ class HomeActivity : Activity(), HomeActions {
     private lateinit var heroSkel: LinearLayout
     private var heroLoading = false
     private lateinit var heroLogoSkel: View
+    private lateinit var heroExtra: TextView
     private var heroOn = false
     private var heroJob: Job? = null
     private var heroKey: String? = null
@@ -179,23 +180,24 @@ class HomeActivity : Activity(), HomeActions {
 
         // Area sicura di tvOS (1920×1080: 90 px ai lati, 60 px sopra e sotto): niente sulle cornici dei TV con overscan.
         val dm = resources.displayMetrics
-        val safeX = (dm.widthPixels * 90 / 1920f).toInt()
-        safeY = (dm.heightPixels * 60 / 1080f).toInt()
+        val safeX = (dm.widthPixels * 130 / 1920f).toInt()
+        safeY = (dm.heightPixels * 72 / 1080f).toInt()
         val railLeft = 0
         // Le righe partono a destra della colonna di icone.
         state.inset = railLeft + dp(HomeChrome.RAIL_W) + dp(28)
         heroRowTop = (dm.heightPixels * 0.50f).toInt()
 
         // Sfondo dinamico (ADR 0032): l'immagine del titolo col focus, scurita a sinistra e in basso come Nuvio.
-        heroImage = ImageView(this).apply { scaleType = ImageView.ScaleType.CENTER_CROP; alpha = 0f }
-        root.addView(heroImage, FrameLayout.LayoutParams(MATCH, MATCH))
+        heroImage = it.ron1n.tvos.ui.FadedImageView(this).apply { scaleType = ImageView.ScaleType.CENTER_CROP; alpha = 0f }
+        // Come in Nuvio: l'immagine sta in alto a destra e sfuma a sinistra e in basso.
+        root.addView(heroImage, FrameLayout.LayoutParams((dm.widthPixels * 0.78f).toInt(), (dm.heightPixels * 0.82f).toInt(), Gravity.TOP or Gravity.END))
         trailer = it.ron1n.tvos.ui.TrailerView(this)
-        root.addView(trailer, FrameLayout.LayoutParams(MATCH, MATCH))
+        root.addView(trailer, FrameLayout.LayoutParams((dm.widthPixels * 0.78f).toInt(), (dm.heightPixels * 0.82f).toInt(), Gravity.TOP or Gravity.END))
         heroShade = View(this).apply {
             alpha = 0f
             background = android.graphics.drawable.LayerDrawable(arrayOf(
-                GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT, intArrayOf(0xF2000000.toInt(), 0xB3000000.toInt(), 0x33000000, 0x00000000)),
-                GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM, intArrayOf(0x00000000, 0x00000000, 0xCC000000.toInt(), 0xF7000000.toInt())),
+                GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT, intArrayOf(0x99000000.toInt(), 0x66000000, 0x1A000000, 0x00000000)),
+                GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM, intArrayOf(0x00000000, 0x00000000, 0x66000000, 0xB3000000.toInt())),
             ))
         }
         root.addView(heroShade, FrameLayout.LayoutParams(MATCH, MATCH))
@@ -203,6 +205,7 @@ class HomeActivity : Activity(), HomeActions {
         heroName = label(sizeSp = 40f, bold = true).apply { maxLines = 2; ellipsize = android.text.TextUtils.TruncateAt.END }
         heroMeta = MetaRow(this)
         heroOverview = label(sizeSp = 16f).apply { maxLines = 3; ellipsize = android.text.TextUtils.TruncateAt.END; setLineSpacing(0f, 1.15f) }
+        heroExtra = label(sizeSp = 17f, bold = true).apply { visibility = View.GONE }
         heroLogoSkel = it.ron1n.tvos.ui.SkeletonView(this, 14f).apply { visibility = View.GONE }
         heroSkel = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
@@ -214,6 +217,7 @@ class HomeActivity : Activity(), HomeActions {
             orientation = LinearLayout.VERTICAL
             alpha = 0f
             addView(heroLogo, LinearLayout.LayoutParams(dp(400), dp(120)))
+            addView(heroExtra, LinearLayout.LayoutParams(WRAP, WRAP).apply { topMargin = dp(6) })
             addView(heroLogoSkel, LinearLayout.LayoutParams(dp(340), dp(70)).apply { bottomMargin = dp(8) })
             addView(heroName, LinearLayout.LayoutParams(dp(760), WRAP))
             addView(heroMeta, LinearLayout.LayoutParams(dp(900), WRAP).apply { topMargin = dp(14) })
@@ -548,6 +552,8 @@ class HomeActivity : Activity(), HomeActions {
     private fun showHero(info: HeroInfo) {
         lastHero = info
         heroName.text = info.name
+        heroExtra.text = info.extra
+        heroExtra.visibility = if (info.extra.isEmpty()) View.GONE else View.VISIBLE
         heroMeta.set(info.parts.ifEmpty { listOf(info.meta) }, info.imdb, info.tmdb, info.certification)
         heroOverview.text = info.overview
         heroOverview.visibility = if (info.overview.isEmpty()) View.GONE else View.VISIBLE

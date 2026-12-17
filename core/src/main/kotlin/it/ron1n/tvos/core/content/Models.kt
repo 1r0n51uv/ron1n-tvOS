@@ -56,7 +56,7 @@ data class AiringEpisode(val season: Int, val episode: Int, val name: String, va
 data class Airing(val last: AiringEpisode? = null, val next: AiringEpisode? = null)
 
 @Serializable
-data class Season(val number: Int, val name: String, val episodeCount: Int = 0)
+data class Season(val number: Int, val name: String, val episodeCount: Int = 0, val poster: String = "")
 
 /** Tutto quello che la pagina dettaglio mostra. Gli episodi di una stagione si chiedono a parte. */
 @Serializable

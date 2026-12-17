@@ -60,7 +60,7 @@ class AllAppsActivity : Activity() {
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             // Area sicura di tvOS: 90 px ai lati, 60 px sopra.
-            setPadding((dm.widthPixels * 90 / 1920f).toInt(), (dm.heightPixels * 60 / 1080f).toInt(), (dm.widthPixels * 90 / 1920f).toInt(), 0)
+            setPadding((dm.widthPixels * 130 / 1920f).toInt(), (dm.heightPixels * 72 / 1080f).toInt(), (dm.widthPixels * 130 / 1920f).toInt(), 0)
         }
         frame.addView(root, FrameLayout.LayoutParams(MATCH, MATCH))
         root.addView(label(getString(R.string.nav_apps), 28f, bold = true))

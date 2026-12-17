@@ -87,8 +87,8 @@ class PlayerOverlay(private val c: Context, private val style: PlayerStyle, priv
 
     init {
         val dm = c.resources.displayMetrics
-        safeX = (dm.widthPixels * 90 / 1920f).toInt()
-        safeY = (dm.heightPixels * 60 / 1080f).toInt()
+        safeX = (dm.widthPixels * 130 / 1920f).toInt()
+        safeY = (dm.heightPixels * 72 / 1080f).toInt()
         buildPause()
         if (style == PlayerStyle.NUVIO) buildNuvio() else buildApple()
         buildClock()

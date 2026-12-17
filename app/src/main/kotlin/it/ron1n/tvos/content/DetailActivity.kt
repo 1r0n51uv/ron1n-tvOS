@@ -92,8 +92,8 @@ class DetailActivity : Activity() {
             clipChildren = false
             clipToPadding = false
             // Il titolo parte a un terzo dello schermo, come in Nuvio; sotto c'è spazio per scorrere.
-            setPadding((dm.widthPixels * 90 / 1920f).toInt(), (dm.heightPixels * 0.30f).toInt(),
-                (dm.widthPixels * 90 / 1920f).toInt(), dp(160))
+            setPadding((dm.widthPixels * 130 / 1920f).toInt(), (dm.heightPixels * 0.17f).toInt(),
+                (dm.widthPixels * 130 / 1920f).toInt(), dp(160))
         }
         status = label("", 18f, color = Palette.TEXT_DIM).apply { visibility = View.GONE }
         body.addView(status)
@@ -233,8 +233,9 @@ class DetailActivity : Activity() {
 
         if (type == MediaType.SERIES && d.seasons.isNotEmpty()) {
             section(R.string.detail_episodes)
+            // Con le copertine delle stagioni (se TMDB le ha) si scelgono da quelle, altrimenti dai pulsanti.
             if (d.seasons.size > 1) body.addView(strip(d.seasons.map { s ->
-                glassPill(getString(R.string.detail_season, s.number), heightDp = 40) { loadEpisodes(s.number, changeBackdrop = true) }.also { seasonPills[s.number] = it }
+                (if (d.seasons.count { it.poster.isNotEmpty() } >= d.seasons.size / 2 + 1) seasonCard(s) else glassPill(getString(R.string.detail_season, s.number), heightDp = 40) { loadEpisodes(s.number, changeBackdrop = true) }).also { seasonPills[s.number] = it }
             }, gap = 12))
             episodesBox = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; clipChildren = false; clipToPadding = false }
             body.addView(episodesBox)
@@ -273,6 +274,25 @@ class DetailActivity : Activity() {
     }
 
     private var currentSeason = -1
+
+    /** La stagione come copertina: locandina e «Stagione N» sotto; col focus il filo bianco, la scelta resta in evidenza. */
+    private fun seasonCard(s: it.ron1n.tvos.core.content.Season): View {
+        val frame = FrameLayout(this).apply { setBackgroundColor(0x1FFFFFFF); rounded(12f) }
+        frame.addView(ImageView(this).apply { scaleType = ImageView.ScaleType.CENTER_CROP; if (s.poster.isNotEmpty()) load(s.poster) }, FrameLayout.LayoutParams(MATCH, MATCH))
+        frame.addView(View(this).apply { background = GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM, intArrayOf(0x00000000, 0xE6000000.toInt())) }, FrameLayout.LayoutParams(MATCH, dp(50), Gravity.BOTTOM))
+        frame.addView(label(getString(R.string.detail_season, s.number), 13f, bold = true).apply { gravity = Gravity.CENTER; setSingleLine() }, FrameLayout.LayoutParams(MATCH, WRAP, Gravity.BOTTOM).apply { bottomMargin = dp(8) })
+        frame.isFocusable = true
+        val ring = GradientDrawable().apply { cornerRadius = dp(12f).toFloat(); setStroke(dp(3), 0xFFFFFFFF.toInt()); setColor(0) }
+        val sel = GradientDrawable().apply { cornerRadius = dp(12f).toFloat(); setStroke(dp(2), 0x99FFFFFF.toInt()); setColor(0) }
+        frame.setOnFocusChangeListener { v, has ->
+            v.foreground = if (has) ring else if (v.tag == "seasonSel") sel else null
+            v.animate().scaleX(if (has) 1.06f else 1f).scaleY(if (has) 1.06f else 1f).setDuration(140).start()
+        }
+        frame.setOnClickListener { loadEpisodes(s.number, changeBackdrop = true) }
+        frame.contentDescription = getString(R.string.detail_season, s.number)
+        frame.layoutParams = LinearLayout.LayoutParams(dp(96), dp(144))
+        return frame
+    }
     private val seasonPills = HashMap<Int, View>()
     private var ratingsBox: LinearLayout? = null
     private var ratingsTitle: View? = null
