@@ -83,12 +83,15 @@ class SettingsActivity : Activity() {
     private val iptvRepo: it.ron1n.tvos.iptv.IptvRepository by inject()
     private val sync: SyncRepository by inject()
     private val nuvio: it.ron1n.tvos.nuvio.NuvioLink by inject()
+    private val catalogRows: it.ron1n.tvos.content.CatalogRows by inject()
+    private val recs: it.ron1n.tvos.content.RecommendationsRepository by inject()
     private val appLog: it.ron1n.tvos.core.log.RotatingLog by inject()
     private val updates: it.ron1n.tvos.update.UpdateCoordinator by inject()
     private val scope = MainScope()
     private lateinit var content: LinearLayout
     private lateinit var pane: ScrollView
     private lateinit var sections: LinearLayout
+    private val sectionPainters = HashMap<Section, (Boolean) -> Unit>()
     private var current = Section.QUICK
     private val sectionViews = mutableMapOf<Section, View>()
     private var afterPermission: (() -> Unit)? = null
@@ -188,6 +191,7 @@ class SettingsActivity : Activity() {
             glyph.imageTintList = ColorStateList.valueOf(if (focused || selected) Palette.TEXT else Palette.TEXT_DIM)
         }
         paint(false)
+        sectionPainters[sec] = { paint(it) }
         v.isFocusable = true
         val prev = v.onFocusChangeListener
         v.setOnFocusChangeListener { x, has ->
@@ -195,7 +199,8 @@ class SettingsActivity : Activity() {
             // Come nel launcher: basta passarci sopra per vedere la sezione.
             // Mentre si ridisegna il focus può finire per caso sulla prima sezione: non deve cambiare pagina.
             if (has && current != sec && !rendering) { current = sec; render() }
-            sectionViews.forEach { (k, view) -> if (view !== x) view.background = flat(false, k == this@SettingsActivity.current) }
+            // Tutte grigie tranne la sezione scelta (bianca): si ridipingono tutte, non solo quella che ha il focus.
+            sectionViews.forEach { (k, view) -> if (view !== x) sectionPainters[k]?.invoke(false) }
             paint(has)
         }
         v.setOnClickListener { enterPane() }
@@ -368,7 +373,7 @@ class SettingsActivity : Activity() {
         val layout = HomeLayouts.byId(s.layout)
         val prefs = s.rows[layout.id]
         group("homeRows", getString(R.string.set_home_rows), "${HomeLayouts.visibleRows(layout, prefs).size}/${HomeLayouts.orderedRows(layout, prefs).size}") {
-        HomeLayouts.orderedRows(layout, prefs).forEach { row ->
+        HomeLayouts.collapsedRows(layout, prefs).forEach { row ->
             val hidden = prefs?.hidden?.contains(row.name) == true
             // OK accende o spegne la riga; tenendo premuto si sposta su o giù.
             item("row:${row.name}", rowTitle(row), "", !hidden, onLong = {
@@ -383,6 +388,25 @@ class SettingsActivity : Activity() {
         }
     }
 
+    /** I cataloghi degli addon installati: ognuno è una riga della home (nome · addon · tipo), con interruttore; tenendo premuto si sposta. */
+    private fun catalogRowsGroup() {
+        val all = catalogRows.ordered()
+        group("catalogRows", getString(R.string.set_catalogs_group), "${catalogRows.enabled().size}/${all.size}") {
+            if (all.isEmpty()) item("catalogsNone", R.string.catalogs_none, "") { }
+            else {
+                item("catalogsHint", R.string.catalogs_hint, "") { }
+                all.forEachIndexed { n, ref ->
+                    itemTextLong("cat:${ref.key}", "${n + 1}. ${ref.label}", catalogRows.isOn(ref), onLong = {
+                        glassMenu(ref.name.ifEmpty { ref.id }, "${ref.addonName} · ${ref.type}", listOf(
+                            MenuItem(getString(R.string.move_up), R.drawable.ic_chevron_left) { catalogRows.move(ref, -1); render() },
+                            MenuItem(getString(R.string.move_down), R.drawable.ic_chevron_right) { catalogRows.move(ref, 1); render() },
+                        ))
+                    }) { catalogRows.setOn(ref, !catalogRows.isOn(ref)); scope.launch { recs.refresh() } }
+                }
+            }
+        }
+    }
+
     private fun rowTitle(row: it.ron1n.tvos.home.RowType) = when (row) {
         it.ron1n.tvos.home.RowType.BANNER -> R.string.row_banner
         it.ron1n.tvos.home.RowType.CLOCK -> R.string.row_clock
@@ -392,11 +416,11 @@ class SettingsActivity : Activity() {
         it.ron1n.tvos.home.RowType.SOURCES -> R.string.row_sources
         it.ron1n.tvos.home.RowType.MOVIES -> R.string.row_movies
         it.ron1n.tvos.home.RowType.SERIES -> R.string.row_series
-        it.ron1n.tvos.home.RowType.REC1, it.ron1n.tvos.home.RowType.REC2, it.ron1n.tvos.home.RowType.REC3, it.ron1n.tvos.home.RowType.REC4 -> R.string.row_recs
         it.ron1n.tvos.home.RowType.LIBRARY -> R.string.row_library
         it.ron1n.tvos.home.RowType.CHANNELS -> R.string.row_channels
         it.ron1n.tvos.home.RowType.ON_AIR -> R.string.row_on_air
         it.ron1n.tvos.home.RowType.UPCOMING -> R.string.row_upcoming
+        else -> R.string.row_recs
     }
 
     private fun heroName(id: String) = when (id) { "movies" -> R.string.hero_movies; "series" -> R.string.hero_series; "library" -> R.string.hero_library; "recs" -> R.string.hero_recs; else -> R.string.hero_mix }
@@ -441,6 +465,7 @@ class SettingsActivity : Activity() {
             settings.edit { it.copy(cardDelayMs = opts[(opts.indexOf(it.cardDelayMs).let { i -> if (i < 0) 2 else i } + 1) % opts.size]) }
         }
         homeRows(s)
+        catalogRowsGroup()
         item("rows", R.string.set_rows_reset, "") {
             val id = HomeLayouts.byId(s.layout).id
             settings.edit { it.copy(rows = it.rows - id) }

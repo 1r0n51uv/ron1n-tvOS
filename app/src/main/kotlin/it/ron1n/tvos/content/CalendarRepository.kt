@@ -23,7 +23,7 @@ data class CalendarItem(val title: Title, val date: String, val season: Int = -1
  * Il calendario delle uscite: tutti gli episodi dei prossimi due mesi delle serie che segui (libreria e «Continua a guardare»),
  * i film della libreria che devono ancora uscire e i film in arrivo al cinema in Italia. Copia su disco, si rinfresca ogni 6 ore.
  */
-class CalendarRepository(context: Context, private val tmdb: TmdbClient, private val upcoming: UpcomingRepository, private val favorites: FavoritesRepository, json: Json) {
+class CalendarRepository(context: Context, private val tmdb: TmdbClient, private val upcoming: UpcomingRepository, private val favorites: FavoritesRepository, private val log: it.ron1n.tvos.core.log.RotatingLog, json: Json) {
     val items = CachedData(File(context.filesDir, "content/calendario.json"), ListSerializer(CalendarItem.serializer()), json)
     private val sig = context.getSharedPreferences("calendario", Context.MODE_PRIVATE)
 
@@ -41,8 +41,10 @@ class CalendarRepository(context: Context, private val tmdb: TmdbClient, private
     private suspend fun compute(): List<CalendarItem> {
         val from = day(-7); val to = day(75); val filmTo = day(180)
         val out = mutableListOf<CalendarItem>()
-        upcoming.followed().forEach { t ->
-            val a = runCatching { tmdb.airing(t.id) }.getOrNull() ?: return@forEach
+        val followed = upcoming.followed()
+        followed.forEach { t ->
+            val a = runCatching { tmdb.airing(t.id) }.onFailure { log.w("Calendario", "${t.name}: ${it.message}") }.getOrNull() ?: return@forEach
+            log.i("Calendario", "${t.name}: ultimo ${a.last?.date} S${a.last?.season}E${a.last?.episode}, prossimo ${a.next?.date}")
             listOfNotNull(a.last?.season, a.next?.season).distinct().forEach { sn ->
                 runCatching { tmdb.episodes(t.id, sn) }.getOrDefault(emptyList()).filter { it.airDate.isNotEmpty() && it.airDate in from..to }
                     .forEach { e -> out += CalendarItem(t, e.airDate, e.season, e.number, e.name) }
@@ -56,6 +58,7 @@ class CalendarRepository(context: Context, private val tmdb: TmdbClient, private
         val mineIds = mineMovies.map { it.id }.toSet()
         runCatching { tmdb.upcomingMovies() }.getOrDefault(emptyList()).filter { it.second in from..filmTo && it.first.id !in mineIds }
             .forEach { (t, d) -> out += CalendarItem(t, d, mine = false) }
+        log.i("Calendario", "${followed.size} serie seguite → ${out.count { it.season >= 0 }} episodi, ${out.count { it.season < 0 }} film nel calendario")
         return out.sortedWith(compareBy<CalendarItem>({ it.date }, { !it.mine }, { it.title.name }))
     }
 }

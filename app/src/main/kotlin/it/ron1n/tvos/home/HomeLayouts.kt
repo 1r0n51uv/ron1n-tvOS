@@ -21,7 +21,7 @@ enum class RowType {
     /** Serie in tendenza da TMDB. Si nasconde da sola finché non ci sono dati. */
     SERIES,
     /** Righe di consigli da un addon (Recommendr): «Per te» e i primi cataloghi tematici. */
-    REC1, REC2, REC3, REC4,
+    REC1, REC2, REC3, REC4, REC5, REC6, REC7, REC8, REC9, REC10, REC11, REC12,
     /** I preferiti (film e serie) della libreria. Si nasconde da sola se è vuota. */
     LIBRARY,
     /** I canali preferiti (IPTV). Si nasconde da sola se non ce ne sono. */
@@ -46,7 +46,10 @@ data class HomeLayout(
 
 object HomeLayouts {
     /** Il template: barra a sinistra, banner \"In riproduzione\", Continua a guardare e app; widget a destra. */
-    val TV = HomeLayout("tv", listOf(RowType.BANNER, RowType.CONTINUE, RowType.UPCOMING, RowType.ON_AIR, RowType.CHANNELS, RowType.LIBRARY, RowType.REC1, RowType.REC2, RowType.REC3, RowType.REC4, RowType.MOVIES, RowType.SERIES, RowType.APPS, RowType.SOURCES), bannerHeight = 0.60f, smallClock = false, chrome = true)
+    /** Le righe dei cataloghi degli addon: stanno sempre unite in un blocco (che si sposta e si nasconde insieme). */
+    val RECS = RowType.entries.filter { it.name.startsWith("REC") }
+
+    val TV = HomeLayout("tv", listOf(RowType.BANNER, RowType.CONTINUE, RowType.UPCOMING, RowType.ON_AIR, RowType.CHANNELS, RowType.LIBRARY) + RECS + listOf(RowType.MOVIES, RowType.SERIES, RowType.APPS, RowType.SOURCES), bannerHeight = 0.60f, smallClock = false, chrome = true)
 
     /** Banner grande in alto, poi app, widget e sorgenti. */
     val CINEMA = HomeLayout("cinema", listOf(RowType.BANNER, RowType.APPS, RowType.WIDGETS, RowType.SOURCES))
@@ -72,17 +75,24 @@ object HomeLayouts {
      * quelle sconosciute ignorate), senza le nascoste.
      */
     fun visibleRows(layout: HomeLayout, prefs: RowPrefs?): List<RowType> =
-        orderedRows(layout, prefs).filterNot { prefs?.hidden?.contains(it.name) == true }
+        orderedRows(layout, prefs).filterNot { prefs?.hidden?.contains(it.name) == true || (it in RECS && prefs?.hidden?.contains(RowType.REC1.name) == true) }
 
-    fun orderedRows(layout: HomeLayout, prefs: RowPrefs?): List<RowType> {
-        val saved = prefs?.order.orEmpty().mapNotNull { name -> layout.rows.firstOrNull { it.name == name } }
-        return saved.distinct() + layout.rows.filterNot { it in saved }
+    /** L'ordine con il blocco dei cataloghi dopo REC1 (le altre posizioni REC si ricavano sempre da lì). */
+    fun orderedRows(layout: HomeLayout, prefs: RowPrefs?): List<RowType> =
+        collapsedRows(layout, prefs).flatMap { if (it == RowType.REC1) RECS else listOf(it) }
+
+    /** Come [orderedRows] ma con il blocco dei cataloghi come una voce sola (REC1): è quello che si mostra e si sposta nelle impostazioni. */
+    fun collapsedRows(layout: HomeLayout, prefs: RowPrefs?): List<RowType> {
+        val saved = prefs?.order.orEmpty().mapNotNull { name -> layout.rows.firstOrNull { it.name == name } }.filter { it !in RECS || it == RowType.REC1 }
+        val rest = layout.rows.filter { it !in saved && (it !in RECS || it == RowType.REC1) }
+        // Un ordine salvato prima dei 12 cataloghi può non avere REC1 ma altre REC: il blocco resta dove stava la prima REC.
+        return saved.distinct() + rest
     }
 
     /** Sposta [row] di [delta] posizioni tra quelle visibili; le nascoste restano dove sono. */
     fun move(layout: HomeLayout, prefs: RowPrefs?, row: RowType, delta: Int): RowPrefs {
-        val all = orderedRows(layout, prefs).toMutableList()
-        val visible = visibleRows(layout, prefs)
+        val all = collapsedRows(layout, prefs).toMutableList()
+        val visible = all.filterNot { prefs?.hidden?.contains(it.name) == true }
         val from = visible.indexOf(row)
         val to = (from + delta).coerceIn(0, visible.lastIndex)
         if (from < 0 || from == to) return prefs ?: RowPrefs()
@@ -95,11 +105,11 @@ object HomeLayouts {
     }
 
     fun hide(layout: HomeLayout, prefs: RowPrefs?, row: RowType): RowPrefs =
-        RowPrefs(orderedRows(layout, prefs).map { it.name }, prefs?.hidden.orEmpty() + row.name)
+        RowPrefs(collapsedRows(layout, prefs).map { it.name }, prefs?.hidden.orEmpty() + row.name)
 
     /** Nasconde la riga se è visibile, la rimostra se è nascosta. */
     fun toggleHidden(layout: HomeLayout, prefs: RowPrefs?, row: RowType): RowPrefs {
         val hidden = prefs?.hidden.orEmpty()
-        return RowPrefs(orderedRows(layout, prefs).map { it.name }, if (row.name in hidden) hidden - row.name else hidden + row.name)
+        return RowPrefs(collapsedRows(layout, prefs).map { it.name }, if (row.name in hidden) hidden - row.name else hidden + row.name)
     }
 }

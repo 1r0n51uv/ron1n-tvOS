@@ -61,8 +61,8 @@ class HomeState {
     var movies: List<Title> = emptyList()
     var series: List<Title> = emptyList()
     /** Righe di consigli da un addon: titolo e locandine per ciascuna delle quattro. */
-    var recTitles: List<String> = List(4) { "" }
-    var recs: List<List<Title>> = List(4) { emptyList() }
+    var recTitles: List<String> = List(it.ron1n.tvos.content.RecommendationsRepository.SLOTS) { "" }
+    var recs: List<List<Title>> = List(it.ron1n.tvos.content.RecommendationsRepository.SLOTS) { emptyList() }
     var library: List<Title> = emptyList()
     var channelsFav: List<it.ron1n.tvos.iptv.IptvChannel> = emptyList()
     /** Canali preferiti con il programma in onda (può mancare). */
@@ -147,11 +147,11 @@ class HomeRowsAdapter(
         return true
     }
 
-    private fun recIndex(t: RowType) = when (t) { RowType.REC1 -> 0; RowType.REC2 -> 1; RowType.REC3 -> 2; RowType.REC4 -> 3; else -> -1 }
+    private fun recIndex(t: RowType) = when (t) { else -> HomeLayouts.RECS.indexOf(t) }
 
     /** Rilegge i dati di tutte le righe che possono cambiare mentre la home è aperta (non il banner, che ricomincerebbe da capo). */
     fun refreshData() = listOf(
-        RowType.CONTINUE, RowType.UPCOMING, RowType.ON_AIR, RowType.CHANNELS, RowType.LIBRARY, RowType.REC1, RowType.REC2, RowType.REC3, RowType.REC4, RowType.MOVIES, RowType.SERIES,
+        RowType.CONTINUE, RowType.UPCOMING, RowType.ON_AIR, RowType.CHANNELS, RowType.LIBRARY, *HomeLayouts.RECS.toTypedArray(), RowType.MOVIES, RowType.SERIES,
     ).forEach(::refresh)
 
     fun refresh(type: RowType) {
@@ -181,7 +181,7 @@ class HomeRowsAdapter(
             RowType.ON_AIR -> ChannelsHolder(c, onAir = true)
             RowType.UPCOMING -> UpcomingHolder(c)
             RowType.LIBRARY -> PosterHolder(c, RowType.LIBRARY, { c.getString(R.string.row_library) }) { state.library }
-            RowType.REC1, RowType.REC2, RowType.REC3, RowType.REC4 -> {
+            else -> { // REC1…REC12: i cataloghi degli addon
                 val i = recIndex(type)
                 PosterHolder(c, type, { state.recTitles[i] }) { state.recs[i] }
             }

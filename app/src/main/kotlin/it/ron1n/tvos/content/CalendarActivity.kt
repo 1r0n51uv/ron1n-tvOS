@@ -57,6 +57,7 @@ class CalendarActivity : Activity() {
     private var month = Calendar.getInstance().apply { set(Calendar.DAY_OF_MONTH, 1) }
     private var items: List<CalendarItem> = emptyList()
     private var focusTarget: View? = null
+    private var dataFocused = false
     private val key = SimpleDateFormat("yyyy-MM-dd", Locale.US)
 
     override fun attachBaseContext(newBase: Context) = super.attachBaseContext(AppLocale.wrap(newBase))
@@ -91,7 +92,15 @@ class CalendarActivity : Activity() {
 
         items = repo.items.state.value?.data.orEmpty()
         render(focusFirst = true)
-        scope.launch { repo.items.state.collect { items = it?.data.orEmpty(); render(focusFirst = false) } }
+        scope.launch {
+            repo.items.state.collect {
+                items = it?.data.orEmpty()
+                // La prima volta che arrivano dati il focus va sulla prima card (il ridisegno lo toglieva e finiva sul pulsante «Elenco»).
+                val first = !dataFocused && items.isNotEmpty()
+                if (first) dataFocused = true
+                render(focusFirst = first)
+            }
+        }
         scope.launch { runCatching { repo.refresh() } }
     }
 

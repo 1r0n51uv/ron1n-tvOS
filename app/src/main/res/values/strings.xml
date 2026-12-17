@@ -172,7 +172,7 @@
     <string name="search_hint">Search movies and series</string>
     <string name="search_none">No results</string>
     <string name="plugin_row">Plugin repository</string>
-    <string name="row_recs">Recommended</string>
+    <string name="row_recs">Addon catalogs</string>
     <string name="player_skip">Skip intro</string>
     <string name="player_skip_credits">Skip credits</string>
     <string name="player_next">Next episode S%1$d E%2$d in %3$d s</string>
@@ -416,4 +416,7 @@
     <string name="set_managed_by_nuvio">Managed by your Nuvio account</string>
     <string name="set_managed_by_nuvio_hint">Edit them in the Nuvio app, then press here to sync</string>
     <string name="set_live_blur">Glass blur follows the video</string>
+    <string name="set_catalogs_group">Addon catalogs</string>
+    <string name="catalogs_none">No catalogs: add an addon in Nuvio and sync</string>
+    <string name="catalogs_hint">Each catalog is a Home row. Turn on the ones you want; hold to move them.</string>
 </resources>

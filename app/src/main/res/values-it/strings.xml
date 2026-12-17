@@ -170,7 +170,7 @@
     <string name="search_hint">Cerca film e serie</string>
     <string name="search_none">Nessun risultato</string>
     <string name="plugin_row">Repository di plugin</string>
-    <string name="row_recs">Consigliati</string>
+    <string name="row_recs">Cataloghi degli addon</string>
     <string name="player_skip">Salta intro</string>
     <string name="player_skip_credits">Salta i titoli</string>
     <string name="player_next">Prossimo episodio S%1$d E%2$d tra %3$d s</string>
@@ -414,4 +414,7 @@
     <string name="set_managed_by_nuvio">Gestiti dall\'account Nuvio</string>
     <string name="set_managed_by_nuvio_hint">Modificali nell\'app Nuvio, poi premi qui per sincronizzare</string>
     <string name="set_live_blur">Sfocatura del vetro che segue il video</string>
+    <string name="set_catalogs_group">Cataloghi degli addon</string>
+    <string name="catalogs_none">Nessun catalogo: aggiungi un addon da Nuvio e sincronizza</string>
+    <string name="catalogs_hint">Ogni catalogo è una riga della Home. Accendi quelle che vuoi; tieni premuto per spostarle.</string>
 </resources>

@@ -869,11 +869,11 @@ class HomeActivity : Activity(), HomeActions {
         RowType.SOURCES -> R.string.row_sources
         RowType.MOVIES -> R.string.row_movies
         RowType.SERIES -> R.string.row_series
-        RowType.REC1, RowType.REC2, RowType.REC3, RowType.REC4 -> R.string.row_recs
         RowType.LIBRARY -> R.string.row_library
         RowType.CHANNELS -> R.string.row_channels
         RowType.ON_AIR -> R.string.row_on_air
         RowType.UPCOMING -> R.string.row_upcoming
+        else -> R.string.row_recs
     }
 
     // ------------------------------------------------------------------ sposta riga (OK tenuto premuto)
