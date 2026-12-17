@@ -57,7 +57,9 @@ class PlayerOverlay(private val c: Context, private val style: PlayerStyle, priv
 
     val root = FrameLayout(c).apply { clipChildren = false; clipToPadding = false }
     private val controls = FrameLayout(c).apply { clipChildren = false; clipToPadding = false; visibility = View.GONE }
-    private val clock = LinearLayout(c).apply { orientation = LinearLayout.VERTICAL; gravity = Gravity.END; visibility = View.GONE }
+    /** L'orologio in una capsula di liquid glass larga quanto serve a contenere ora e «finisce alle». */
+    private val clock = GlassFrame(c, 24f, lensDp = 8f).apply { visibility = View.GONE; clipChildren = false }
+    private val clockCol = LinearLayout(c).apply { orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER_HORIZONTAL; setPadding(c.dp(26), c.dp(12), c.dp(26), c.dp(12)); minimumWidth = c.dp(190) }
     private val endsAt = c.label(sizeSp = 17f, color = Palette.TEXT_DIM)
     private val title = c.label(sizeSp = if (style == PlayerStyle.NUVIO) 28f else 22f, bold = true).apply { maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.END }
     private val subtitle = c.label(sizeSp = 15f, color = Palette.TEXT_DIM).apply { maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.END }
@@ -102,13 +104,14 @@ class PlayerOverlay(private val c: Context, private val style: PlayerStyle, priv
     // ------------------------------------------------------------------ costruzione
 
     private fun buildClock() {
-        clock.addView(TextClock(c).apply {
+        clock.addView(clockCol, FrameLayout.LayoutParams(WRAP, WRAP))
+        clockCol.addView(TextClock(c).apply {
             typeface = it.ron1n.tvos.ui.Fonts.regular
             format24Hour = "HH:mm"; format12Hour = "HH:mm"
             setTextColor(Palette.TEXT); textSize = 34f
             setShadowLayer(c.dp(4f).toFloat(), 0f, 0f, 0x99000000.toInt())
         })
-        clock.addView(endsAt, LinearLayout.LayoutParams(WRAP, WRAP).apply { topMargin = c.dp(2) })
+        clockCol.addView(endsAt, LinearLayout.LayoutParams(WRAP, WRAP).apply { topMargin = c.dp(2) })
         root.addView(clock, FrameLayout.LayoutParams(WRAP, WRAP, Gravity.TOP or Gravity.END).apply { setMargins(0, safeY, safeX, 0) })
     }
 
@@ -122,17 +125,19 @@ class PlayerOverlay(private val c: Context, private val style: PlayerStyle, priv
         val col = LinearLayout(c).apply { orientation = LinearLayout.VERTICAL; clipChildren = false; clipToPadding = false }
         col.addView(title)
         col.addView(subtitle, LinearLayout.LayoutParams(WRAP, WRAP).apply { topMargin = c.dp(2) })
-        // Barra: solo il tratto in buffer (grigio) e il progresso vero, che è liquid glass dinamico (niente capsula esterna).
+        // Barra a tre livelli: capsula esterna in liquid glass, sotto il tratto in buffer (grigio) e il progresso vero (bianco). Selezionata, ha un cerchio liquid alla fine.
         val barBox = FrameLayout(c).apply { clipChildren = false; clipToPadding = false }
-        val fill = GlassFrame(c, 8f, lensDp = 3f).apply { clipChildren = false }
+        val barGlass = GlassFrame(c, 12f, lensDp = 4f).apply { clipChildren = false; clipToPadding = false }
         bar.glassTrack = true
-        barBox.addView(bar, FrameLayout.LayoutParams(MATCH, MATCH))
-        val fillLp = FrameLayout.LayoutParams(c.dp(10), c.dp(10), Gravity.CENTER_VERTICAL or Gravity.START)
-        barBox.addView(fill, fillLp)
+        barGlass.addView(bar, FrameLayout.LayoutParams(MATCH, MATCH))
+        barBox.addView(barGlass, FrameLayout.LayoutParams(MATCH, MATCH))
+        val knob = GlassFrame(c, 17f, lensDp = 6f).apply { visibility = View.GONE; clipChildren = false }
+        barBox.addView(knob, FrameLayout.LayoutParams(c.dp(34), c.dp(34), Gravity.CENTER_VERTICAL or Gravity.START))
         bar.onFraction = { f, focused ->
-            val h = c.dp(if (focused) 14f else 10f)
-            val w = ((barBox.width * f).toInt()).coerceAtLeast(h)
-            if (fillLp.width != w || fillLp.height != h) { fillLp.width = w; fillLp.height = h; fill.layoutParams = fillLp }
+            knob.visibility = if (focused) View.VISIBLE else View.GONE
+            // Alla fine del tratto visto: stessa geometria del disegno della barra (margine di 5 dp).
+            val inner = (barBox.width - c.dp(10f)).coerceAtLeast(0)
+            knob.translationX = c.dp(5f) + inner * f - c.dp(17f)
         }
         col.addView(barBox, LinearLayout.LayoutParams(MATCH, c.dp(24)).apply { topMargin = c.dp(14) })
         // Menu al centro in una capsula di vetro: a sinistra gli altri comandi, Play/Pausa al centro, a destra prossimo episodio, sottotitoli e audio; sotto il tempo.
@@ -413,7 +418,7 @@ class SeekBarView(c: Context) : View(c) {
     /** (frazione già vista, focus): chi sta sopra disegna il progresso in liquid glass. */
     var onFraction: ((Float, Boolean) -> Unit)? = null
     private val track = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0x4DFFFFFF }
-    private val buffered = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0x73B8BCC6 }
+    private val buffered = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0x80A8ADB8.toInt() }
     private val played = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.WHITE }
     private val knob = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.WHITE; setShadowLayer(8f, 0f, 2f, 0x80000000.toInt()) }
     private val r = RectF()
@@ -438,11 +443,16 @@ class SeekBarView(c: Context) : View(c) {
     override fun onDraw(canvas: Canvas) {
         val cy = height / 2f
         if (glassTrack) {
-            // Solo il tratto in buffer, grigio; il progresso vero lo disegna il vetro che sta sopra (vedi onFraction).
+            // Dentro la capsula di vetro: il buffer grigio e il progresso bianco, con un margine di 5 dp.
             if (dur <= 0) return
-            val h = dp(if (isFocused) 14f else 10f).toFloat()
+            val h = height - dp(if (isFocused) 8f else 10f).toFloat()
+            val x0 = dp(5f).toFloat()
+            val w = width - dp(10f).toFloat()
             val fb = (buf.toFloat() / dur).coerceIn(0f, 1f)
-            if (fb > 0f) { r.set(0f, cy - h / 2, width * fb, cy + h / 2); canvas.drawRoundRect(r, h / 2, h / 2, buffered) }
+            val fp = (pos.toFloat() / dur).coerceIn(0f, 1f)
+            if (fb > 0f) { r.set(x0, cy - h / 2, x0 + w * fb, cy + h / 2); canvas.drawRoundRect(r, h / 2, h / 2, buffered) }
+            r.set(x0, cy - h / 2, x0 + (w * fp).coerceAtLeast(h), cy + h / 2)
+            canvas.drawRoundRect(r, h / 2, h / 2, played)
             return
         }
         val h = dp(if (isFocused) 8f else 5f).toFloat()

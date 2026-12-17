@@ -613,6 +613,7 @@ class HomeActivity : Activity(), HomeActions {
         if (heroLoading) { heroMeta.visibility = View.GONE; heroMeta2.visibility = View.GONE; heroOverview.visibility = View.GONE; heroName.visibility = View.GONE; heroLogo.visibility = View.GONE }
         if (info.logo.isNotEmpty()) {
             heroLogo.load(info.logo) { crossfade(true) }
+            heroLogoUrl = info.logo
             heroLogo.visibility = if (heroLoading) View.GONE else View.VISIBLE
             heroName.visibility = View.GONE
         } else {
@@ -820,10 +821,18 @@ class HomeActivity : Activity(), HomeActions {
     override fun openCatalog(type: it.ron1n.tvos.core.content.MediaType) =
         startActivity(Intent(this, CatalogActivity::class.java).putExtra(CatalogActivity.EXTRA_TYPE, type.name))
 
-    override fun openTitle(title: Title) = startActivity(
-        Intent(this, DetailActivity::class.java).putExtra(DetailActivity.EXTRA_TYPE, title.type.name).putExtra(DetailActivity.EXTRA_ID, title.id)
-            .putExtra(DetailActivity.EXTRA_IMDB, title.imdbId),
-    )
+    override fun openTitle(title: Title) {
+        // Il logo che si vede (hero della riga o carosello) passa al dettaglio, che lo sposta al suo posto mentre il resto sfuma.
+        val (view, url) = if (heroOn && heroLogo.isShown) heroLogo to heroLogoUrl else adapter.banner?.let { it.logoView to it.logoUrl } ?: (null to "")
+        val rect = view?.takeIf { it.isShown && it.width > 0 && url.isNotEmpty() }?.let { v -> val l = IntArray(2).also { v.getLocationOnScreen(it) }; intArrayOf(l[0], l[1], v.width, v.height) }
+        startActivity(
+            Intent(this, DetailActivity::class.java).putExtra(DetailActivity.EXTRA_TYPE, title.type.name).putExtra(DetailActivity.EXTRA_ID, title.id)
+                .putExtra(DetailActivity.EXTRA_IMDB, title.imdbId)
+                .apply { if (rect != null) { putExtra(DetailActivity.EXTRA_LOGO_RECT, rect); putExtra(DetailActivity.EXTRA_LOGO_URL, url) } },
+        )
+    }
+
+    private var heroLogoUrl = ""
 
     override fun openInput(input: Input) {
         if (!inputs.open(input)) Toast.makeText(this, R.string.source_unavailable, Toast.LENGTH_SHORT).show()

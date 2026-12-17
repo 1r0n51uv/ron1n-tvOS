@@ -259,6 +259,9 @@ class HomeRowsAdapter(
         private var radius = 22f
         private var index = 0
         val bannerImage get() = image
+        /** Il logo del titolo del carosello (se si vede) e il suo indirizzo: il dettaglio lo fa «volare» al suo posto. */
+        val logoView get() = logo
+        var logoUrl = ""
         /** Sul primo pulsante, se non è il primo titolo, «sinistra» torna al titolo prima invece di aprire la barra laterale. */
         fun canGoBack(focus: View?) = focus === playPill && index > 0
         private val advance = object : Runnable {
@@ -386,7 +389,9 @@ class HomeRowsAdapter(
                 logo.visibility = View.VISIBLE
                 title.visibility = View.GONE
                 logo.load(pick.logo) { crossfade(true) }
+                logoUrl = pick.logo
             } else {
+                logoUrl = ""
                 logo.visibility = View.GONE
                 title.visibility = View.VISIBLE
             }
@@ -802,14 +807,19 @@ class HomeRowsAdapter(
                     orientation = LinearLayout.VERTICAL
                     addView(c.label(e.title, 15f, bold = true).apply { maxLines = 1 })
                 }
-                card.addView(nameBox, FrameLayout.LayoutParams(MATCH, WRAP, Gravity.BOTTOM).apply { setMargins(c.dp(12), 0, c.dp(12), c.dp(10)) })
+                card.addView(nameBox, FrameLayout.LayoutParams(MATCH, WRAP, Gravity.BOTTOM).apply { setMargins(c.dp(14), 0, c.dp(14), c.dp(26)) })
                 // Come Nuvio: quanto manca in un'etichetta in alto a destra.
                 card.addView(c.chip(if (e.positionMs > 0) c.getString(R.string.minutes_left, e.minutesLeft) else c.getString(R.string.next_episode), fill = 0xB3000000.toInt()),
                     FrameLayout.LayoutParams(WRAP, WRAP, Gravity.TOP or Gravity.END).apply { setMargins(0, c.dp(10), c.dp(10), 0) })
-                // Quanto si è visto: barra sottile in basso, come Apple TV.
-                if (e.durationMs > 0 && e.positionMs > 0) card.addView(View(c).apply {
-                    background = GradientDrawable().apply { setColor(0xFFFFFFFF.toInt()) }
-                }, FrameLayout.LayoutParams((c.dp(CONTINUE_W) * e.fraction).toInt().coerceAtLeast(c.dp(6)), c.dp(4), Gravity.BOTTOM))
+                // Quanto si è visto: una barra in evidenza, staccata dal bordo (con la card in focus e ingrandita il bordo non si vedeva), con il binario sotto.
+                if (e.durationMs > 0 && e.positionMs > 0) {
+                    val inset = c.dp(14)
+                    val trackW = c.dp(CONTINUE_W) - 2 * inset
+                    card.addView(View(c).apply { background = GradientDrawable().apply { cornerRadius = c.dp(4f).toFloat(); setColor(0x66FFFFFF) } },
+                        FrameLayout.LayoutParams(trackW, c.dp(6), Gravity.BOTTOM or Gravity.START).apply { setMargins(inset, 0, 0, c.dp(12)) })
+                    card.addView(View(c).apply { background = GradientDrawable().apply { cornerRadius = c.dp(4f).toFloat(); setColor(0xFFFFFFFF.toInt()) } },
+                        FrameLayout.LayoutParams((trackW * e.fraction).toInt().coerceAtLeast(c.dp(8)), c.dp(6), Gravity.BOTTOM or Gravity.START).apply { setMargins(inset, 0, 0, c.dp(12)) })
+                }
                 card.cardFocus {
                     val t = if (e.tmdbId > 0) Title(e.tmdbId, if (e.type == "SERIES") MediaType.SERIES else MediaType.MOVIE, e.show.ifEmpty { e.title }, backdrop = e.backdrop) else null
                     val left = if (e.positionMs > 0) c.getString(R.string.minutes_left, e.minutesLeft) else c.getString(R.string.next_episode)

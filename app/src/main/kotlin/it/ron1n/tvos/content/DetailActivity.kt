@@ -7,6 +7,7 @@ import android.graphics.drawable.GradientDrawable
 import android.os.Bundle
 import android.view.Gravity
 import android.view.View
+import android.view.ViewGroup
 import android.widget.FrameLayout
 import android.widget.HorizontalScrollView
 import android.widget.ImageView
@@ -114,6 +115,22 @@ class DetailActivity : Activity() {
         }, FrameLayout.LayoutParams(MATCH, MATCH))
         sidebar = it.ron1n.tvos.ui.AppSidebar(this, root, -1)
         setContentView(root)
+        // Dalla Home: il logo già caricato vola dalla sua posizione a quella del dettaglio mentre il resto sfuma e luccicano i segnaposto.
+        val flyRect = intent.getIntArrayExtra(EXTRA_LOGO_RECT)?.takeIf { it.size == 4 }
+        val flyUrl = intent.getStringExtra(EXTRA_LOGO_URL).orEmpty()
+        if (flyRect != null && flyUrl.isNotEmpty()) {
+            val fly = ImageView(this).apply { scaleType = ImageView.ScaleType.FIT_START; load(flyUrl); pivotX = 0f; pivotY = 0f }
+            flyLogo = fly
+            root.addView(fly, FrameLayout.LayoutParams(flyRect[2], flyRect[3], Gravity.TOP or Gravity.START).apply { leftMargin = flyRect[0]; topMargin = flyRect[1] })
+            skeleton.post {
+                val target = (skeleton as? ViewGroup)?.getChildAt(0)
+                val loc = IntArray(2).also { target?.getLocationOnScreen(it) }
+                if (target != null) target.visibility = View.INVISIBLE
+                val k = dp(440).toFloat() / flyRect[2].coerceAtLeast(1)
+                fly.animate().translationX((loc[0] - flyRect[0]).toFloat()).translationY((loc[1] - flyRect[1]).toFloat()).scaleX(k).scaleY(k)
+                    .setDuration(420).setInterpolator(android.view.animation.DecelerateInterpolator()).start()
+            }
+        }
         scope.launch {
             runCatching {
                 // Dai consigli di un addon arriva solo l'id IMDb: si abbina prima a TMDB.
@@ -174,10 +191,13 @@ class DetailActivity : Activity() {
     }
 
     private var logoImage: ImageView? = null
+    /** Il logo «in volo» dalla Home: sparisce quando il dettaglio ha messo il suo, nello stesso punto. */
+    private var flyLogo: ImageView? = null
 
     private fun show(d: TitleDetail) {
         detail = d
         logoImage = null
+        flyLogo?.let { f -> f.animate().alpha(0f).setStartDelay(380).setDuration(220).withEndAction { (f.parent as? ViewGroup)?.removeView(f) }.start(); flyLogo = null }
         body.removeAllViews()
         body.alpha = 0f
         body.animate().alpha(1f).setDuration(280).start()
@@ -577,6 +597,8 @@ class DetailActivity : Activity() {
         const val EXTRA_TYPE = "type"
         const val EXTRA_ID = "id"
         const val EXTRA_IMDB = "imdb"
+        const val EXTRA_LOGO_RECT = "logoRect"
+        const val EXTRA_LOGO_URL = "logoUrl"
         private const val TAG = "Dettaglio"
     }
 }

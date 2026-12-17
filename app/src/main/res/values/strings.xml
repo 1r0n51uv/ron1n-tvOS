@@ -422,4 +422,5 @@
     <string name="nuvio_no_confirm">Nuvio did not confirm: nothing was changed</string>
     <string name="repo_active">Repository enabled</string>
     <string name="repo_off">off</string>
+    <string name="player_next_label">Next episode · S%1$dE%2$d</string>
 </resources>
