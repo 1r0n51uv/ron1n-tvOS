@@ -2,7 +2,8 @@ package it.ron1n.tvos.settings
 
 import android.Manifest
 import android.app.Activity
-import android.app.AlertDialog
+import it.ron1n.tvos.ui.GlassDialog
+import android.app.Dialog
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
@@ -398,7 +399,7 @@ class SettingsActivity : Activity() {
         }
         item("font", R.string.set_font, getString(fontName(s.font))) {
             val all = FontChoice.entries
-            AlertDialog.Builder(this).setTitle(R.string.set_font)
+            GlassDialog.Builder(this).setTitle(R.string.set_font)
                 .setSingleChoiceItems(all.map { getString(fontName(it)) }.toTypedArray(), all.indexOf(s.font)) { d, i ->
                     d.dismiss()
                     settings.edit { it.copy(font = all[i]) }
@@ -440,7 +441,7 @@ class SettingsActivity : Activity() {
             else getString(R.string.nuvio_synced_at, android.text.format.DateFormat.format("d MMM HH:mm", nuvio.lastSyncMs))
         item("nuvio", R.string.set_nuvio, state) {
             if (!nuvio.linked) nuvioLogin()
-            else AlertDialog.Builder(this).setTitle(R.string.set_nuvio)
+            else GlassDialog.Builder(this).setTitle(R.string.set_nuvio)
                 .setItems(arrayOf(getString(R.string.nuvio_sync_now), getString(R.string.nuvio_logout))) { _, which ->
                     if (which == 0) nuvioSync() else { nuvio.logout(); render() }
                 }.show()
@@ -473,7 +474,7 @@ class SettingsActivity : Activity() {
             addView(code, LinearLayout.LayoutParams(WRAP, WRAP).apply { topMargin = dp(4) })
             addView(status, LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = dp(8) })
         }
-        val dialog = AlertDialog.Builder(this).setTitle(R.string.set_nuvio).setView(box).setNegativeButton(android.R.string.cancel, null).create()
+        val dialog = GlassDialog.Builder(this).setTitle(R.string.set_nuvio).setView(box).setNegativeButton(android.R.string.cancel, null).create()
         dialog.setOnDismissListener { nuvioJob?.cancel() }
         dialog.show()
         nuvioJob = scope.launch {
@@ -600,7 +601,7 @@ class SettingsActivity : Activity() {
                 editText(R.string.set_iptv_xmltv, iptvRepo.extraXmltv().orEmpty(), hint = R.string.set_iptv_xmltv) { iptvRepo.setExtraXmltv(it); render() }
             }
             item("iptvRemove", R.string.set_iptv_remove, "") {
-                AlertDialog.Builder(this).setMessage(R.string.set_iptv_remove)
+                GlassDialog.Builder(this).setMessage(R.string.set_iptv_remove)
                     .setPositiveButton(R.string.remove) { _, _ -> iptvRepo.clear(); render() }.setNegativeButton(android.R.string.cancel, null).show()
             }
         }
@@ -727,7 +728,7 @@ class SettingsActivity : Activity() {
     private fun chooseLayout() {
         val layouts = HomeLayouts.ALL
         val current = layouts.indexOf(HomeLayouts.byId(settings.current.layout))
-        AlertDialog.Builder(this)
+        GlassDialog.Builder(this)
             .setTitle(R.string.set_layout)
             .setSingleChoiceItems(layouts.map { getString(layoutName(it.id)) }.toTypedArray(), current) { d, which ->
                 settings.edit { it.copy(layout = layouts[which].id) }
@@ -748,7 +749,7 @@ class SettingsActivity : Activity() {
     private fun chooseWallpaper() {
         val modes = WallpaperMode.entries
         val names = listOf(R.string.wallpaper_default, R.string.wallpaper_image, R.string.wallpaper_folder, R.string.wallpaper_reddit)
-        AlertDialog.Builder(this)
+        GlassDialog.Builder(this)
             .setTitle(R.string.set_wallpaper)
             .setSingleChoiceItems(names.map(::getString).toTypedArray(), modes.indexOf(settings.current.wallpaper.mode)) { d, which ->
                 d.dismiss()
@@ -772,7 +773,7 @@ class SettingsActivity : Activity() {
     private fun pickFolder(then: (File) -> Unit) {
         val folders = wallpapers.folders()
         if (folders.isEmpty()) return Toast.makeText(this, R.string.no_folders, Toast.LENGTH_LONG).show()
-        AlertDialog.Builder(this)
+        GlassDialog.Builder(this)
             .setTitle(R.string.pick_folder)
             .setItems(folders.map { "${it.name}  (${wallpapers.images(it).size})" }.toTypedArray()) { _, which -> then(folders[which]) }
             .show()
@@ -781,7 +782,7 @@ class SettingsActivity : Activity() {
     private fun pickImage(folder: File) {
         val files = wallpapers.images(folder)
         if (files.isEmpty()) return Toast.makeText(this, R.string.no_images, Toast.LENGTH_LONG).show()
-        AlertDialog.Builder(this)
+        GlassDialog.Builder(this)
             .setTitle(folder.name)
             .setItems(files.map { it.name }.toTypedArray()) { _, which ->
                 setWallpaper { it.copy(mode = WallpaperMode.IMAGE, image = files[which].path) }
@@ -818,7 +819,7 @@ class SettingsActivity : Activity() {
         scope.launch {
             val found = runCatching { weather.search(query) }.getOrDefault(emptyList())
             if (found.isEmpty()) return@launch Toast.makeText(this@SettingsActivity, R.string.city_not_found, Toast.LENGTH_SHORT).show()
-            AlertDialog.Builder(this@SettingsActivity)
+            GlassDialog.Builder(this@SettingsActivity)
                 .setTitle(R.string.set_city)
                 .setItems(found.map { it.name }.toTypedArray()) { _, which -> settings.edit { it.copy(weatherPlace = found[which]) } }
                 .show()
@@ -830,7 +831,7 @@ class SettingsActivity : Activity() {
         val all = FootballRepository.LEAGUES
         val on = football.activeLeagues().toSet()
         val checked = BooleanArray(all.size) { all[it] in on }
-        AlertDialog.Builder(this).setTitle(R.string.set_leagues)
+        GlassDialog.Builder(this).setTitle(R.string.set_leagues)
             .setMultiChoiceItems(all.map { FootballRepository.LEAGUE_NAMES[it] ?: it }.toTypedArray(), checked) { _, i, v -> checked[i] = v }
             .setPositiveButton(android.R.string.ok) { _, _ ->
                 val sel = all.filterIndexed { i, _ -> checked[i] }.toSet()
@@ -847,7 +848,7 @@ class SettingsActivity : Activity() {
             if (teams.isEmpty()) return@launch editTeams()
             val fav = settings.current.footballTeams
             val checked = BooleanArray(teams.size) { i -> fav.any { teams[i].contains(it, true) } }
-            AlertDialog.Builder(this@SettingsActivity).setTitle(R.string.set_teams)
+            GlassDialog.Builder(this@SettingsActivity).setTitle(R.string.set_teams)
                 .setMultiChoiceItems(teams.toTypedArray(), checked) { _, i, v -> checked[i] = v }
                 .setPositiveButton(android.R.string.ok) { _, _ -> settings.edit { it.copy(footballTeams = teams.filterIndexed { i, _ -> checked[i] }) }; render() }
                 .setNeutralButton(R.string.set_teams_type) { _, _ -> editTeams() }
@@ -866,7 +867,7 @@ class SettingsActivity : Activity() {
             if (hint != null) setHint(hint)
             setSelection(text.length)
         }
-        AlertDialog.Builder(this)
+        GlassDialog.Builder(this)
             .setTitle(title)
             .setView(input)
             .setPositiveButton(android.R.string.ok) { _, _ -> then(input.text.toString()) }
@@ -886,7 +887,7 @@ class SettingsActivity : Activity() {
         val on = !settings.current.homeFix
         settings.edit { it.copy(homeFix = on) }
         if (on && !homeFixEnabled()) {
-            AlertDialog.Builder(this)
+            GlassDialog.Builder(this)
                 .setTitle(R.string.set_homefix)
                 .setMessage(getString(R.string.homefix_how, "$packageName/${HomeFixService::class.java.name}"))
                 .setPositiveButton(R.string.open_accessibility) { _, _ ->

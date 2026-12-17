@@ -1,7 +1,8 @@
 package it.ron1n.tvos.player
 
 import android.app.Activity
-import android.app.AlertDialog
+import it.ron1n.tvos.ui.GlassDialog
+import android.app.Dialog
 import android.content.Context
 import android.content.Intent
 import android.graphics.Color

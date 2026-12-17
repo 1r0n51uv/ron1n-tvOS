@@ -14,7 +14,8 @@ import android.widget.TextView
 import android.widget.Toast
 import it.ron1n.tvos.AppLocale
 import it.ron1n.tvos.R
-import android.app.AlertDialog
+import it.ron1n.tvos.ui.GlassDialog
+import android.app.Dialog
 import kotlinx.coroutines.delay
 import it.ron1n.tvos.core.content.AddonStream
 import it.ron1n.tvos.core.content.MediaType
@@ -272,7 +273,7 @@ class SourcesActivity : Activity() {
             }
             val asker = launch {
                 delay(30_000)
-                if (!isFinishing) AlertDialog.Builder(this@SourcesActivity).setTitle(R.string.torrent_slow)
+                if (!isFinishing) GlassDialog.Builder(this@SourcesActivity).setTitle(R.string.torrent_slow)
                     .setPositiveButton(R.string.torrent_wait, null)
                     .setNegativeButton(R.string.torrent_change) { _, _ -> torrentJob?.cancel(); scope.launch { torrent.stopAndClear() }; status.text = shownTitle }
                     .show()
