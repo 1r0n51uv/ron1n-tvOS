@@ -174,6 +174,15 @@ class SourcesActivity : Activity() {
         panel.addView(inner, FrameLayout.LayoutParams(MATCH, MATCH))
         root.addView(panel, FrameLayout.LayoutParams((dm.widthPixels * 0.56f).toInt(), MATCH, Gravity.END).apply { setMargins(0, safeY, safeX, safeY) })
         setContentView(root)
+        // Con una fonte predefinita (o una già pronta) la selezione si salta: subito il caricamento col logo che pulsa, come nel player; la lista compare solo se la predefinita non c'è o non parte.
+        val tmdbArg = intent.getIntExtra(EXTRA_TMDB_ID, 0)
+        if ((!intent.getBooleanExtra(EXTRA_MANUAL, false) && defaults.get(type, tmdbArg) != null) || !intent.getStringExtra(EXTRA_PRE_URL).isNullOrEmpty()) {
+            val l = it.ron1n.tvos.player.LoadingView(this)
+            l.setArt(intent.getStringExtra(EXTRA_BACKDROP).orEmpty(), intent.getStringExtra(EXTRA_LOGO).orEmpty().ifEmpty { intent.getStringExtra(EXTRA_LOGO_URL).orEmpty() }, intent.getStringExtra(EXTRA_SHOW) ?: title)
+            intent.getIntArrayExtra(EXTRA_LOGO_RECT)?.takeIf { it.size == 4 }?.let(l::anchorLogo)
+            root.addView(l, FrameLayout.LayoutParams(MATCH, MATCH))
+            loader = l
+        }
         videoIdArg = videoId
         // Dal player col prossimo episodio già pronto: parte subito (loader del player); la lista si carica lo stesso, per tornare indietro.
         intent.getStringExtra(EXTRA_PRE_URL)?.takeIf { it.isNotEmpty() }?.let { u ->
@@ -188,6 +197,8 @@ class SourcesActivity : Activity() {
         reload()
     }
 
+    /** Il caricamento a tutto schermo che copre la selezione quando parte una fonte predefinita. */
+    private var loader: View? = null
     private lateinit var refreshBtn: View
     private lateinit var spinner: View
     private var videoIdArg = ""
@@ -209,6 +220,17 @@ class SourcesActivity : Activity() {
             // Numero assoluto dell'episodio (serie lunghe: i provider On Demand lo usano al posto di stagione + episodio).
             val absolute = if (season != null && episode != null) content.cachedDetail(type, tmdb)?.seasons?.filter { it.number in 1 until season }?.sumOf { it.episodeCount }?.plus(episode) else null
             val manual = intent.getBooleanExtra(EXTRA_MANUAL, false)
+            val title0 = intent.getStringExtra(EXTRA_SHOW) ?: title.substringBefore(" · S")
+            // Fonte predefinita: si cerca solo lì, e appena c'è una fonte riproducibile parte (senza lista); se non ne esce nulla si passa alla ricerca completa.
+            val def0 = defaultName
+            if (!manual && !autoTried && def0 != null) {
+                var picked = false
+                sources.streams(type, videoId, tmdb, season, episode, title0, intent.getStringExtra(EXTRA_YEAR).orEmpty(), absolute, only = def0).collect { found ->
+                    val pick = StreamRank.sorted(found).firstOrNull { s -> s.addon == def0 && StreamRank.playable(s) && !StreamRank.isTorrent(s) }
+                    if (pick != null && !picked) { picked = true; autoTried = true; status.text = getString(R.string.sources_default_playing, def0); show(StreamRank.sorted(found)); play(pick, auto = true) }
+                }
+                if (!picked) loader?.visibility = View.GONE
+            } else if (loader != null && autoTried) { /* la fonte pronta sta già partendo */ } else loader?.visibility = View.GONE
             sources.streams(type, videoId, tmdb, season, episode, intent.getStringExtra(EXTRA_SHOW) ?: title.substringBefore(" · S"), intent.getStringExtra(EXTRA_YEAR).orEmpty(), absolute).collect {
                 last = it
                 // Con una sorgente predefinita si prova solo quella: appena c'è una fonte sua riproducibile parte, senza lista.
@@ -236,6 +258,12 @@ class SourcesActivity : Activity() {
     }
 
     private fun skeletonRow(): View = it.ron1n.tvos.ui.SkeletonView(this, 18f, base = 0x24FFFFFF)
+
+    override fun onResume() {
+        super.onResume()
+        // Tornando dal player (errore o Indietro) si vede la selezione, non il caricamento.
+        if (playerLaunched) loader?.visibility = View.GONE
+    }
 
     override fun onDestroy() {
         torrentJob?.cancel()
@@ -387,7 +415,11 @@ class SourcesActivity : Activity() {
         startPlayer(s, s.url, torrent = false, auto = auto)
     }
 
-    private fun startPlayer(s: AddonStream, url: String, torrent: Boolean, auto: Boolean = false) {        startActivity(Intent(this, PlayerActivity::class.java).putExtra(PlayerActivity.EXTRA_URL, url).putExtra(PlayerActivity.EXTRA_TORRENT, torrent).putExtra(PlayerActivity.EXTRA_TITLE, title)
+    private var playerLaunched = false
+
+    private fun startPlayer(s: AddonStream, url: String, torrent: Boolean, auto: Boolean = false) {
+        playerLaunched = true
+        startActivity(Intent(this, PlayerActivity::class.java).putExtra(PlayerActivity.EXTRA_URL, url).putExtra(PlayerActivity.EXTRA_TORRENT, torrent).putExtra(PlayerActivity.EXTRA_TITLE, title)
             .putExtra(PlayerActivity.EXTRA_HEADERS, HashMap(s.headers)).putExtra(PlayerActivity.EXTRA_DEFAULT_TRY, auto)
             .putExtra(PlayerActivity.EXTRA_KEY, intent.getStringExtra(EXTRA_VIDEO_ID).orEmpty())
             .putExtra(PlayerActivity.EXTRA_VIDEO_ID, intent.getStringExtra(EXTRA_VIDEO_ID).orEmpty())
@@ -417,6 +449,7 @@ class SourcesActivity : Activity() {
         const val EXTRA_BACKDROP = "backdrop"
         const val EXTRA_LOGO = "logo"
         const val EXTRA_EPISODE_TITLE = "episodeTitle"
+        const val EXTRA_LOGO_URL = "logoUrl"
         /** La fonte già pronta del prossimo episodio (dal player): parte subito, senza aspettare la ricerca. */
         const val EXTRA_PRE_URL = "preUrl"; const val EXTRA_PRE_ADDON = "preAddon"; const val EXTRA_PRE_HEADERS = "preHeaders"
         const val EXTRA_PRE_SUBS = "preSubs"; const val EXTRA_PRE_SUBLANGS = "preSubLangs"; const val EXTRA_PRE_DELAY = "preDelay"

@@ -35,6 +35,12 @@ class LoadingView(c: Context) : FrameLayout(c) {
         addView(name, LayoutParams(c.dp(900), WRAP, Gravity.CENTER))
     }
 
+    /** Il logo nella posizione e misura date (x, y, larghezza, altezza in px) invece che al centro: continuità con la schermata di prima. */
+    fun anchorLogo(rect: IntArray) {
+        logo.scaleType = ImageView.ScaleType.FIT_START
+        logo.layoutParams = LayoutParams(rect[2], rect[3], Gravity.TOP or Gravity.START).apply { leftMargin = rect[0]; topMargin = rect[1] }
+    }
+
     fun setArt(backdrop: String, logoUrl: String, title: String) {
         if (backdrop.isNotEmpty()) back.load(backdrop) { crossfade(true) }
         if (logoUrl.isNotEmpty()) { logo.visibility = View.VISIBLE; name.visibility = View.GONE; logo.load(logoUrl) { crossfade(true) } }
