@@ -238,10 +238,18 @@ class HomeChrome(c: Context, private val actions: HomeActions, private val onHom
     }
 
     /** Il saluto, e i widget se non sono fissi, sfumano scendendo nelle righe. */
+    private var widgetsHidden = false
+    private var lastShow = true
+    private var lastAlways = false
+
+    /** Con il trailer nello sfondo i widget si nascondono; tornano quando finisce o ci si sposta. */
+    fun hideWidgets(on: Boolean) { widgetsHidden = on; fadeHeader(lastShow, lastAlways) }
+
     fun fadeHeader(show: Boolean, widgetsAlways: Boolean) {
+        lastShow = show; lastAlways = widgetsAlways
         val dy = if (show) 0f else -dp(16).toFloat()
         greetingBlock.animate().alpha(if (show) 1f else 0f).translationY(dy).setDuration(200).start()
-        val keep = show || widgetsAlways
+        val keep = (show || widgetsAlways) && !widgetsHidden
         widgetsBlock.animate().alpha(if (keep) 1f else 0f).translationY(if (keep) 0f else dy).setDuration(200).start()
     }
 

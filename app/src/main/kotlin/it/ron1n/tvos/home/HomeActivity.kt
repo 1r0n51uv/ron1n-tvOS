@@ -314,6 +314,7 @@ class HomeActivity : Activity(), HomeActions {
         val old = shown
         shown = s
         state.cardDelayMs = s.cardDelayMs
+        state.trailerAuto = s.trailerAuto
         if (old?.surface != s.surface) Surfaces.setKind(s.surface)
         Surfaces.setGlass(s.glass.refraction, s.glass.rim, s.glass.tint)
         if (old?.userName != s.userName) { chrome.userName = s.userName; if (old != null) chrome.bind(state) }
@@ -449,13 +450,43 @@ class HomeActivity : Activity(), HomeActions {
         if (!s.trailerAuto || youtubeId.isEmpty()) return
         trailerJob = scope.launch {
             delay(s.trailerDelaySec * 1000L)
-            if (heroKey == key && heroOn && foreground && !sidebarOpen) trailer.play(youtubeId, s.trailerSound)
+            if (heroKey == key && heroOn && foreground && !sidebarOpen) playTrailer(youtubeId)
         }
     }
 
     private fun stopTrailer() {
         trailerJob?.cancel()
         trailer.stop()
+        trailerOnScreen(false)
+    }
+
+    /** Il trailer parte: sparisce l'immagine del carosello e i widget; quando finisce tornano. */
+    private fun trailerOnScreen(on: Boolean) {
+        chrome.hideWidgets(on)
+        adapter.banner?.bannerImage?.animate()?.alpha(if (on) 0f else 1f)?.setDuration(400)?.start()
+    }
+
+    private fun playTrailer(id: String) {
+        val s = settings.current
+        trailer.play(id, s.trailerSound, onFail = { trailerOnScreen(false) }, onPlaying = { trailerOnScreen(true) })
+    }
+
+    private var bannerTitle: Title? = null
+
+    /** Anche sul carosello, fermi sul titolo qualche secondo, parte il trailer. */
+    override fun onBannerPick(title: Title?) {
+        bannerTitle = title
+        if (heroOn || !state.layout.chrome) return
+        stopTrailer()
+        if (title == null) return
+        trailerJob = scope.launch {
+            val s = settings.current
+            if (!s.trailerAuto) return@launch
+            delay(s.trailerDelaySec * 1000L)
+            if (heroOn || !foreground || bannerTitle !== title || sidebarOpen) return@launch
+            val d = runCatching { content.detail(title.type, title.id) }.getOrNull() ?: return@launch
+            if (d.trailer.isNotEmpty() && !heroOn && foreground && bannerTitle === title) playTrailer(d.trailer)
+        }
     }
 
     private fun setHeroLoading(on: Boolean) {

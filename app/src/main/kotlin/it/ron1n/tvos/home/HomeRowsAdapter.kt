@@ -75,6 +75,7 @@ class HomeState {
     var focusStyle: it.ron1n.tvos.settings.FocusStyle = it.ron1n.tvos.settings.FocusStyle.WIDE
     /** Dopo quanti ms col focus fermo la locandina si allarga (Impostazioni → Aspetto). */
     var cardDelayMs: Int = 600
+    var trailerAuto: Boolean = true
 }
 
 /** Le azioni della home che le righe chiedono all'Activity. */
@@ -99,6 +100,8 @@ interface HomeActions {
     fun onHero(info: HeroInfo?)
     /** L'immagine del carosello in vista: il vetro di colonna e widget ne prende i colori. */
     fun onBannerImage(bitmap: android.graphics.Bitmap)
+    /** Il titolo del carosello in vista (per il trailer nello sfondo). */
+    fun onBannerPick(title: Title?)
 }
 
 /** La home come `RecyclerView` verticale di moduli riga (ADR 0013). */
@@ -111,6 +114,9 @@ class HomeRowsAdapter(
         private set
 
     private var density = 1f
+    /** Con il trailer nello sfondo ogni titolo del carosello resta più a lungo, per lasciarlo partire. */
+    private fun carouselMs() = if (state.trailerAuto) 24_000L else 8_000L
+    var banner: BannerHolder? = null
     private lateinit var ctx: Context
 
     /** dp per i punti dove non c'è una View come ricevitore (es. dentro `LayoutParams.apply`). */
@@ -222,6 +228,7 @@ class HomeRowsAdapter(
     // ------------------------------------------------------------------ banner
 
     inner class BannerHolder(c: Context) : RowHolder(FadeFrame(c)) {
+        init { banner = this }
         private val frame = itemView as FadeFrame
         private val card = GlassFrame(c, 22f)
         private val image = ImageView(c).apply { scaleType = ImageView.ScaleType.CENTER_CROP }
@@ -243,10 +250,11 @@ class HomeRowsAdapter(
         private val textParams = FrameLayout.LayoutParams(WRAP, WRAP, Gravity.BOTTOM or Gravity.START)
         private var radius = 22f
         private var index = 0
+        val bannerImage get() = image
         private val advance = object : Runnable {
             override fun run() {
                 show(index + 1)
-                frame.postDelayed(this, CAROUSEL_MS)
+                frame.postDelayed(this, carouselMs())
             }
         }
 
@@ -335,7 +343,7 @@ class HomeRowsAdapter(
 
         private fun restart() {
             frame.removeCallbacks(advance)
-            frame.postDelayed(advance, CAROUSEL_MS)
+            frame.postDelayed(advance, carouselMs())
         }
 
         private fun show(i: Int) {
@@ -343,6 +351,7 @@ class HomeRowsAdapter(
             index = (i + picks.size) % picks.size
             val pick = picks[index]
             title.text = pick.title
+            actions.onBannerPick(pick.source)
             // Il logo del titolo, quando c'è (come Nuvio); altrimenti il nome in grande.
             if (pick.logo.isNotEmpty() && state.layout.chrome) {
                 logo.visibility = View.VISIBLE
@@ -824,6 +833,6 @@ class HomeRowsAdapter(
         const val POSTER_H = 192
         const val CONTINUE_W = 230
         const val CONTINUE_H = 130
-        const val CAROUSEL_MS = 8_000L
+
     }
 }

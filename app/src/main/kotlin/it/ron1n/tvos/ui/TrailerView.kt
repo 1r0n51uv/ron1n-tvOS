@@ -29,7 +29,7 @@ class TrailerView(context: Context) : FrameLayout(context) {
     val active get() = web != null
 
     @SuppressLint("SetJavaScriptEnabled")
-    fun play(id: String, sound: Boolean, onFail: () -> Unit = {}) {
+    fun play(id: String, sound: Boolean, onFail: () -> Unit = {}, onPlaying: () -> Unit = {}) {
         if (id == videoId && web != null) return
         stop(immediate = true)
         videoId = id
@@ -47,7 +47,7 @@ class TrailerView(context: Context) : FrameLayout(context) {
             webChromeClient = WebChromeClient()
             webViewClient = WebViewClient()
             addJavascriptInterface(object {
-                @JavascriptInterface fun playing() { main.post { if (web === w) animate().alpha(1f).setDuration(700).start() } }
+                @JavascriptInterface fun playing() { main.post { if (web === w) { animate().alpha(1f).setDuration(700).start(); onPlaying() } } }
                 @JavascriptInterface fun ended() { main.post { if (web === w) stop() } }
                 @JavascriptInterface fun error(code: Int) { main.post { if (web === w) { stop(); onFail() } } }
             }, "Android")
