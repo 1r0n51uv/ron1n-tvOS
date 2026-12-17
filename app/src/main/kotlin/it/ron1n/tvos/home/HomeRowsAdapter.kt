@@ -96,6 +96,7 @@ interface HomeActions {
     fun refreshFootball()
     /** Per le cose che arrivano nelle fasi dopo (riprendi, dettaglio, ricerca). */
     fun comingSoon()
+    fun openCalendar()
     /** OK tenuto premuto su una riga; [app] se era su un'app del dock. */
     fun rowMenu(row: RowType, app: AppEntry?, title: Title? = null, entry: it.ron1n.tvos.player.WatchEntry? = null)
     /** L'elemento col focus cambia: lo sfondo della home lo mostra; `null` = si è tornati al carosello. */

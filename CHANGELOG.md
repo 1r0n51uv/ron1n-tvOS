@@ -2,6 +2,10 @@
 
 Una sezione per versione, la più nuova in alto (ADR 0011).
 
+## [0.13.1] - 2026-12-17
+
+- Home: la voce «Calendario» della barra laterale apre davvero il calendario (mostrava ancora «presto disponibile»).
+
 ## [0.13.0] - 2026-12-17
 
 - Calendario (icona in barra): le uscite dei prossimi mesi — episodi delle serie che segui (libreria e «Continua a guardare»), film della libreria e film in arrivo al cinema in Italia. Due viste: elenco per giorni (Oggi, Domani…) e mese; la scelta resta salvata. OK su una card apre il dettaglio.
