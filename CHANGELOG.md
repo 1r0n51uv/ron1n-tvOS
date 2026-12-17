@@ -2,6 +2,13 @@
 
 Una sezione per versione, la più nuova in alto (ADR 0011).
 
+## [0.15.5] - 2026-12-17
+
+- Una sola schermata di caricamento: da «Continua a guardare», dalla scheda dell'episodio e passando al prossimo episodio, se c'è una fonte predefinita (o già pronta) la selezione fonti non compare più: si apre subito il player con il suo caricamento (sfondo e logo che pulsa, al centro, senza spostamenti) che cerca solo nella fonte predefinita e parte. Se non c'è o non parte, si apre la lista delle fonti. Il pulsante «Fonti» del player riapre la selezione dell'episodio che sta andando.
+- Prossimo episodio: con la fonte già pronta parte subito; con una fonte predefinita la cerca nel caricamento; altrimenti selezione fonti. Il pulsante compare durante il conto alla rovescia e, con i comandi aperti, solo verso la fine dell'episodio.
+- Player, «Salta»/«Prossimo»: col focus diventano bianchi e restano ingranditi; a comandi chiusi il focus resta sul pulsante finché dura il tratto (se si perde lo si riprende); con i comandi aperti dalla barra si sale sul pulsante (↑) e si torna giù (↓), e tra «Salta» e «Prossimo» ci si sposta con ←/→.
+- Player: il menu dei comandi è largo quanto serve (senza spazio vuoto), con Play/Pausa sempre al centro.
+
 ## [0.15.4] - 2026-12-17
 
 - Player, «Salta intro» → «Salta riassunto»: il salto cadeva sul fotogramma chiave prima del punto (es. 123,5 s invece di 125 s): si restava nell'intro e il riassunto, che parte proprio a 125 s, non compariva mai. Ora il salto va al primo fotogramma chiave dopo la fine del tratto, e due tratti consecutivi non lasciano più un vuoto.

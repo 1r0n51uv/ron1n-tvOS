@@ -46,6 +46,7 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.flow.first
 import okhttp3.OkHttpClient
 import org.koin.android.ext.android.inject
 import java.util.Locale
@@ -129,6 +130,7 @@ class PlayerActivity : Activity(), PlayerControls {
     private var nextStream: it.ron1n.tvos.core.content.AddonStream? = null
     private var nextCountdownAt = 0L
     private var nextCancelled = false
+    private var lastSkipLabel = ""
     /** Il conto alla rovescia automatico del prossimo episodio è in corso (il pulsante si sta riempiendo). */
     private var nextCountdown = false
     private var nextStarted = false
@@ -152,7 +154,10 @@ class PlayerActivity : Activity(), PlayerControls {
         val ch = if (live) it.ron1n.tvos.iptv.LiveSession.current() else null
         if (ch != null) title = ch.name
         buildViews()
-        start(ch?.url ?: intent.getStringExtra(EXTRA_URL).orEmpty())
+        val firstUrl = ch?.url ?: intent.getStringExtra(EXTRA_URL).orEmpty()
+        val resolveName = intent.getStringExtra(EXTRA_RESOLVE)
+        // Senza indirizzo ma con la fonte predefinita: caricamento subito (questa schermata), si cerca solo lì e parte; se non va, la lista delle fonti.
+        if (firstUrl.isEmpty() && !resolveName.isNullOrEmpty()) resolveAndStart(resolveName) else start(firstUrl)
         if (ch != null) showChannelInfo(ch)
         scope.launch {
             var saved = 0
@@ -218,12 +223,12 @@ class PlayerActivity : Activity(), PlayerControls {
         val sideX = (dm.widthPixels * 130 / 1920f).toInt()
         val above = (dm.heightPixels * 72 / 1080f).toInt() + dp(40)
         // «Salta»: compare sopra i comandi quando si è dentro un'intro o nei titoli; OK lo preme.
-        skipButton = playerPill(getString(R.string.player_skip)) { skipTarget?.let { skipTo(it) } }  .apply { visibility = View.GONE; isFocusable = true; fullFill = true; whiteOnFocus = false; holdFilledOnFocus = true }
+        skipButton = playerPill(getString(R.string.player_skip)) { skipTarget?.let { skipTo(it) } }  .apply { visibility = View.GONE; isFocusable = true; fullFill = true; holdFilledOnFocus = true }
         // A sinistra, come in Nuvio: lo sfondo si riempie di bianco in pochi secondi (il testo si scurisce sopra la parte coperta); il pulsante resta per tutto il tratto.
         root.addView(skipButton, FrameLayout.LayoutParams(WRAP, dp(48), Gravity.BOTTOM or Gravity.START).apply { setMargins(sideX, 0, 0, above) })
         // Prossimo episodio: un pulsante come «Salta» (stesso stile e stessa quota sopra i comandi), a destra; si riempie in 10 s e parte, OK lo avvia subito, Indietro annulla.
         // Click: va al prossimo episodio; tenuto premuto: la selezione fonte del prossimo; Indietro lo nasconde (con i comandi aperti c'è sempre).
-        nextCard = playerPill(getString(R.string.player_next_episode)) { startNext() }.apply { visibility = View.GONE; isFocusable = true; fullFill = true; whiteOnFocus = false; holdFilledOnFocus = true; setOnLongClickListener { openNextSources(); true } }
+        nextCard = playerPill(getString(R.string.player_next_episode)) { startNext() }.apply { visibility = View.GONE; isFocusable = true; fullFill = true; holdFilledOnFocus = true; setOnLongClickListener { openNextSources(); true } }
         root.addView(nextCard, FrameLayout.LayoutParams(WRAP, dp(48), Gravity.BOTTOM or Gravity.END).apply { setMargins(0, 0, sideX, above) })
         seekHud = SeekHud(this)
         root.addView(seekHud, FrameLayout.LayoutParams(MATCH, MATCH))
@@ -322,7 +327,7 @@ class PlayerActivity : Activity(), PlayerControls {
     override fun audio() = audioPanel()
     override fun subtitles() = subtitlePanel()
     /** Torna all'elenco delle fonti da cui si è partiti. */
-    override fun sources() { savePosition(); finish() }
+    override fun sources() { openSourcesCurrent() }
     /**
      * Salta alla fine del tratto. Il seek normale può cadere sul fotogramma chiave PRIMA del punto (es. 123,5 s invece di 125): si restava dentro
      * l'intro e il riassunto che segue (che parte proprio a 125 s) non compariva mai. Si va al primo fotogramma chiave dopo, qualche decimo oltre la fine.
@@ -384,6 +389,53 @@ class PlayerActivity : Activity(), PlayerControls {
         finish()
     }
 
+    /** Cerca solo nella fonte predefinita e fa partire la prima fonte riproducibile; se non c'è, apre la selezione fonti. */
+    private fun resolveAndStart(provider: String) {
+        scope.launch {
+            val tmdb = intent.getIntExtra(EXTRA_TMDB_ID, 0)
+            val videoId = intent.getStringExtra(EXTRA_VIDEO_ID).orEmpty()
+            val show = intent.getStringExtra(EXTRA_SHOW).orEmpty().ifEmpty { title.substringBefore(" · S") }
+            val abs = season?.let { s -> episode?.let { e -> content.cachedDetail(mediaType, tmdb)?.seasons?.filter { it.number in 1 until s }?.sumOf { it.episodeCount }?.plus(e) } }
+            var pick: it.ron1n.tvos.core.content.AddonStream? = null
+            kotlinx.coroutines.withTimeoutOrNull(30_000) {
+                addonsRefresh()
+                // Si ferma alla prima fonte riproducibile della predefinita.
+                sources.streams(mediaType, videoId, tmdb, season, episode, show, intent.getStringExtra(EXTRA_YEAR).orEmpty(), abs, only = provider).first { found ->
+                    pick = it.ron1n.tvos.core.content.StreamRank.sorted(found).firstOrNull { s -> s.addon == provider && it.ron1n.tvos.core.content.StreamRank.playable(s) && !it.ron1n.tvos.core.content.StreamRank.isTorrent(s) }
+                    pick != null
+                }
+            }
+            val st = pick
+            if (st == null) {
+                android.widget.Toast.makeText(this@PlayerActivity, R.string.default_source_failed, android.widget.Toast.LENGTH_LONG).show()
+                openSourcesCurrent(); return@launch
+            }
+            intent.putExtra(EXTRA_URL, st.url).putExtra(EXTRA_ADDON, st.addon).putExtra(EXTRA_QUALITY, it.ron1n.tvos.core.content.StreamRank.quality(st).name)
+                .putExtra(EXTRA_HEADERS, HashMap(st.headers)).putExtra(EXTRA_DEFAULT_TRY, true)
+                .putStringArrayListExtra(EXTRA_SUBTITLES, ArrayList(st.subtitleUrls)).putStringArrayListExtra(EXTRA_SUBTITLE_LANGS, ArrayList(st.subtitleLangs))
+                .putExtra(EXTRA_AUDIO_DELAY, st.audioDelayMs)
+            sourceAudioDelay = st.audioDelayMs
+            delayProc.delayMs = deviceAudioDelay + sourceAudioDelay
+            start(st.url)
+        }
+    }
+
+    private suspend fun addonsRefresh() { runCatching { addons.refresh() } }
+
+    /** La selezione fonti dell'episodio (o film) che sta andando, al posto di quella eventualmente rimasta sotto. */
+    private fun openSourcesCurrent() {
+        savePosition()
+        val S = it.ron1n.tvos.content.SourcesActivity
+        startActivity(Intent(this, S::class.java)
+            .putExtra(S.EXTRA_TYPE, mediaType.name).putExtra(S.EXTRA_TITLE, title)
+            .putExtra(S.EXTRA_VIDEO_ID, intent.getStringExtra(EXTRA_VIDEO_ID).orEmpty()).putExtra(S.EXTRA_TMDB_ID, intent.getIntExtra(EXTRA_TMDB_ID, 0))
+            .putExtra(S.EXTRA_SEASON, season ?: -1).putExtra(S.EXTRA_EPISODE, episode ?: -1)
+            .putExtra(S.EXTRA_SHOW, intent.getStringExtra(EXTRA_SHOW).orEmpty()).putExtra(S.EXTRA_YEAR, intent.getStringExtra(EXTRA_YEAR).orEmpty())
+            .putExtra(S.EXTRA_BACKDROP, intent.getStringExtra(EXTRA_BACKDROP).orEmpty()).putExtra(S.EXTRA_LOGO, intent.getStringExtra(EXTRA_LOGO).orEmpty())
+            .putExtra(S.EXTRA_MANUAL, true).addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP))
+        finish()
+    }
+
     private fun start(url: String) {
         if (url.isEmpty()) { finish(); return }
         // Audio: ffmpeg in aiuto al decoder di sistema per DTS, TrueHD, E-AC3 (ADR 0019).
@@ -428,7 +480,7 @@ class PlayerActivity : Activity(), PlayerControls {
                 // La sorgente predefinita non parte: si torna alla lista per sceglierne un'altra (ripiego, come in Nuvio).
                 if (intent.getBooleanExtra(EXTRA_DEFAULT_TRY, false)) {
                     android.widget.Toast.makeText(this@PlayerActivity, R.string.default_source_failed, android.widget.Toast.LENGTH_LONG).show()
-                    finish()
+                    openSourcesCurrent()
                 }
             }
         })
@@ -602,14 +654,30 @@ class PlayerActivity : Activity(), PlayerControls {
         showChannelInfo(ch)
     }
 
-    /** Va al prossimo episodio seguendo il flusso delle fonti: con la fonte già pronta parte subito (loader del player), altrimenti la preferita o la selezione. */
+    /** Va al prossimo episodio: con la fonte già pronta parte subito, con una predefinita la si cerca (caricamento di questa stessa schermata), altrimenti la selezione fonti. */
     private fun startNext() {
         val (ns, ne) = next ?: return
         if (nextStarted) return
         nextStarted = true
         scope.launch {
             val e = runCatching { content.episodes(intent.getIntExtra(EXTRA_TMDB_ID, 0), ns).firstOrNull { it.number == ne } }.getOrNull()
-            openSourcesFor(ns, ne, e?.name.orEmpty(), e?.stillLarge.orEmpty(), manual = false, pre = nextStream)
+            val imdb = intent.getStringExtra(EXTRA_VIDEO_ID).orEmpty().substringBefore(':')
+            val show = intent.getStringExtra(EXTRA_SHOW).orEmpty()
+            val st = nextStream
+            val def = defaultSources.get(mediaType, intent.getIntExtra(EXTRA_TMDB_ID, 0))
+            if (st == null && def == null) { openSourcesFor(ns, ne, e?.name.orEmpty(), e?.stillLarge.orEmpty(), manual = false, pre = null); return@launch }
+            savePosition()
+            val go = Intent(this@PlayerActivity, PlayerActivity::class.java).putExtras(intent)
+                .putExtra(EXTRA_TITLE, "$show · S${ns}E$ne").putExtra(EXTRA_KEY, "$imdb:$ns:$ne").putExtra(EXTRA_VIDEO_ID, "$imdb:$ns:$ne")
+                .putExtra(EXTRA_SEASON, ns).putExtra(EXTRA_EPISODE, ne).putExtra(EXTRA_DEFAULT_TRY, true)
+                .putExtra(EXTRA_BACKDROP, e?.stillLarge.orEmpty().ifEmpty { intent.getStringExtra(EXTRA_BACKDROP).orEmpty() })
+            if (st != null) go.putExtra(EXTRA_URL, st.url).putExtra(EXTRA_ADDON, st.addon).putExtra(EXTRA_HEADERS, HashMap(st.headers))
+                .putStringArrayListExtra(EXTRA_SUBTITLES, ArrayList(st.subtitleUrls)).putStringArrayListExtra(EXTRA_SUBTITLE_LANGS, ArrayList(st.subtitleLangs))
+                .putExtra(EXTRA_AUDIO_DELAY, st.audioDelayMs).removeExtra(EXTRA_RESOLVE)
+            else go.putExtra(EXTRA_URL, "").putExtra(EXTRA_RESOLVE, def)
+            startActivity(go)
+            overridePendingTransition(0, 0)
+            finish()
         }
     }
 
@@ -821,7 +889,8 @@ class PlayerActivity : Activity(), PlayerControls {
         skipTarget = seg
         // Salto automatico (Impostazioni → Player): entra nel tratto e salta da solo.
         if (seg != null && prefs.current.autoSkip && seg.kind != "post-credits") { skipTo(seg); skipTarget = null; return }
-        skipButton.setPillText(getString(when { seg?.isCredits == true || seg?.kind == "post-credits" -> R.string.player_skip_credits; seg?.kind == "recap" -> R.string.player_skip_recap; else -> R.string.player_skip }))
+        val skipLabel = getString(when { seg?.isCredits == true || seg?.kind == "post-credits" -> R.string.player_skip_credits; seg?.kind == "recap" -> R.string.player_skip_recap; else -> R.string.player_skip })
+        if (skipLabel != lastSkipLabel) { lastSkipLabel = skipLabel; skipButton.setPillText(skipLabel) }
         // Il bordo si riempie in modo continuo in 8 secondi (animatore a 60 fps), poi il pulsante sparisce fino al prossimo tratto.
         if (seg !== skipSeg) {
             log.i(TAG, "salto: ${seg?.kind ?: "nessuno"} ${seg?.start?.toInt()}–${seg?.end?.toInt()} s (a ${posS.toInt()} s)")
@@ -831,7 +900,8 @@ class PlayerActivity : Activity(), PlayerControls {
         val skipWas = skipButton.visibility == View.VISIBLE
         skipButton.visibility = if (seg != null && !nextCountdown && !overlay.panelOpen) View.VISIBLE else View.GONE
         // Compare a comandi chiusi: prende subito il focus (ingrandito); se i comandi sono aperti resta raggiungibile da lì.
-        if (!skipWas && skipButton.visibility == View.VISIBLE && !overlay.visible) skipButton.requestFocus()
+        // A comandi chiusi il focus sta sul pulsante finché dura il tratto: se per qualunque motivo si perde, lo si riprende.
+        if (skipButton.visibility == View.VISIBLE && !overlay.visible && !overlay.panelOpen && !skipButton.isFocused) skipButton.requestFocus()
         // Sempre sopra la barra dei comandi: si vede anche quando i comandi sono in evidenza.
         if (skipButton.visibility == View.VISIBLE && skipButton.translationZ < 1f) { skipButton.translationZ = dp(40).toFloat(); skipButton.bringToFront() }
         // Prossimo episodio: negli ultimi 25 s o quando iniziano i titoli.
@@ -843,7 +913,7 @@ class PlayerActivity : Activity(), PlayerControls {
             nextCard.fillProgress(10_000) { nextCountdown = false; startNext() }
         }
         // Il pulsante c'è durante il conto alla rovescia e ogni volta che i comandi sono aperti.
-        val wantNext = next != null && (nextCountdown || overlay.visible)
+        val wantNext = next != null && !overlay.pauseShown && (nextCountdown || (overlay.visible && nearEnd))
         if (wantNext && nextCard.visibility != View.VISIBLE) {
             nextCard.setPillText(getString(R.string.player_next_label, next?.first ?: 0, next?.second ?: 0))
             nextCard.visibility = View.VISIBLE
@@ -881,6 +951,17 @@ class PlayerActivity : Activity(), PlayerControls {
             }
         }
         if (overlay.panelOpen) return super.dispatchKeyEvent(e)
+        // Comandi aperti: dalla barra si sale sui pulsanti «Salta»/«Prossimo» (e si torna giù), e tra i due ci si sposta con sinistra/destra.
+        if (e.action == KeyEvent.ACTION_DOWN && overlay.visible && !overlay.panelOpen) {
+            val f = currentFocus
+            val skipUp = skipButton.visibility == View.VISIBLE; val nextUp = nextCard.visibility == View.VISIBLE
+            when (e.keyCode) {
+                KeyEvent.KEYCODE_DPAD_UP -> if (f === overlay.bar && (skipUp || nextUp)) { (if (skipUp) skipButton else nextCard).requestFocus(); extend(); return true }
+                KeyEvent.KEYCODE_DPAD_DOWN -> if (f === skipButton || f === nextCard) { overlay.bar.requestFocus(); extend(); return true }
+                KeyEvent.KEYCODE_DPAD_RIGHT -> if (f === skipButton && nextUp) { nextCard.requestFocus(); extend(); return true }
+                KeyEvent.KEYCODE_DPAD_LEFT -> if (f === nextCard && skipUp) { skipButton.requestFocus(); extend(); return true }
+            }
+        }
         val controlsFocused = overlay.visible && overlay.focused
         if (live && p != null && e.action == KeyEvent.ACTION_DOWN && !controlsFocused) {
             when (e.keyCode) {
@@ -961,6 +1042,8 @@ class PlayerActivity : Activity(), PlayerControls {
 
     companion object {
         const val EXTRA_URL = "url"
+        /** Senza indirizzo: nome della fonte predefinita da cercare (e far partire) mentre si mostra il caricamento. */
+        const val EXTRA_RESOLVE = "resolve"
         const val EXTRA_TITLE = "title"
         const val EXTRA_KEY = "key"
         const val EXTRA_HEADERS = "headers"
