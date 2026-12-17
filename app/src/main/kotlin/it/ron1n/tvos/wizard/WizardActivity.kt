@@ -1,7 +1,8 @@
 package it.ron1n.tvos.wizard
 
 import android.app.Activity
-import android.app.AlertDialog
+import it.ron1n.tvos.ui.GlassDialog
+import android.app.Dialog
 import android.content.Context
 import android.content.Intent
 import android.graphics.drawable.GradientDrawable
@@ -89,7 +90,7 @@ class WizardActivity : Activity() {
                 else scope.launch {
                     val found = runCatching { weather.search(q) }.getOrDefault(emptyList())
                     if (found.isEmpty()) Toast.makeText(this@WizardActivity, R.string.city_not_found, Toast.LENGTH_SHORT).show()
-                    else AlertDialog.Builder(this@WizardActivity).setTitle(R.string.wizard_city).setItems(found.map { it.name }.toTypedArray()) { _, i -> settings.edit { it.copy(weatherPlace = found[i]) }; render() }.show()
+                    else GlassDialog.Builder(this@WizardActivity).setTitle(R.string.wizard_city).setItems(found.map { it.name }.toTypedArray()) { _, i -> settings.edit { it.copy(weatherPlace = found[i]) }; render() }.show()
                 }
             }
         }
@@ -129,7 +130,7 @@ class WizardActivity : Activity() {
 
     private fun edit(title: Int, value: String, then: (String) -> Unit) {
         val input = EditText(this).apply { setText(value); setSingleLine(); setSelection(text.length) }
-        AlertDialog.Builder(this).setTitle(title).setView(input)
+        GlassDialog.Builder(this).setTitle(title).setView(input)
             .setPositiveButton(android.R.string.ok) { _, _ -> then(input.text.toString()); render() }.setNegativeButton(android.R.string.cancel, null).show()
     }
 }

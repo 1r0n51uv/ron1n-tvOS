@@ -374,4 +374,25 @@
     <string name="episodes_mark_season_unwatched">Segna la stagione come non vista</string>
     <string name="episodes_mark_season_watched">Segna la stagione come vista</string>
     <string name="episodes_mark_previous_watched">Segna i precedenti come visti</string>
+    <string name="set_home_rows">Righe della home</string>
+    <string name="player_skip_recap">Salta riassunto</string>
+    <string name="sources_favorite">Preferita</string>
+    <string name="sources_default_playing">Provo la sorgente predefinita: %1$s…</string>
+    <string name="default_source_set">Imposta «%1$s» come predefinita</string>
+    <string name="default_source_clear">Togli la sorgente predefinita</string>
+    <string name="play_manually">Riproduci manualmente</string>
+    <string name="season_mark_watched">Segna la stagione come vista</string>
+    <string name="season_mark_unwatched">Segna la stagione come non vista</string>
+    <string name="season_mark_previous">Segna le stagioni precedenti come viste</string>
+    <string name="season_hide_label">Nascondi l\'etichetta «Stagione»</string>
+    <string name="season_show_label">Mostra l\'etichetta «Stagione»</string>
+    <string name="set_blur_unseen">Sfoca le anteprime non viste</string>
+    <string name="default_source_cleared">Sorgente predefinita tolta</string>
+    <string name="default_source_is">Sorgente predefinita: %1$s</string>
+    <string name="set_hero_source">Carosello in alto</string>
+    <string name="hero_mix">Film e serie in tendenza</string>
+    <string name="hero_movies">Solo film in tendenza</string>
+    <string name="hero_series">Solo serie in tendenza</string>
+    <string name="hero_library">La mia libreria</string>
+    <string name="hero_recs">I consigli degli addon</string>
 </resources>

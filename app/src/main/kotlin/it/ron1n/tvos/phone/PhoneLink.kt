@@ -1,7 +1,8 @@
 package it.ron1n.tvos.phone
 
 import android.app.Activity
-import android.app.AlertDialog
+import it.ron1n.tvos.ui.GlassDialog
+import android.app.Dialog
 import android.graphics.Bitmap
 import android.graphics.Color
 import android.view.Gravity
@@ -43,8 +44,8 @@ object PhoneLink {
      * chiude da sola quando [handler] torna una risposta con [closeAfter] vero.
      */
     fun show(activity: Activity, title: Int, hint: Int, handler: (HttpRequest) -> Pair<HttpResponse, Boolean>) {
-        val ip = localAddress() ?: return AlertDialog.Builder(activity).setTitle(title).setMessage(it.ron1n.tvos.R.string.phone_no_network).setPositiveButton(android.R.string.ok, null).show().let {}
-        lateinit var dialog: AlertDialog
+        val ip = localAddress() ?: return GlassDialog.Builder(activity).setTitle(title).setMessage(it.ron1n.tvos.R.string.phone_no_network).setPositiveButton(android.R.string.ok, null).show().let {}
+        lateinit var dialog: Dialog
         val server = LocalServer { req ->
             val (resp, close) = handler(req)
             if (close) activity.runOnUiThread { runCatching { dialog.dismiss() } }
@@ -59,7 +60,7 @@ object PhoneLink {
             addView(activity.label(url, 18f, bold = true, color = 0xFFFFFFFF.toInt()).apply { setShadowLayer(0f, 0f, 0f, 0) }, LinearLayout.LayoutParams(WRAP, WRAP).apply { topMargin = activity.dp(10) })
             addView(activity.label(activity.getString(hint), 14f, color = 0xFFC8CCD6.toInt()).apply { gravity = Gravity.CENTER; setShadowLayer(0f, 0f, 0f, 0) }, LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = activity.dp(6) })
         }
-        dialog = AlertDialog.Builder(activity).setTitle(title).setView(box).setNegativeButton(android.R.string.cancel, null).create()
+        dialog = GlassDialog.Builder(activity).setTitle(title).setView(box).setNegativeButton(android.R.string.cancel, null).create()
         dialog.setOnDismissListener { server.close() }
         dialog.show()
     }

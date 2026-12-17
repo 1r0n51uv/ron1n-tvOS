@@ -25,7 +25,7 @@ class SourcesRepository(private val addons: AddonRepository, private val plugins
     /**
      * [videoId] è per gli addon (`tt123` o `tt123:1:2`); [tmdbId], [season] ed [episode] per i plugin.
      */
-    fun streams(type: MediaType, videoId: String, tmdbId: Int, season: Int?, episode: Int?, title: String = "", year: String = ""): Flow<List<AddonStream>> = channelFlow {
+    fun streams(type: MediaType, videoId: String, tmdbId: Int, season: Int?, episode: Int?, title: String = "", year: String = "", absolute: Int? = null): Flow<List<AddonStream>> = channelFlow {
         val parts = arrayOf(emptyList<AddonStream>(), emptyList<AddonStream>(), emptyList<AddonStream>())
         val lock = Any()
         fun publish(i: Int, list: List<AddonStream>) {
@@ -38,7 +38,7 @@ class SourcesRepository(private val addons: AddonRepository, private val plugins
         }
         // VOD del provider IPTV (ADR 0023): per id TMDB o titolo e anno, accanto ad addon e plugin.
         val v = launch {
-            if (iptv.account() != null && title.isNotEmpty()) publish(2, iptv.vod(tmdbId, title, year, type == MediaType.SERIES, season, episode))
+            if (iptv.account() != null && title.isNotEmpty()) publish(2, iptv.vod(tmdbId, title, year, type == MediaType.SERIES, season, episode, absolute))
         }
         a.join(); p.join(); v.join()
     }

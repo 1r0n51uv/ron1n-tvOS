@@ -14,7 +14,8 @@ import android.widget.TextView
 import android.widget.Toast
 import it.ron1n.tvos.AppLocale
 import it.ron1n.tvos.R
-import android.app.AlertDialog
+import it.ron1n.tvos.ui.GlassDialog
+import android.app.Dialog
 import kotlinx.coroutines.delay
 import it.ron1n.tvos.core.content.AddonStream
 import it.ron1n.tvos.core.content.MediaType
@@ -31,6 +32,8 @@ import it.ron1n.tvos.ui.WRAP
 import it.ron1n.tvos.ui.dp
 import it.ron1n.tvos.ui.focusScale
 import it.ron1n.tvos.ui.glassRound
+import it.ron1n.tvos.ui.MenuItem
+import it.ron1n.tvos.ui.glassMenu
 import it.ron1n.tvos.ui.label
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.MainScope
@@ -65,6 +68,12 @@ class SourcesActivity : Activity() {
 
     private lateinit var chips: LinearLayout
     private lateinit var scroll: ScrollView
+    private val defaults by lazy { DefaultSources(this) }
+    private var defaultName: String? = null
+    private var autoTried = false
+    private var focusedOnce = false
+    private var renderQueued = false
+    private var lastRender = 0L
     /** Finché gli addon e i plugin rispondono, in fondo alla lista restano dei segnaposto che luccicano. */
     private var loadingDone = false
     private var all: List<AddonStream> = emptyList()
@@ -92,7 +101,12 @@ class SourcesActivity : Activity() {
         val logoUrl = intent.getStringExtra(EXTRA_LOGO).orEmpty()
         if (logoUrl.isNotEmpty()) left.addView(ImageView(this).apply { scaleType = ImageView.ScaleType.FIT_START; adjustViewBounds = true; load(logoUrl) }, LinearLayout.LayoutParams(dp(360), dp(120)))
         else left.addView(label(intent.getStringExtra(EXTRA_SHOW) ?: title, 34f, bold = true).apply { maxLines = 3 })
-        if (title.contains(" · ")) left.addView(label(title.substringAfter(" · "), 20f, bold = true), LinearLayout.LayoutParams(WRAP, WRAP).apply { topMargin = dp(14) })
+        val sn = intent.getIntExtra(EXTRA_SEASON, -1); val en = intent.getIntExtra(EXTRA_EPISODE, -1)
+        if (sn >= 0 && en >= 0) {
+            val epTitle = intent.getStringExtra(EXTRA_EPISODE_TITLE).orEmpty()
+            left.addView(label(getString(R.string.detail_season, sn) + "  ·  " + getString(R.string.detail_episode_n, en), 20f, bold = true), LinearLayout.LayoutParams(WRAP, WRAP).apply { topMargin = dp(14) })
+            if (epTitle.isNotEmpty()) left.addView(label(epTitle, 17f, color = Palette.TEXT_DIM).apply { maxLines = 2 }, LinearLayout.LayoutParams(WRAP, WRAP).apply { topMargin = dp(4) })
+        } else if (title.contains(" · ")) left.addView(label(title.substringAfter(" · "), 20f, bold = true), LinearLayout.LayoutParams(WRAP, WRAP).apply { topMargin = dp(14) })
         // Sotto il logo, come in Nuvio: generi e anno (dal dettaglio già letto).
         content.cachedDetail(type, intent.getIntExtra(EXTRA_TMDB_ID, 0))?.let { d ->
             left.addView(it.ron1n.tvos.ui.MetaRow(this, 18f).apply { set(listOf(d.genres.take(3).joinToString(", "), d.title.year), "", d.title.rating) },
@@ -106,10 +120,10 @@ class SourcesActivity : Activity() {
         val inner = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; clipChildren = false; clipToPadding = false; setPadding(dp(18), dp(16), dp(18), dp(8)) }
         chips = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; clipChildren = false; clipToPadding = false; setPadding(dp(6), dp(6), dp(6), dp(6)) }
         // In alto i filtri e il pulsante di ricarica (fissi); sotto, in un riquadro a parte che ritaglia, le fonti: scorrendo non finiscono mai sotto i filtri.
-        refreshBtn = glassRound(R.drawable.ic_swap, getString(R.string.sources_reload), 40) { reload() }
+        refreshBtn = glassRound(R.drawable.ic_swap, getString(R.string.sources_reload), 38) { reload() }
         spinner = it.ron1n.tvos.player.SpinnerView(this).apply { visibility = View.GONE }
         val top = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; clipChildren = false; clipToPadding = false }
-        top.addView(FrameLayout(this).apply { clipChildren = false; addView(refreshBtn); addView(spinner, FrameLayout.LayoutParams(dp(22), dp(22), Gravity.CENTER)); setPadding(dp(6), dp(6), dp(6), dp(6)) }, LinearLayout.LayoutParams(dp(56), dp(52)))
+        top.addView(FrameLayout(this).apply { clipChildren = false; addView(refreshBtn); addView(spinner, FrameLayout.LayoutParams(dp(22), dp(22), Gravity.CENTER)); setPadding(dp(10), dp(8), dp(10), dp(8)) }, LinearLayout.LayoutParams(dp(68), dp(58)))
         top.addView(android.widget.HorizontalScrollView(this).apply { isHorizontalScrollBarEnabled = false; clipChildren = false; clipToPadding = false; addView(chips) }, LinearLayout.LayoutParams(0, WRAP, 1f))
         inner.addView(top)
         list = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(8), dp(8), dp(8), dp(24)) }
@@ -148,11 +162,25 @@ class SourcesActivity : Activity() {
             val tmdb = intent.getIntExtra(EXTRA_TMDB_ID, 0)
             val season = intent.getIntExtra(EXTRA_SEASON, -1).takeIf { it >= 0 }
             val episode = intent.getIntExtra(EXTRA_EPISODE, -1).takeIf { it >= 0 }
-            sources.streams(type, videoId, tmdb, season, episode, intent.getStringExtra(EXTRA_SHOW) ?: title.substringBefore(" · S"), intent.getStringExtra(EXTRA_YEAR).orEmpty()).collect { last = it; show(StreamRank.sorted(it)) }
+            defaultName = defaults.get(type, tmdb)
+            // Numero assoluto dell'episodio (serie lunghe: i provider On Demand lo usano al posto di stagione + episodio).
+            val absolute = if (season != null && episode != null) content.cachedDetail(type, tmdb)?.seasons?.filter { it.number in 1 until season }?.sumOf { it.episodeCount }?.plus(episode) else null
+            val manual = intent.getBooleanExtra(EXTRA_MANUAL, false)
+            sources.streams(type, videoId, tmdb, season, episode, intent.getStringExtra(EXTRA_SHOW) ?: title.substringBefore(" · S"), intent.getStringExtra(EXTRA_YEAR).orEmpty(), absolute).collect {
+                last = it
+                // Con una sorgente predefinita si prova solo quella: appena c'è una fonte sua riproducibile parte, senza lista.
+                val def = defaultName
+                if (!manual && !autoTried && def != null) {
+                    val pick = StreamRank.sorted(it).firstOrNull { s -> s.addon == def && StreamRank.playable(s) && !StreamRank.isTorrent(s) }
+                    if (pick != null) { autoTried = true; status.text = getString(R.string.sources_default_playing, def); play(pick); return@collect }
+                }
+                show(StreamRank.sorted(it))
+            }
+            autoTried = true
             loadingDone = true
             refreshBtn.visibility = View.VISIBLE; spinner.visibility = View.GONE
             status.text = if (last.isEmpty()) getString(R.string.sources_none) else getString(R.string.sources_count, last.size)
-            if (all.isEmpty()) { list.removeAllViews(); chips.removeAllViews() } else renderList()
+            if (all.isEmpty()) { list.removeAllViews(); chips.removeAllViews() } else { renderNow() }
         }
     }
 
@@ -173,22 +201,30 @@ class SourcesActivity : Activity() {
     }
 
     private fun show(streams: List<AddonStream>) {
-        all = streams
+        // La sorgente predefinita sta prima di tutte (l'ordine delle altre resta quello di prima).
+        val def = defaultName
+        all = if (def == null) streams else streams.filter { it.addon == def } + streams.filter { it.addon != def }
         status.text = getString(R.string.sources_found, streams.size)
-        // Filtri: «Tutte» e un fornitore per addon/plugin, nell'ordine in cui compaiono.
+        // Filtri: la preferita (se c'è), «Tutte» e un fornitore per addon/plugin, nell'ordine in cui compaiono.
         val names = streams.map { it.addon }.filter { it.isNotEmpty() }.distinct()
         if (names != chipsFor) {
             chipsFor = names
             chips.removeAllViews()
-            (listOf<String?>(null) + names).forEach { n ->
+            val firsts = listOfNotNull(if (def != null && def in names) FAV else null, null)
+            (firsts + names).forEach { n ->
                 chips.addView(chip(n), LinearLayout.LayoutParams(WRAP, dp(40)).apply { rightMargin = dp(10) })
             }
         }
-        renderList()
+        // Le fonti arrivano a raffica: la lista si ridisegna al più ogni 700 ms, così le righe non «ballano» mentre si carica.
+        val now = android.os.SystemClock.uptimeMillis()
+        if (now - lastRender > 700) renderNow()
+        else if (!renderQueued) { renderQueued = true; list.postDelayed({ renderQueued = false; renderNow() }, 700) }
     }
 
+    private fun renderNow() { lastRender = android.os.SystemClock.uptimeMillis(); renderList() }
+
     private fun chip(name: String?): View {
-        val text = name ?: getString(R.string.sources_all)
+        val text = if (name == FAV) getString(R.string.sources_favorite) else name ?: getString(R.string.sources_all)
         val v = label(text, 15f, bold = true).apply { gravity = Gravity.CENTER; setPadding(dp(18), 0, dp(18), 0); setSingleLine(); setShadowLayer(0f, 0f, 0f, 0) }
         fun paint(focused: Boolean) {
             val selected = filter == name
@@ -213,9 +249,13 @@ class SourcesActivity : Activity() {
         val focusedIndex = (0 until list.childCount).firstOrNull { list.getChildAt(it).hasFocus() } ?: -1
         val chipFocused = chips.hasFocus()
         list.removeAllViews()
-        all.filter { filter == null || it.addon == filter }.forEach { s -> list.addView(row(s), LinearLayout.LayoutParams(MATCH, WRAP).apply { bottomMargin = dp(8) }) }
+        all.filter { filter == null || (if (filter == FAV) it.addon == defaultName else it.addon == filter) }.forEach { s -> list.addView(row(s), LinearLayout.LayoutParams(MATCH, WRAP).apply { bottomMargin = dp(8) }) }
         // Con la lista che cresce il focus resta sulla stessa riga; la prima volta va sulla migliore.
-        if (!chipFocused && list.childCount > 0 && list.getChildAt(0).isFocusable) list.getChildAt(if (focusedIndex >= 0) focusedIndex.coerceAtMost(list.childCount - 1) else 0)?.takeIf { it.isFocusable }?.requestFocus()
+        // Il focus si assegna una volta sola (alla prima riga vera): niente ritorni al via a ogni aggiornamento.
+        if (!chipFocused && list.childCount > 0 && list.getChildAt(0).isFocusable) {
+            if (focusedIndex >= 0) list.getChildAt(focusedIndex.coerceAtMost(list.childCount - 1))?.takeIf { it.isFocusable }?.requestFocus()
+            else if (!focusedOnce && loadingDone) { focusedOnce = true; list.getChildAt(0)?.requestFocus() }
+        }
     }
 
     /** Fonte come in Nuvio: nome, dettagli e fornitore, senza cornice; col focus diventa bianca. */
@@ -256,6 +296,18 @@ class SourcesActivity : Activity() {
             if (has) scroll.smoothScrollTo(0, (v.top - (scroll.height - v.height) / 2).coerceAtLeast(0))
         }
         card.setOnClickListener { play(s) }
+        card.setOnLongClickListener {
+            val isDef = defaultName == s.addon
+            glassMenu(s.name.ifEmpty { s.addon }, s.addon, listOf(
+                MenuItem(getString(R.string.episodes_play), R.drawable.ic_play) { play(s) },
+                MenuItem(getString(if (isDef) R.string.default_source_clear else R.string.default_source_set, s.addon), R.drawable.ic_check) {
+                    val tmdb = intent.getIntExtra(EXTRA_TMDB_ID, 0)
+                    if (isDef) { defaults.clear(type, tmdb); defaultName = null } else { defaults.set(type, tmdb, s.addon); defaultName = s.addon }
+                    chipsFor = emptyList(); show(all)
+                },
+            ))
+            true
+        }
         return card
     }
 
@@ -272,7 +324,7 @@ class SourcesActivity : Activity() {
             }
             val asker = launch {
                 delay(30_000)
-                if (!isFinishing) AlertDialog.Builder(this@SourcesActivity).setTitle(R.string.torrent_slow)
+                if (!isFinishing) GlassDialog.Builder(this@SourcesActivity).setTitle(R.string.torrent_slow)
                     .setPositiveButton(R.string.torrent_wait, null)
                     .setNegativeButton(R.string.torrent_change) { _, _ -> torrentJob?.cancel(); scope.launch { torrent.stopAndClear() }; status.text = shownTitle }
                     .show()
@@ -310,6 +362,7 @@ class SourcesActivity : Activity() {
     }
 
     companion object {
+        const val FAV = "\u0000fav"
         const val EXTRA_TYPE = "type"
         const val EXTRA_TITLE = "title"
         const val EXTRA_VIDEO_ID = "videoId"
@@ -320,5 +373,8 @@ class SourcesActivity : Activity() {
         const val EXTRA_YEAR = "year"
         const val EXTRA_BACKDROP = "backdrop"
         const val EXTRA_LOGO = "logo"
+        const val EXTRA_EPISODE_TITLE = "episodeTitle"
+        /** Ignora la sorgente predefinita e mostra sempre la lista («Riproduci manualmente»). */
+        const val EXTRA_MANUAL = "manual"
     }
 }

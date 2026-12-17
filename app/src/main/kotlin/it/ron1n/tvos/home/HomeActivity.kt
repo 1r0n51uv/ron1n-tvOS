@@ -1,7 +1,8 @@
 package it.ron1n.tvos.home
 
 import android.app.Activity
-import android.app.AlertDialog
+import it.ron1n.tvos.ui.GlassDialog
+import android.app.Dialog
 import android.content.Context
 import android.content.Intent
 import android.graphics.Bitmap
@@ -117,7 +118,8 @@ class HomeActivity : Activity(), HomeActions {
     private lateinit var heroLogo: ImageView
     private lateinit var heroName: TextView
     private lateinit var heroMeta: MetaRow
-    private lateinit var heroOverview: TextView
+    private lateinit var heroMeta2: MetaRow
+    private lateinit var heroOverview: it.ron1n.tvos.ui.AutoScrollText
     private lateinit var heroSkel: LinearLayout
     private var heroLoading = false
     private lateinit var heroLogoSkel: View
@@ -190,9 +192,9 @@ class HomeActivity : Activity(), HomeActions {
         // Sfondo dinamico (ADR 0032): l'immagine del titolo col focus, scurita a sinistra e in basso come Nuvio.
         heroImage = it.ron1n.tvos.ui.FadedImageView(this).apply { scaleType = ImageView.ScaleType.CENTER_CROP; alpha = 0f }
         // Come in Nuvio: l'immagine sta in alto a destra e sfuma a sinistra e in basso.
-        root.addView(heroImage, FrameLayout.LayoutParams((dm.widthPixels * 0.78f).toInt(), (dm.heightPixels * 0.82f).toInt(), Gravity.TOP or Gravity.END))
+        root.addView(heroImage, FrameLayout.LayoutParams((dm.widthPixels * 0.62f).toInt(), (dm.heightPixels * 0.82f).toInt(), Gravity.TOP or Gravity.END))
         trailer = it.ron1n.tvos.ui.TrailerView(this)
-        root.addView(trailer, FrameLayout.LayoutParams((dm.widthPixels * 0.78f).toInt(), (dm.heightPixels * 0.82f).toInt(), Gravity.TOP or Gravity.END))
+        root.addView(trailer, FrameLayout.LayoutParams((dm.widthPixels * 0.62f).toInt(), (dm.heightPixels * 0.82f).toInt(), Gravity.TOP or Gravity.END))
         heroShade = View(this).apply {
             alpha = 0f
             background = android.graphics.drawable.LayerDrawable(arrayOf(
@@ -204,7 +206,8 @@ class HomeActivity : Activity(), HomeActions {
         heroLogo = ImageView(this).apply { scaleType = ImageView.ScaleType.FIT_START; adjustViewBounds = true; visibility = View.GONE }
         heroName = label(sizeSp = 40f, bold = true).apply { maxLines = 2; ellipsize = android.text.TextUtils.TruncateAt.END }
         heroMeta = MetaRow(this)
-        heroOverview = label(sizeSp = 16f).apply { maxLines = 3; ellipsize = android.text.TextUtils.TruncateAt.END; setLineSpacing(0f, 1.15f) }
+        heroMeta2 = MetaRow(this)
+        heroOverview = it.ron1n.tvos.ui.AutoScrollText(this, 3, 16f)
         heroExtra = label(sizeSp = 17f, bold = true).apply { visibility = View.GONE }
         heroLogoSkel = it.ron1n.tvos.ui.SkeletonView(this, 14f).apply { visibility = View.GONE }
         heroSkel = LinearLayout(this).apply {
@@ -221,7 +224,8 @@ class HomeActivity : Activity(), HomeActions {
             addView(heroLogoSkel, LinearLayout.LayoutParams(dp(340), dp(70)).apply { bottomMargin = dp(8) })
             addView(heroName, LinearLayout.LayoutParams(dp(760), WRAP))
             addView(heroMeta, LinearLayout.LayoutParams(dp(900), WRAP).apply { topMargin = dp(14) })
-            addView(heroOverview, LinearLayout.LayoutParams(dp(720), WRAP).apply { topMargin = dp(10) })
+            addView(heroMeta2, LinearLayout.LayoutParams(dp(900), WRAP).apply { topMargin = dp(6) })
+            addView(heroOverview, LinearLayout.LayoutParams(dp(760), heroOverview.boxHeight()).apply { topMargin = dp(10) })
             addView(heroSkel, LinearLayout.LayoutParams(WRAP, WRAP).apply { topMargin = dp(14) })
         }
         root.addView(heroText, FrameLayout.LayoutParams(WRAP, WRAP, Gravity.BOTTOM or Gravity.START).apply {
@@ -325,6 +329,7 @@ class HomeActivity : Activity(), HomeActions {
         if (old?.surface != s.surface) Surfaces.setKind(s.surface)
         Surfaces.setGlass(s.glass.refraction, s.glass.rim, s.glass.tint)
         if (old?.userName != s.userName) { chrome.userName = s.userName; if (old != null) chrome.bind(state) }
+        if (old != null && old.heroSource != s.heroSource) { loadContent(); showRows() }
         if (old != null && old.widgetsAlways != s.widgetsAlways) chrome.fadeHeader(headerShown, s.widgetsAlways)
         if (old?.dock != s.dock) {
             state.dock = appsRepo.dock(appsRepo.apps.value, s.dock)
@@ -369,13 +374,25 @@ class HomeActivity : Activity(), HomeActions {
         state.continueItems = continueList()
         state.recs = List(RecommendationsRepository.SLOTS) { recs.titles(it) }
         state.recTitles = List(RecommendationsRepository.SLOTS) { recs.title(it) }
-        state.banner = content.banner().map { t ->
+        state.banner = bannerTitles().map { t ->
             val d = content.cachedDetail(t.type, t.id)
             BannerPick(t.name, t.overview, t.backdrop, t, logo = d?.logo.orEmpty(),
                 meta = if (d != null) detailParts(t.type, d) else listOf(getString(if (t.type == MediaType.MOVIE) R.string.kind_movie else R.string.kind_series), t.year),
                 imdb = d?.let { cinemeta.cached(it.imdbId) }.orEmpty(), tmdb = t.rating, certification = d?.certification.orEmpty())
         }
         if (::adapter.isInitialized) { adapter.refresh(RowType.BANNER) }
+    }
+
+    /** I titoli del carosello in alto, secondo la scelta in Impostazioni → Aspetto (tendenza, solo film, solo serie, libreria, consigli). */
+    private fun bannerTitles(): List<Title> {
+        val pool = when (settings.current.heroSource) {
+            "movies" -> state.movies
+            "series" -> state.series
+            "library" -> state.library
+            "recs" -> state.recs.flatten()
+            else -> return content.banner()
+        }
+        return pool.filter { it.backdrop.isNotEmpty() }.distinctBy { it.type to it.id }.take(BANNER_MAX).ifEmpty { content.banner() }
     }
 
     /** In sospeso (oltre 2 minuti, sotto il 90%) e, per le serie finite, il prossimo episodio (ADR 0024). */
@@ -401,7 +418,7 @@ class HomeActivity : Activity(), HomeActions {
 
     /** I loghi dei titoli del carosello: un dettaglio per titolo, poi il carosello si ridisegna. */
     private suspend fun prefetchBannerLogos() {
-        val missing = content.banner().filter { t -> content.cachedDetail(t.type, t.id).let { it == null || cinemeta.cached(it.imdbId) == null } }
+        val missing = bannerTitles().filter { t -> content.cachedDetail(t.type, t.id).let { it == null || cinemeta.cached(it.imdbId) == null } }
         if (missing.isEmpty()) return
         missing.forEach { t -> runCatching { content.detail(t.type, t.id) }.getOrNull()?.let { d -> cinemeta.imdbRating(t.type, d.imdbId) } }
         loadContent()
@@ -472,6 +489,9 @@ class HomeActivity : Activity(), HomeActions {
     private fun trailerOnScreen(on: Boolean) {
         chrome.hideWidgets(on)
         adapter.banner?.bannerImage?.animate()?.alpha(if (on) 0f else 1f)?.setDuration(400)?.start()
+        state.trailerPlaying = on
+        // Con il trailer l'immagine di sfondo sparisce del tutto (resta solo il video).
+        if (heroOn) heroImage.animate().alpha(if (on) 0f else 1f).setDuration(400).start()
     }
 
     private fun playTrailer(id: String) {
@@ -505,8 +525,8 @@ class HomeActivity : Activity(), HomeActions {
         heroLogoSkel.visibility = if (on) View.VISIBLE else View.GONE
         if (!on) {
             lastHero?.let(::showHero)
-            listOf<View>(heroMeta, heroOverview).forEach { it.alpha = 0f; it.animate().alpha(1f).setDuration(260).start() }
-        } else { heroMeta.visibility = View.GONE; heroOverview.visibility = View.GONE }
+            listOf<View>(heroMeta, heroMeta2, heroOverview).forEach { it.alpha = 0f; it.animate().alpha(1f).setDuration(260).start() }
+        } else { heroMeta.visibility = View.GONE; heroMeta2.visibility = View.GONE; heroOverview.visibility = View.GONE }
     }
 
     private suspend fun loadHeroDetail(t: Title, info: HeroInfo, key: String) {
@@ -554,10 +574,13 @@ class HomeActivity : Activity(), HomeActions {
         heroName.text = info.name
         heroExtra.text = info.extra
         heroExtra.visibility = if (info.extra.isEmpty()) View.GONE else View.VISIBLE
-        heroMeta.set(info.parts.ifEmpty { listOf(info.meta) }, info.imdb, info.tmdb, info.certification)
-        heroOverview.text = info.overview
+        // Prima riga: tipo, generi, durata. Seconda: data di uscita, divieto, IMDb, TMDB. Terza: la trama (scorre da sola).
+        val parts = info.parts.ifEmpty { listOf(info.meta) }
+        if (parts.size >= 4) { heroMeta.set(parts.take(3)); heroMeta2.set(listOf(parts[3]), info.imdb, info.tmdb, info.certification) }
+        else { heroMeta.set(parts, info.imdb, info.tmdb, info.certification); heroMeta2.set(emptyList()) }
+        heroOverview.setText(info.overview)
         heroOverview.visibility = if (info.overview.isEmpty()) View.GONE else View.VISIBLE
-        if (heroLoading) { heroMeta.visibility = View.GONE; heroOverview.visibility = View.GONE; heroName.visibility = View.GONE; heroLogo.visibility = View.GONE }
+        if (heroLoading) { heroMeta.visibility = View.GONE; heroMeta2.visibility = View.GONE; heroOverview.visibility = View.GONE; heroName.visibility = View.GONE; heroLogo.visibility = View.GONE }
         if (info.logo.isNotEmpty()) {
             heroLogo.load(info.logo) { crossfade(true) }
             heroLogo.visibility = if (heroLoading) View.GONE else View.VISIBLE
@@ -659,6 +682,8 @@ class HomeActivity : Activity(), HomeActions {
 
     private fun startScreensaver() {
         if (!foreground || isFinishing) return
+        // Mentre il trailer gira non è inattività: il salvaschermo aspetta e il trailer non viene interrotto.
+        if (trailer.active) { armIdle(); return }
         val pool = (state.banner.map { it.source } + state.movies + state.series + state.library).filterNotNull().distinctBy { it.type to it.id }
             .filter { it.backdrop.isNotEmpty() }.shuffled().take(24)
         if (pool.isEmpty()) return
@@ -977,5 +1002,6 @@ class HomeActivity : Activity(), HomeActions {
     private companion object {
         const val TAG = "Home"
         const val MATCHES = 3
+        const val BANNER_MAX = 8
     }
 }

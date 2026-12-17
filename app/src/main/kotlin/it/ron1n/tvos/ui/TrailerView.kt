@@ -57,6 +57,9 @@ class TrailerView(context: Context) : FadedFrameLayout(context) {
             val tv = TextureView(context)
             addView(tv, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT))
             p.setVideoTextureView(tv)
+            p.addListener(object : Player.Listener {
+                override fun onVideoSizeChanged(size: androidx.media3.common.VideoSize) { if (size.height > 0) cover(tv, size.width * size.pixelWidthHeightRatio / size.height) }
+            })
             p.volume = if (sound) 0.35f else 0f
             p.repeatMode = Player.REPEAT_MODE_OFF
             p.addListener(object : Player.Listener {
@@ -69,6 +72,14 @@ class TrailerView(context: Context) : FadedFrameLayout(context) {
             p.playWhenReady = true
             player = p; texture = tv
         }
+    }
+
+    /** Il video riempie il riquadro tagliando i bordi (come «Ritaglia»), senza deformarsi. */
+    private fun cover(tv: TextureView, ratio: Float) {
+        val w = width; val h = height
+        if (w <= 0 || h <= 0) { post { cover(tv, ratio) }; return }
+        val (tw, th) = if (w.toFloat() / h > ratio) w to (w / ratio).toInt() else (h * ratio).toInt() to h
+        tv.layoutParams = LayoutParams(tw, th, android.view.Gravity.CENTER)
     }
 
     fun stop(immediate: Boolean = false) {

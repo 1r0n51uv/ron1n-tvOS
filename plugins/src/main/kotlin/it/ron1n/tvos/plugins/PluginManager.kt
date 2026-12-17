@@ -146,7 +146,8 @@ class PluginManager(
         return runtime.executePlugin(code, tmdbId, type, season, episode, s.id).map { r ->
             AddonStream(
                 addon = s.name,
-                name = r.provider?.takeIf { it.isNotBlank() } ?: r.name?.takeIf { it.isNotBlank() } ?: s.name,
+                // Il titolo della fonte è il nome del plugin (con l'icona o la bandierina che gli dà il suo autore), come in Nuvio.
+                name = s.name,
                 title = listOfNotNull(r.title.takeIf { it != "Unknown" }, r.quality, r.language, r.size).distinct().joinToString(" · "),
                 url = r.url, infoHash = r.infoHash.orEmpty(), headers = r.headers.orEmpty(),
                 subtitleUrls = r.subtitles.map { it.url }, subtitleLangs = r.subtitles.map { it.lang },

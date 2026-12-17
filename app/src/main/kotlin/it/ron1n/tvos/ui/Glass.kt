@@ -174,7 +174,7 @@ open class GlassFrame(context: Context, private val radiusDp: Float = 22f, priva
         if (lensW > 0f) place(lensShader!!, backdrop, screen, 1f + 0.04f * rk)
         rect.set(0f, 0f, w, h)
         canvas.drawRoundRect(rect, r, r, body)
-        if (lensW > 0f) {
+        if (lensW > 0f && !focused) {
             lens.strokeWidth = lensW
             tmp.set(lensW / 2, lensW / 2, w - lensW / 2, h - lensW / 2)
             canvas.drawRoundRect(tmp, maxOf(0f, r - lensW / 2), maxOf(0f, r - lensW / 2), lens)

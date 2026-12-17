@@ -43,6 +43,9 @@ class SidebarPanel(context: Context) : FrameLayout(context) {
         if (w <= 0f) return
         val screen = rootView
         val b = Surfaces.backdrop
+        // Barra tutta nera, come in Nuvio (niente sfumatura trasparente sul bordo).
+        canvas.drawColor(0xFF000000.toInt())
+        if (true) return
         val layer = canvas.saveLayer(0f, 0f, w, h, null)
         if (b != null && Surfaces.kind == it.ron1n.tvos.settings.SurfaceKind.GLASS) {
             if (b !== shaderFor) { shaderFor = b; shader = BitmapShader(b, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP) }

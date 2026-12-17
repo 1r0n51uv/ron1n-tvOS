@@ -59,6 +59,6 @@ class ColumnFocus {
         }
         if (pool.isEmpty()) return next.takeIf { it.isFocusable }
         // Scorrendo tra le righe si arriva sempre al primo elemento da sinistra; solo la stagione scelta resta quella (tag «seasonSel»).
-        return pool.firstOrNull { it.tag == "seasonSel" } ?: pool.minByOrNull { v -> v.getGlobalVisibleRect(r); r.left }
+        return pool.firstOrNull { it.tag == "seasonSel" } ?: pool.firstOrNull { it.tag == "episodeSel" } ?: pool.minByOrNull { v -> v.getGlobalVisibleRect(r); r.left }
     }
 }

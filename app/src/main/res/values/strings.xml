@@ -376,4 +376,25 @@
     <string name="episodes_mark_season_unwatched">Mark season unwatched</string>
     <string name="episodes_mark_season_watched">Mark season watched</string>
     <string name="episodes_mark_previous_watched">Mark previous as watched</string>
+    <string name="set_home_rows">Home rows</string>
+    <string name="player_skip_recap">Skip recap</string>
+    <string name="sources_favorite">Preferred</string>
+    <string name="sources_default_playing">Trying the default source: %1$s…</string>
+    <string name="default_source_set">Set \'%1$s\' as default</string>
+    <string name="default_source_clear">Clear default source</string>
+    <string name="play_manually">Play manually</string>
+    <string name="season_mark_watched">Mark season watched</string>
+    <string name="season_mark_unwatched">Mark season unwatched</string>
+    <string name="season_mark_previous">Mark previous seasons watched</string>
+    <string name="season_hide_label">Hide the Season label</string>
+    <string name="season_show_label">Show the Season label</string>
+    <string name="set_blur_unseen">Blur unwatched thumbnails</string>
+    <string name="default_source_cleared">Default source cleared</string>
+    <string name="default_source_is">Default source: %1$s</string>
+    <string name="set_hero_source">Top carousel</string>
+    <string name="hero_mix">Trending movies and series</string>
+    <string name="hero_movies">Trending movies only</string>
+    <string name="hero_series">Trending series only</string>
+    <string name="hero_library">My library</string>
+    <string name="hero_recs">Addon recommendations</string>
 </resources>

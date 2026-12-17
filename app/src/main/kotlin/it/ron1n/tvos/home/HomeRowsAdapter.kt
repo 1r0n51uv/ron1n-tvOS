@@ -76,6 +76,8 @@ class HomeState {
     /** Dopo quanti ms col focus fermo la locandina si allarga (Impostazioni → Aspetto). */
     var cardDelayMs: Int = 600
     var trailerAuto: Boolean = true
+    /** Il trailer sta girando: il carosello non cambia titolo. */
+    var trailerPlaying: Boolean = false
 }
 
 /** Le azioni della home che le righe chiedono all'Activity. */
@@ -236,8 +238,9 @@ class HomeRowsAdapter(
         private val title = c.label(sizeSp = 34f, bold = true)
         private val logo = ImageView(c).apply { scaleType = ImageView.ScaleType.FIT_START; adjustViewBounds = true; visibility = View.GONE }
         private val buttons = LinearLayout(c).apply { orientation = LinearLayout.HORIZONTAL; clipChildren = false; clipToPadding = false }
-        private val subtitle = c.label(sizeSp = 16f).apply { maxLines = 2; ellipsize = android.text.TextUtils.TruncateAt.END; setLineSpacing(0f, 1.12f) }
+        private val subtitle = it.ron1n.tvos.ui.AutoScrollText(c, 3, 18f)
         private val meta = it.ron1n.tvos.ui.MetaRow(c)
+        private val meta2 = it.ron1n.tvos.ui.MetaRow(c)
         private val dots = LinearLayout(c).apply { orientation = LinearLayout.HORIZONTAL }
         private val playPill = c.glassPill(c.getString(R.string.resume), R.drawable.ic_play, 46) {
             val t = picks()[index].source
@@ -253,6 +256,7 @@ class HomeRowsAdapter(
         val bannerImage get() = image
         private val advance = object : Runnable {
             override fun run() {
+                if (state.trailerPlaying) { frame.postDelayed(this, 3_000); return }
                 show(index + 1)
                 frame.postDelayed(this, carouselMs())
             }
@@ -266,7 +270,7 @@ class HomeRowsAdapter(
                     outline.setRoundRect(0, 0, view.width, view.height, view.dp(radius).toFloat())
             }
             // Come in Nuvio: l'immagine sta a destra e sfuma a sinistra e in basso, non riempie tutto lo schermo.
-            card.addView(image, FrameLayout.LayoutParams((c.resources.displayMetrics.widthPixels * 0.78f).toInt(), MATCH, Gravity.END))
+            card.addView(image, FrameLayout.LayoutParams((c.resources.displayMetrics.widthPixels * 0.62f).toInt(), MATCH, Gravity.END))
             card.addView(View(c).apply {
                 background = GradientDrawable(
                     GradientDrawable.Orientation.LEFT_RIGHT, intArrayOf(0xE6000000.toInt(), 0x66000000, Color.TRANSPARENT),
@@ -279,9 +283,10 @@ class HomeRowsAdapter(
                 setPadding(dp(8), dp(8), dp(8), dp(8))  // margine per il focus ingrandito dei pulsanti
                 addView(kicker)
                 addView(title, LinearLayout.LayoutParams(WRAP, WRAP).apply { topMargin = dp(4) })
-                addView(logo, LinearLayout.LayoutParams(dp(360), dp(104)).apply { topMargin = dp(8) })
+                addView(logo, LinearLayout.LayoutParams(dp(420), dp(120)).apply { topMargin = dp(6) })
                 addView(meta, LinearLayout.LayoutParams(WRAP, WRAP).apply { topMargin = dp(12) })
-                addView(subtitle, LinearLayout.LayoutParams(dp(640), WRAP).apply { topMargin = dp(8) })
+                addView(meta2, LinearLayout.LayoutParams(WRAP, WRAP).apply { topMargin = dp(6) })
+                addView(subtitle, LinearLayout.LayoutParams(dp(760), subtitle.boxHeight()).apply { topMargin = dp(8) })
                 addView(buttons, LinearLayout.LayoutParams(WRAP, WRAP).apply { topMargin = dp(16) })
                 addView(dots, LinearLayout.LayoutParams(WRAP, WRAP).apply { topMargin = dp(16) })
             }
@@ -334,7 +339,7 @@ class HomeRowsAdapter(
             val side = if (chrome) 0 else state.inset
             card.layoutParams = FrameLayout.LayoutParams(MATCH, h).apply { setMargins(side, 0, side, 0) }
             // Il testo resta sopra la parte che sfuma.
-            textParams.setMargins(if (chrome) state.inset - dp(8) else dp(28), 0, 0, if (chrome) (h * 0.12f).toInt() else dp(30))
+            textParams.setMargins(if (chrome) state.inset - dp(8) else dp(28), 0, 0, if (chrome) (h * 0.04f).toInt() else dp(30))
             card.updateViewLayout(card.getChildAt(card.childCount - 1), textParams)
             show(index)
             restart()
@@ -362,10 +367,10 @@ class HomeRowsAdapter(
                 logo.visibility = View.GONE
                 title.visibility = View.VISIBLE
             }
-            subtitle.text = pick.subtitle
+            subtitle.setText(pick.subtitle)
             val resumable = pick.source?.let { tt -> state.continueItems.any { it.tmdbId == tt.id } } == true
             playPill.setPillText(itemView.context.getString(if (resumable) R.string.resume else R.string.detail_play))
-            meta.set(pick.meta, pick.imdb, pick.tmdb, pick.certification)
+            if (pick.meta.size >= 4) { meta.set(pick.meta.take(3)); meta2.set(listOf(pick.meta[3]), pick.imdb, pick.tmdb, pick.certification) } else { meta.set(pick.meta, pick.imdb, pick.tmdb, pick.certification); meta2.set(emptyList()) }
             image.load(pick.backdrop) {
                 crossfade(true)
                 allowHardware(false)

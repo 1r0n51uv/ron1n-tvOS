@@ -16,6 +16,7 @@ import android.widget.TextView
 import android.widget.Toast
 import coil3.load
 import coil3.request.crossfade
+
 import it.ron1n.tvos.AppLocale
 import it.ron1n.tvos.R
 import it.ron1n.tvos.core.content.CastMember
@@ -59,6 +60,7 @@ class DetailActivity : Activity() {
     private val favorites: FavoritesRepository by inject()
     private val positions: it.ron1n.tvos.player.PlaybackPositions by inject()
     private val cinemeta: it.ron1n.tvos.core.content.Cinemeta by inject()
+    private val settings: it.ron1n.tvos.settings.AppSettings by inject()
     private val scope = MainScope()
     private lateinit var body: LinearLayout
     private lateinit var backdrop: ImageView
@@ -95,13 +97,13 @@ class DetailActivity : Activity() {
             clipToPadding = false
             // Il titolo parte a un terzo dello schermo, come in Nuvio; sotto c'è spazio per scorrere.
             setPadding((dm.widthPixels * 130 / 1920f).toInt(), (dm.heightPixels * 0.17f).toInt(),
-                (dm.widthPixels * 130 / 1920f).toInt(), dp(160))
+                (dm.widthPixels * 130 / 1920f).toInt(), dp(260))
         }
         status = label("", 18f, color = Palette.TEXT_DIM).apply { visibility = View.GONE }
         body.addView(status)
         skeleton = buildSkeleton()
         body.addView(skeleton)
-        root.addView(ScrollView(this).apply {
+        root.addView(ScrollView(this).also { pageScroll = it }.apply {
             clipChildren = false
             clipToPadding = false
             isVerticalScrollBarEnabled = false
@@ -152,13 +154,14 @@ class DetailActivity : Activity() {
     }
 
     /** Apre le fonti: [videoId] è `tt123` per un film e `tt123:1:2` per un episodio. */
-    private fun openSources(label: String, videoId: String?, season: Int? = null, episode: Int? = null, backdropUrl: String = "") {
+    private fun openSources(label: String, videoId: String?, season: Int? = null, episode: Int? = null, backdropUrl: String = "", manual: Boolean = false, episodeTitle: String = "") {
         val d = detail ?: return
         startActivity(Intent(this, SourcesActivity::class.java)
             .putExtra(SourcesActivity.EXTRA_TYPE, type.name).putExtra(SourcesActivity.EXTRA_TITLE, label)
             .putExtra(SourcesActivity.EXTRA_VIDEO_ID, videoId ?: d.imdbId).putExtra(SourcesActivity.EXTRA_TMDB_ID, d.title.id)
             .putExtra(SourcesActivity.EXTRA_SHOW, d.title.name).putExtra(SourcesActivity.EXTRA_YEAR, d.title.year).putExtra(SourcesActivity.EXTRA_BACKDROP, backdropUrl.ifEmpty { d.title.backdrop })
-            .putExtra(SourcesActivity.EXTRA_LOGO, d.logo).putExtra(SourcesActivity.EXTRA_SEASON, season ?: -1).putExtra(SourcesActivity.EXTRA_EPISODE, episode ?: -1))
+            .putExtra(SourcesActivity.EXTRA_LOGO, d.logo).putExtra(SourcesActivity.EXTRA_SEASON, season ?: -1).putExtra(SourcesActivity.EXTRA_EPISODE, episode ?: -1)
+            .putExtra(SourcesActivity.EXTRA_MANUAL, manual).putExtra(SourcesActivity.EXTRA_EPISODE_TITLE, episodeTitle))
     }
 
     private fun show(d: TitleDetail) {
@@ -185,7 +188,8 @@ class DetailActivity : Activity() {
         fillSecond(cinemeta.cached(d.imdbId).orEmpty())
         body.addView(second, LinearLayout.LayoutParams(WRAP, WRAP).apply { topMargin = dp(8) })
         if (d.imdbId.isNotEmpty() && cinemeta.cached(d.imdbId) == null) scope.launch { fillSecond(cinemeta.imdbRating(type, d.imdbId)) }
-        body.addView(scrollableText(d.title.overview.ifEmpty { getString(R.string.detail_no_overview) }), LinearLayout.LayoutParams(dp(640), dp(104)).apply { topMargin = dp(10) })
+        // La trama è solo testo (non si seleziona) e si legge tutta.
+        body.addView(label(d.title.overview.ifEmpty { getString(R.string.detail_no_overview) }, 16f).apply { setLineSpacing(0f, 1.15f) }, LinearLayout.LayoutParams(dp(760), WRAP).apply { topMargin = dp(10) })
         if (d.directors.isNotEmpty()) body.addView(label(getString(if (type == MediaType.MOVIE) R.string.detail_directed else R.string.detail_created, d.directors.joinToString(", ")), 15f, color = Palette.TEXT_DIM),
             LinearLayout.LayoutParams(WRAP, WRAP).apply { topMargin = dp(8) })
 
@@ -193,6 +197,7 @@ class DetailActivity : Activity() {
         val buttons = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; clipChildren = false; clipToPadding = false; setPadding(dp(8), dp(8), dp(8), dp(8)) }
         // Serie: come Nuvio «Riproduci S1 E1», o l'episodio da cui riprendere / il successivo a quello finito.
         val target = if (type == MediaType.SERIES) seriesTarget(d) else null
+        targetEp = target?.let { it.first to it.second }
         val playLabel = when {
             target == null -> getString(R.string.detail_play)
             target.third -> getString(R.string.detail_resume_ep, target.first, target.second)
@@ -201,6 +206,16 @@ class DetailActivity : Activity() {
         val play = glassPill(playLabel, R.drawable.ic_play, 52) {
             if (target == null) openSources(d.title.name, null)
             else openSources("${d.title.name} · S${target.first}E${target.second}", "${d.imdbId}:${target.first}:${target.second}", target.first, target.second)
+        }
+        play.setOnLongClickListener {
+            val def = defaults.get(type, d.title.id)
+            val items = mutableListOf(MenuItem(getString(R.string.play_manually), R.drawable.ic_list) {
+                if (target == null) openSources(d.title.name, null, manual = true)
+                else openSources("${d.title.name} · S${target.first}E${target.second}", "${d.imdbId}:${target.first}:${target.second}", target.first, target.second, manual = true)
+            })
+            if (def != null) items += MenuItem(getString(R.string.default_source_clear), R.drawable.ic_swap) { defaults.clear(type, d.title.id); Toast.makeText(this, R.string.default_source_cleared, Toast.LENGTH_SHORT).show() }
+            glassMenu(d.title.name, def?.let { getString(R.string.default_source_is, it) }.orEmpty(), items)
+            true
         }
         buttons.addView(play)
         lateinit var fav: GlassButton
@@ -231,7 +246,7 @@ class DetailActivity : Activity() {
             runCatching { startActivity(Intent(Intent.ACTION_VIEW, android.net.Uri.parse("https://www.youtube.com/watch?v=${d.trailer}"))) }
                 .onFailure { Toast.makeText(this, R.string.app_open_failed, Toast.LENGTH_SHORT).show() }
         }, LinearLayout.LayoutParams(dp(52), dp(52)).apply { leftMargin = dp(16) })
-        body.addView(buttons, LinearLayout.LayoutParams(WRAP, WRAP).apply { topMargin = dp(18); leftMargin = -dp(8) })
+        body.addView(buttons, LinearLayout.LayoutParams(WRAP, WRAP).apply { topMargin = dp(2); leftMargin = -dp(8) })
 
         if (type == MediaType.SERIES && d.seasons.isNotEmpty()) {
             section(R.string.detail_episodes)
@@ -276,6 +291,11 @@ class DetailActivity : Activity() {
     }
 
     private var currentSeason = -1
+    private val defaults by lazy { DefaultSources(this) }
+    private var targetEp: Pair<Int, Int>? = null
+    private lateinit var pageScroll: ScrollView
+    private val detailPrefs by lazy { getSharedPreferences("dettaglio", MODE_PRIVATE) }
+    private val seasonLabels = mutableListOf<View>()
     private var currentEps: List<Episode> = emptyList()
 
     /** Il popup di un episodio come in Nuvio: riproduci, ricomincia, visto / non visto, stagione, episodi precedenti. */
@@ -287,7 +307,8 @@ class DetailActivity : Activity() {
         fun mark(s: Int, n: Int) = positions.markWatched(key(s, n), "${d.title.name} · S${s}E$n", "SERIES", d.title.id, d.title.name, s, n, d.title.backdrop)
         val seen = positions.isWatched(key(e.season, e.number))
         val items = mutableListOf<MenuItem>()
-        items += MenuItem(getString(R.string.episodes_play), R.drawable.ic_play) { openSources("${d.title.name} · S${e.season}E${e.number}", key(e.season, e.number), e.season, e.number, e.stillLarge) }
+        items += MenuItem(getString(R.string.episodes_play), R.drawable.ic_play) { openSources("${d.title.name} · S${e.season}E${e.number}", key(e.season, e.number), e.season, e.number, e.stillLarge, episodeTitle = e.name) }
+        items += MenuItem(getString(R.string.play_manually), R.drawable.ic_list) { openSources("${d.title.name} · S${e.season}E${e.number}", key(e.season, e.number), e.season, e.number, e.stillLarge, manual = true, episodeTitle = e.name) }
         if (positions.get(key(e.season, e.number)) != null && !seen) items += MenuItem(getString(R.string.cw_start_over), R.drawable.ic_swap) {
             positions.forget(key(e.season, e.number)); openSources("${d.title.name} · S${e.season}E${e.number}", key(e.season, e.number), e.season, e.number, e.stillLarge)
         }
@@ -309,12 +330,38 @@ class DetailActivity : Activity() {
         glassMenu(e.name, getString(R.string.detail_season, e.season) + " · " + getString(R.string.detail_episode_n, e.number), items)
     }
 
+    /** Il popup di una stagione come in Nuvio: vista / non vista, precedenti viste, e nascondere l'etichetta «Stagione N» se la locandina ce l'ha già. */
+    private fun seasonMenu(number: Int) {
+        val d = detail ?: return
+        val imdb = d.imdbId
+        if (imdb.isEmpty()) return
+        val hide = detailPrefs.getBoolean("hideSeasonLabel", false)
+        fun mark(eps: List<Episode>, on: Boolean) = eps.forEach {
+            val k = "$imdb:${it.season}:${it.number}"
+            if (on) positions.markWatched(k, "${d.title.name} · S${it.season}E${it.number}", "SERIES", d.title.id, d.title.name, it.season, it.number, d.title.backdrop) else positions.forget(k)
+        }
+        val items = listOf(
+            MenuItem(getString(R.string.season_mark_watched), R.drawable.ic_check) { scope.launch { mark(runCatching { content.episodes(id, number) }.getOrDefault(emptyList()), true); loadEpisodes(currentSeason) } },
+            MenuItem(getString(R.string.season_mark_unwatched), R.drawable.ic_eye) { scope.launch { mark(runCatching { content.episodes(id, number) }.getOrDefault(emptyList()), false); loadEpisodes(currentSeason) } },
+            MenuItem(getString(R.string.season_mark_previous), R.drawable.ic_list) {
+                scope.launch { d.seasons.filter { it.number < number }.forEach { sn -> mark(runCatching { content.episodes(id, sn.number) }.getOrDefault(emptyList()), true) }; loadEpisodes(currentSeason); Toast.makeText(this@DetailActivity, R.string.detail_watched_done, Toast.LENGTH_SHORT).show() }
+            },
+            MenuItem(getString(if (hide) R.string.season_show_label else R.string.season_hide_label), R.drawable.ic_info) {
+                detailPrefs.edit().putBoolean("hideSeasonLabel", !hide).apply()
+                seasonLabels.forEach { it.visibility = if (!hide) View.GONE else View.VISIBLE }
+            },
+        )
+        glassMenu(getString(R.string.detail_season, number), d.title.name, items)
+    }
+
     /** La stagione come copertina: locandina e «Stagione N» sotto; col focus il filo bianco, la scelta resta in evidenza. */
     private fun seasonCard(s: it.ron1n.tvos.core.content.Season): View {
         val frame = FrameLayout(this).apply { setBackgroundColor(0x1FFFFFFF); rounded(12f) }
         frame.addView(ImageView(this).apply { scaleType = ImageView.ScaleType.CENTER_CROP; if (s.poster.isNotEmpty()) load(s.poster) }, FrameLayout.LayoutParams(MATCH, MATCH))
         frame.addView(View(this).apply { background = GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM, intArrayOf(0x00000000, 0xE6000000.toInt())) }, FrameLayout.LayoutParams(MATCH, dp(50), Gravity.BOTTOM))
-        frame.addView(label(getString(R.string.detail_season, s.number), 13f, bold = true).apply { gravity = Gravity.CENTER; setSingleLine() }, FrameLayout.LayoutParams(MATCH, WRAP, Gravity.BOTTOM).apply { bottomMargin = dp(8) })
+        val seasonLabel = label(getString(R.string.detail_season, s.number), 13f, bold = true).apply { gravity = Gravity.CENTER; setSingleLine(); visibility = if (detailPrefs.getBoolean("hideSeasonLabel", false)) View.GONE else View.VISIBLE }
+        seasonLabels += seasonLabel
+        frame.addView(seasonLabel, FrameLayout.LayoutParams(MATCH, WRAP, Gravity.BOTTOM).apply { bottomMargin = dp(8) })
         frame.isFocusable = true
         val ring = GradientDrawable().apply { cornerRadius = dp(12f).toFloat(); setStroke(dp(3), 0xFFFFFFFF.toInt()); setColor(0) }
         val sel = GradientDrawable().apply { cornerRadius = dp(12f).toFloat(); setStroke(dp(2), 0x99FFFFFF.toInt()); setColor(0) }
@@ -323,6 +370,7 @@ class DetailActivity : Activity() {
             v.animate().scaleX(if (has) 1.06f else 1f).scaleY(if (has) 1.06f else 1f).setDuration(140).start()
         }
         frame.setOnClickListener { loadEpisodes(s.number, changeBackdrop = true) }
+        frame.setOnLongClickListener { seasonMenu(s.number); true }
         frame.contentDescription = getString(R.string.detail_season, s.number)
         frame.layoutParams = LinearLayout.LayoutParams(dp(96), dp(144))
         return frame
@@ -461,7 +509,11 @@ class DetailActivity : Activity() {
     private fun episodeCard(e: Episode): View {
         val w = dp(340); val h = dp(204)
         val card = FrameLayout(this).apply { setBackgroundColor(0x1FFFFFFF); rounded(14f) }
-        card.addView(ImageView(this).apply { scaleType = ImageView.ScaleType.CENTER_CROP; if (e.still.isNotEmpty()) load(e.stillLarge.ifEmpty { e.still }) }, FrameLayout.LayoutParams(MATCH, MATCH))
+        // Opzione «Sfoca le anteprime non viste»: l'immagine si carica minuscola e si ingrandisce, quindi sfocata (niente spoiler).
+        val unseen = settings.current.blurUnseen && !positions.isWatched("${detail?.imdbId}:${e.season}:${e.number}")
+        card.addView(ImageView(this).apply { scaleType = ImageView.ScaleType.CENTER_CROP; if (e.still.isNotEmpty()) { if (unseen) load(e.still) { size(32, 18) } else load(e.stillLarge.ifEmpty { e.still }) } }, FrameLayout.LayoutParams(MATCH, MATCH))
+        // L'episodio in corso (o il prossimo) è quello su cui si arriva scendendo dalla stagione.
+        if (targetEp == (e.season to e.number)) card.tag = "episodeSel"
         card.addView(View(this).apply {
             background = GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM, intArrayOf(0x00000000, 0x99000000.toInt(), 0xF2000000.toInt()))
         }, FrameLayout.LayoutParams(MATCH, (h * 0.78f).toInt(), Gravity.BOTTOM))
@@ -494,10 +546,10 @@ class DetailActivity : Activity() {
         card.setOnFocusChangeListener { v, has ->
             v.foreground = if (has) ring else null
             v.animate().scaleX(if (has) 1.05f else 1f).scaleY(if (has) 1.05f else 1f).translationZ(if (has) dp(14f).toFloat() else 0f).setDuration(150).start()
-            if (has) showBackdrop(e.stillLarge)
+            if (has) { showBackdrop(e.stillLarge); val r = android.graphics.Rect(); v.getDrawingRect(r); pageScroll.offsetDescendantRectToMyCoords(v, r); pageScroll.smoothScrollTo(0, (r.top - (resources.displayMetrics.heightPixels * 0.34f)).toInt().coerceAtLeast(0)) }
         }
         card.setOnLongClickListener { episodeMenu(e); true }
-        card.setOnClickListener { openSources("${detail?.title?.name.orEmpty()} · S${e.season}E${e.number}", "${detail?.imdbId}:${e.season}:${e.number}", e.season, e.number, e.stillLarge) }
+        card.setOnClickListener { openSources("${detail?.title?.name.orEmpty()} · S${e.season}E${e.number}", "${detail?.imdbId}:${e.season}:${e.number}", e.season, e.number, e.stillLarge, episodeTitle = e.name) }
         card.layoutParams = LinearLayout.LayoutParams(w, h)
         return card
     }
