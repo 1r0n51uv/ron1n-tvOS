@@ -356,6 +356,24 @@ class SettingsActivity : Activity() {
                 }
             }
         }
+        item("widgetsAlways", R.string.set_widgets_always, getString(if (s.widgetsAlways) R.string.on else R.string.off)) { settings.edit { it.copy(widgetsAlways = !it.widgetsAlways) } }
+        item("cardDelay", R.string.set_card_delay, if (s.cardDelayMs == 0) getString(R.string.instant) else "${s.cardDelayMs / 1000f} s") {
+            val opts = listOf(0, 300, 600, 1000, 1500)
+            settings.edit { it.copy(cardDelayMs = opts[(opts.indexOf(it.cardDelayMs).let { i -> if (i < 0) 2 else i } + 1) % opts.size]) }
+        }
+        item("trailerAuto", R.string.set_trailer_auto, getString(if (s.trailerAuto) R.string.on else R.string.off)) { settings.edit { it.copy(trailerAuto = !it.trailerAuto) } }
+        if (s.trailerAuto) {
+            item("trailerDelay", R.string.set_trailer_delay, "${s.trailerDelaySec} s") {
+                val opts = listOf(3, 5, 7, 10, 15)
+                settings.edit { it.copy(trailerDelaySec = opts[(opts.indexOf(it.trailerDelaySec).let { i -> if (i < 0) 2 else i } + 1) % opts.size]) }
+            }
+            item("trailerSound", R.string.set_trailer_sound, getString(if (s.trailerSound) R.string.on else R.string.off)) { settings.edit { it.copy(trailerSound = !it.trailerSound) } }
+        }
+        item("screensaver", R.string.set_screensaver, getString(if (s.screensaver) R.string.on else R.string.off)) { settings.edit { it.copy(screensaver = !it.screensaver) } }
+        if (s.screensaver) item("screensaverMin", R.string.set_screensaver_min, getString(R.string.minutes_n, s.screensaverMinutes)) {
+            val opts = listOf(1, 2, 5, 10, 15, 30)
+            settings.edit { it.copy(screensaverMinutes = opts[(opts.indexOf(it.screensaverMinutes).let { i -> if (i < 0) 2 else i } + 1) % opts.size]) }
+        }
         item("rows", R.string.set_rows_reset, "") {
             val id = HomeLayouts.byId(s.layout).id
             settings.edit { it.copy(rows = it.rows - id) }

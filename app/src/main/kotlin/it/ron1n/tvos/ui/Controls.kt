@@ -119,12 +119,30 @@ fun View.rounded(radiusDp: Float, oval: Boolean = false) {
  * - [FocusStyle.WIDE]: si allarga in orizzontale fino a [wideWidthPx] (come Nuvio) e [onWide]
  *   cambia l'immagine con lo sfondo. Un filo bianco segna il focus in entrambi i casi.
  */
-fun View.posterFocus(style: () -> FocusStyle, normalWidthPx: Int, wideWidthPx: Int, onWide: (Boolean) -> Unit = {}) {
+fun View.posterFocus(style: () -> FocusStyle, normalWidthPx: Int, wideWidthPx: Int, delayMs: () -> Int = { 0 }, onWide: (Boolean) -> Unit = {}) {
     isFocusable = true
     isFocusableInTouchMode = false
     var anim: ValueAnimator? = null
+    var opened = false
     val ring = GradientDrawable().apply { cornerRadius = dp(14f).toFloat(); setStroke(dp(3), 0xFFFFFFFF.toInt()); setColor(0) }
     val previous = onFocusChangeListener
+    // Come in Nuvio: la card si apre in orizzontale solo se il focus resta lì per un attimo (Impostazioni → Aspetto);
+    // scorrendo veloce le locandine restano strette e la riga non si ridisegna a ogni passo.
+    fun widen(v: View, to: Int) {
+        val lp = v.layoutParams ?: return
+        val from = lp.width.takeIf { it > 0 } ?: normalWidthPx
+        anim?.cancel()
+        anim = ValueAnimator.ofInt(from, to).apply {
+            duration = 220
+            interpolator = DecelerateInterpolator()
+            addUpdateListener { a -> lp.width = a.animatedValue as Int; v.layoutParams = lp }
+            if (to == normalWidthPx) addListener(object : android.animation.AnimatorListenerAdapter() {
+                override fun onAnimationEnd(animation: android.animation.Animator) { if (!v.hasFocus()) onWide(false) }
+            })
+            start()
+        }
+    }
+    val open = Runnable { if (hasFocus()) { opened = true; onWide(true); widen(this, wideWidthPx) } }
     setOnFocusChangeListener { v, has ->
         previous?.onFocusChange(v, has)
         v.foreground = if (has) ring else null
@@ -135,19 +153,13 @@ fun View.posterFocus(style: () -> FocusStyle, normalWidthPx: Int, wideWidthPx: I
         }
         v.scaleX = 1f; v.scaleY = 1f
         v.animate().translationZ(if (has) v.dp(12f).toFloat() else 0f).setDuration(160).start()
-        anim?.cancel()
-        val lp = v.layoutParams ?: return@setOnFocusChangeListener
-        val from = lp.width.takeIf { it > 0 } ?: normalWidthPx
-        val to = if (has) wideWidthPx else normalWidthPx
-        if (has) onWide(true)
-        anim = ValueAnimator.ofInt(from, to).apply {
-            duration = 180
-            interpolator = DecelerateInterpolator()
-            addUpdateListener { a -> lp.width = a.animatedValue as Int; v.layoutParams = lp }
-            if (!has) addListener(object : android.animation.AnimatorListenerAdapter() {
-                override fun onAnimationEnd(animation: android.animation.Animator) { if (!v.hasFocus()) onWide(false) }
-            })
-            start()
+        v.removeCallbacks(open)
+        if (has) {
+            val d = delayMs()
+            if (d <= 0) open.run() else v.postDelayed(open, d.toLong())
+        } else if (opened || (v.layoutParams?.width ?: normalWidthPx) != normalWidthPx) {
+            opened = false
+            widen(v, normalWidthPx)
         }
     }
 }

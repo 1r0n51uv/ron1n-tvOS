@@ -297,4 +297,15 @@
     <string name="player_sub_size">Subtitle size</string>
     <string name="player_sub_early_na">Early timing isn\'t possible for embedded subtitles: pick an external one</string>
     <string name="player_sub_failed">Can\'t read this subtitle</string>
+    <string name="menu_details">Details</string>
+    <string name="menu_remove_continue">Remove from Continue watching</string>
+    <string name="set_widgets_always">Always show home widgets</string>
+    <string name="set_card_delay">Open cards after</string>
+    <string name="instant">Instantly</string>
+    <string name="set_trailer_auto">Background trailer</string>
+    <string name="set_trailer_delay">Trailer starts after</string>
+    <string name="set_trailer_sound">Trailer sound</string>
+    <string name="set_screensaver">Screensaver</string>
+    <string name="set_screensaver_min">Starts after</string>
+    <string name="minutes_n">%1$d min</string>
 </resources>

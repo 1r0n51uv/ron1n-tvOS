@@ -295,4 +295,15 @@
     <string name="player_sub_size">Dimensione sottotitoli</string>
     <string name="player_sub_early_na">Anticipare i sottotitoli incorporati non è possibile: scegline uno esterno</string>
     <string name="player_sub_failed">Non riesco a leggere questo sottotitolo</string>
+    <string name="menu_details">Dettagli</string>
+    <string name="menu_remove_continue">Rimuovi da «Continua a guardare»</string>
+    <string name="set_widgets_always">Widget sempre visibili sulla home</string>
+    <string name="set_card_delay">Apertura delle card dopo</string>
+    <string name="instant">Subito</string>
+    <string name="set_trailer_auto">Trailer nello sfondo</string>
+    <string name="set_trailer_delay">Il trailer parte dopo</string>
+    <string name="set_trailer_sound">Audio del trailer</string>
+    <string name="set_screensaver">Salvaschermo</string>
+    <string name="set_screensaver_min">Si attiva dopo</string>
+    <string name="minutes_n">%1$d min</string>
 </resources>

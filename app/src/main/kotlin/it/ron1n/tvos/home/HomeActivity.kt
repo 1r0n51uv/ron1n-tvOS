@@ -49,6 +49,8 @@ import it.ron1n.tvos.settings.SettingsActivity
 import it.ron1n.tvos.sources.Input
 import it.ron1n.tvos.sources.Inputs
 import it.ron1n.tvos.ui.Blur
+import it.ron1n.tvos.ui.MenuItem
+import it.ron1n.tvos.ui.glassMenu
 import it.ron1n.tvos.ui.MATCH
 import it.ron1n.tvos.ui.Palette
 import it.ron1n.tvos.ui.Surfaces
@@ -108,6 +110,8 @@ class HomeActivity : Activity(), HomeActions {
     private lateinit var chrome: HomeChrome
     private lateinit var scrim: View
     private lateinit var heroImage: ImageView
+    private lateinit var trailer: it.ron1n.tvos.ui.TrailerView
+    private var trailerJob: Job? = null
     private lateinit var heroShade: View
     private lateinit var heroText: LinearLayout
     private lateinit var heroLogo: ImageView
@@ -136,6 +140,7 @@ class HomeActivity : Activity(), HomeActions {
     private var beforeSidebar: View? = null
     private var swallowUp = -1
     private var refresher: Job? = null
+    private val idle = Runnable { startScreensaver() }
     private var shown: Settings? = null
     private var wallpaperLoaded = false
 
@@ -183,6 +188,8 @@ class HomeActivity : Activity(), HomeActions {
         // Sfondo dinamico (ADR 0032): l'immagine del titolo col focus, scurita a sinistra e in basso come Nuvio.
         heroImage = ImageView(this).apply { scaleType = ImageView.ScaleType.CENTER_CROP; alpha = 0f }
         root.addView(heroImage, FrameLayout.LayoutParams(MATCH, MATCH))
+        trailer = it.ron1n.tvos.ui.TrailerView(this)
+        root.addView(trailer, FrameLayout.LayoutParams(MATCH, MATCH))
         heroShade = View(this).apply {
             alpha = 0f
             background = android.graphics.drawable.LayerDrawable(arrayOf(
@@ -306,6 +313,7 @@ class HomeActivity : Activity(), HomeActions {
     private fun applySettings(s: Settings) {
         val old = shown
         shown = s
+        state.cardDelayMs = s.cardDelayMs
         if (old?.surface != s.surface) Surfaces.setKind(s.surface)
         Surfaces.setGlass(s.glass.refraction, s.glass.rim, s.glass.tint)
         if (old?.userName != s.userName) { chrome.userName = s.userName; if (old != null) chrome.bind(state) }
@@ -405,6 +413,7 @@ class HomeActivity : Activity(), HomeActions {
     override fun onHero(info: HeroInfo?) {
         if (!state.layout.chrome) return
         if (info == null) {
+            stopTrailer()
             if (!heroOn) return
             heroOn = false
             heroKey = null
@@ -416,6 +425,7 @@ class HomeActivity : Activity(), HomeActions {
         val key = info.title?.let { "${it.type}:${it.id}:${it.imdbId}:${it.name}" } ?: info.name
         if (heroOn && key == heroKey) return
         heroKey = key
+        stopTrailer()
         if (!heroOn) {
             heroOn = true
             listOf(heroShade, heroText).forEach { it.animate().alpha(1f).setDuration(220).start() }
@@ -430,6 +440,22 @@ class HomeActivity : Activity(), HomeActions {
         heroJob = scope.launch {
             try { loadHeroDetail(t, info, key) } finally { if (heroKey == key) setHeroLoading(false) }
         }
+    }
+
+    /** Dopo [Settings.trailerDelaySec] secondi col focus fermo sullo stesso titolo parte il trailer nello sfondo. */
+    private fun scheduleTrailer(key: String, youtubeId: String) {
+        trailerJob?.cancel()
+        val s = settings.current
+        if (!s.trailerAuto || youtubeId.isEmpty()) return
+        trailerJob = scope.launch {
+            delay(s.trailerDelaySec * 1000L)
+            if (heroKey == key && heroOn && foreground && !sidebarOpen) trailer.play(youtubeId, s.trailerSound)
+        }
+    }
+
+    private fun stopTrailer() {
+        trailerJob?.cancel()
+        trailer.stop()
     }
 
     private fun setHeroLoading(on: Boolean) {
@@ -463,6 +489,7 @@ class HomeActivity : Activity(), HomeActions {
                 backdrop = info.backdrop.ifEmpty { d.title.backdrop },
             )
             showHero(full)
+            scheduleTrailer(key, d.trailer)
             // Il voto IMDb arriva da Cinemeta, a parte.
             if (full.imdb.isEmpty() && d.imdbId.isNotEmpty()) {
                 val r = cinemeta.imdbRating(t.type, d.imdbId)
@@ -575,10 +602,33 @@ class HomeActivity : Activity(), HomeActions {
         if (!wallpaperLoaded) loadWallpaper()
         refresher = scope.launch { refreshLoop() }
         scope.launch { updates.autoCheck() }
+        armIdle()
+    }
+
+    /** Salvaschermo: dopo qualche minuto senza tasti si apre con gli sfondi dei titoli della home. */
+    private fun armIdle() {
+        list.removeCallbacks(idle)
+        val s = settings.current
+        if (s.screensaver && foreground) list.postDelayed(idle, s.screensaverMinutes * 60_000L)
+    }
+
+    private fun startScreensaver() {
+        if (!foreground || isFinishing) return
+        val pool = (state.banner.map { it.source } + state.movies + state.series + state.library).filterNotNull().distinctBy { it.type to it.id }
+        val slides = pool.filter { it.backdrop.isNotEmpty() }.shuffled().take(30).map { t ->
+            val d = content.cachedDetail(t.type, t.id)
+            it.ron1n.tvos.screensaver.Slide(t.name, t.backdrop, d?.logo.orEmpty(), d?.genres.orEmpty().take(3))
+        }
+        if (slides.isEmpty()) return
+        it.ron1n.tvos.screensaver.ScreensaverSession.slides = slides
+        stopTrailer()
+        startActivity(Intent(this, it.ron1n.tvos.screensaver.ScreensaverActivity::class.java))
     }
 
     override fun onPause() {
+        list.removeCallbacks(idle)
         foreground = false
+        stopTrailer()
         closeSidebar()
         refresher?.cancel()
         super.onPause()
@@ -666,24 +716,33 @@ class HomeActivity : Activity(), HomeActions {
 
     private fun toastOffline() = Toast.makeText(this, R.string.widget_offline, Toast.LENGTH_SHORT).show()
 
-    override fun rowMenu(row: RowType, app: AppEntry?) {
+    /** Il popup in vetro di OK tenuto premuto: azioni sul titolo o sull'app, poi quelle sulla riga. */
+    override fun rowMenu(row: RowType, app: AppEntry?, title: Title?, entry: WatchEntry?) {
         if (state.moving != null) return
-        val items = mutableListOf<Pair<Int, () -> Unit>>()
-        if (app != null) {
-            items += R.string.menu_app_left to { appsRepo.moveInDock(app.packageName, -1) }
-            items += R.string.menu_app_right to { appsRepo.moveInDock(app.packageName, 1) }
-            items += R.string.menu_app_remove to { appsRepo.removeFromDock(app.packageName) }
+        val items = mutableListOf<MenuItem>()
+        if (title != null) {
+            items += MenuItem(getString(R.string.menu_details), R.drawable.ic_info) { openTitle(title) }
+            val fav = favorites.isFavorite(title)
+            items += MenuItem(getString(if (fav) R.string.detail_unfav else R.string.detail_fav), if (fav) R.drawable.ic_check else R.drawable.ic_add) {
+                favorites.toggle(title); loadContent(); showRows()
+                Toast.makeText(this, if (fav) R.string.detail_fav_removed else R.string.detail_fav_added, Toast.LENGTH_SHORT).show()
+            }
         }
-        items += R.string.menu_row_move to { startMoving(row) }
-        items += R.string.menu_row_hide to {
+        if (entry != null) {
+            items += MenuItem(getString(R.string.menu_remove_continue), R.drawable.ic_eye) { positions.forget(entry.key); nextCache.remove(entry.key); loadContent(); showRows() }
+        }
+        if (app != null) {
+            items += MenuItem(getString(R.string.menu_app_left), R.drawable.ic_chevron_left) { appsRepo.moveInDock(app.packageName, -1) }
+            items += MenuItem(getString(R.string.menu_app_right), R.drawable.ic_chevron_right) { appsRepo.moveInDock(app.packageName, 1) }
+            items += MenuItem(getString(R.string.menu_app_remove), R.drawable.ic_check) { appsRepo.removeFromDock(app.packageName) }
+        }
+        items += MenuItem(getString(R.string.menu_row_move), R.drawable.ic_list) { startMoving(row) }
+        items += MenuItem(getString(R.string.menu_row_hide), R.drawable.ic_eye) {
             settings.edit { s -> s.copy(rows = s.rows + (state.layout.id to HomeLayouts.hide(state.layout, s.rows[state.layout.id], row))) }
             applySettings(settings.current)
             Toast.makeText(this, R.string.row_hidden, Toast.LENGTH_LONG).show()
         }
-        AlertDialog.Builder(this)
-            .setTitle(app?.label ?: getString(rowName(row)))
-            .setItems(items.map { getString(it.first) }.toTypedArray()) { _, which -> items[which].second() }
-            .show()
+        glassMenu(title?.name ?: entry?.title ?: app?.label ?: getString(rowName(row)), subtitle = if (title != null || entry != null || app != null) getString(rowName(row)) else "", items = items)
     }
 
     private fun rowName(row: RowType) = when (row) {
@@ -781,6 +840,7 @@ class HomeActivity : Activity(), HomeActions {
     }
 
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+        if (event.action == KeyEvent.ACTION_DOWN) armIdle()
         if (state.moving == null && state.layout.chrome && event.action == KeyEvent.ACTION_DOWN) {
             if (sidebarOpen) when (event.keyCode) {
                 KeyEvent.KEYCODE_BACK, KeyEvent.KEYCODE_DPAD_RIGHT -> { closeSidebar(); swallowUp = event.keyCode; return true }

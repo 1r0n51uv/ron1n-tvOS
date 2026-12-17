@@ -87,6 +87,12 @@
             android:screenOrientation="landscape" />
 
         <activity
+            android:name=".screensaver.ScreensaverActivity"
+            android:exported="false"
+            android:launchMode="singleTop"
+            android:screenOrientation="landscape" />
+
+        <activity
             android:name=".settings.SettingsActivity"
             android:exported="false"
             android:screenOrientation="landscape" />

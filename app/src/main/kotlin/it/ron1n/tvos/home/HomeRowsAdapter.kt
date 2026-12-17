@@ -72,6 +72,8 @@ class HomeState {
     var inset: Int = 0
     /** Come reagiscono le locandine al focus (Impostazioni → Aspetto). */
     var focusStyle: it.ron1n.tvos.settings.FocusStyle = it.ron1n.tvos.settings.FocusStyle.WIDE
+    /** Dopo quanti ms col focus fermo la locandina si allarga (Impostazioni → Aspetto). */
+    var cardDelayMs: Int = 600
 }
 
 /** Le azioni della home che le righe chiedono all'Activity. */
@@ -91,7 +93,7 @@ interface HomeActions {
     /** Per le cose che arrivano nelle fasi dopo (riprendi, dettaglio, ricerca). */
     fun comingSoon()
     /** OK tenuto premuto su una riga; [app] se era su un'app del dock. */
-    fun rowMenu(row: RowType, app: AppEntry?)
+    fun rowMenu(row: RowType, app: AppEntry?, title: Title? = null, entry: it.ron1n.tvos.player.WatchEntry? = null)
     /** L'elemento col focus cambia: lo sfondo della home lo mostra; `null` = si è tornati al carosello. */
     fun onHero(info: HeroInfo?)
     /** L'immagine del carosello in vista: il vetro di colonna e widget ne prende i colori. */
@@ -193,8 +195,8 @@ class HomeRowsAdapter(
         val row: RowType get() = rows[bindingAdapterPosition.coerceAtLeast(0)]
 
         /** OK tenuto premuto su qualsiasi elemento della riga apre il menu della riga. */
-        fun View.rowLongPress(app: AppEntry? = null) = setOnLongClickListener {
-            if (bindingAdapterPosition >= 0) actions.rowMenu(row, app)
+        fun View.rowLongPress(app: AppEntry? = null, entry: it.ron1n.tvos.player.WatchEntry? = null) = setOnLongClickListener {
+            if (bindingAdapterPosition >= 0) actions.rowMenu(row, app, entry = entry)
             true
         }
     }
@@ -419,11 +421,11 @@ class HomeRowsAdapter(
                 frame.addView(image, FrameLayout.LayoutParams(MATCH, MATCH))
                 frame.addView(shade, FrameLayout.LayoutParams(MATCH, c.dp(70), Gravity.BOTTOM))
                 frame.addView(name, FrameLayout.LayoutParams(MATCH, WRAP, Gravity.BOTTOM).apply { setMargins(c.dp(14), 0, c.dp(14), c.dp(12)) })
-                frame.posterFocus({ state.focusStyle }, normalW, c.dp(POSTER_H * 16 / 9)) { wide -> showWide(wide) }
+                frame.posterFocus({ state.focusStyle }, normalW, c.dp(POSTER_H * 16 / 9), { state.cardDelayMs }) { wide -> showWide(wide) }
                 val prev = frame.onFocusChangeListener
                 frame.setOnFocusChangeListener { v, has -> prev?.onFocusChange(v, has); if (has) title?.let { actions.onHero(hero(it)) } }
                 frame.setOnClickListener { title?.let(actions::openTitle) }
-                frame.setOnLongClickListener { actions.rowMenu(type, null); true }
+                frame.setOnLongClickListener { actions.rowMenu(type, null, title = title); true }
             }
 
             /** Allargata mostra lo sfondo del titolo col nome; stretta torna la locandina. */
@@ -758,7 +760,7 @@ class HomeRowsAdapter(
                 card.cardFocus { actions.onHero(HeroInfo(e.title, if (e.positionMs > 0) c.getString(R.string.minutes_left, e.minutesLeft) else c.getString(R.string.next_episode), "", e.backdrop)) }
                 card.contentDescription = e.title
                 card.setOnClickListener { actions.openContinue(e) }
-                card.rowLongPress()
+                card.rowLongPress(entry = e)
                 box.addView(card, LinearLayout.LayoutParams(c.dp(CONTINUE_W), c.dp(CONTINUE_H)).apply { rightMargin = c.dp(14) })
             }
         }
