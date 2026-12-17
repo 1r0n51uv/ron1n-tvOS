@@ -58,7 +58,7 @@ open class GlassButton(context: Context, radiusDp: Float) : GlassFrame(context, 
         return null
     }
 
-    /** Il testo sopra la base bianca è scuro, sopra il vetro già «coperto» è chiaro. */
+    /** Base liquid glass col testo chiaro; la parte «coperta» dal riempimento è bianca col testo nero. */
     private fun drawFullFill(canvas: Canvas) {
         val w = width.toFloat(); val h = height.toFloat()
         val x = w * progress.coerceIn(0f, 1f)
@@ -67,13 +67,13 @@ open class GlassButton(context: Context, radiusDp: Float) : GlassFrame(context, 
         val orig = tv?.currentTextColor ?: 0
         canvas.save()
         canvas.clipPath(android.graphics.Path().apply { addRoundRect(0f, 0f, w, h, rr, rr, android.graphics.Path.Direction.CW) })
-        // Parte non ancora coperta: base bianca, testo scuro.
+        // Parte non ancora coperta: liquid glass (disegnato in onDraw), testo chiaro.
         canvas.save(); canvas.clipRect(x, 0f, w, h)
-        tv?.setTextColor(Tv.DARK); super.dispatchDraw(canvas)
-        canvas.restore()
-        // Parte coperta: liquid glass (disegnato in onDraw), testo chiaro.
-        canvas.save(); canvas.clipRect(0f, 0f, x, h)
         tv?.setTextColor(Palette.TEXT); super.dispatchDraw(canvas)
+        canvas.restore()
+        // Parte coperta: bianco (disegnato in onDraw), testo nero.
+        canvas.save(); canvas.clipRect(0f, 0f, x, h)
+        tv?.setTextColor(Tv.DARK); super.dispatchDraw(canvas)
         canvas.restore()
         tv?.setTextColor(orig)
         canvas.restore()
@@ -114,15 +114,14 @@ open class GlassButton(context: Context, radiusDp: Float) : GlassFrame(context, 
 
     override fun onDraw(canvas: Canvas) {
         if (fullFill && progress > 0f) {
-            // Parte da una base bianca; man mano che avanza diventa liquid glass (dinamico, segue il video).
+            // Parte da liquid glass (dinamico, segue il video); man mano che avanza si riempie di bianco.
             val w = width.toFloat(); val h = height.toFloat()
             val x = w * progress.coerceIn(0f, 1f)
             val rr = minOf(dp(r).toFloat(), h / 2f)
             canvas.save()
             canvas.clipPath(android.graphics.Path().apply { addRoundRect(0f, 0f, w, h, rr, rr, android.graphics.Path.Direction.CW) })
-            canvas.drawRect(x, 0f, w, h, fillPaint)
-            canvas.clipRect(0f, 0f, x, h)
             super.onDraw(canvas)
+            canvas.drawRect(0f, 0f, x, h, fillPaint)
             canvas.restore()
             return
         }

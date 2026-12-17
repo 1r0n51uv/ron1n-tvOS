@@ -420,4 +420,5 @@
     <string name="nuvio_no_confirm">Nuvio non ha confermato: nulla è stato cambiato</string>
     <string name="repo_active">Repository attivo</string>
     <string name="repo_off">spento</string>
+    <string name="player_next_label">Prossimo episodio · S%1$dE%2$d</string>
 </resources>

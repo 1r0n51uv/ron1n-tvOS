@@ -2,6 +2,15 @@
 
 Una sezione per versione, la più nuova in alto (ADR 0011).
 
+## [0.15.1] - 2026-12-17
+
+- Player: la barra di avanzamento torna a tre livelli (capsula liquid glass, buffer grigio, progresso bianco) e, quando è selezionata, ha un cerchio liquid glass alla fine del tratto visto.
+- Player: «Salta» parte come liquid glass e si riempie di bianco col testo nero. «Prossimo episodio» è ora un pulsante dello stesso stile e sopra i comandi come «Salta» (a destra): si riempie in 10 secondi e parte, OK lo avvia subito. Se due tratti si sovrappongono vale quello iniziato dopo (il riassunto non resta nascosto sotto l'intro).
+- Player: la ricerca in anticipo della fonte del prossimo episodio parte 15 secondi dopo l'inizio (una sola richiesta mirata), non solo negli ultimi 6 minuti.
+- Player: l'orologio sta in una capsula di liquid glass larga quanto serve; il log (`Player: salto:`) riporta quale tratto è in corso.
+- «Continua a guardare»: la barra di progresso è in evidenza dentro la card (con binario), staccata dal bordo, così si vede anche con la card in focus.
+- Passaggio tra schermate: dissolvenza di durata fissa uguale per tutte (entra 280 ms, esce 220 ms). Aprendo un dettaglio dalla Home il logo si sposta alla sua nuova posizione mentre il resto sfuma e compaiono i segnaposto.
+
 ## [0.15.0] - 2026-12-17
 
 - Player: la barra di avanzamento ha solo due strati: il tratto in buffer, grigio, e il progresso vero in liquid glass dinamico (niente capsula esterna né strato bianco).

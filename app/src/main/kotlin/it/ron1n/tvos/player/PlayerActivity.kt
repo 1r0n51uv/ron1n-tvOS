@@ -119,8 +119,7 @@ class PlayerActivity : Activity(), PlayerControls {
     private val cinemeta: it.ron1n.tvos.core.content.Cinemeta by inject()
     private val nuvio: it.ron1n.tvos.nuvio.NuvioLink by inject()
     private lateinit var skipButton: it.ron1n.tvos.ui.GlassButton
-    private lateinit var nextCard: GlassFrameCard
-    private lateinit var nextText: TextView
+    private lateinit var nextCard: it.ron1n.tvos.ui.GlassButton
     private var segments: List<it.ron1n.tvos.core.content.SkipSegment> = emptyList()
     private var skipTarget: it.ron1n.tvos.core.content.SkipSegment? = null
     private var skipSeg: it.ron1n.tvos.core.content.SkipSegment? = null
@@ -203,6 +202,7 @@ class PlayerActivity : Activity(), PlayerControls {
             root.post {
                 val up = if (on) -(overlay.blockHeight() - dp(26)).coerceAtLeast(0) else 0
                 skipButton.animate().translationY(up.toFloat()).setDuration(180).start()
+                nextCard.animate().translationY(up.toFloat()).setDuration(180).start()
                 if (!on && skipButton.visibility == View.VISIBLE) skipButton.requestFocus()
             }
         }
@@ -219,18 +219,9 @@ class PlayerActivity : Activity(), PlayerControls {
         skipButton = playerPill(getString(R.string.player_skip)) { skipTarget?.let { player?.seekTo((it.end * 1000).toLong()) } }.apply { visibility = View.GONE; isFocusable = true; fullFill = true; whiteOnFocus = false }
         // A sinistra, come in Nuvio: lo sfondo si riempie di bianco in pochi secondi (il testo si scurisce sopra la parte coperta); il pulsante resta per tutto il tratto.
         root.addView(skipButton, FrameLayout.LayoutParams(WRAP, dp(48), Gravity.BOTTOM or Gravity.START).apply { setMargins(sideX, 0, 0, above) })
-        // Scheda del prossimo episodio, in vetro: parte da sola dopo 10 s, Indietro annulla.
-        nextText = label("", 18f, bold = true)
-        nextCard = GlassFrameCard(this).apply {
-            addView(LinearLayout(context).apply {
-                orientation = LinearLayout.VERTICAL
-                setPadding(dp(24), dp(16), dp(24), dp(16))
-                addView(nextText)
-                addView(label(getString(R.string.player_next_hint), 13f, color = Palette.TEXT_DIM), LinearLayout.LayoutParams(WRAP, WRAP).apply { topMargin = dp(4) })
-            })
-            visibility = View.GONE
-        }
-        root.addView(nextCard, FrameLayout.LayoutParams(WRAP, WRAP, Gravity.BOTTOM or Gravity.END).apply { setMargins(0, 0, sideX, above) })
+        // Prossimo episodio: un pulsante come «Salta» (stesso stile e stessa quota sopra i comandi), a destra; si riempie in 10 s e parte, OK lo avvia subito, Indietro annulla.
+        nextCard = playerPill(getString(R.string.player_next_episode)) { startNext() }.apply { visibility = View.GONE; isFocusable = true; fullFill = true; whiteOnFocus = false }
+        root.addView(nextCard, FrameLayout.LayoutParams(WRAP, dp(48), Gravity.BOTTOM or Gravity.END).apply { setMargins(0, 0, sideX, above) })
         seekHud = SeekHud(this)
         root.addView(seekHud, FrameLayout.LayoutParams(MATCH, MATCH))
         spinner = SpinnerView(this).apply { visibility = View.GONE }
@@ -512,8 +503,8 @@ class PlayerActivity : Activity(), PlayerControls {
             val seasons = runCatching { content.detail(mediaType, tmdb).seasons }.getOrDefault(emptyList())
             next = content.nextEpisode(tmdb, s, e, seasons)
             log.i(TAG, "prossimo: $next")
-            // Si cerca la fonte del prossimo solo negli ultimi minuti: farlo subito raddoppiava le richieste ai plugin (e scattava il 429).
-            while (isActive && player?.let { it.duration <= 0 || it.duration - it.currentPosition > 6 * 60_000 } != false) delay(5_000)
+            // La ricerca è una sola richiesta mirata (fonte preferita o in riproduzione): parte poco dopo l'inizio, non solo negli ultimi minuti.
+            delay(15_000)
             next?.let { (ns, ne) -> prepareNext(imdb, tmdb, ns, ne) }
         }
     }
@@ -799,13 +790,15 @@ class PlayerActivity : Activity(), PlayerControls {
         overlay.update(pos, dur, p.bufferedPosition, p.playWhenReady)
         overlay.setNextVisible(next != null)
         val posS = pos / 1000.0
-        val seg = segments.firstOrNull { posS >= it.start && posS < it.end - 1 }
+        // Se due tratti si sovrappongono (es. l'intro di una fonte che comprende il riassunto di un'altra) vale quello iniziato dopo, il più preciso: il riassunto non resta nascosto sotto l'intro.
+        val seg = segments.filter { posS >= it.start && posS < it.end - 1 }.maxByOrNull { it.start }
         skipTarget = seg
         // Salto automatico (Impostazioni → Player): entra nel tratto e salta da solo.
         if (seg != null && prefs.current.autoSkip && seg.kind != "post-credits") { p.seekTo((seg.end * 1000).toLong()); skipTarget = null; return }
         skipButton.setPillText(getString(when { seg?.isCredits == true || seg?.kind == "post-credits" -> R.string.player_skip_credits; seg?.kind == "recap" -> R.string.player_skip_recap; else -> R.string.player_skip }))
         // Il bordo si riempie in modo continuo in 8 secondi (animatore a 60 fps), poi il pulsante sparisce fino al prossimo tratto.
         if (seg !== skipSeg) {
+            log.i(TAG, "salto: ${seg?.kind ?: "nessuno"} ${seg?.start?.toInt()}–${seg?.end?.toInt()} s (a ${posS.toInt()} s)")
             skipSeg = seg; skipShownAt = now; skipDone = false
             if (seg != null) skipButton.fillProgress(SKIP_MS) { skipDone = true; skipButton.stopFill() } else skipButton.stopFill()
         }
@@ -821,12 +814,9 @@ class PlayerActivity : Activity(), PlayerControls {
         val nearEnd = if (credits != null) posS >= credits.start || dur - pos < 25_000 else dur - pos < maxOf(90_000L, (dur * 0.06).toLong())
         if (next != null && nextStream != null && nearEnd && prefs.current.autoNext && !nextCancelled && nextCard.visibility != View.VISIBLE) {
             nextCard.visibility = View.VISIBLE
-            nextCountdownAt = now + 10_000
-        }
-        if (nextCard.visibility == View.VISIBLE) {
-            val left = ((nextCountdownAt - now) / 1000).toInt() + 1
-            nextText.text = getString(R.string.player_next, next?.first ?: 0, next?.second ?: 0, left.coerceAtLeast(0))
-            if (left <= 0) startNext()
+            nextCard.setPillText(getString(R.string.player_next_label, next?.first ?: 0, next?.second ?: 0))
+            nextCard.translationZ = dp(40).toFloat(); nextCard.bringToFront()
+            nextCard.fillProgress(10_000) { startNext() }
         }
         // I comandi spariscono da soli mentre il video va; in pausa resta tutto finché non si preme un tasto.
         if (overlay.visible && p.playWhenReady && idle && now > hideAt) overlay.hide()
@@ -855,7 +845,7 @@ class PlayerActivity : Activity(), PlayerControls {
             when {
                 overlay.panelOpen -> { overlay.closePanel(); extend(focus = true); return true }
                 overlay.pauseShown -> { overlay.hidePause(); return true }
-                nextCard.visibility == View.VISIBLE -> { nextCancelled = true; nextCard.visibility = View.GONE; return true }
+                nextCard.visibility == View.VISIBLE -> { nextCancelled = true; nextCard.stopFill(); nextCard.visibility = View.GONE; return true }
                 overlay.visible -> { overlay.hide(); return true }
             }
         }
