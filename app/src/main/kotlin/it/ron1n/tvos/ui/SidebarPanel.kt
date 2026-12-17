@@ -21,6 +21,8 @@ class SidebarPanel(context: Context) : FrameLayout(context) {
     private val blur = Paint(Paint.FILTER_BITMAP_FLAG)
     private val mask = Paint().apply { xfermode = PorterDuffXfermode(PorterDuff.Mode.DST_IN) }
     private val tint = Paint()
+    private val solid = Paint().apply { color = 0xFF000000.toInt() }
+    private val fadePaint = Paint()
     private val matrix = Matrix()
     private var shader: BitmapShader? = null
     private var shaderFor: android.graphics.Bitmap? = null
@@ -43,8 +45,12 @@ class SidebarPanel(context: Context) : FrameLayout(context) {
         if (w <= 0f) return
         val screen = rootView
         val b = Surfaces.backdrop
-        // Barra tutta nera, come in Nuvio (niente sfumatura trasparente sul bordo).
-        canvas.drawColor(0xFF000000.toInt())
+        // Nera, ma sfumata sul bordo destro: nessuno stacco netto con i contenuti (la «sfocatura finale» di ron1n-tv).
+        val fade = minOf(dp(44f).toFloat(), w * 0.45f)
+        val edge = w - fade
+        canvas.drawRect(0f, 0f, edge, h, solid)
+        fadePaint.shader = LinearGradient(edge, 0f, w, 0f, intArrayOf(0xFF000000.toInt(), 0xCC000000.toInt(), 0x55000000, 0x00000000), floatArrayOf(0f, 0.35f, 0.75f, 1f), Shader.TileMode.CLAMP)
+        canvas.drawRect(edge, 0f, w, h, fadePaint)
         if (true) return
         val layer = canvas.saveLayer(0f, 0f, w, h, null)
         if (b != null && Surfaces.kind == it.ron1n.tvos.settings.SurfaceKind.GLASS) {

@@ -16,6 +16,8 @@ import android.widget.TextView
 import android.widget.Toast
 import coil3.load
 import coil3.request.crossfade
+import coil3.request.transformations
+import it.ron1n.tvos.ui.SoftBlurTransformation
 
 import it.ron1n.tvos.AppLocale
 import it.ron1n.tvos.R
@@ -510,9 +512,9 @@ class DetailActivity : Activity() {
     private fun episodeCard(e: Episode): View {
         val w = dp(340); val h = dp(204)
         val card = FrameLayout(this).apply { setBackgroundColor(0x1FFFFFFF); rounded(14f) }
-        // Opzione «Sfoca le anteprime non viste»: l'immagine si carica minuscola e si ingrandisce, quindi sfocata (niente spoiler).
+        // Opzione «Sfoca le anteprime non viste»: sfocatura morbida come in Nuvio (niente spoiler).
         val unseen = settings.current.blurUnseen && !positions.isWatched("${detail?.imdbId}:${e.season}:${e.number}")
-        card.addView(ImageView(this).apply { scaleType = ImageView.ScaleType.CENTER_CROP; if (e.still.isNotEmpty()) { if (unseen) load(e.still) { size(32, 18) } else load(e.stillLarge.ifEmpty { e.still }) } }, FrameLayout.LayoutParams(MATCH, MATCH))
+        card.addView(ImageView(this).apply { scaleType = ImageView.ScaleType.CENTER_CROP; if (e.still.isNotEmpty()) { if (unseen) load(e.stillLarge.ifEmpty { e.still }) { transformations(SoftBlurTransformation()) } else load(e.stillLarge.ifEmpty { e.still }) } }, FrameLayout.LayoutParams(MATCH, MATCH))
         // L'episodio in corso (o il prossimo) è quello su cui si arriva scendendo dalla stagione.
         if (targetEp == (e.season to e.number)) card.tag = "episodeSel"
         card.addView(View(this).apply {
@@ -531,14 +533,17 @@ class DetailActivity : Activity() {
         }
         card.addView(text, FrameLayout.LayoutParams(MATCH, WRAP, Gravity.BOTTOM).apply { setMargins(dp(14), 0, dp(14), dp(10)) })
         // Visto o a metà: dalle posizioni salvate.
-        val saved = detail?.imdbId?.let { positions.get("$it:${e.season}:${e.number}") }
-        if (saved != null && saved.durationMs > 0) {
-            if (saved.fraction >= 0.9f) card.addView(ImageView(this).apply {
-                setImageResource(R.drawable.ic_check)
-                background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(0xCC000000.toInt()) }
-                setPadding(dp(5), dp(5), dp(5), dp(5))
-            }, FrameLayout.LayoutParams(dp(30), dp(30), Gravity.TOP or Gravity.END).apply { setMargins(0, dp(12), dp(12), 0) })
-            else card.addView(View(this).apply { setBackgroundColor(0xFFFFFFFF.toInt()) },
+        val epKey = "${detail?.imdbId}:${e.season}:${e.number}"
+        val saved = detail?.imdbId?.let { positions.get(epKey) }
+        if (positions.isWatched(epKey)) card.addView(ImageView(this).apply {
+            // Bollino «visto»: cerchio bianco con la spunta scura, ben leggibile sopra qualsiasi immagine (anche per gli episodi segnati a mano).
+            setImageResource(R.drawable.ic_check)
+            imageTintList = android.content.res.ColorStateList.valueOf(0xFF111111.toInt())
+            background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(0xFFFFFFFF.toInt()) }
+            setPadding(dp(5), dp(5), dp(5), dp(5))
+        }, FrameLayout.LayoutParams(dp(30), dp(30), Gravity.TOP or Gravity.END).apply { setMargins(0, dp(12), dp(12), 0) })
+        else if (saved != null && saved.durationMs > 0) {
+            card.addView(View(this).apply { setBackgroundColor(0xFFFFFFFF.toInt()) },
                 FrameLayout.LayoutParams((w * saved.fraction).toInt().coerceAtLeast(dp(6)), dp(4), Gravity.BOTTOM))
         }
         card.contentDescription = "${e.number}. ${e.name}"

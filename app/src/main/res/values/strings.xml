@@ -415,4 +415,5 @@
     <string name="nuvio_profile_set">Profile “%1$s”: syncing…</string>
     <string name="set_managed_by_nuvio">Managed by your Nuvio account</string>
     <string name="set_managed_by_nuvio_hint">Edit them in the Nuvio app, then press here to sync</string>
+    <string name="set_live_blur">Glass blur follows the video</string>
 </resources>

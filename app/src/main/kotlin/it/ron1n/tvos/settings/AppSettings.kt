@@ -71,6 +71,8 @@ data class Settings(
     val autoSkip: Boolean = false,
     /** Passa da solo al prossimo episodio con il conto alla rovescia (ADR 0020). */
     val autoNext: Boolean = true,
+    /** Sfocatura del vetro del player che segue il video di continuo (frequenza adattiva); spenta: una copia ogni 3 s. */
+    val liveBlur: Boolean = true,
     val focusStyle: FocusStyle = FocusStyle.WIDE,
     val playerStyle: PlayerStyle = PlayerStyle.NUVIO,
     val font: FontChoice = FontChoice.INTER,
