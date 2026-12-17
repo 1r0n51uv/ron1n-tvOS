@@ -58,6 +58,7 @@ import it.ron1n.tvos.ui.label
 import it.ron1n.tvos.ui.MetaRow
 import it.ron1n.tvos.ui.Fonts
 import it.ron1n.tvos.ui.prettyDate
+import it.ron1n.tvos.ui.skeletonLines
 import it.ron1n.tvos.ui.prettyRuntime
 import it.ron1n.tvos.wallpaper.WallpaperRepository
 import it.ron1n.tvos.widgets.FootballRepository
@@ -113,6 +114,8 @@ class HomeActivity : Activity(), HomeActions {
     private lateinit var heroName: TextView
     private lateinit var heroMeta: MetaRow
     private lateinit var heroOverview: TextView
+    private lateinit var heroSkel: LinearLayout
+    private var heroLoading = false
     private var heroOn = false
     private var heroJob: Job? = null
     private var heroKey: String? = null
@@ -192,6 +195,12 @@ class HomeActivity : Activity(), HomeActions {
         heroName = label(sizeSp = 40f, bold = true).apply { maxLines = 2; ellipsize = android.text.TextUtils.TruncateAt.END }
         heroMeta = MetaRow(this)
         heroOverview = label(sizeSp = 16f).apply { maxLines = 3; ellipsize = android.text.TextUtils.TruncateAt.END; setLineSpacing(0f, 1.15f) }
+        heroSkel = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            visibility = View.GONE
+            addView(skeletonLines(listOf(520), heightDp = 16, gapDp = 18))
+            addView(skeletonLines(listOf(700, 700, 460), heightDp = 14, gapDp = 10))
+        }
         heroText = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             alpha = 0f
@@ -199,6 +208,7 @@ class HomeActivity : Activity(), HomeActions {
             addView(heroName, LinearLayout.LayoutParams(dp(760), WRAP))
             addView(heroMeta, LinearLayout.LayoutParams(dp(900), WRAP).apply { topMargin = dp(14) })
             addView(heroOverview, LinearLayout.LayoutParams(dp(720), WRAP).apply { topMargin = dp(10) })
+            addView(heroSkel, LinearLayout.LayoutParams(WRAP, WRAP).apply { topMargin = dp(14) })
         }
         root.addView(heroText, FrameLayout.LayoutParams(WRAP, WRAP, Gravity.BOTTOM or Gravity.START).apply {
             leftMargin = state.inset
@@ -410,11 +420,30 @@ class HomeActivity : Activity(), HomeActions {
             heroOn = true
             listOf(heroShade, heroText).forEach { it.animate().alpha(1f).setDuration(220).start() }
         }
+        // Finché il dettaglio non c'è, al posto dei dati e della trama luccicano dei segnaposto: niente testo che compare di scatto.
+        val t = info.title
+        setHeroLoading(t != null && (t.id <= 0 || content.cachedDetail(t.type, t.id) == null))
         showHero(info)
         // Il dettaglio porta logo, generi e durata: si chiede solo se il focus resta qui un attimo.
         heroJob?.cancel()
-        val t = info.title ?: return
+        if (t == null) return
         heroJob = scope.launch {
+            try { loadHeroDetail(t, info, key) } finally { if (heroKey == key) setHeroLoading(false) }
+        }
+    }
+
+    private fun setHeroLoading(on: Boolean) {
+        if (heroLoading == on) return
+        heroLoading = on
+        heroSkel.visibility = if (on) View.VISIBLE else View.GONE
+        if (!on) {
+            lastHero?.let(::showHero)
+            listOf<View>(heroMeta, heroOverview).forEach { it.alpha = 0f; it.animate().alpha(1f).setDuration(260).start() }
+        } else { heroMeta.visibility = View.GONE; heroOverview.visibility = View.GONE }
+    }
+
+    private suspend fun loadHeroDetail(t: Title, info: HeroInfo, key: String) {
+        run {
             val cached = if (t.id > 0) content.cachedDetail(t.type, t.id) else null
             val d = cached ?: run {
                 delay(350)
@@ -423,8 +452,8 @@ class HomeActivity : Activity(), HomeActions {
                     if (t.imdbId.isEmpty()) 0 else runCatching { content.tmdb.findByImdb(t.imdbId, t.type)?.id }.getOrNull() ?: 0
                 }
                 if (id <= 0) null else runCatching { content.detail(t.type, id) }.getOrNull()
-            } ?: return@launch
-            if (heroKey != key) return@launch
+            } ?: return
+            if (heroKey != key) return
             val full = info.copy(
                 logo = d.logo,
                 parts = detailParts(t.type, d),
@@ -450,11 +479,15 @@ class HomeActivity : Activity(), HomeActions {
         prettyDate(d.releaseDate).ifEmpty { d.title.year },
     )
 
+    private var lastHero: HeroInfo? = null
+
     private fun showHero(info: HeroInfo) {
+        lastHero = info
         heroName.text = info.name
         heroMeta.set(info.parts.ifEmpty { listOf(info.meta) }, info.imdb, info.tmdb, info.certification)
         heroOverview.text = info.overview
         heroOverview.visibility = if (info.overview.isEmpty()) View.GONE else View.VISIBLE
+        if (heroLoading) { heroMeta.visibility = View.GONE; heroOverview.visibility = View.GONE }
         if (info.logo.isNotEmpty()) {
             heroLogo.visibility = View.VISIBLE
             heroName.visibility = View.GONE

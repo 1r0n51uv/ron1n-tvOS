@@ -287,4 +287,12 @@
     <string name="update_checking">Controllo in corso…</string>
     <string name="update_up_to_date">L\'app è aggiornata</string>
     <string name="update_found">Trovata la versione %1$s</string>
+    <string name="player_sub_source">Sottotitoli della fonte</string>
+    <string name="player_sub_external">esterno</string>
+    <string name="player_audio_delay">Ritardo audio</string>
+    <string name="player_source_delay">dalla fonte %1$s</string>
+    <string name="player_sub_delay">Ritardo sottotitoli</string>
+    <string name="player_sub_size">Dimensione sottotitoli</string>
+    <string name="player_sub_early_na">Anticipare i sottotitoli incorporati non è possibile: scegline uno esterno</string>
+    <string name="player_sub_failed">Non riesco a leggere questo sottotitolo</string>
 </resources>

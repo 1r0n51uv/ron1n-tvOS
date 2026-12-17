@@ -75,7 +75,7 @@ class PlayerOverlay(private val c: Context, private val style: PlayerStyle, priv
     private val pause = FrameLayout(c).apply { visibility = View.GONE; setBackgroundColor(0x8C000000.toInt()) }
     private val pauseLogo = ImageView(c).apply { scaleType = ImageView.ScaleType.FIT_START; adjustViewBounds = true; visibility = View.GONE }
     private val pauseTitle = c.label(sizeSp = 40f, bold = true).apply { maxLines = 2 }
-    private val pauseMeta = c.label(sizeSp = 16f, color = Palette.TEXT_DIM)
+    private val pauseMeta = it.ron1n.tvos.ui.MetaRow(c, 16f)
     private val pauseOverview = c.label(sizeSp = 17f).apply { maxLines = 3; ellipsize = android.text.TextUtils.TruncateAt.END; setLineSpacing(0f, 1.15f) }
 
     // Pannello laterale delle scelte (audio, sottotitoli)
@@ -198,7 +198,7 @@ class PlayerOverlay(private val c: Context, private val style: PlayerStyle, priv
         col.addView(c.label(c.getString(R.string.player_watching), 17f, color = Palette.TEXT_DIM))
         col.addView(pauseLogo, LinearLayout.LayoutParams(c.dp(380), c.dp(120)).apply { topMargin = c.dp(14) })
         col.addView(pauseTitle, LinearLayout.LayoutParams(c.dp(760), WRAP).apply { topMargin = c.dp(10) })
-        col.addView(pauseMeta, LinearLayout.LayoutParams(WRAP, WRAP).apply { topMargin = c.dp(14) })
+        col.addView(pauseMeta, LinearLayout.LayoutParams(c.dp(900), WRAP).apply { topMargin = c.dp(14) })
         col.addView(pauseOverview, LinearLayout.LayoutParams(c.dp(760), WRAP).apply { topMargin = c.dp(10) })
         pause.addView(col, FrameLayout.LayoutParams(WRAP, WRAP, Gravity.BOTTOM or Gravity.START).apply { setMargins(safeX, 0, safeX, safeY + c.dp(20)) })
         root.addView(pause, FrameLayout.LayoutParams(MATCH, MATCH))
@@ -215,10 +215,10 @@ class PlayerOverlay(private val c: Context, private val style: PlayerStyle, priv
         subtitle.visibility = if (sub.isEmpty()) View.GONE else View.VISIBLE
     }
 
-    fun setPauseInfo(name: String, meta: String, overview: String, logo: String) {
+    /** «Stai guardando»: titolo o logo, riga dei dati con i voti IMDb e TMDB (come Nuvio) e trama. */
+    fun setPauseInfo(name: String, parts: List<String>, overview: String, logo: String, imdb: String = "", tmdb: Double = 0.0, certification: String = "") {
         pauseTitle.text = name
-        pauseMeta.text = meta
-        pauseMeta.visibility = if (meta.isEmpty()) View.GONE else View.VISIBLE
+        pauseMeta.set(parts, imdb, tmdb, certification)
         pauseOverview.text = overview
         pauseOverview.visibility = if (overview.isEmpty()) View.GONE else View.VISIBLE
         if (logo.isNotEmpty()) { pauseLogo.visibility = View.VISIBLE; pauseTitle.visibility = View.GONE; pauseLogo.load(logo) }
@@ -282,8 +282,11 @@ class PlayerOverlay(private val c: Context, private val style: PlayerStyle, priv
 
     // ------------------------------------------------------------------ pannello laterale
 
-    /** Scelte in un pannello di vetro a destra (audio, sottotitoli). Indietro lo chiude. */
-    fun choose(titleText: String, items: List<String>, selected: Int, onPick: (Int) -> Unit) {
+    /** Una riga di regolazione in fondo a un pannello (ritardo, dimensione): ←/→ cambiano, OK riporta al valore di base. */
+    class Adjuster(val label: String, val value: () -> String, val onStep: (Int) -> Unit, val onReset: (() -> Unit)? = null)
+
+    /** Scelte in un pannello di vetro a sinistra (audio, sottotitoli, episodi, canali). Indietro lo chiude. */
+    fun choose(titleText: String, items: List<String>, selected: Int, adjusters: List<Adjuster> = emptyList(), onPick: (Int) -> Unit) {
         closePanel()
         hide()
         val glass = GlassFrame(c, 28f, lensDp = 12f).apply { shade = 0x8C000000.toInt() }
@@ -312,13 +315,47 @@ class PlayerOverlay(private val c: Context, private val style: PlayerStyle, priv
             row.setOnClickListener { closePanel(); onPick(i) }
             list.addView(row, LinearLayout.LayoutParams(MATCH, WRAP).apply { bottomMargin = c.dp(4) })
         }
-        col.addView(ScrollView(c).apply { isVerticalScrollBarEnabled = false; clipChildren = false; clipToPadding = false; addView(list) })
-        glass.addView(col, FrameLayout.LayoutParams(MATCH, WRAP))
-        root.addView(glass, FrameLayout.LayoutParams(c.dp(400), WRAP, Gravity.END or Gravity.CENTER_VERTICAL).apply { rightMargin = safeX })
-        glass.translationX = c.dp(60f).toFloat(); glass.alpha = 0f
+        col.addView(ScrollView(c).apply { isVerticalScrollBarEnabled = false; isSmoothScrollingEnabled = true; addView(list) },
+            LinearLayout.LayoutParams(MATCH, 0, 1f))
+        adjusters.forEach { a -> col.addView(adjustRow(a), LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = c.dp(6) }) }
+        glass.addView(col, FrameLayout.LayoutParams(MATCH, MATCH))
+        val dm = c.resources.displayMetrics
+        root.addView(glass, FrameLayout.LayoutParams(c.dp(420), MATCH, Gravity.START).apply { setMargins(safeX, safeY, 0, safeY) })
+        glass.translationX = -c.dp(60f).toFloat(); glass.alpha = 0f
         glass.animate().translationX(0f).alpha(1f).setDuration(200).start()
         panel = glass
         list.getChildAt(selected.coerceIn(0, (items.size - 1).coerceAtLeast(0)))?.requestFocus()
+    }
+
+    private fun adjustRow(a: Adjuster): View {
+        val name = c.label(a.label, 17f).apply { setSingleLine(); setShadowLayer(0f, 0f, 0f, 0) }
+        val value = c.label(a.value(), 17f, bold = true).apply { setSingleLine(); setShadowLayer(0f, 0f, 0f, 0) }
+        val row = LinearLayout(c).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(c.dp(16), c.dp(12), c.dp(16), c.dp(12))
+            addView(name, LinearLayout.LayoutParams(0, WRAP, 1f))
+            addView(value)
+            contentDescription = a.label
+        }
+        fun paint(has: Boolean) {
+            row.background = if (has) GradientDrawable().apply { cornerRadius = c.dp(16f).toFloat(); setColor(Tv.FOCUS_FILL) } else GradientDrawable().apply { cornerRadius = c.dp(16f).toFloat(); setColor(0x1AFFFFFF) }
+            name.setTextColor(Tv.ink(has)); value.setTextColor(Tv.ink(has))
+            value.text = (if (has) "◀  " else "") + a.value() + (if (has) "  ▶" else "")
+        }
+        paint(false)
+        row.isFocusable = true
+        row.setOnFocusChangeListener { _, has -> paint(has) }
+        row.setOnKeyListener { _, code, e ->
+            if (e.action != KeyEvent.ACTION_DOWN) return@setOnKeyListener false
+            when (code) {
+                KeyEvent.KEYCODE_DPAD_LEFT -> { a.onStep(-1); paint(true); true }
+                KeyEvent.KEYCODE_DPAD_RIGHT -> { a.onStep(1); paint(true); true }
+                KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER -> { a.onReset?.invoke(); paint(true); true }
+                else -> false
+            }
+        }
+        return row
     }
 
     fun closePanel() {
@@ -391,3 +428,6 @@ fun View.detach() { (parent as? ViewGroup)?.removeView(this) }
 
 /** Scheda in vetro (prossimo episodio). */
 class GlassFrameCard(c: Context) : GlassFrame(c, 22f, lensDp = 10f)
+
+/** Una regolazione in fondo ai pannelli audio e sottotitoli. */
+typealias OverlayAdjuster = PlayerOverlay.Adjuster

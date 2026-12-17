@@ -1,0 +1,64 @@
+package it.ron1n.tvos.player
+
+import android.content.Context
+import androidx.media3.common.C
+import androidx.media3.common.audio.AudioProcessor
+import androidx.media3.common.audio.AudioProcessor.AudioFormat
+import androidx.media3.common.audio.BaseAudioProcessor
+import androidx.media3.common.util.UnstableApi
+import androidx.media3.exoplayer.DefaultRenderersFactory
+import androidx.media3.exoplayer.audio.AudioSink
+import androidx.media3.exoplayer.audio.DefaultAudioSink
+import java.nio.ByteBuffer
+
+/**
+ * Ritardo dell'audio, come in Nuvio: positivo = il suono arriva dopo l'immagine (si inserisce
+ * silenzio), negativo = arriva prima (si scartano i primi campioni). Vale da quando il sink si
+ * svuota, cioè dal prossimo salto: chi lo cambia fa un `seekTo` sulla posizione attuale.
+ * Solo PCM a 16 bit; con altri formati il processore resta spento e l'audio passa intatto.
+ */
+@UnstableApi
+class DelayAudioProcessor : BaseAudioProcessor() {
+    @Volatile var delayMs = 0
+    private var format = AudioFormat.NOT_SET
+    private var silenceBytes = 0
+    private var skipBytes = 0
+
+    override fun onConfigure(inputAudioFormat: AudioFormat): AudioFormat {
+        if (inputAudioFormat.encoding != C.ENCODING_PCM_16BIT) return AudioFormat.NOT_SET
+        format = inputAudioFormat
+        return inputAudioFormat
+    }
+
+    override fun onFlush() {
+        val frames = Math.abs(delayMs).toLong() * format.sampleRate / 1000
+        val bytes = (frames * format.bytesPerFrame).coerceAtMost(Int.MAX_VALUE.toLong() / 2).toInt()
+        silenceBytes = if (delayMs > 0) bytes else 0
+        skipBytes = if (delayMs < 0) bytes else 0
+    }
+
+    override fun queueInput(inputBuffer: ByteBuffer) {
+        var remaining = inputBuffer.remaining()
+        if (skipBytes > 0) {
+            val drop = minOf(skipBytes, remaining)
+            inputBuffer.position(inputBuffer.position() + drop)
+            skipBytes -= drop
+            remaining -= drop
+        }
+        val out = replaceOutputBuffer(silenceBytes + remaining)
+        if (silenceBytes > 0) { out.put(ByteArray(silenceBytes)); silenceBytes = 0 }
+        out.put(inputBuffer)
+        out.flip()
+    }
+}
+
+/** Il sink audio di ExoPlayer con il nostro ritardo; il resto (ffmpeg per DTS, TrueHD…) è quello di sempre. */
+@UnstableApi
+class DelayRenderersFactory(context: Context, private val delay: DelayAudioProcessor) : DefaultRenderersFactory(context) {
+    override fun buildAudioSink(context: Context, enableFloatOutput: Boolean, enableAudioTrackPlaybackParams: Boolean): AudioSink =
+        DefaultAudioSink.Builder(context)
+            .setEnableFloatOutput(enableFloatOutput)
+            .setEnableAudioTrackPlaybackParams(enableAudioTrackPlaybackParams)
+            .setAudioProcessors(arrayOf(delay))
+            .build()
+}

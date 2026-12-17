@@ -30,12 +30,16 @@ import androidx.media3.ui.SubtitleView
 import it.ron1n.tvos.AppLocale
 import it.ron1n.tvos.R
 import it.ron1n.tvos.core.log.RotatingLog
+import it.ron1n.tvos.ui.Blur
+import it.ron1n.tvos.ui.Surfaces
 import it.ron1n.tvos.ui.MATCH
 import it.ron1n.tvos.ui.Palette
 import it.ron1n.tvos.ui.WRAP
 import it.ron1n.tvos.ui.dp
 import it.ron1n.tvos.ui.setPillText
 import it.ron1n.tvos.ui.label
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.MainScope
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
@@ -61,6 +65,31 @@ class PlayerActivity : Activity(), PlayerControls {
     private lateinit var subtitles: SubtitleView
     private lateinit var overlay: PlayerOverlay
     private lateinit var stateText: TextView
+    private lateinit var loading: LoadingView
+    private lateinit var spinner: SpinnerView
+    private lateinit var seekHud: SeekHud
+    private var firstFrame = false
+    private val delayProc = DelayAudioProcessor()
+    private val devicePrefs by lazy { getSharedPreferences("player", MODE_PRIVATE) }
+    /** Ritardo audio scelto dall'utente per questa TV, che si somma a quello chiesto dalla fonte. */
+    private var deviceAudioDelay = 0
+    private var sourceAudioDelay = 0
+    private var audioSeekJob: kotlinx.coroutines.Job? = null
+    // Sottotitoli esterni (addon e plugin), letti da noi per regolarne ritardo e dimensione.
+    private class ExtSub(val label: String, val lang: String, val url: String, var cues: List<SubCue>? = null)
+    private var externals: List<ExtSub> = emptyList()
+    private var activeExternal: ExtSub? = null
+    private var lastExternalText: List<String> = emptyList()
+    private var subDelayMs = 0
+    private var embeddedCues: List<androidx.media3.common.text.Cue> = emptyList()
+    private var embeddedDelayJob: kotlinx.coroutines.Job? = null
+    private var subtitleChosen = false
+    private var tracksReady: Tracks? = null
+    private var autoExtDone = false
+    private var lastGrab = 0L
+    private val blurBmp = android.graphics.Bitmap.createBitmap(192, 108, android.graphics.Bitmap.Config.ARGB_8888)
+    private val grabThread by lazy { android.os.HandlerThread("blur").also { it.start() } }
+    private var startBackdrop: android.graphics.Bitmap? = null
     private var lastKeyAt = 0L
     private var pausedAt = 0L
     private var key = ""
@@ -77,6 +106,7 @@ class PlayerActivity : Activity(), PlayerControls {
     private val content: it.ron1n.tvos.content.ContentRepository by inject()
     private val introDb: it.ron1n.tvos.core.content.IntroDbClient by inject()
     private val aniSkip: it.ron1n.tvos.core.content.AniSkipClient by inject()
+    private val cinemeta: it.ron1n.tvos.core.content.Cinemeta by inject()
     private lateinit var skipButton: it.ron1n.tvos.ui.GlassButton
     private lateinit var nextCard: GlassFrameCard
     private lateinit var nextText: TextView
@@ -100,6 +130,10 @@ class PlayerActivity : Activity(), PlayerControls {
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         key = intent.getStringExtra(EXTRA_KEY).orEmpty()
         title = intent.getStringExtra(EXTRA_TITLE).orEmpty()
+        startBackdrop = Surfaces.backdrop
+        deviceAudioDelay = devicePrefs.getInt("audioDelay", 0)
+        sourceAudioDelay = intent.getIntExtra(EXTRA_AUDIO_DELAY, 0)
+        delayProc.delayMs = deviceAudioDelay + sourceAudioDelay
         val ch = if (live) it.ron1n.tvos.iptv.LiveSession.current() else null
         if (ch != null) title = ch.name
         buildViews()
@@ -113,6 +147,8 @@ class PlayerActivity : Activity(), PlayerControls {
                 if (++saved % 20 == 0) savePosition()
             }
         }
+        // I sottotitoli esterni si aggiornano più spesso del resto: una battuta dura pochi secondi.
+        scope.launch { while (isActive) { delay(120); updateExternalCues() } }
     }
 
     private fun buildViews() {
@@ -153,6 +189,15 @@ class PlayerActivity : Activity(), PlayerControls {
             visibility = View.GONE
         }
         root.addView(nextCard, FrameLayout.LayoutParams(WRAP, WRAP, Gravity.BOTTOM or Gravity.END).apply { setMargins(0, 0, sideX, above) })
+        seekHud = SeekHud(this)
+        root.addView(seekHud, FrameLayout.LayoutParams(MATCH, MATCH))
+        spinner = SpinnerView(this).apply { visibility = View.GONE }
+        root.addView(spinner, FrameLayout.LayoutParams(dp(64), dp(64), Gravity.CENTER))
+        // Prima del primo fotogramma: sfondo del titolo e logo che pulsa (come Nuvio), mai la scritta «Caricamento».
+        loading = LoadingView(this)
+        val liveLogo = if (live) it.ron1n.tvos.iptv.LiveSession.current()?.logo.orEmpty() else ""
+        loading.setArt(intent.getStringExtra(EXTRA_BACKDROP).orEmpty(), intent.getStringExtra(EXTRA_LOGO).orEmpty().ifEmpty { liveLogo }, intent.getStringExtra(EXTRA_SHOW).orEmpty().ifEmpty { title })
+        root.addView(loading, FrameLayout.LayoutParams(MATCH, MATCH))
         setContentView(root)
         loadPauseInfo()
     }
@@ -163,17 +208,27 @@ class PlayerActivity : Activity(), PlayerControls {
         return if (s != null && e != null) "S$s E$e" else intent.getStringExtra(EXTRA_YEAR).orEmpty()
     }
 
-    /** Logo, dati e trama per «Stai guardando» (dalla cache dei dettagli, o da TMDB). */
+    /** Logo, dati, voti e trama per «Stai guardando» (dalla cache dei dettagli, o da TMDB). */
     private fun loadPauseInfo() {
         val tmdb = intent.getIntExtra(EXTRA_TMDB_ID, 0)
         val show = intent.getStringExtra(EXTRA_SHOW).orEmpty().ifEmpty { title }
-        overlay.setPauseInfo(show, subtitleLine(), "", intent.getStringExtra(EXTRA_LOGO).orEmpty())
+        overlay.setPauseInfo(show, listOfNotNull(subtitleLine().ifEmpty { null }), "", intent.getStringExtra(EXTRA_LOGO).orEmpty())
         if (tmdb <= 0 || live) return
         scope.launch {
             val d = runCatching { content.detail(mediaType, tmdb) }.getOrNull() ?: return@launch
-            val meta = listOfNotNull(subtitleLine().ifEmpty { null }, d.title.year.ifEmpty { null }.takeIf { season == null },
-                d.genres.take(2).joinToString(", ").ifEmpty { null }).joinToString("  ·  ")
-            overlay.setPauseInfo(d.title.name, meta, d.title.overview, d.logo.ifEmpty { intent.getStringExtra(EXTRA_LOGO).orEmpty() })
+            val parts = listOf(
+                getString(if (mediaType == it.ron1n.tvos.core.content.MediaType.MOVIE) R.string.kind_movie else R.string.kind_series),
+                subtitleLine(), d.genres.take(2).joinToString(", "), it.ron1n.tvos.ui.prettyRuntime(d.runtimeMin),
+                it.ron1n.tvos.ui.prettyDate(d.releaseDate).ifEmpty { d.title.year },
+            ).filter { it.isNotEmpty() }
+            val logo = d.logo.ifEmpty { intent.getStringExtra(EXTRA_LOGO).orEmpty() }
+            val backdrop = intent.getStringExtra(EXTRA_BACKDROP).orEmpty().ifEmpty { d.title.backdrop }
+            overlay.setPauseInfo(d.title.name, parts, d.title.overview, logo, cinemeta.cached(d.imdbId).orEmpty(), d.title.rating, d.certification)
+            if (!firstFrame) loading.setArt(backdrop, logo, d.title.name)
+            if (d.imdbId.isNotEmpty() && cinemeta.cached(d.imdbId) == null) {
+                val r = cinemeta.imdbRating(mediaType, d.imdbId)
+                if (r.isNotEmpty()) overlay.setPauseInfo(d.title.name, parts, d.title.overview, logo, r, d.title.rating, d.certification)
+            }
         }
     }
 
@@ -189,12 +244,13 @@ class PlayerActivity : Activity(), PlayerControls {
     override fun seekBy(ms: Long) {
         val p = player ?: return
         p.seekTo((p.currentPosition + ms).coerceIn(0, (p.duration.takeIf { it > 0 } ?: Long.MAX_VALUE)))
-        extend()
+        // Con i comandi chiusi compare solo l'icona del salto (⏪ / ⏩ con i secondi), come Nuvio; con i comandi aperti si allungano i tempi.
+        if (overlay.visible || overlay.panelOpen) extend() else seekHud.flash(ms)
         tick()
     }
 
-    override fun audio() = chooseTrack(C.TRACK_TYPE_AUDIO)
-    override fun subtitles() = chooseTrack(C.TRACK_TYPE_TEXT)
+    override fun audio() = audioPanel()
+    override fun subtitles() = subtitlePanel()
     /** Torna all'elenco delle fonti da cui si è partiti. */
     override fun sources() { savePosition(); finish() }
     override fun nextEpisode() { if (nextStream != null) startNext() }
@@ -230,7 +286,7 @@ class PlayerActivity : Activity(), PlayerControls {
     private fun start(url: String) {
         if (url.isEmpty()) { finish(); return }
         // Audio: ffmpeg in aiuto al decoder di sistema per DTS, TrueHD, E-AC3 (ADR 0019).
-        val renderers = DefaultRenderersFactory(this).setExtensionRendererMode(DefaultRenderersFactory.EXTENSION_RENDERER_MODE_ON)
+        val renderers = DelayRenderersFactory(this, delayProc).setExtensionRendererMode(DefaultRenderersFactory.EXTENSION_RENDERER_MODE_ON)
         @Suppress("UNCHECKED_CAST")
         val headers = (intent.getSerializableExtra(EXTRA_HEADERS) as? HashMap<String, String>).orEmpty()
         val data = DefaultDataSource.Factory(this, OkHttpDataSource.Factory(http).setUserAgent(headers.entries.firstOrNull { it.key.equals("User-Agent", true) }?.value ?: "ron1n-tvOS")
@@ -244,27 +300,35 @@ class PlayerActivity : Activity(), PlayerControls {
             .build()
         p.setVideoSurfaceView(surface)
         p.addListener(object : Player.Listener {
-            override fun onCues(cueGroup: androidx.media3.common.text.CueGroup) { subtitles.setCues(cueGroup.cues) }
+            override fun onCues(cueGroup: androidx.media3.common.text.CueGroup) = onEmbeddedCues(cueGroup.cues)
             override fun onTracksChanged(tracks: Tracks) = onTracks(tracks)
+            override fun onRenderedFirstFrame() { firstFrame = true; loading.dismiss(); spinner.visibility = View.GONE }
             override fun onPlaybackStateChanged(state: Int) {
-                stateText.visibility = if (state == Player.STATE_BUFFERING) View.VISIBLE else View.GONE
-                stateText.text = getString(R.string.detail_loading)
+                // Dopo il primo fotogramma, se si ferma a caricare compare solo un cerchio che gira, senza testo.
+                spinner.visibility = if (state == Player.STATE_BUFFERING && firstFrame) View.VISIBLE else View.GONE
+                if (state == Player.STATE_READY && !live && !firstFrame) { /* l'audio parte prima del video: il fotogramma chiude il caricamento */ }
                 if (state == Player.STATE_ENDED) { saveEntry(p.duration, p.duration); if (next != null && nextStream != null && prefs.current.autoNext && !nextCancelled) startNext() else finish() }
             }
             override fun onPlayerError(e: PlaybackException) {
                 log.w(TAG, "errore di riproduzione: ${e.errorCodeName} ${e.message}")
+                loading.dismiss()
+                spinner.visibility = View.GONE
                 stateText.visibility = View.VISIBLE
                 stateText.text = getString(R.string.player_error)
             }
         })
-        val subs = intent.getStringArrayListExtra(EXTRA_SUBTITLES).orEmpty().map { subtitle(it, "it") }
+        val langs = intent.getStringArrayListExtra(EXTRA_SUBTITLE_LANGS).orEmpty()
+        val own = intent.getStringArrayListExtra(EXTRA_SUBTITLES).orEmpty().mapIndexed { i, u ->
+            val l = langs.getOrNull(i).orEmpty().ifEmpty { "it" }
+            ExtSub(langName(l), if (l.lowercase().startsWith("it")) "it" else l.lowercase().take(2), u)
+        }
         p.setMediaItem(item(url))
         positions.get(key)?.takeIf { PlaybackPositions.resumable(it) }?.let { p.seekTo(it.positionMs) }
         p.prepare()
         p.playWhenReady = true
         player = p
         log.i(TAG, "avvio: ${if (url.startsWith("data:")) "data-uri" else Uri.parse(url).host} (${mimeFor(url) ?: "auto"})")
-        if (!live) loadExtras(p, url, subs)
+        if (!live) loadExtras(p, url, own)
     }
 
     /** Il tipo di flusso, quando l'indirizzo lo dice: i plugin danno spesso playlist HLS come `data:` o senza estensione. */
@@ -286,22 +350,19 @@ class PlayerActivity : Activity(), PlayerControls {
         .setLanguage(lang).setLabel(if (lang == "it") "Italiano" else "English").build()
 
     /** In parallelo alla partenza: sottotitoli dagli addon, segmenti da saltare, prossimo episodio. */
-    private fun loadExtras(p: ExoPlayer, url: String, own: List<MediaItem.SubtitleConfiguration>) {
+    private fun loadExtras(p: ExoPlayer, url: String, own: List<ExtSub>) {
         val imdb = intent.getStringExtra(EXTRA_VIDEO_ID).orEmpty().substringBefore(':')
         val videoId = intent.getStringExtra(EXTRA_VIDEO_ID).orEmpty()
+        externals = own
         scope.launch {
             val fromAddons = runCatching { addons.subtitles(mediaType, videoId) }.getOrDefault(emptyList())
-                .map { subtitle(it.url, if (it.lang.lowercase().startsWith("it")) "it" else "en") }
-            val all = (own + fromAddons).distinctBy { it.uri }
-            if (all.isNotEmpty() && player === p) {
-                // Aggiunge le tracce senza ricominciare: nuovo MediaItem sulla stessa posizione.
-                val pos = p.currentPosition
-                val play = p.playWhenReady
-                p.setMediaItem(item(url, all), pos)
-                p.prepare(); p.playWhenReady = play
-                autoSubsDone = false
-                log.i(TAG, "sottotitoli: ${all.size}")
-            }
+                .map { a -> ExtSub(langName(a.lang), if (a.lang.lowercase().startsWith("it")) "it" else "en", a.url) }
+            // Italiano per primo, poi inglese, poi le altre lingue; le lingue ripetute si numerano («Italiano 2»).
+            val sorted = (own + fromAddons).distinctBy { it.url }.sortedBy { when (it.lang) { "it" -> 0; "en" -> 1; else -> 2 } }
+            val seen = HashMap<String, Int>()
+            externals = sorted.map { e -> val n = seen.merge(e.label, 1, Int::plus)!!; if (n > 1) ExtSub(e.label + " $n", e.lang, e.url) else e }
+            log.i(TAG, "sottotitoli esterni: ${externals.size}")
+            autoExternal()
         }
         if (imdb.isNotEmpty()) scope.launch {
             val movie = mediaType == it.ron1n.tvos.core.content.MediaType.MOVIE
@@ -395,39 +456,183 @@ class PlayerActivity : Activity(), PlayerControls {
         startActivity(Intent(this, PlayerActivity::class.java).putExtras(intent)
             .putExtra(EXTRA_URL, st.url).putExtra(EXTRA_TITLE, label).putExtra(EXTRA_KEY, "$imdb:$ns:$ne").putExtra(EXTRA_VIDEO_ID, "$imdb:$ns:$ne")
             .putExtra(EXTRA_SEASON, ns).putExtra(EXTRA_EPISODE, ne).putExtra(EXTRA_ADDON, st.addon).putExtra(EXTRA_HEADERS, HashMap(st.headers))
-            .putStringArrayListExtra(EXTRA_SUBTITLES, ArrayList(st.subtitleUrls)))
+            .putStringArrayListExtra(EXTRA_SUBTITLES, ArrayList(st.subtitleUrls)).putStringArrayListExtra(EXTRA_SUBTITLE_LANGS, ArrayList(st.subtitleLangs))
+            .putExtra(EXTRA_AUDIO_DELAY, st.audioDelayMs))
         finish()
     }
 
     /** Audio non italiano: accende i sottotitoli italiani se ci sono (ADR 0021). Una volta sola. */
     private fun onTracks(tracks: Tracks) {
         val p = player ?: return
+        tracksReady = tracks
         if (autoSubsDone) return
         val audio = tracks.groups.firstOrNull { it.type == C.TRACK_TYPE_AUDIO && it.isSelected } ?: return
         autoSubsDone = true
         val lang = audio.mediaTrackGroup.getFormat(0).language.orEmpty()
         if (lang.startsWith("it")) return
-        val sub = tracks.groups.firstOrNull { g -> g.type == C.TRACK_TYPE_TEXT && (0 until g.length).any { g.mediaTrackGroup.getFormat(it).language.orEmpty().startsWith("it") } } ?: return
+        val sub = tracks.groups.firstOrNull { g -> g.type == C.TRACK_TYPE_TEXT && (0 until g.length).any { g.mediaTrackGroup.getFormat(it).language.orEmpty().startsWith("it") } }
+        if (sub == null) { autoExternal(); return }
+        subtitleChosen = true
         p.trackSelectionParameters = p.trackSelectionParameters.buildUpon().clearOverridesOfType(C.TRACK_TYPE_TEXT)
             .addOverride(androidx.media3.common.TrackSelectionOverride(sub.mediaTrackGroup, listOf(0))).setTrackTypeDisabled(C.TRACK_TYPE_TEXT, false).build()
     }
 
-    private fun chooseTrack(type: Int) {
+    private fun langName(code: String): String {
+        val c = code.lowercase().take(3)
+        val l = when { c.startsWith("it") -> "it"; c.startsWith("en") -> "en"; else -> code.take(3) }
+        val n = Locale(l).displayLanguage.replaceFirstChar { it.titlecase() }
+        return if (n.isEmpty() || n.equals(code, true)) code.uppercase() else n
+    }
+
+    private fun trackName(g: Tracks.Group, i: Int): String {
+        val f = g.mediaTrackGroup.getFormat(0)
+        val lang = f.language?.takeIf { it != "und" }?.let { langName(it) } ?: getString(R.string.player_track, i + 1)
+        return listOfNotNull(lang, f.label?.takeIf { it != lang }, f.channelCount.takeIf { it > 2 }?.let { "${it}ch" }).joinToString(" · ")
+    }
+
+    /** Audio come in Nuvio: le tracce, e sotto il ritardo (←/→ ogni 50 ms, OK lo azzera). Quello chiesto dalla fonte si somma. */
+    private fun audioPanel() {
         val p = player ?: return
-        val groups = p.currentTracks.groups.filter { it.type == type }
-        val names = groups.mapIndexed { i, g ->
-            val f = g.mediaTrackGroup.getFormat(0)
-            val lang = f.language?.let { Locale(it).displayLanguage.replaceFirstChar { c -> c.titlecase() } } ?: getString(R.string.player_track, i + 1)
-            listOfNotNull(lang, f.label?.takeIf { it != lang }, f.channelCount.takeIf { it > 2 }?.let { "${it}ch" }).joinToString(" · ")
-        }.toMutableList()
-        if (type == C.TRACK_TYPE_TEXT) names += getString(R.string.player_off)
-        val sel = groups.indexOfFirst { it.isSelected }.let { if (it < 0 && type == C.TRACK_TYPE_TEXT) names.lastIndex else it }
-        overlay.choose(getString(if (type == C.TRACK_TYPE_AUDIO) R.string.player_audio else R.string.player_subtitles), names, sel) { which ->
-            val b = p.trackSelectionParameters.buildUpon().clearOverridesOfType(type)
-            if (which >= groups.size) b.setTrackTypeDisabled(type, true)
-            else b.setTrackTypeDisabled(type, false).addOverride(androidx.media3.common.TrackSelectionOverride(groups[which].mediaTrackGroup, listOf(0)))
+        val groups = p.currentTracks.groups.filter { it.type == C.TRACK_TYPE_AUDIO }
+        val names = groups.mapIndexed { i, g -> trackName(g, i) }
+        val sel = groups.indexOfFirst { it.isSelected }
+        val adj = OverlayAdjuster(
+            getString(R.string.player_audio_delay),
+            { fmtDelay(deviceAudioDelay + sourceAudioDelay) + if (sourceAudioDelay != 0) "  (${getString(R.string.player_source_delay, fmtDelay(sourceAudioDelay))})" else "" },
+            { dir -> setAudioDelay((deviceAudioDelay + dir * 50).coerceIn(-3000, 5000)) },
+            { setAudioDelay(0) },
+        )
+        overlay.choose(getString(R.string.player_audio), names, sel, listOf(adj)) { which ->
+            val b = p.trackSelectionParameters.buildUpon().clearOverridesOfType(C.TRACK_TYPE_AUDIO)
+                .setTrackTypeDisabled(C.TRACK_TYPE_AUDIO, false).addOverride(androidx.media3.common.TrackSelectionOverride(groups[which].mediaTrackGroup, listOf(0)))
             p.trackSelectionParameters = b.build()
             extend()
+        }
+    }
+
+    private fun fmtDelay(ms: Int) = (if (ms > 0) "+" else "") + ms + " ms"
+
+    private fun setAudioDelay(device: Int) {
+        deviceAudioDelay = device
+        devicePrefs.edit().putInt("audioDelay", device).apply()
+        delayProc.delayMs = device + sourceAudioDelay
+        // Il nuovo ritardo vale dal prossimo svuotamento del sink: un salto sul posto, dopo che si smette di premere.
+        audioSeekJob?.cancel()
+        audioSeekJob = scope.launch { delay(450); player?.let { it.seekTo(it.currentPosition) } }
+    }
+
+    /** Sottotitoli come in Nuvio: spenti, incorporati, esterni; sotto ritardo (←/→ ogni 0,1 s) e dimensione. */
+    private fun subtitlePanel() {
+        val p = player ?: return
+        val groups = p.currentTracks.groups.filter { it.type == C.TRACK_TYPE_TEXT }
+        val names = mutableListOf(getString(R.string.player_off))
+        groups.forEachIndexed { i, g -> names += trackName(g, i) }
+        externals.forEach { names += it.label + " · " + getString(R.string.player_sub_external) }
+        val sel = when {
+            activeExternal != null -> 1 + groups.size + externals.indexOf(activeExternal)
+            else -> groups.indexOfFirst { it.isSelected }.let { if (it < 0) 0 else it + 1 }
+        }
+        val delayAdj = OverlayAdjuster(getString(R.string.player_sub_delay),
+            { (if (subDelayMs > 0) "+" else "") + "%.1f s".format(subDelayMs / 1000f) },
+            { dir -> setSubDelay((subDelayMs + dir * 100).coerceIn(-10_000, 10_000)) }, { setSubDelay(0) })
+        val sizeAdj = OverlayAdjuster(getString(R.string.player_sub_size),
+            { "${prefs.current.subtitleSize}%" },
+            { dir -> prefs.edit { it.copy(subtitleSize = (it.subtitleSize + dir * 10).coerceIn(50, 200)) }; applySubtitleSize() },
+            { prefs.edit { it.copy(subtitleSize = 100) }; applySubtitleSize() })
+        overlay.choose(getString(R.string.player_subtitles), names, sel, listOf(delayAdj, sizeAdj)) { which ->
+            subtitleChosen = true
+            val b = p.trackSelectionParameters.buildUpon().clearOverridesOfType(C.TRACK_TYPE_TEXT)
+            when {
+                which == 0 -> { b.setTrackTypeDisabled(C.TRACK_TYPE_TEXT, true); selectExternal(null) }
+                which <= groups.size -> {
+                    b.setTrackTypeDisabled(C.TRACK_TYPE_TEXT, false).addOverride(androidx.media3.common.TrackSelectionOverride(groups[which - 1].mediaTrackGroup, listOf(0)))
+                    selectExternal(null)
+                }
+                else -> { b.setTrackTypeDisabled(C.TRACK_TYPE_TEXT, true); selectExternal(externals[which - 1 - groups.size]) }
+            }
+            p.trackSelectionParameters = b.build()
+            extend()
+        }
+    }
+
+    private fun setSubDelay(ms: Int) {
+        subDelayMs = ms
+        lastExternalText = emptyList()
+        if (activeExternal == null && ms < 0) android.widget.Toast.makeText(this, R.string.player_sub_early_na, android.widget.Toast.LENGTH_SHORT).show()
+        onEmbeddedCues(embeddedCues)
+    }
+
+    private fun applySubtitleSize() {
+        subtitles.setFractionalTextSize(SubtitleView.DEFAULT_TEXT_SIZE_FRACTION * prefs.current.subtitleSize / 100f)
+    }
+
+    /** Sceglie (o toglie, con null) un sottotitolo esterno: lo scarica una volta sola e lo disegna da sé. */
+    private fun selectExternal(sub: ExtSub?) {
+        activeExternal = sub
+        lastExternalText = emptyList()
+        subtitles.setCues(emptyList())
+        if (sub == null) { onEmbeddedCues(embeddedCues); return }
+        if (sub.cues != null) return
+        scope.launch {
+            val cues = withContext(Dispatchers.IO) {
+                runCatching {
+                    http.newCall(okhttp3.Request.Builder().url(sub.url).header("User-Agent", "ron1n-tvOS").build()).execute().use { r ->
+                        if (!r.isSuccessful) error("HTTP ${r.code}")
+                        SubParser.parse(SubParser.decode(r.body!!.bytes()))
+                    }
+                }.onFailure { log.w(TAG, "sottotitolo ${sub.label}: ${it.message}") }.getOrDefault(emptyList())
+            }
+            sub.cues = cues
+            if (cues.isEmpty() && activeExternal === sub) { activeExternal = null; android.widget.Toast.makeText(this@PlayerActivity, R.string.player_sub_failed, android.widget.Toast.LENGTH_LONG).show() }
+        }
+    }
+
+    /** Se l'audio non è italiano e nel file non ci sono sottotitoli italiani, si accende il primo esterno italiano. */
+    private fun autoExternal() {
+        if (autoExtDone || subtitleChosen) return
+        val tr = tracksReady ?: return
+        val audio = tr.groups.firstOrNull { it.type == C.TRACK_TYPE_AUDIO && it.isSelected } ?: return
+        if (audio.mediaTrackGroup.getFormat(0).language.orEmpty().startsWith("it")) { autoExtDone = true; return }
+        val hasEmbeddedIt = tr.groups.any { g -> g.type == C.TRACK_TYPE_TEXT && (0 until g.length).any { g.mediaTrackGroup.getFormat(it).language.orEmpty().startsWith("it") } }
+        if (hasEmbeddedIt) { autoExtDone = true; return }
+        val ita = externals.firstOrNull { e -> e.lang == "it" } ?: return
+        autoExtDone = true
+        val p = player ?: return
+        p.trackSelectionParameters = p.trackSelectionParameters.buildUpon().setTrackTypeDisabled(C.TRACK_TYPE_TEXT, true).build()
+        selectExternal(ita)
+        log.i(TAG, "sottotitolo esterno italiano: ${ita.label}")
+    }
+
+    /** Le battute dei sottotitoli incorporati; col ritardo positivo arrivano dopo, col negativo non si può anticipare. */
+    private fun onEmbeddedCues(cues: List<androidx.media3.common.text.Cue>) {
+        embeddedCues = cues
+        if (activeExternal != null) return
+        embeddedDelayJob?.cancel()
+        if (subDelayMs > 0 && cues.isNotEmpty()) embeddedDelayJob = scope.launch { delay(subDelayMs.toLong()); if (activeExternal == null) subtitles.setCues(cues) }
+        else subtitles.setCues(cues)
+    }
+
+    private fun updateExternalCues() {
+        val sub = activeExternal ?: return
+        val cues = sub.cues ?: return
+        val p = player ?: return
+        val now = SubParser.at(cues, p.currentPosition - subDelayMs).map { it.text }
+        if (now == lastExternalText) return
+        lastExternalText = now
+        subtitles.setCues(now.map { androidx.media3.common.text.Cue.Builder().setText(it).build() })
+    }
+
+    /** Il fondale del vetro è il fotogramma vero, sfocato: copia piccola del video ogni tanto mentre i comandi sono aperti. */
+    private fun grabBackdrop() {
+        lastGrab = System.currentTimeMillis()
+        if (!firstFrame || !surface.holder.surface.isValid) return
+        runCatching {
+            android.view.PixelCopy.request(surface, blurBmp, { res ->
+                if (res == android.view.PixelCopy.SUCCESS) {
+                    val blurred = Blur.glass(blurBmp, saturation = 1.25f, gain = 0.9f, lift = 0f)
+                    runOnUiThread { Surfaces.setBackdrop(blurred) }
+                }
+            }, android.os.Handler(grabThread.looper))
         }
     }
 
@@ -436,9 +641,11 @@ class PlayerActivity : Activity(), PlayerControls {
         val now = System.currentTimeMillis()
         val idle = now - lastKeyAt > HIDE_MS
         if (live) {
+            if ((overlay.visible || overlay.panelOpen) && now - lastGrab > 800) grabBackdrop()
             if (overlay.visible && idle && now > hideAt) overlay.hide()
             return
         }
+        if ((overlay.visible || overlay.panelOpen || overlay.pauseShown) && now - lastGrab > 800) grabBackdrop()
         val dur = p.duration.takeIf { it > 0 } ?: return
         val pos = p.currentPosition
         overlay.update(pos, dur, p.bufferedPosition, p.playWhenReady)
@@ -556,6 +763,8 @@ class PlayerActivity : Activity(), PlayerControls {
         scope.cancel()
         player?.release()
         player = null
+        startBackdrop?.let { b -> Surfaces.setBackdrop(b) }
+        grabThread.quitSafely()
         super.onDestroy()
     }
 
@@ -579,6 +788,9 @@ class PlayerActivity : Activity(), PlayerControls {
         const val EXTRA_FROM_SOURCES = "fromSources"
         const val EXTRA_LOGO = "logo"
         const val EXTRA_YEAR = "year"
+        const val EXTRA_SUBTITLE_LANGS = "subtitleLangs"
+        const val EXTRA_AUDIO_DELAY = "audioDelay"
+        const val EXTRA_AUDIO_DELAY_LANG = "audioDelayLang"
         private const val HIDE_MS = 5_000L
         private const val PAUSE_INFO_MS = 6_000L
         private const val TAG = "Player"

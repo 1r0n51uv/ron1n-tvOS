@@ -59,6 +59,9 @@ class SourcesActivity : Activity() {
     }
 
     private lateinit var chips: LinearLayout
+    private lateinit var scroll: ScrollView
+    /** Finché gli addon e i plugin rispondono, in fondo alla lista restano dei segnaposto che luccicano. */
+    private var loadingDone = false
     private var all: List<AddonStream> = emptyList()
     /** Il fornitore scelto nei filtri in alto; `null` = tutte le fonti. */
     private var filter: String? = null
@@ -94,12 +97,12 @@ class SourcesActivity : Activity() {
         left.addView(status, LinearLayout.LayoutParams(WRAP, WRAP).apply { topMargin = dp(10) })
         root.addView(left, FrameLayout.LayoutParams((dm.widthPixels * 0.34f).toInt(), MATCH, Gravity.START).apply { leftMargin = safeX })
 
-        val panel = GlassFrame(this, 28f, lensDp = 12f).apply { shade = 0x8C000000.toInt() }
+        val panel = GlassFrame(this, 28f, lensDp = 12f).apply { shade = 0xB3000000.toInt() }
         val inner = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; clipChildren = false; clipToPadding = false; setPadding(dp(18), dp(16), dp(18), dp(8)) }
         chips = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; clipChildren = false; clipToPadding = false; setPadding(dp(6), dp(6), dp(6), dp(6)) }
         inner.addView(android.widget.HorizontalScrollView(this).apply { isHorizontalScrollBarEnabled = false; clipChildren = false; clipToPadding = false; addView(chips) })
         list = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; clipChildren = false; clipToPadding = false; setPadding(dp(6), dp(8), dp(6), dp(24)) }
-        inner.addView(ScrollView(this).apply {
+        inner.addView(ScrollView(this).also { scroll = it }.apply {
             clipChildren = false
             clipToPadding = false
             isVerticalScrollBarEnabled = false
@@ -109,6 +112,7 @@ class SourcesActivity : Activity() {
         panel.addView(inner, FrameLayout.LayoutParams(MATCH, MATCH))
         root.addView(panel, FrameLayout.LayoutParams((dm.widthPixels * 0.56f).toInt(), MATCH, Gravity.END).apply { setMargins(0, safeY, safeX, safeY) })
         setContentView(root)
+        showLoading()
         job = scope.launch {
             addons.refresh()
             var last = emptyList<AddonStream>()
@@ -116,9 +120,21 @@ class SourcesActivity : Activity() {
             val season = intent.getIntExtra(EXTRA_SEASON, -1).takeIf { it >= 0 }
             val episode = intent.getIntExtra(EXTRA_EPISODE, -1).takeIf { it >= 0 }
             sources.streams(type, videoId, tmdb, season, episode, intent.getStringExtra(EXTRA_SHOW) ?: title.substringBefore(" · S"), intent.getStringExtra(EXTRA_YEAR).orEmpty()).collect { last = it; show(StreamRank.sorted(it)) }
+            loadingDone = true
             status.text = if (last.isEmpty()) getString(R.string.sources_none) else getString(R.string.sources_count, last.size)
+            if (all.isEmpty()) { list.removeAllViews(); chips.removeAllViews() } else renderList()
         }
     }
+
+    /** Prima della prima fonte: il pannello è già pieno di righe-segnaposto e di filtri che luccicano, non vuoto. */
+    private fun showLoading() {
+        chips.removeAllViews()
+        listOf(70, 120, 150, 110).forEach { w -> chips.addView(it.ron1n.tvos.ui.SkeletonView(this, 20f), LinearLayout.LayoutParams(dp(w), dp(40)).apply { rightMargin = dp(10) }) }
+        list.removeAllViews()
+        repeat(7) { list.addView(skeletonRow(), LinearLayout.LayoutParams(MATCH, dp(84)).apply { bottomMargin = dp(8) }) }
+    }
+
+    private fun skeletonRow(): View = it.ron1n.tvos.ui.SkeletonView(this, 18f, base = 0x24FFFFFF)
 
     override fun onDestroy() {
         torrentJob?.cancel()
@@ -168,8 +184,9 @@ class SourcesActivity : Activity() {
         val chipFocused = chips.hasFocus()
         list.removeAllViews()
         all.filter { filter == null || it.addon == filter }.forEach { s -> list.addView(row(s), LinearLayout.LayoutParams(MATCH, WRAP).apply { bottomMargin = dp(8) }) }
+        if (!loadingDone) repeat(2) { list.addView(skeletonRow().apply { isFocusable = false }, LinearLayout.LayoutParams(MATCH, dp(84)).apply { bottomMargin = dp(8) }) }
         // Con la lista che cresce il focus resta sulla stessa riga; la prima volta va sulla migliore.
-        if (!chipFocused) list.getChildAt(if (focusedIndex >= 0) focusedIndex.coerceAtMost(list.childCount - 1) else 0)?.requestFocus()
+        if (!chipFocused && list.childCount > 0 && list.getChildAt(0).isFocusable) list.getChildAt(if (focusedIndex >= 0) focusedIndex.coerceAtMost(list.childCount - 1) else 0)?.takeIf { it.isFocusable }?.requestFocus()
     }
 
     /** Fonte come in Nuvio: nome, dettagli e fornitore, senza cornice; col focus diventa bianca. */
@@ -193,7 +210,7 @@ class SourcesActivity : Activity() {
             addView(provider, LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = dp(6) })
         }
         fun paint(focused: Boolean) {
-            card.background = GradientDrawable().apply { cornerRadius = dp(18f).toFloat(); setColor(if (focused) Tv.FOCUS_FILL else 0x14FFFFFF) }
+            card.background = GradientDrawable().apply { cornerRadius = dp(18f).toFloat(); setColor(if (focused) Tv.FOCUS_FILL else 0x26FFFFFF) }
             name.setTextColor(Tv.ink(focused))
             details.setTextColor(if (focused) 0xB3101218.toInt() else Palette.TEXT_DIM)
             provider.setTextColor(if (focused) 0x99101218.toInt() else Palette.TEXT_DIM)
@@ -204,7 +221,11 @@ class SourcesActivity : Activity() {
         card.contentDescription = "${s.name} ${s.title}"
         card.focusScale(1.02f)
         val prev = card.onFocusChangeListener
-        card.setOnFocusChangeListener { v, has -> prev?.onFocusChange(v, has); paint(has) }
+        card.setOnFocusChangeListener { v, has ->
+            prev?.onFocusChange(v, has); paint(has)
+            // La riga col focus resta al centro del pannello: scorrendo non finisce sotto i bordi.
+            if (has) scroll.smoothScrollTo(0, (v.top - (scroll.height - v.height) / 2).coerceAtLeast(0))
+        }
         card.setOnClickListener { play(s) }
         return card
     }
@@ -255,7 +276,8 @@ class SourcesActivity : Activity() {
             .putExtra(PlayerActivity.EXTRA_ADDON, s.addon)
             .putExtra(PlayerActivity.EXTRA_QUALITY, StreamRank.quality(s).name)
             .putExtra(PlayerActivity.EXTRA_FROM_SOURCES, true).putExtra(PlayerActivity.EXTRA_LOGO, intent.getStringExtra(EXTRA_LOGO).orEmpty())
-            .putStringArrayListExtra(PlayerActivity.EXTRA_SUBTITLES, ArrayList(s.subtitleUrls)))
+            .putExtra(PlayerActivity.EXTRA_AUDIO_DELAY, s.audioDelayMs).putExtra(PlayerActivity.EXTRA_AUDIO_DELAY_LANG, s.audioDelayLanguage)
+            .putStringArrayListExtra(PlayerActivity.EXTRA_SUBTITLES, ArrayList(s.subtitleUrls)).putStringArrayListExtra(PlayerActivity.EXTRA_SUBTITLE_LANGS, ArrayList(s.subtitleLangs)))
     }
 
     companion object {

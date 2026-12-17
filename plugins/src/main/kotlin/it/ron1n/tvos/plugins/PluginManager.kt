@@ -117,7 +117,8 @@ class PluginManager(
                 name = r.provider?.takeIf { it.isNotBlank() } ?: r.name?.takeIf { it.isNotBlank() } ?: s.name,
                 title = listOfNotNull(r.title.takeIf { it != "Unknown" }, r.quality, r.language, r.size).distinct().joinToString(" · "),
                 url = r.url, infoHash = r.infoHash.orEmpty(), headers = r.headers.orEmpty(),
-                subtitleUrls = r.subtitles.map { it.url },
+                subtitleUrls = r.subtitles.map { it.url }, subtitleLangs = r.subtitles.map { it.lang },
+                audioDelayMs = r.audioDelayMs ?: 0, audioDelayLanguage = r.audioDelayLanguage.orEmpty(),
             )
         }
     }
