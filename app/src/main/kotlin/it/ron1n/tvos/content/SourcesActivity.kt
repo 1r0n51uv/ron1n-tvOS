@@ -174,25 +174,24 @@ class SourcesActivity : Activity() {
         panel.addView(inner, FrameLayout.LayoutParams(MATCH, MATCH))
         root.addView(panel, FrameLayout.LayoutParams((dm.widthPixels * 0.56f).toInt(), MATCH, Gravity.END).apply { setMargins(0, safeY, safeX, safeY) })
         setContentView(root)
-        // Con una fonte predefinita (o una già pronta) la selezione si salta: subito il caricamento col logo che pulsa, come nel player; la lista compare solo se la predefinita non c'è o non parte.
-        val tmdbArg = intent.getIntExtra(EXTRA_TMDB_ID, 0)
-        if ((!intent.getBooleanExtra(EXTRA_MANUAL, false) && defaults.get(type, tmdbArg) != null) || !intent.getStringExtra(EXTRA_PRE_URL).isNullOrEmpty()) {
-            val l = it.ron1n.tvos.player.LoadingView(this)
-            l.setArt(intent.getStringExtra(EXTRA_BACKDROP).orEmpty(), intent.getStringExtra(EXTRA_LOGO).orEmpty().ifEmpty { intent.getStringExtra(EXTRA_LOGO_URL).orEmpty() }, intent.getStringExtra(EXTRA_SHOW) ?: title)
-            intent.getIntArrayExtra(EXTRA_LOGO_RECT)?.takeIf { it.size == 4 }?.let(l::anchorLogo)
-            root.addView(l, FrameLayout.LayoutParams(MATCH, MATCH))
-            loader = l
-        }
         videoIdArg = videoId
-        // Dal player col prossimo episodio già pronto: parte subito (loader del player); la lista si carica lo stesso, per tornare indietro.
-        intent.getStringExtra(EXTRA_PRE_URL)?.takeIf { it.isNotEmpty() }?.let { u ->
+        // Fonte pronta (dal player) o fonte predefinita: la selezione si salta del tutto. Si passa subito al player, che mostra il suo caricamento
+        // (un'unica schermata di caricamento) e, se la predefinita non c'è o non parte, riapre la lista.
+        val tmdbArg = intent.getIntExtra(EXTRA_TMDB_ID, 0)
+        val preUrl = intent.getStringExtra(EXTRA_PRE_URL).orEmpty()
+        val def = defaults.get(type, tmdbArg)
+        if (preUrl.isNotEmpty()) {
             @Suppress("UNCHECKED_CAST")
-            val s = AddonStream(addon = intent.getStringExtra(EXTRA_PRE_ADDON).orEmpty(), name = intent.getStringExtra(EXTRA_PRE_ADDON).orEmpty(), title = "", url = u,
+            val s = AddonStream(addon = intent.getStringExtra(EXTRA_PRE_ADDON).orEmpty(), name = intent.getStringExtra(EXTRA_PRE_ADDON).orEmpty(), title = "", url = preUrl,
                 headers = (intent.getSerializableExtra(EXTRA_PRE_HEADERS) as? HashMap<String, String>).orEmpty(),
                 subtitleUrls = intent.getStringArrayListExtra(EXTRA_PRE_SUBS).orEmpty(), subtitleLangs = intent.getStringArrayListExtra(EXTRA_PRE_SUBLANGS).orEmpty(),
                 audioDelayMs = intent.getIntExtra(EXTRA_PRE_DELAY, 0))
-            autoTried = true
-            root.post { play(s, auto = true) }
+            startPlayer(s, s.url, torrent = false, auto = true)
+            overridePendingTransition(0, 0); finish(); return
+        }
+        if (!intent.getBooleanExtra(EXTRA_MANUAL, false) && def != null) {
+            startPlayer(null, "", torrent = false, auto = true, resolve = def)
+            overridePendingTransition(0, 0); finish(); return
         }
         reload()
     }
@@ -417,10 +416,10 @@ class SourcesActivity : Activity() {
 
     private var playerLaunched = false
 
-    private fun startPlayer(s: AddonStream, url: String, torrent: Boolean, auto: Boolean = false) {
+    private fun startPlayer(s: AddonStream?, url: String, torrent: Boolean, auto: Boolean = false, resolve: String? = null) {
         playerLaunched = true
         startActivity(Intent(this, PlayerActivity::class.java).putExtra(PlayerActivity.EXTRA_URL, url).putExtra(PlayerActivity.EXTRA_TORRENT, torrent).putExtra(PlayerActivity.EXTRA_TITLE, title)
-            .putExtra(PlayerActivity.EXTRA_HEADERS, HashMap(s.headers)).putExtra(PlayerActivity.EXTRA_DEFAULT_TRY, auto)
+            .putExtra(PlayerActivity.EXTRA_HEADERS, HashMap(s?.headers.orEmpty())).putExtra(PlayerActivity.EXTRA_DEFAULT_TRY, auto)
             .putExtra(PlayerActivity.EXTRA_KEY, intent.getStringExtra(EXTRA_VIDEO_ID).orEmpty())
             .putExtra(PlayerActivity.EXTRA_VIDEO_ID, intent.getStringExtra(EXTRA_VIDEO_ID).orEmpty())
             .putExtra(PlayerActivity.EXTRA_TYPE, type.name)
@@ -429,11 +428,11 @@ class SourcesActivity : Activity() {
             .putExtra(PlayerActivity.EXTRA_EPISODE, intent.getIntExtra(EXTRA_EPISODE, -1))
             .putExtra(PlayerActivity.EXTRA_SHOW, intent.getStringExtra(EXTRA_SHOW) ?: title)
             .putExtra(PlayerActivity.EXTRA_BACKDROP, intent.getStringExtra(EXTRA_BACKDROP).orEmpty())
-            .putExtra(PlayerActivity.EXTRA_ADDON, s.addon)
-            .putExtra(PlayerActivity.EXTRA_QUALITY, StreamRank.quality(s).name)
+            .putExtra(PlayerActivity.EXTRA_ADDON, s?.addon.orEmpty()).putExtra(PlayerActivity.EXTRA_RESOLVE, resolve)
+            .putExtra(PlayerActivity.EXTRA_QUALITY, (s?.let { StreamRank.quality(it) } ?: StreamRank.Quality.UNKNOWN).name)
             .putExtra(PlayerActivity.EXTRA_FROM_SOURCES, true).putExtra(PlayerActivity.EXTRA_LOGO, intent.getStringExtra(EXTRA_LOGO).orEmpty())
-            .putExtra(PlayerActivity.EXTRA_AUDIO_DELAY, s.audioDelayMs).putExtra(PlayerActivity.EXTRA_AUDIO_DELAY_LANG, s.audioDelayLanguage)
-            .putStringArrayListExtra(PlayerActivity.EXTRA_SUBTITLES, ArrayList(s.subtitleUrls)).putStringArrayListExtra(PlayerActivity.EXTRA_SUBTITLE_LANGS, ArrayList(s.subtitleLangs)))
+            .putExtra(PlayerActivity.EXTRA_AUDIO_DELAY, s?.audioDelayMs ?: 0).putExtra(PlayerActivity.EXTRA_AUDIO_DELAY_LANG, s?.audioDelayLanguage.orEmpty())
+            .putStringArrayListExtra(PlayerActivity.EXTRA_SUBTITLES, ArrayList(s?.subtitleUrls.orEmpty())).putStringArrayListExtra(PlayerActivity.EXTRA_SUBTITLE_LANGS, ArrayList(s?.subtitleLangs.orEmpty())))
     }
 
     companion object {

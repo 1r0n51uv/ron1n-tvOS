@@ -144,8 +144,9 @@ class PlayerOverlay(private val c: Context, private val style: PlayerStyle, priv
         // Menu al centro in una capsula di vetro: a sinistra gli altri comandi, Play/Pausa al centro, a destra prossimo episodio, sottotitoli e audio; sotto il tempo.
         val capsule = GlassFrame(c, 32f, lensDp = 10f).apply { clipChildren = false; clipToPadding = false }
         buttons.setPadding(c.dp(6), c.dp(6), c.dp(6), c.dp(6))
-        capsule.addView(buttons, FrameLayout.LayoutParams(c.dp(560), WRAP))
+        capsule.addView(buttons, FrameLayout.LayoutParams(WRAP, WRAP))
         addButtons(inCapsule = true)
+        balance()
         col.addView(capsule, LinearLayout.LayoutParams(WRAP, WRAP).apply { topMargin = c.dp(14); gravity = Gravity.CENTER_HORIZONTAL })
         col.addView(LinearLayout(c).apply { orientation = LinearLayout.HORIZONTAL; addView(elapsed); addView(c.label(" / ", 15f, color = Palette.TEXT_DIM)); addView(remaining) },
             LinearLayout.LayoutParams(WRAP, WRAP).apply { topMargin = c.dp(8); gravity = Gravity.CENTER_HORIZONTAL })
@@ -181,9 +182,10 @@ class PlayerOverlay(private val c: Context, private val style: PlayerStyle, priv
             val right = LinearLayout(c).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.START or Gravity.CENTER_VERTICAL; clipChildren = false; clipToPadding = false }
             val (v, g) = roundButton(R.drawable.ic_pause, R.string.player_pause, size) { cb.playPause() }
             playButton = v; playGlyph = g
-            buttons.addView(left, LinearLayout.LayoutParams(0, WRAP, 1f))
+            leftGroup = left; rightGroup = right
+            buttons.addView(left, LinearLayout.LayoutParams(WRAP, WRAP))
             buttons.addView(v, LinearLayout.LayoutParams(c.dp(size), c.dp(size)).apply { leftMargin = c.dp(10); rightMargin = c.dp(10) })
-            buttons.addView(right, LinearLayout.LayoutParams(0, WRAP, 1f))
+            buttons.addView(right, LinearLayout.LayoutParams(WRAP, WRAP))
             fun add(into: LinearLayout, b: View) { into.addView(b); (b.layoutParams as LinearLayout.LayoutParams).apply { if (into.childCount > 1) { if (into === left) rightMargin = 0; leftMargin = c.dp(6) } } }
             episodesButton = roundButton(R.drawable.ic_list, R.string.player_episodes, size) { cb.episodes() }.first.also { it.visibility = View.GONE; add(left, it) }
             sourcesButton = roundButton(R.drawable.ic_swap, R.string.player_sources, size) { cb.sources() }.first.also { it.visibility = View.GONE; add(left, it) }
@@ -259,9 +261,22 @@ class PlayerOverlay(private val c: Context, private val style: PlayerStyle, priv
         else { pauseLogo.visibility = View.GONE; pauseTitle.visibility = View.VISIBLE }
     }
 
-    fun setNextVisible(on: Boolean) { nextButton?.visibility = if (on) View.VISIBLE else View.GONE }
-    fun setSourcesVisible(on: Boolean) { sourcesButton?.visibility = if (on) View.VISIBLE else View.GONE }
-    fun setEpisodesVisible(on: Boolean) { episodesButton?.visibility = if (on) View.VISIBLE else View.GONE }
+    fun setNextVisible(on: Boolean) { nextButton?.visibility = if (on) View.VISIBLE else View.GONE; balance() }
+    fun setSourcesVisible(on: Boolean) { sourcesButton?.visibility = if (on) View.VISIBLE else View.GONE; balance() }
+    fun setEpisodesVisible(on: Boolean) { episodesButton?.visibility = if (on) View.VISIBLE else View.GONE; balance() }
+
+    private var leftGroup: LinearLayout? = null
+    private var rightGroup: LinearLayout? = null
+
+    /** La capsula è larga quanto serve: i due lati hanno la stessa larghezza (quella del lato più pieno) così Play/Pausa resta al centro, senza spazio dove non ci sono icone. */
+    private fun balance() {
+        val l = leftGroup ?: return; val r = rightGroup ?: return
+        fun count(g: LinearLayout) = (0 until g.childCount).count { g.getChildAt(it).visibility != View.GONE }
+        val n = maxOf(count(l), count(r))
+        val w = if (n == 0) 0 else n * c.dp(52) + (n - 1) * c.dp(6)
+        l.minimumWidth = w; r.minimumWidth = w
+        l.requestLayout(); r.requestLayout()
+    }
     /** In diretta non c'è barra da scorrere. */
     fun setLive(on: Boolean) { bar.isFocusable = !on; if (on) { elapsed.text = ""; remaining.text = "" } }
 
