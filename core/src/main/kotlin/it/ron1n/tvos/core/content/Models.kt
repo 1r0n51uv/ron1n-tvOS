@@ -39,6 +39,12 @@ data class Episode(
     val overview: String = "",
     val still: String = "",
     val runtimeMin: Int = 0,
+    /** Voto TMDB dell'episodio (0 = nessuno). */
+    val rating: Double = 0.0,
+    /** Data di messa in onda, `yyyy-MM-dd`. */
+    val airDate: String = "",
+    /** L'immagine dell'episodio grande, per lo sfondo del dettaglio. */
+    val stillLarge: String = "",
 )
 
 /** Un episodio in arrivo o appena uscito di una serie seguita («In arrivo»). [date] è `AAAA-MM-GG`. */
@@ -62,4 +68,18 @@ data class TitleDetail(
     val runtimeMin: Int = 0,
     val cast: List<CastMember> = emptyList(),
     val seasons: List<Season> = emptyList(),
+    /** Il logo del titolo (PNG trasparente), se TMDB ce l'ha. */
+    val logo: String = "",
+    /** Data di uscita (film) o della prima puntata (serie), `yyyy-MM-dd`. */
+    val releaseDate: String = "",
+    /** Paesi di produzione (codici ISO, es. "US"). */
+    val countries: List<String> = emptyList(),
+    /** Regia (film) o ideatori (serie). */
+    val directors: List<String> = emptyList(),
+    /** Classificazione per età in Italia (es. "VM14", "T"), se c'è; altrimenti quella USA. */
+    val certification: String = "",
+    /** Chiave YouTube del trailer (prima in italiano, poi in inglese). */
+    val trailer: String = "",
+    /** Stato di una serie su TMDB: "Returning Series", "Ended", "Canceled"… (vuoto per i film). */
+    val status: String = "",
 )

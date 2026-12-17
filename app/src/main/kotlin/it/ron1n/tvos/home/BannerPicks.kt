@@ -1,7 +1,29 @@
 package it.ron1n.tvos.home
 
 /** Un titolo del banner. In Fase 1 sono finti; dalla Fase 2 arrivano da TMDB e dagli addon. */
-data class BannerPick(val title: String, val subtitle: String, val backdrop: String, val source: it.ron1n.tvos.core.content.Title? = null)
+data class BannerPick(
+    val title: String, val subtitle: String, val backdrop: String, val source: it.ron1n.tvos.core.content.Title? = null, val logo: String = "",
+    /** Riga dei dati come Nuvio: tipo, generi, durata, data; voti IMDb e TMDB. */
+    val meta: List<String> = emptyList(), val imdb: String = "", val tmdb: Double = 0.0, val certification: String = "",
+)
+
+/**
+ * Cosa mostra lo sfondo della home (hero, ADR 0032) per l'elemento col focus: logo o nome, una
+ * riga di dati, la trama e l'immagine di sfondo. [title] serve a chiedere il dettaglio (logo, generi).
+ */
+data class HeroInfo(
+    val name: String,
+    val meta: String = "",
+    val overview: String = "",
+    val backdrop: String = "",
+    val logo: String = "",
+    val title: it.ron1n.tvos.core.content.Title? = null,
+    val imdb: String = "",
+    val tmdb: Double = 0.0,
+    val certification: String = "",
+    /** Le parti della riga dei dati quando ci sono (tipo, generi, durata, data); altrimenti si usa [meta]. */
+    val parts: List<String> = emptyList(),
+)
 
 object BannerPicks {
     private fun art(imdb: String) = "https://images.metahub.space/background/medium/$imdb/img"

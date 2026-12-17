@@ -34,7 +34,7 @@ import it.ron1n.tvos.ui.MATCH
 import it.ron1n.tvos.ui.Palette
 import it.ron1n.tvos.ui.WRAP
 import it.ron1n.tvos.ui.dp
-import it.ron1n.tvos.ui.focusScale
+import it.ron1n.tvos.ui.setPillText
 import it.ron1n.tvos.ui.label
 import kotlinx.coroutines.MainScope
 import kotlinx.coroutines.cancel
@@ -50,7 +50,7 @@ import java.util.Locale
  * OK = pausa, ←/→ = ∓10 s, ↑ = barra con audio e sottotitoli, Indietro = esce.
  * Audio in italiano se c'è; altrimenti l'originale con i sottotitoli italiani (ADR 0021).
  */
-class PlayerActivity : Activity() {
+class PlayerActivity : Activity(), PlayerControls {
 
     private val http: OkHttpClient by inject()
     private val log: RotatingLog by inject()
@@ -59,11 +59,10 @@ class PlayerActivity : Activity() {
     private var player: ExoPlayer? = null
     private lateinit var surface: SurfaceView
     private lateinit var subtitles: SubtitleView
-    private lateinit var controls: LinearLayout
-    private lateinit var progress: View
-    private lateinit var progressBg: FrameLayout
-    private lateinit var timeText: TextView
+    private lateinit var overlay: PlayerOverlay
     private lateinit var stateText: TextView
+    private var lastKeyAt = 0L
+    private var pausedAt = 0L
     private var key = ""
     private var title = ""
     private var hideAt = 0L
@@ -78,8 +77,8 @@ class PlayerActivity : Activity() {
     private val content: it.ron1n.tvos.content.ContentRepository by inject()
     private val introDb: it.ron1n.tvos.core.content.IntroDbClient by inject()
     private val aniSkip: it.ron1n.tvos.core.content.AniSkipClient by inject()
-    private lateinit var skipButton: TextView
-    private lateinit var nextCard: LinearLayout
+    private lateinit var skipButton: it.ron1n.tvos.ui.GlassButton
+    private lateinit var nextCard: GlassFrameCard
     private lateinit var nextText: TextView
     private var segments: List<it.ron1n.tvos.core.content.SkipSegment> = emptyList()
     private var skipTarget: it.ron1n.tvos.core.content.SkipSegment? = null
@@ -125,61 +124,107 @@ class PlayerActivity : Activity() {
         stateText = label("", 28f, bold = true).apply { gravity = Gravity.CENTER; visibility = View.GONE }
         root.addView(stateText, FrameLayout.LayoutParams(WRAP, WRAP, Gravity.CENTER))
 
+        // I comandi nello stile scelto (ADR 0032): Nuvio con capsula di vetro o Apple TV.
+        overlay = PlayerOverlay(this, prefs.current.playerStyle, this)
+        overlay.bar.onSeek = { seekBy(it) }
+        overlay.bar.onOk = { playPause() }
+        overlay.onShown = { on -> subtitles.setBottomPaddingFraction(if (!on) 0.12f else if (prefs.current.playerStyle == it.ron1n.tvos.settings.PlayerStyle.APPLE) 0.34f else 0.30f) }
+        overlay.setTitle(title, subtitleLine())
+        overlay.setLive(live)
+        overlay.setSourcesVisible(intent.getBooleanExtra(EXTRA_FROM_SOURCES, false))
+        overlay.setEpisodesVisible(!live && season != null && episode != null && intent.getIntExtra(EXTRA_TMDB_ID, 0) > 0)
+        root.addView(overlay.root, FrameLayout.LayoutParams(MATCH, MATCH))
+
         val dm = resources.displayMetrics
-        controls = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            background = GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM, intArrayOf(0x00000000, 0xE6000000.toInt()))
-            setPadding((dm.widthPixels * 90 / 1920f).toInt(), dp(40), (dm.widthPixels * 90 / 1920f).toInt(), (dm.heightPixels * 60 / 1080f).toInt())
-            clipChildren = false
-            clipToPadding = false
-        }
-        controls.addView(label(title, 24f, bold = true).apply { maxLines = 1 })
-        progressBg = FrameLayout(this).apply { background = GradientDrawable().apply { cornerRadius = dp(3f).toFloat(); setColor(0x44FFFFFF) } }
-        progress = View(this).apply { background = GradientDrawable().apply { cornerRadius = dp(3f).toFloat(); setColor(Color.WHITE) } }
-        progressBg.addView(progress, FrameLayout.LayoutParams(0, MATCH))
-        controls.addView(progressBg, LinearLayout.LayoutParams(MATCH, dp(6)).apply { topMargin = dp(14) })
-        val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; clipChildren = false; clipToPadding = false; setPadding(dp(4), dp(10), dp(4), dp(4)) }
-        timeText = label("", 16f, color = Palette.TEXT_DIM)
-        row.addView(timeText, LinearLayout.LayoutParams(0, WRAP, 1f))
-        row.addView(pill(R.string.player_audio) { chooseTrack(C.TRACK_TYPE_AUDIO) })
-        row.addView(pill(R.string.player_subtitles) { chooseTrack(C.TRACK_TYPE_TEXT) }, LinearLayout.LayoutParams(WRAP, dp(40)).apply { leftMargin = dp(12) })
-        controls.addView(row)
-        root.addView(controls, FrameLayout.LayoutParams(MATCH, WRAP, Gravity.BOTTOM))
-        // «Salta»: compare sopra la barra quando si è dentro un'intro o nei titoli; OK lo preme.
-        skipButton = label(getString(R.string.player_skip), 18f, bold = true).apply {
-            gravity = Gravity.CENTER
-            setPadding(dp(28), 0, dp(28), 0)
-            background = GradientDrawable().apply { cornerRadius = dp(14f).toFloat(); setColor(0xE6ECECEC.toInt()) }
-            setTextColor(0xFF101218.toInt())
-            setShadowLayer(0f, 0f, 0f, 0)
-            visibility = View.GONE
-        }
-        root.addView(skipButton, FrameLayout.LayoutParams(WRAP, dp(48), Gravity.BOTTOM or Gravity.END).apply { setMargins(0, 0, (dm.widthPixels * 90 / 1920f).toInt(), (dm.heightPixels * 60 / 1080f).toInt() + dp(110)) })
-        // Scheda del prossimo episodio: parte da sola dopo 10 s, Indietro annulla.
+        val sideX = (dm.widthPixels * 90 / 1920f).toInt()
+        val above = (dm.heightPixels * 60 / 1080f).toInt() + dp(150)
+        // «Salta»: compare sopra i comandi quando si è dentro un'intro o nei titoli; OK lo preme.
+        skipButton = playerPill(getString(R.string.player_skip)) { skipTarget?.let { player?.seekTo((it.end * 1000).toLong()) } }.apply { visibility = View.GONE; isFocusable = false }
+        root.addView(skipButton, FrameLayout.LayoutParams(WRAP, dp(48), Gravity.BOTTOM or Gravity.END).apply { setMargins(0, 0, sideX, above) })
+        // Scheda del prossimo episodio, in vetro: parte da sola dopo 10 s, Indietro annulla.
         nextText = label("", 18f, bold = true)
-        nextCard = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(dp(24), dp(16), dp(24), dp(16))
-            background = GradientDrawable().apply { cornerRadius = dp(18f).toFloat(); setColor(0xE61A1E28.toInt()); setStroke(dp(1), 0x40FFFFFF) }
-            addView(nextText)
-            addView(label(getString(R.string.player_next_hint), 13f, color = Palette.TEXT_DIM), LinearLayout.LayoutParams(WRAP, WRAP).apply { topMargin = dp(4) })
+        nextCard = GlassFrameCard(this).apply {
+            addView(LinearLayout(context).apply {
+                orientation = LinearLayout.VERTICAL
+                setPadding(dp(24), dp(16), dp(24), dp(16))
+                addView(nextText)
+                addView(label(getString(R.string.player_next_hint), 13f, color = Palette.TEXT_DIM), LinearLayout.LayoutParams(WRAP, WRAP).apply { topMargin = dp(4) })
+            })
             visibility = View.GONE
         }
-        root.addView(nextCard, FrameLayout.LayoutParams(WRAP, WRAP, Gravity.BOTTOM or Gravity.END).apply { setMargins(0, 0, (dm.widthPixels * 90 / 1920f).toInt(), (dm.heightPixels * 60 / 1080f).toInt() + dp(110)) })
+        root.addView(nextCard, FrameLayout.LayoutParams(WRAP, WRAP, Gravity.BOTTOM or Gravity.END).apply { setMargins(0, 0, sideX, above) })
         setContentView(root)
-        controls.visibility = View.GONE
+        loadPauseInfo()
     }
 
-    private fun pill(text: Int, onClick: () -> Unit): View {
-        val v = label(getString(text), 15f, bold = true).apply { gravity = Gravity.CENTER; setPadding(dp(20), 0, dp(20), 0); setSingleLine() }
-        fun bg(f: Boolean) = GradientDrawable().apply { cornerRadius = dp(12f).toFloat(); setColor(if (f) 0xFFECECEC.toInt() else 0xA6707070.toInt()) }
-        v.background = bg(false)
-        v.focusScale(1.1f)
-        val prev = v.onFocusChangeListener
-        v.setOnFocusChangeListener { x, has -> prev?.onFocusChange(x, has); x.background = bg(has); (x as TextView).setTextColor(if (has) 0xFF101218.toInt() else Palette.TEXT) }
-        v.setOnClickListener { onClick(); extend() }
-        v.layoutParams = LinearLayout.LayoutParams(WRAP, dp(40))
-        return v
+    /** La seconda riga sotto il titolo: «S1 E2» per gli episodi, l'anno per i film. */
+    private fun subtitleLine(): String {
+        val s = season; val e = episode
+        return if (s != null && e != null) "S$s E$e" else intent.getStringExtra(EXTRA_YEAR).orEmpty()
+    }
+
+    /** Logo, dati e trama per «Stai guardando» (dalla cache dei dettagli, o da TMDB). */
+    private fun loadPauseInfo() {
+        val tmdb = intent.getIntExtra(EXTRA_TMDB_ID, 0)
+        val show = intent.getStringExtra(EXTRA_SHOW).orEmpty().ifEmpty { title }
+        overlay.setPauseInfo(show, subtitleLine(), "", intent.getStringExtra(EXTRA_LOGO).orEmpty())
+        if (tmdb <= 0 || live) return
+        scope.launch {
+            val d = runCatching { content.detail(mediaType, tmdb) }.getOrNull() ?: return@launch
+            val meta = listOfNotNull(subtitleLine().ifEmpty { null }, d.title.year.ifEmpty { null }.takeIf { season == null },
+                d.genres.take(2).joinToString(", ").ifEmpty { null }).joinToString("  ·  ")
+            overlay.setPauseInfo(d.title.name, meta, d.title.overview, d.logo.ifEmpty { intent.getStringExtra(EXTRA_LOGO).orEmpty() })
+        }
+    }
+
+    // ------------------------------------------------------------------ comandi (PlayerControls)
+
+    override fun playPause() {
+        val p = player ?: return
+        p.playWhenReady = !p.playWhenReady
+        if (!p.playWhenReady) pausedAt = System.currentTimeMillis()
+        extend()
+    }
+
+    override fun seekBy(ms: Long) {
+        val p = player ?: return
+        p.seekTo((p.currentPosition + ms).coerceIn(0, (p.duration.takeIf { it > 0 } ?: Long.MAX_VALUE)))
+        extend()
+        tick()
+    }
+
+    override fun audio() = chooseTrack(C.TRACK_TYPE_AUDIO)
+    override fun subtitles() = chooseTrack(C.TRACK_TYPE_TEXT)
+    /** Torna all'elenco delle fonti da cui si è partiti. */
+    override fun sources() { savePosition(); finish() }
+    override fun nextEpisode() { if (nextStream != null) startNext() }
+
+    /** Gli episodi della stagione in un pannello: sceglierne uno apre le sue fonti (come Nuvio). */
+    override fun episodes() {
+        val s = season ?: return
+        val tmdb = intent.getIntExtra(EXTRA_TMDB_ID, 0)
+        scope.launch {
+            val eps = runCatching { content.episodes(tmdb, s) }.getOrDefault(emptyList())
+            if (eps.isEmpty()) return@launch
+            val names = eps.map { "${it.number}. ${it.name}" }
+            overlay.choose(getString(R.string.detail_season, s), names, eps.indexOfFirst { it.number == episode }.coerceAtLeast(0)) { i ->
+                val e = eps[i]
+                if (e.number == episode) return@choose
+                savePosition()
+                val show = intent.getStringExtra(EXTRA_SHOW).orEmpty()
+                val imdb = intent.getStringExtra(EXTRA_VIDEO_ID).orEmpty().substringBefore(':')
+                startActivity(Intent(this@PlayerActivity, it.ron1n.tvos.content.SourcesActivity::class.java)
+                    .putExtra(it.ron1n.tvos.content.SourcesActivity.EXTRA_TYPE, mediaType.name)
+                    .putExtra(it.ron1n.tvos.content.SourcesActivity.EXTRA_TITLE, "$show · S${e.season}E${e.number}")
+                    .putExtra(it.ron1n.tvos.content.SourcesActivity.EXTRA_VIDEO_ID, "$imdb:${e.season}:${e.number}")
+                    .putExtra(it.ron1n.tvos.content.SourcesActivity.EXTRA_TMDB_ID, tmdb)
+                    .putExtra(it.ron1n.tvos.content.SourcesActivity.EXTRA_SEASON, e.season).putExtra(it.ron1n.tvos.content.SourcesActivity.EXTRA_EPISODE, e.number)
+                    .putExtra(it.ron1n.tvos.content.SourcesActivity.EXTRA_SHOW, show)
+                    .putExtra(it.ron1n.tvos.content.SourcesActivity.EXTRA_BACKDROP, e.stillLarge.ifEmpty { intent.getStringExtra(EXTRA_BACKDROP).orEmpty() })
+                    .putExtra(it.ron1n.tvos.content.SourcesActivity.EXTRA_LOGO, intent.getStringExtra(EXTRA_LOGO).orEmpty()))
+                finish()
+            }
+        }
     }
 
     private fun start(url: String) {
@@ -293,15 +338,37 @@ class PlayerActivity : Activity() {
     /** Diretta: nome del canale e programma in onda per qualche secondo. */
     private fun showChannelInfo(ch: it.ron1n.tvos.iptv.IptvChannel) {
         title = ch.name
-        (controls.getChildAt(0) as? TextView)?.text = ch.name
+        overlay.setTitle(ch.name, "")
         extend()
         scope.launch {
             val e = iptv.nowNext(ch)
             val now = System.currentTimeMillis()
             val cur = e.firstOrNull { it.isNow(now) }
             val nxt = e.firstOrNull { it.startMs >= (cur?.endMs ?: now) }
-            timeText.text = listOfNotNull(cur?.title, nxt?.let { "→ ${it.title}" }).joinToString("   ")
-            if (cur != null) progress.layoutParams = (progress.layoutParams as FrameLayout.LayoutParams).apply { width = (progressBg.width * ((now - cur.startMs).toFloat() / (cur.endMs - cur.startMs)).coerceIn(0f, 1f)).toInt() }
+            overlay.setTitle(ch.name, listOfNotNull(cur?.title, nxt?.let { "→ ${it.title}" }).joinToString("   "))
+            if (cur != null) overlay.updateLive(((now - cur.startMs).toFloat() / (cur.endMs - cur.startMs)).coerceIn(0f, 1f))
+        }
+    }
+
+    /** La lista dei canali aperta, in un pannello di vetro: nome, programma in onda e quello dopo. */
+    private fun showChannelList() {
+        val list = it.ron1n.tvos.iptv.LiveSession.channels
+        if (list.isEmpty()) return
+        scope.launch {
+            val now = System.currentTimeMillis()
+            val hm = java.text.SimpleDateFormat("HH:mm", Locale.getDefault())
+            // In blocco dalla guida salvata il programma in onda; «dopo» solo per i canali vicini a quello aperto.
+            val onAir = runCatching { iptv.nowFor(list) }.getOrDefault(emptyMap())
+            val here = it.ron1n.tvos.iptv.LiveSession.index
+            val names = list.mapIndexed { i, ch ->
+                val cur = onAir[ch.epgId.ifEmpty { ch.id }]
+                val nxt = if (kotlin.math.abs(i - here) <= 6) runCatching { iptv.nowNext(ch) }.getOrDefault(emptyList())
+                    .firstOrNull { it.startMs >= (cur?.endMs ?: now) } else null
+                listOfNotNull(ch.name, cur?.title?.let { getString(R.string.live_now, it) }, nxt?.let { getString(R.string.live_next, hm.format(java.util.Date(it.startMs)), it.title) }).joinToString("\n")
+            }
+            overlay.choose(getString(R.string.nav_tv), names, it.ron1n.tvos.iptv.LiveSession.index.coerceIn(0, list.lastIndex)) { i ->
+                zap(i - it.ron1n.tvos.iptv.LiveSession.index)
+            }
         }
     }
 
@@ -355,47 +422,50 @@ class PlayerActivity : Activity() {
         }.toMutableList()
         if (type == C.TRACK_TYPE_TEXT) names += getString(R.string.player_off)
         val sel = groups.indexOfFirst { it.isSelected }.let { if (it < 0 && type == C.TRACK_TYPE_TEXT) names.lastIndex else it }
-        AlertDialog.Builder(this).setTitle(if (type == C.TRACK_TYPE_AUDIO) R.string.player_audio else R.string.player_subtitles)
-            .setSingleChoiceItems(names.toTypedArray(), sel) { d, which ->
-                val b = p.trackSelectionParameters.buildUpon().clearOverridesOfType(type)
-                if (which >= groups.size) b.setTrackTypeDisabled(type, true)
-                else b.setTrackTypeDisabled(type, false).addOverride(androidx.media3.common.TrackSelectionOverride(groups[which].mediaTrackGroup, listOf(0)))
-                p.trackSelectionParameters = b.build()
-                d.dismiss()
-            }.show()
+        overlay.choose(getString(if (type == C.TRACK_TYPE_AUDIO) R.string.player_audio else R.string.player_subtitles), names, sel) { which ->
+            val b = p.trackSelectionParameters.buildUpon().clearOverridesOfType(type)
+            if (which >= groups.size) b.setTrackTypeDisabled(type, true)
+            else b.setTrackTypeDisabled(type, false).addOverride(androidx.media3.common.TrackSelectionOverride(groups[which].mediaTrackGroup, listOf(0)))
+            p.trackSelectionParameters = b.build()
+            extend()
+        }
     }
 
     private fun tick() {
         val p = player ?: return
+        val now = System.currentTimeMillis()
+        val idle = now - lastKeyAt > HIDE_MS
         if (live) {
-            if (controls.visibility == View.VISIBLE && System.currentTimeMillis() > hideAt && !controls.hasFocus()) controls.visibility = View.GONE
+            if (overlay.visible && idle && now > hideAt) overlay.hide()
             return
         }
         val dur = p.duration.takeIf { it > 0 } ?: return
         val pos = p.currentPosition
-        timeText.text = "${fmt(pos)} / ${fmt(dur)}"
-        progress.layoutParams = (progress.layoutParams as FrameLayout.LayoutParams).apply { width = (progressBg.width * (pos.toFloat() / dur)).toInt() }
-        progress.requestLayout()
+        overlay.update(pos, dur, p.bufferedPosition, p.playWhenReady)
+        overlay.setNextVisible(next != null && nextStream != null)
         val posS = pos / 1000.0
         val seg = segments.firstOrNull { posS >= it.start && posS < it.end - 1 }
         skipTarget = seg
         // Salto automatico (Impostazioni → Player): entra nel tratto e salta da solo.
         if (seg != null && prefs.current.autoSkip && seg.kind != "post-credits") { p.seekTo((seg.end * 1000).toLong()); skipTarget = null; return }
-        skipButton.text = getString(if (seg?.isCredits == true || seg?.kind == "post-credits") R.string.player_skip_credits else R.string.player_skip)
-        skipButton.visibility = if (seg != null && nextCard.visibility != View.VISIBLE) View.VISIBLE else View.GONE
+        skipButton.setPillText(getString(if (seg?.isCredits == true || seg?.kind == "post-credits") R.string.player_skip_credits else R.string.player_skip))
+        skipButton.visibility = if (seg != null && nextCard.visibility != View.VISIBLE && !overlay.panelOpen) View.VISIBLE else View.GONE
         // Prossimo episodio: negli ultimi 25 s o quando iniziano i titoli.
         val credits = segments.firstOrNull { it.isCredits }
         val nearEnd = dur - pos < 25_000 || (credits != null && posS >= credits.start)
         if (next != null && nextStream != null && nearEnd && prefs.current.autoNext && !nextCancelled && nextCard.visibility != View.VISIBLE) {
             nextCard.visibility = View.VISIBLE
-            nextCountdownAt = System.currentTimeMillis() + 10_000
+            nextCountdownAt = now + 10_000
         }
         if (nextCard.visibility == View.VISIBLE) {
-            val left = ((nextCountdownAt - System.currentTimeMillis()) / 1000).toInt() + 1
+            val left = ((nextCountdownAt - now) / 1000).toInt() + 1
             nextText.text = getString(R.string.player_next, next?.first ?: 0, next?.second ?: 0, left.coerceAtLeast(0))
             if (left <= 0) startNext()
         }
-        if (controls.visibility == View.VISIBLE && System.currentTimeMillis() > hideAt && !controls.hasFocus()) controls.visibility = View.GONE
+        // I comandi spariscono da soli mentre il video va; in pausa resta tutto finché non si preme un tasto.
+        if (overlay.visible && p.playWhenReady && idle && now > hideAt) overlay.hide()
+        // In pausa, dopo qualche secondo senza tasti: «Stai guardando» (come Nuvio).
+        if (!p.playWhenReady && !overlay.pauseShown && !overlay.panelOpen && now - maxOf(lastKeyAt, pausedAt) > PAUSE_INFO_MS) overlay.showPause()
     }
 
     private fun fmt(ms: Long): String {
@@ -403,43 +473,54 @@ class PlayerActivity : Activity() {
         return if (s >= 3600) "%d:%02d:%02d".format(s / 3600, s / 60 % 60, s % 60) else "%d:%02d".format(s / 60, s % 60)
     }
 
-    private fun extend() { controls.visibility = View.VISIBLE; hideAt = System.currentTimeMillis() + 5_000 }
+    private fun extend(focus: Boolean = false) {
+        if (!overlay.panelOpen) overlay.show(focus)
+        hideAt = System.currentTimeMillis() + HIDE_MS
+    }
 
     override fun dispatchKeyEvent(e: KeyEvent): Boolean {
         val p = player
-        if (live && p != null && e.action == KeyEvent.ACTION_DOWN && !(controls.visibility == View.VISIBLE && controls.hasFocus())) {
+        if (e.action == KeyEvent.ACTION_DOWN) lastKeyAt = System.currentTimeMillis()
+        // Qualsiasi tasto toglie «Stai guardando» e rimostra i comandi.
+        if (e.action == KeyEvent.ACTION_DOWN && overlay.pauseShown && e.keyCode != KeyEvent.KEYCODE_BACK) {
+            overlay.hidePause(); extend(focus = true); return true
+        }
+        if (e.action == KeyEvent.ACTION_DOWN && e.keyCode == KeyEvent.KEYCODE_BACK) {
+            when {
+                overlay.panelOpen -> { overlay.closePanel(); extend(focus = true); return true }
+                overlay.pauseShown -> { overlay.hidePause(); return true }
+                nextCard.visibility == View.VISIBLE -> { nextCancelled = true; nextCard.visibility = View.GONE; return true }
+                overlay.visible -> { overlay.hide(); return true }
+            }
+        }
+        if (overlay.panelOpen) return super.dispatchKeyEvent(e)
+        val controlsFocused = overlay.visible && overlay.focused
+        if (live && p != null && e.action == KeyEvent.ACTION_DOWN && !controlsFocused) {
             when (e.keyCode) {
                 KeyEvent.KEYCODE_DPAD_UP, KeyEvent.KEYCODE_CHANNEL_UP -> { zap(-1); return true }
                 KeyEvent.KEYCODE_DPAD_DOWN, KeyEvent.KEYCODE_CHANNEL_DOWN -> { zap(1); return true }
-                KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER -> { it.ron1n.tvos.iptv.LiveSession.current()?.let(::showChannelInfo); return true }
+                // OK: la lista dei canali con il programma in onda e quello dopo (Fase 4).
+                KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER -> { showChannelList(); return true }
+                KeyEvent.KEYCODE_MENU -> { extend(focus = true); return true }
                 KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_DPAD_RIGHT -> return true
             }
         }
-        if (p != null && e.action == KeyEvent.ACTION_DOWN && !(controls.visibility == View.VISIBLE && controls.hasFocus())) {
+        if (p != null && e.action == KeyEvent.ACTION_DOWN && !controlsFocused) {
             when (e.keyCode) {
                 KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER, KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE -> {
                     if (nextCard.visibility == View.VISIBLE) { startNext(); return true }
                     skipTarget?.let { p.seekTo((it.end * 1000).toLong()); skipButton.visibility = View.GONE; return true }
-                    p.playWhenReady = !p.playWhenReady; extend(); return true
+                    playPause(); extend(focus = true); return true
                 }
                 KeyEvent.KEYCODE_MEDIA_PLAY -> { p.playWhenReady = true; return true }
-                KeyEvent.KEYCODE_MEDIA_PAUSE -> { p.playWhenReady = false; extend(); return true }
-                KeyEvent.KEYCODE_DPAD_RIGHT, KeyEvent.KEYCODE_MEDIA_FAST_FORWARD -> { p.seekTo(p.currentPosition + 10_000); extend(); return true }
-                KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_MEDIA_REWIND -> { p.seekTo((p.currentPosition - 10_000).coerceAtLeast(0)); extend(); return true }
-                KeyEvent.KEYCODE_DPAD_UP, KeyEvent.KEYCODE_DPAD_DOWN, KeyEvent.KEYCODE_MENU -> {
-                    extend()
-                    (controls.getChildAt(2) as? LinearLayout)?.getChildAt(1)?.requestFocus()
-                    return true
-                }
+                KeyEvent.KEYCODE_MEDIA_PAUSE -> { p.playWhenReady = false; pausedAt = System.currentTimeMillis(); extend(); return true }
+                KeyEvent.KEYCODE_DPAD_RIGHT, KeyEvent.KEYCODE_MEDIA_FAST_FORWARD -> { seekBy(10_000); return true }
+                KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_MEDIA_REWIND -> { seekBy(-10_000); return true }
+                KeyEvent.KEYCODE_DPAD_UP, KeyEvent.KEYCODE_DPAD_DOWN, KeyEvent.KEYCODE_MENU -> { extend(focus = true); return true }
             }
         }
-        if (e.action == KeyEvent.ACTION_DOWN && e.keyCode == KeyEvent.KEYCODE_BACK && nextCard.visibility == View.VISIBLE) {
-            nextCancelled = true; nextCard.visibility = View.GONE; return true
-        }
-        if (e.action == KeyEvent.ACTION_DOWN && e.keyCode == KeyEvent.KEYCODE_BACK && controls.visibility == View.VISIBLE && controls.hasFocus()) {
-            controls.clearFocus(); controls.visibility = View.GONE; return true
-        }
-        extend().takeIf { controls.hasFocus() }
+        if (controlsFocused && e.action == KeyEvent.ACTION_DOWN) extend()
+        if (controlsFocused && e.action == KeyEvent.ACTION_DOWN && e.keyCode == KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE) { playPause(); return true }
         return super.dispatchKeyEvent(e)
     }
 
@@ -495,6 +576,11 @@ class PlayerActivity : Activity() {
         const val EXTRA_ADDON = "addon"
         const val EXTRA_QUALITY = "quality"
         const val EXTRA_SUBTITLES = "subtitles"
+        const val EXTRA_FROM_SOURCES = "fromSources"
+        const val EXTRA_LOGO = "logo"
+        const val EXTRA_YEAR = "year"
+        private const val HIDE_MS = 5_000L
+        private const val PAUSE_INFO_MS = 6_000L
         private const val TAG = "Player"
     }
 }

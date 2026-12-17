@@ -16,10 +16,13 @@ import android.widget.TextView
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
 import coil3.load
+import coil3.request.allowHardware
 import coil3.request.crossfade
 import it.ron1n.tvos.R
 import it.ron1n.tvos.apps.AppEntry
+import it.ron1n.tvos.core.content.MediaType
 import it.ron1n.tvos.core.content.Title
+import it.ron1n.tvos.settings.FocusStyle
 import it.ron1n.tvos.sources.Input
 import it.ron1n.tvos.ui.FadeFrame
 import it.ron1n.tvos.ui.GlassFrame
@@ -29,6 +32,11 @@ import it.ron1n.tvos.ui.WRAP
 import it.ron1n.tvos.ui.dp
 import it.ron1n.tvos.ui.focusScale
 import it.ron1n.tvos.ui.label
+import it.ron1n.tvos.ui.glassPill
+import it.ron1n.tvos.ui.chip
+import it.ron1n.tvos.ui.posterFocus
+import it.ron1n.tvos.ui.resetPosterWidth
+import it.ron1n.tvos.ui.rounded
 import it.ron1n.tvos.widgets.Match
 import it.ron1n.tvos.widgets.WeatherData
 import it.ron1n.tvos.widgets.WeatherIcons
@@ -61,6 +69,8 @@ class HomeState {
     var continueItems: List<it.ron1n.tvos.player.WatchEntry> = emptyList()
     /** Margine sicuro a sinistra e a destra, in px: le righe scorrono fino al bordo ma partono da qui. */
     var inset: Int = 0
+    /** Come reagiscono le locandine al focus (Impostazioni → Aspetto). */
+    var focusStyle: it.ron1n.tvos.settings.FocusStyle = it.ron1n.tvos.settings.FocusStyle.WIDE
 }
 
 /** Le azioni della home che le righe chiedono all'Activity. */
@@ -81,6 +91,10 @@ interface HomeActions {
     fun comingSoon()
     /** OK tenuto premuto su una riga; [app] se era su un'app del dock. */
     fun rowMenu(row: RowType, app: AppEntry?)
+    /** L'elemento col focus cambia: lo sfondo della home lo mostra; `null` = si è tornati al carosello. */
+    fun onHero(info: HeroInfo?)
+    /** L'immagine del carosello in vista: il vetro di colonna e widget ne prende i colori. */
+    fun onBannerImage(bitmap: android.graphics.Bitmap)
 }
 
 /** La home come `RecyclerView` verticale di moduli riga (ADR 0013). */
@@ -93,6 +107,7 @@ class HomeRowsAdapter(
         private set
 
     private var density = 1f
+    private lateinit var ctx: Context
 
     /** dp per i punti dove non c'è una View come ricevitore (es. dentro `LayoutParams.apply`). */
     private fun dp(v: Int): Int = (v * density + 0.5f).toInt()
@@ -136,6 +151,7 @@ class HomeRowsAdapter(
         val type = RowType.entries[viewType]
         val c = parent.context
         density = c.resources.displayMetrics.density
+        ctx = c
         return when (type) {
             RowType.BANNER -> BannerHolder(c)
             RowType.CLOCK -> ClockHolder(c)
@@ -159,7 +175,9 @@ class HomeRowsAdapter(
     override fun onBindViewHolder(holder: RowHolder, position: Int) {
         holder.bind()
         val moving = state.moving == rows[position]
-        holder.itemView.alpha = if (state.moving != null && !moving) 0.45f else 1f
+        // Fuori dalla modalità «sposta» l'opacità la decide la home (righe sopra il focus nascoste).
+        if (state.moving != null) holder.itemView.alpha = if (moving) 1f else 0.45f
+        else if (holder.itemView.alpha == 0.45f) holder.itemView.alpha = 1f
         holder.itemView.background = if (moving) GradientDrawable().apply {
             cornerRadius = holder.itemView.dp(20f).toFloat()
             setStroke(holder.itemView.dp(3), Palette.ACCENT)
@@ -190,7 +208,7 @@ class HomeRowsAdapter(
         clipToPadding = false
         setPadding(0, dp(6), 0, dp(10))
         layoutParams = RecyclerView.LayoutParams(MATCH, WRAP)
-        addView(c.label(text ?: c.getString(title), 18f, bold = true, color = Palette.TEXT_DIM).also { titleViews[root] = it }, LinearLayout.LayoutParams(WRAP, WRAP).apply {
+        addView(c.label(text ?: c.getString(title), 19f, bold = true, color = Palette.TEXT).also { titleViews[root] = it }, LinearLayout.LayoutParams(WRAP, WRAP).apply {
             leftMargin = state.inset
             bottomMargin = dp(2)
         })
@@ -203,10 +221,12 @@ class HomeRowsAdapter(
         private val frame = itemView as FadeFrame
         private val card = GlassFrame(c, 22f)
         private val image = ImageView(c).apply { scaleType = ImageView.ScaleType.CENTER_CROP }
-        private val kicker = c.label(c.getString(R.string.now_playing), 16f, bold = true, color = 0xFFFFA726.toInt())
+        private val kicker = c.label(c.getString(R.string.now_playing), 15f, bold = true, color = Palette.TEXT_DIM)
         private val title = c.label(sizeSp = 34f, bold = true)
+        private val logo = ImageView(c).apply { scaleType = ImageView.ScaleType.FIT_START; adjustViewBounds = true; visibility = View.GONE }
         private val buttons = LinearLayout(c).apply { orientation = LinearLayout.HORIZONTAL; clipChildren = false; clipToPadding = false }
-        private val subtitle = c.label(sizeSp = 16f, color = Palette.TEXT_DIM)
+        private val subtitle = c.label(sizeSp = 16f).apply { maxLines = 2; ellipsize = android.text.TextUtils.TruncateAt.END; setLineSpacing(0f, 1.12f) }
+        private val meta = it.ron1n.tvos.ui.MetaRow(c)
         private val dots = LinearLayout(c).apply { orientation = LinearLayout.HORIZONTAL }
         private val fade = View(c).apply {
             background = GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM, intArrayOf(Color.TRANSPARENT, 0x40000000, 0x99000000.toInt()))
@@ -241,16 +261,19 @@ class HomeRowsAdapter(
                 setPadding(dp(8), dp(8), dp(8), dp(8))  // margine per il focus ingrandito dei pulsanti
                 addView(kicker)
                 addView(title, LinearLayout.LayoutParams(WRAP, WRAP).apply { topMargin = dp(4) })
-                addView(subtitle, LinearLayout.LayoutParams(WRAP, WRAP).apply { topMargin = dp(8) })
+                addView(logo, LinearLayout.LayoutParams(dp(360), dp(104)).apply { topMargin = dp(8) })
+                addView(meta, LinearLayout.LayoutParams(WRAP, WRAP).apply { topMargin = dp(12) })
+                addView(subtitle, LinearLayout.LayoutParams(dp(640), WRAP).apply { topMargin = dp(8) })
                 addView(buttons, LinearLayout.LayoutParams(WRAP, WRAP).apply { topMargin = dp(16) })
                 addView(dots, LinearLayout.LayoutParams(WRAP, WRAP).apply { topMargin = dp(16) })
             }
             // Nel template il banner va da bordo a bordo e sfuma in basso nello sfondo, come la Top Shelf.
             card.addView(fade, FrameLayout.LayoutParams(MATCH, MATCH))
             card.addView(text, textParams)
-            buttons.addView(pill(c, R.string.resume, primary = true) { actions.comingSoon() }, LinearLayout.LayoutParams(WRAP, dp(44)))
-            buttons.addView(pill(c, R.string.more_info, primary = false) { picks()[index].source?.let(actions::openTitle) ?: actions.comingSoon() },
-                LinearLayout.LayoutParams(WRAP, dp(44)).apply { leftMargin = dp(14) })
+            buttons.addView(c.glassPill(c.getString(R.string.resume), R.drawable.ic_play, 46) { actions.comingSoon() }.also { it.bannerKeys() })
+            buttons.addView(c.glassPill(c.getString(R.string.more_info), R.drawable.ic_info, 46) { picks()[index].source?.let(actions::openTitle) ?: actions.comingSoon() }.also {
+                it.bannerKeys(); (it.layoutParams as LinearLayout.LayoutParams).leftMargin = dp(16)
+            })
             card.focusScale(1.02f)
             card.rowLongPress()
             card.setOnKeyListener { _, keyCode, event ->
@@ -268,32 +291,17 @@ class HomeRowsAdapter(
         /** Pulsante a pillola: pieno (Riprendi) o trasparente con bordo (Altre info). */
         private fun picks() = state.banner.ifEmpty { BannerPicks.DEMO }
 
-        private fun pill(c: Context, text: Int, primary: Boolean, onClick: () -> Unit): View {
-            val v = c.label(c.getString(text), 17f, bold = true, color = Palette.TEXT).apply {
-                gravity = Gravity.CENTER
-                setPadding(dp(26), 0, dp(26), 0)
-            }
-            // Pulsanti come in tvOS: grigio traslucido; col focus riquadro chiaro, testo scuro, ingrandito e con ombra.
-            fun bg(focused: Boolean) = GradientDrawable().apply {
-                cornerRadius = dp(14f).toFloat()
-                setColor(if (focused) 0xFFECECEC.toInt() else if (primary) 0xA6707070.toInt() else 0x80555555.toInt())
-            }
-            v.background = bg(false)
-            v.focusScale(1.12f)
-            val prev = v.onFocusChangeListener
-            v.setOnFocusChangeListener { x, has ->
-                prev?.onFocusChange(x, has)
-                x.background = bg(has)
-                (x as TextView).setTextColor(if (has) 0xFF101218.toInt() else Palette.TEXT)
-            }
-            v.setOnClickListener { onClick() }
-            v.setOnLongClickListener { actions.rowMenu(RowType.BANNER, null); true }
-            return v
+        /** OK tenuto premuto apre il menu della riga; il focus sul carosello toglie lo sfondo dinamico. */
+        private fun View.bannerKeys() {
+            setOnLongClickListener { actions.rowMenu(RowType.BANNER, null); true }
+            val prev = onFocusChangeListener
+            setOnFocusChangeListener { v, has -> prev?.onFocusChange(v, has); if (has) actions.onHero(null) }
         }
 
         override fun bind() {
             val chrome = state.layout.chrome
-            kicker.visibility = if (chrome) View.VISIBLE else View.GONE
+            // Nel template il saluto in alto basta: niente «In riproduzione» che si sovrappone alla data.
+            kicker.visibility = View.GONE
             buttons.visibility = if (chrome) View.VISIBLE else View.GONE
             title.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, if (chrome) 44f else 34f)
             card.isFocusable = !chrome
@@ -306,7 +314,7 @@ class HomeRowsAdapter(
             val side = if (chrome) 0 else state.inset
             card.layoutParams = FrameLayout.LayoutParams(MATCH, h).apply { setMargins(side, 0, side, 0) }
             // Il testo resta sopra la parte che sfuma.
-            textParams.setMargins(if (chrome) state.inset - dp(8) else dp(28), 0, 0, if (chrome) (h * 0.24f).toInt() else dp(30))
+            textParams.setMargins(if (chrome) state.inset - dp(8) else dp(28), 0, 0, if (chrome) (h * 0.12f).toInt() else dp(30))
             card.updateViewLayout(card.getChildAt(card.childCount - 1), textParams)
             show(index)
             restart()
@@ -324,8 +332,22 @@ class HomeRowsAdapter(
             index = (i + picks.size) % picks.size
             val pick = picks[index]
             title.text = pick.title
+            // Il logo del titolo, quando c'è (come Nuvio); altrimenti il nome in grande.
+            if (pick.logo.isNotEmpty() && state.layout.chrome) {
+                logo.visibility = View.VISIBLE
+                title.visibility = View.GONE
+                logo.load(pick.logo) { crossfade(true) }
+            } else {
+                logo.visibility = View.GONE
+                title.visibility = View.VISIBLE
+            }
             subtitle.text = pick.subtitle
-            image.load(pick.backdrop) { crossfade(true) }
+            meta.set(pick.meta, pick.imdb, pick.tmdb, pick.certification)
+            image.load(pick.backdrop) {
+                crossfade(true)
+                allowHardware(false)
+                listener(onSuccess = { _, r -> (r.image as? coil3.BitmapImage)?.bitmap?.let(actions::onBannerImage) })
+            }
             dots.removeAllViews()
             picks.indices.forEach { d ->
                 dots.addView(View(itemView.context).apply {
@@ -376,30 +398,67 @@ class HomeRowsAdapter(
             override fun onBindViewHolder(holder: PosterCard, position: Int) = holder.bind(items[position])
         }
 
-        inner class PosterCard(c: Context) : RecyclerView.ViewHolder(GlassFrame(c, 14f)) {
-            private val frame = itemView as GlassFrame
+        /** Locandina senza cornice (ADR 0032); col focus si allarga o si ingrandisce, e aggiorna lo sfondo. */
+        inner class PosterCard(c: Context) : RecyclerView.ViewHolder(FrameLayout(c)) {
+            private val frame = itemView as FrameLayout
             private val image = ImageView(c).apply { scaleType = ImageView.ScaleType.CENTER_CROP }
+            private val name = c.label(sizeSp = 15f, bold = true).apply { maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.END; visibility = View.GONE }
+            private val shade = View(c).apply {
+                background = GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM, intArrayOf(Color.TRANSPARENT, 0xCC000000.toInt()))
+                visibility = View.GONE
+            }
             private var title: Title? = null
+            private val normalW = c.dp(POSTER_W)
 
             init {
-                frame.layoutParams = RecyclerView.LayoutParams(c.dp(POSTER_W), c.dp(POSTER_H)).apply { rightMargin = c.dp(16) }
-                frame.clipToOutline = true
-                frame.outlineProvider = object : android.view.ViewOutlineProvider() {
-                    override fun getOutline(view: View, outline: android.graphics.Outline) =
-                        outline.setRoundRect(0, 0, view.width, view.height, view.dp(14f).toFloat())
-                }
+                frame.layoutParams = RecyclerView.LayoutParams(normalW, c.dp(POSTER_H)).apply { rightMargin = c.dp(16) }
+                frame.setBackgroundColor(0x1FFFFFFF)
+                frame.rounded(12f)
                 frame.addView(image, FrameLayout.LayoutParams(MATCH, MATCH))
-                frame.focusScale()
+                frame.addView(shade, FrameLayout.LayoutParams(MATCH, c.dp(70), Gravity.BOTTOM))
+                frame.addView(name, FrameLayout.LayoutParams(MATCH, WRAP, Gravity.BOTTOM).apply { setMargins(c.dp(14), 0, c.dp(14), c.dp(12)) })
+                frame.posterFocus({ state.focusStyle }, normalW, c.dp(POSTER_H * 16 / 9)) { wide -> showWide(wide) }
+                val prev = frame.onFocusChangeListener
+                frame.setOnFocusChangeListener { v, has -> prev?.onFocusChange(v, has); if (has) title?.let { actions.onHero(hero(it)) } }
                 frame.setOnClickListener { title?.let(actions::openTitle) }
                 frame.setOnLongClickListener { actions.rowMenu(type, null); true }
+            }
+
+            /** Allargata mostra lo sfondo del titolo col nome; stretta torna la locandina. */
+            private fun showWide(wide: Boolean) {
+                val t = title ?: return
+                val useWide = wide && t.backdrop.isNotEmpty()
+                image.load(if (useWide) t.backdrop else t.poster) { crossfade(true) }
+                name.visibility = if (useWide) View.VISIBLE else View.GONE
+                shade.visibility = name.visibility
             }
 
             fun bind(t: Title) {
                 title = t
                 frame.contentDescription = t.name
-                image.load(t.poster) { crossfade(true) }
+                name.text = t.name
+                frame.resetPosterWidth(normalW)
+                showWide(false)
             }
         }
+    }
+
+    /** I dati di un titolo per lo sfondo dinamico. */
+    private fun hero(t: Title) = HeroInfo(
+        name = t.name,
+        meta = listOfNotNull(
+            ctx.getString(if (t.type == MediaType.MOVIE) R.string.kind_movie else R.string.kind_series),
+            t.year.ifEmpty { null },
+            t.rating.takeIf { it > 0 }?.let { "★ %.1f".format(it) },
+        ).joinToString("  ·  "),
+        overview = t.overview, backdrop = t.backdrop, title = t,
+    )
+
+    /** Focus delle card orizzontali (continua, in arrivo, canali, app): sempre stile Apple, con il filo bianco. */
+    private fun View.cardFocus(onFocus: () -> Unit) {
+        posterFocus({ FocusStyle.APPLE }, 0, 0)
+        val prev = onFocusChangeListener
+        setOnFocusChangeListener { v, has -> prev?.onFocusChange(v, has); if (has) onFocus() }
     }
 
     // ------------------------------------------------------------------ canali preferiti e in onda ora
@@ -419,7 +478,7 @@ class HomeRowsAdapter(
             val items = if (onAir) state.onAir else state.channelsFav.map { it to null }
             val list = items.map { it.first }
             items.forEachIndexed { i, (ch, now) ->
-                val card = GlassFrame(c, 14f)
+                val card = FrameLayout(c).apply { background = GradientDrawable().apply { cornerRadius = c.dp(12f).toFloat(); setColor(0x24FFFFFF) }; rounded(12f) }
                 card.addView(LinearLayout(c).apply {
                     orientation = LinearLayout.VERTICAL
                     setPadding(c.dp(14), c.dp(10), c.dp(14), c.dp(10))
@@ -445,7 +504,10 @@ class HomeRowsAdapter(
                     }
                 })
                 card.contentDescription = ch.name
-                card.focusScale()
+                card.cardFocus {
+                    val hm = SimpleDateFormat("HH:mm", Locale.getDefault())
+                    actions.onHero(HeroInfo(ch.name, now?.let { "${hm.format(Date(it.startMs))} – ${hm.format(Date(it.endMs))}" }.orEmpty(), now?.title.orEmpty()))
+                }
                 card.setOnClickListener { actions.openChannel(list, i) }
                 card.rowLongPress()
                 box.addView(card, LinearLayout.LayoutParams(c.dp(if (onAir) 240 else 190), c.dp(if (onAir) 112 else 64)).apply { rightMargin = c.dp(14) })
@@ -470,11 +532,7 @@ class HomeRowsAdapter(
             val parse = SimpleDateFormat("yyyy-MM-dd", Locale.US)
             val show = SimpleDateFormat("d MMM", Locale.getDefault())
             state.upcoming.forEach { u ->
-                val card = GlassFrame(c, 14f)
-                card.clipToOutline = true
-                card.outlineProvider = object : android.view.ViewOutlineProvider() {
-                    override fun getOutline(view: View, outline: android.graphics.Outline) = outline.setRoundRect(0, 0, view.width, view.height, view.dp(14f).toFloat())
-                }
+                val card = FrameLayout(c).apply { setBackgroundColor(0x1FFFFFFF); rounded(12f) }
                 card.addView(ImageView(c).apply { scaleType = ImageView.ScaleType.CENTER_CROP; load(u.title.backdrop.ifEmpty { u.title.poster }) }, FrameLayout.LayoutParams(MATCH, MATCH))
                 card.addView(View(c).apply { background = GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM, intArrayOf(Color.TRANSPARENT, 0xE6000000.toInt())) }, FrameLayout.LayoutParams(MATCH, c.dp(70), Gravity.BOTTOM))
                 val when_ = if (u.aired) c.getString(R.string.upcoming_new) else runCatching { show.format(parse.parse(u.date)!!) }.getOrDefault(u.date)
@@ -484,7 +542,7 @@ class HomeRowsAdapter(
                     addView(c.label("S${u.season} E${u.episode} · $when_", 12f, color = if (u.aired) 0xFF6EE7A8.toInt() else Palette.TEXT_DIM))
                 }, FrameLayout.LayoutParams(MATCH, WRAP, Gravity.BOTTOM).apply { setMargins(c.dp(12), 0, c.dp(12), c.dp(10)) })
                 card.contentDescription = "${u.title.name} S${u.season}E${u.episode}"
-                card.focusScale()
+                card.cardFocus { actions.onHero(hero(u.title).copy(meta = "S${u.season} E${u.episode} · $when_")) }
                 card.setOnClickListener { actions.openTitle(u.title) }
                 card.rowLongPress()
                 box.addView(card, LinearLayout.LayoutParams(c.dp(CONTINUE_W), c.dp(CONTINUE_H)).apply { rightMargin = c.dp(14) })
@@ -503,6 +561,7 @@ class HomeRowsAdapter(
                 layoutParams = RecyclerView.LayoutParams(MATCH, WRAP)
                 setPadding(dp(4), dp(30), 0, dp(30))
                 addView(TextClock(c).apply {
+            typeface = it.ron1n.tvos.ui.Fonts.regular
                     format24Hour = "HH:mm"
                     format12Hour = "HH:mm"
                     setTextColor(Palette.TEXT)
@@ -512,6 +571,7 @@ class HomeRowsAdapter(
                 })
                 val date = DateFormat.getBestDateTimePattern(Locale.getDefault(), "EEEEdMMMM")
                 addView(TextClock(c).apply {
+            typeface = it.ron1n.tvos.ui.Fonts.regular
                     format24Hour = date
                     format12Hour = date
                     setTextColor(Palette.TEXT)
@@ -573,8 +633,8 @@ class HomeRowsAdapter(
 
         override fun onBindViewHolder(holder: TileHolder, position: Int) = holder.bind(items[position])
 
-        inner class TileHolder(c: Context) : RecyclerView.ViewHolder(GlassFrame(c, 14f)) {
-            private val frame = itemView as GlassFrame
+        inner class TileHolder(c: Context) : RecyclerView.ViewHolder(FrameLayout(c)) {
+            private val frame = itemView as FrameLayout
             private val banner = ImageView(c).apply { scaleType = ImageView.ScaleType.CENTER_CROP }
             private val icon = ImageView(c).apply { scaleType = ImageView.ScaleType.FIT_CENTER }
             private val name = c.label(sizeSp = 13f).apply { gravity = Gravity.CENTER; maxLines = 1 }
@@ -582,17 +642,14 @@ class HomeRowsAdapter(
 
             init {
                 frame.layoutParams = RecyclerView.LayoutParams(c.dp(TILE_W), c.dp(TILE_H)).apply { rightMargin = c.dp(16) }
-                frame.clipToOutline = true
-                frame.outlineProvider = object : android.view.ViewOutlineProvider() {
-                    override fun getOutline(view: View, outline: android.graphics.Outline) =
-                        outline.setRoundRect(0, 0, view.width, view.height, view.dp(14f).toFloat())
-                }
+                frame.background = GradientDrawable().apply { cornerRadius = c.dp(12f).toFloat(); setColor(0x24FFFFFF) }
+                frame.rounded(12f)
                 frame.addView(banner, FrameLayout.LayoutParams(MATCH, MATCH))
                 frame.addView(icon, FrameLayout.LayoutParams(c.dp(44), c.dp(44), Gravity.CENTER).apply { bottomMargin = c.dp(14) })
                 frame.addView(name, FrameLayout.LayoutParams(MATCH, WRAP, Gravity.BOTTOM).apply {
                     setMargins(c.dp(8), 0, c.dp(8), c.dp(10))
                 })
-                frame.focusScale()
+                frame.cardFocus { actions.onHero(HeroInfo(frame.contentDescription?.toString().orEmpty())) }
                 frame.setOnClickListener {
                     when (val t = tile) {
                         is Tile.App -> actions.openApp(t.app)
@@ -679,12 +736,7 @@ class HomeRowsAdapter(
             val c = itemView.context
             box.removeAllViews()
             state.continueItems.forEach { e ->
-                val card = GlassFrame(c, 14f)
-                card.clipToOutline = true
-                card.outlineProvider = object : android.view.ViewOutlineProvider() {
-                    override fun getOutline(view: View, outline: android.graphics.Outline) =
-                        outline.setRoundRect(0, 0, view.width, view.height, view.dp(14f).toFloat())
-                }
+                val card = FrameLayout(c).apply { setBackgroundColor(0x1FFFFFFF); rounded(12f) }
                 card.addView(ImageView(c).apply { scaleType = ImageView.ScaleType.CENTER_CROP; load(e.backdrop) },
                     FrameLayout.LayoutParams(MATCH, MATCH))
                 card.addView(View(c).apply {
@@ -693,9 +745,15 @@ class HomeRowsAdapter(
                 card.addView(LinearLayout(c).apply {
                     orientation = LinearLayout.VERTICAL
                     addView(c.label(e.title, 15f, bold = true).apply { maxLines = 1 })
-                    addView(c.label(if (e.positionMs > 0) c.getString(R.string.minutes_left, e.minutesLeft) else c.getString(R.string.next_episode), 12f, color = Palette.TEXT_DIM))
                 }, FrameLayout.LayoutParams(MATCH, WRAP, Gravity.BOTTOM).apply { setMargins(c.dp(12), 0, c.dp(12), c.dp(10)) })
-                card.focusScale()
+                // Come Nuvio: quanto manca in un'etichetta in alto a destra.
+                card.addView(c.chip(if (e.positionMs > 0) c.getString(R.string.minutes_left, e.minutesLeft) else c.getString(R.string.next_episode), fill = 0xB3000000.toInt()),
+                    FrameLayout.LayoutParams(WRAP, WRAP, Gravity.TOP or Gravity.END).apply { setMargins(0, c.dp(10), c.dp(10), 0) })
+                // Quanto si è visto: barra sottile in basso, come Apple TV.
+                if (e.durationMs > 0 && e.positionMs > 0) card.addView(View(c).apply {
+                    background = GradientDrawable().apply { setColor(0xFFFFFFFF.toInt()) }
+                }, FrameLayout.LayoutParams((c.dp(CONTINUE_W) * e.fraction).toInt().coerceAtLeast(c.dp(6)), c.dp(4), Gravity.BOTTOM))
+                card.cardFocus { actions.onHero(HeroInfo(e.title, if (e.positionMs > 0) c.getString(R.string.minutes_left, e.minutesLeft) else c.getString(R.string.next_episode), "", e.backdrop)) }
                 card.contentDescription = e.title
                 card.setOnClickListener { actions.openContinue(e) }
                 card.rowLongPress()
@@ -728,7 +786,7 @@ class HomeRowsAdapter(
             val c = itemView.context
             box.removeAllViews()
             state.inputs.forEach { input ->
-                val tile = GlassFrame(c, 14f)
+                val tile = FrameLayout(c).apply { background = GradientDrawable().apply { cornerRadius = c.dp(12f).toFloat(); setColor(0x24FFFFFF) }; rounded(12f) }
                 tile.addView(LinearLayout(c).apply {
                     orientation = LinearLayout.VERTICAL
                     gravity = Gravity.CENTER
@@ -737,7 +795,7 @@ class HomeRowsAdapter(
                     addView(c.label(input.label, 15f, bold = true).apply { maxLines = 1 },
                         LinearLayout.LayoutParams(WRAP, WRAP).apply { topMargin = c.dp(8) })
                 }, FrameLayout.LayoutParams(MATCH, MATCH))
-                tile.focusScale()
+                tile.cardFocus { actions.onHero(HeroInfo(input.label)) }
                 tile.setOnClickListener { actions.openInput(input) }
                 tile.rowLongPress()
                 box.addView(tile, LinearLayout.LayoutParams(c.dp(TILE_W), c.dp(TILE_H)).apply { rightMargin = c.dp(16) })

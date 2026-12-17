@@ -14,6 +14,7 @@ import android.widget.TextClock
 import android.widget.TextView
 import it.ron1n.tvos.R
 import it.ron1n.tvos.ui.GlassFrame
+import it.ron1n.tvos.ui.Tv
 import it.ron1n.tvos.ui.MATCH
 import it.ron1n.tvos.ui.Palette
 import it.ron1n.tvos.ui.WRAP
@@ -45,10 +46,12 @@ class HomeChrome(c: Context, private val actions: HomeActions, private val onHom
     private fun dp(v: Int): Int = (v * density + 0.5f).toInt()
     private fun dp(v: Float): Int = (v * density + 0.5f).toInt()
 
-    init {
-        sidebar = buildSidebar(c)
-        header = buildHeader(c)
+    companion object {
+        /** Larghezza della colonna chiusa (solo icone) e aperta (icone e nomi), in dp. */
+        const val RAIL_W = 64
+        const val RAIL_OPEN_W = 230
     }
+
 
     fun bind(state: HomeState) {
         weather.bind(state.weather)
@@ -70,62 +73,91 @@ class HomeChrome(c: Context, private val actions: HomeActions, private val onHom
         return c.getString(R.string.greeting, c.getString(part))
     }
 
-    // ------------------------------------------------------------------ barra a sinistra
+    // ------------------------------------------------------------------ colonna di icone a sinistra
 
+    private val labels = mutableListOf<TextView>()
+    private lateinit var appName: TextView
+    var expanded = false
+        private set
+
+    /**
+     * Colonna di icone sempre visibile, come Nuvio (ADR 0032), in una capsula di Liquid Glass.
+     * Quando il focus ci arriva si allarga e mostra i nomi; uscendo torna stretta.
+     */
     private fun buildSidebar(c: Context): GlassFrame {
-        // Piattaforma flottante come la Sidebar di tvOS: in Liquid Glass come tutto il resto.
-        val panel = GlassFrame(c, 30f, lensDp = 14f).apply {
-            elevation = dp(12f).toFloat()
-            visibility = View.GONE
-        }
+        val panel = GlassFrame(c, RAIL_W / 2f, lensDp = 12f).apply { elevation = dp(10f).toFloat() }
         val bar = LinearLayout(c).apply {
             orientation = LinearLayout.VERTICAL
             clipChildren = false
             clipToPadding = false  // il focus ingrandisce la voce oltre il padding: non va tagliata
-            setPadding(dp(14), dp(18), dp(14), dp(18))
+            setPadding(dp(10), dp(14), dp(10), dp(14))
         }
         panel.clipChildren = false
-        panel.addView(bar, FrameLayout.LayoutParams(MATCH, MATCH))
-        val top = c.label(c.getString(R.string.app_name), 20f, bold = true).apply {
+        panel.addView(bar, FrameLayout.LayoutParams(MATCH, WRAP))
+        appName = c.label(c.getString(R.string.app_name), 18f, bold = true).apply {
             setSingleLine()
-            setPadding(dp(14), dp(4), 0, 0)
+            setPadding(dp(12), dp(2), 0, dp(10))
             setShadowLayer(0f, 0f, 0f, 0)
+            visibility = View.GONE
         }
-        bar.addView(top, LinearLayout.LayoutParams(MATCH, WRAP).apply { bottomMargin = dp(14) })
+        bar.addView(appName)
         // Le stesse voci di ron1n-tv, più le Applicazioni; Impostazioni in fondo.
         val soon = { actions.comingSoon() }
         homeItem = item(c, R.drawable.ic_home, R.string.nav_home, selected = true) { onHome() }
         bar.addView(homeItem)
+        bar.addView(item(c, R.drawable.ic_search, R.string.nav_search) { actions.openSearch() })
         bar.addView(item(c, R.drawable.ic_movie, R.string.nav_movies) { actions.openCatalog(it.ron1n.tvos.core.content.MediaType.MOVIE) })
         bar.addView(item(c, R.drawable.ic_tv, R.string.nav_series) { actions.openCatalog(it.ron1n.tvos.core.content.MediaType.SERIES) })
         bar.addView(item(c, R.drawable.ic_live_tv, R.string.nav_tv) { actions.openLiveTv() })
         bar.addView(item(c, R.drawable.ic_sport, R.string.nav_sport) { soon() })
         bar.addView(item(c, R.drawable.ic_calendar, R.string.nav_calendar) { soon() })
-        bar.addView(item(c, R.drawable.ic_search, R.string.nav_search) { actions.openSearch() })
         bar.addView(item(c, R.drawable.ic_apps, R.string.nav_apps) { actions.openAllApps() })
-        bar.addView(View(c), LinearLayout.LayoutParams(0, 0, 1f))
-        bar.addView(item(c, R.drawable.ic_settings, R.string.settings) { actions.openSettings() })
+        bar.addView(item(c, R.drawable.ic_settings, R.string.settings) { actions.openSettings() }.also {
+            (it.layoutParams as LinearLayout.LayoutParams).topMargin = dp(14)
+        })
+        panel.descendantFocusability = ViewGroup.FOCUS_BLOCK_DESCENDANTS
         return panel
     }
 
-    /** Voce della barra come in tvOS: icona e testo; col focus diventa un riquadro chiaro con testo scuro. */
+    /** Allarga (nomi visibili, voci raggiungibili) o stringe la colonna. */
+    fun setExpanded(on: Boolean) {
+        if (expanded == on) return
+        expanded = on
+        sidebar.descendantFocusability = if (on) ViewGroup.FOCUS_AFTER_DESCENDANTS else ViewGroup.FOCUS_BLOCK_DESCENDANTS
+        labels.forEach { it.visibility = if (on) View.VISIBLE else View.GONE }
+        appName.visibility = if (on) View.VISIBLE else View.GONE
+        val lp = sidebar.layoutParams ?: return
+        val from = lp.width
+        val to = dp(if (on) RAIL_OPEN_W else RAIL_W)
+        android.animation.ValueAnimator.ofInt(from, to).apply {
+            duration = 200
+            interpolator = android.view.animation.DecelerateInterpolator()
+            addUpdateListener { a -> lp.width = a.animatedValue as Int; sidebar.layoutParams = lp }
+            start()
+        }
+    }
+
+    /** Voce della colonna: icona (e testo quando è aperta); col focus diventa un riquadro chiaro con testo scuro. */
     private fun item(c: Context, icon: Int, text: Int, selected: Boolean = false, onClick: () -> Unit): View {
         val dim = 0xB3F2F4F8.toInt()
         val name = c.label(c.getString(text), 17f, bold = selected, color = if (selected) Palette.TEXT else dim).apply {
             setSingleLine()
             setShadowLayer(0f, 0f, 0f, 0)
+            visibility = View.GONE
         }
+        labels += name
         val glyph = ImageView(c).apply { setImageResource(icon) }
         val v = LinearLayout(c).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            setPadding(dp(14), 0, dp(14), 0)
+            setPadding(dp(10), 0, dp(10), 0)
             addView(glyph, LinearLayout.LayoutParams(dp(24), dp(24)))
             addView(name, LinearLayout.LayoutParams(WRAP, WRAP).apply { leftMargin = dp(14) })
         }
+        v.contentDescription = c.getString(text)
         fun bg(focused: Boolean) = GradientDrawable().apply {
-            cornerRadius = dp(14f).toFloat()
-            setColor(if (focused) 0xFFECECEC.toInt() else if (selected) 0x1FFFFFFF else 0x00000000)
+            cornerRadius = dp(22f).toFloat()
+            setColor(if (focused) Tv.FOCUS_FILL else if (selected) 0x2EFFFFFF else 0x00000000)
         }
         v.background = bg(false)
         v.focusScale(1.04f)
@@ -133,11 +165,11 @@ class HomeChrome(c: Context, private val actions: HomeActions, private val onHom
         v.setOnFocusChangeListener { x, has ->
             prev?.onFocusChange(x, has)
             x.background = bg(has)
-            name.setTextColor(if (has) 0xFF101218.toInt() else if (selected) Palette.TEXT else dim)
-            glyph.imageTintList = ColorStateList.valueOf(if (has) 0xFF101218.toInt() else Palette.TEXT)
+            name.setTextColor(if (has) Tv.DARK else if (selected) Palette.TEXT else dim)
+            glyph.imageTintList = ColorStateList.valueOf(if (has) Tv.DARK else Palette.TEXT)
         }
         v.setOnClickListener { onClick() }
-        v.layoutParams = LinearLayout.LayoutParams(MATCH, dp(40)).apply { bottomMargin = dp(3) }
+        v.layoutParams = LinearLayout.LayoutParams(MATCH, dp(44)).apply { bottomMargin = dp(4) }
         items += v
         return v
     }
@@ -151,6 +183,7 @@ class HomeChrome(c: Context, private val actions: HomeActions, private val onHom
             addView(greeting)
             val date = DateFormat.getBestDateTimePattern(Locale.getDefault(), "EEEEdMMMM")
             addView(TextClock(c).apply {
+            typeface = it.ron1n.tvos.ui.Fonts.regular
                 format24Hour = date
                 format12Hour = date
                 setTextColor(Palette.TEXT_DIM)
@@ -167,16 +200,17 @@ class HomeChrome(c: Context, private val actions: HomeActions, private val onHom
             gravity = Gravity.END
         }
         right.addView(TextClock(c).apply {
+            typeface = it.ron1n.tvos.ui.Fonts.regular
             format24Hour = "HH:mm"
             format12Hour = "HH:mm"
             setTextColor(Palette.TEXT)
             textSize = 24f
             setShadowLayer(dp(4f).toFloat(), 0f, 0f, 0x99000000.toInt())
         }, LinearLayout.LayoutParams(WRAP, WRAP).apply { bottomMargin = dp(12) })
-        right.addView(weather, LinearLayout.LayoutParams(MATCH, dp(100)).apply { bottomMargin = dp(10) })
-        right.addView(football, LinearLayout.LayoutParams(MATCH, dp(78)).apply { bottomMargin = dp(10) })
-        right.addView(memory, LinearLayout.LayoutParams(MATCH, dp(66)))
-        box.addView(right, FrameLayout.LayoutParams(dp(310), WRAP, Gravity.TOP or Gravity.END))
+        right.addView(weather, LinearLayout.LayoutParams(MATCH, dp(96)).apply { bottomMargin = dp(8) })
+        right.addView(football, LinearLayout.LayoutParams(MATCH, dp(64)).apply { bottomMargin = dp(8) })
+        right.addView(memory, LinearLayout.LayoutParams(MATCH, dp(56)))
+        box.addView(right, FrameLayout.LayoutParams(dp(290), WRAP, Gravity.TOP or Gravity.END))
         box.layoutParams = FrameLayout.LayoutParams(MATCH, WRAP, Gravity.TOP)
         return box
     }
@@ -184,5 +218,11 @@ class HomeChrome(c: Context, private val actions: HomeActions, private val onHom
     /** Il saluto e i widget si possono raggiungere col focus solo quando si vedono. */
     fun setHeaderFocusable(on: Boolean) {
         header.descendantFocusability = if (on) ViewGroup.FOCUS_AFTER_DESCENDANTS else ViewGroup.FOCUS_BLOCK_DESCENDANTS
+    }
+
+    // In fondo: le liste usate da buildSidebar devono essere già create.
+    init {
+        sidebar = buildSidebar(c)
+        header = buildHeader(c)
     }
 }

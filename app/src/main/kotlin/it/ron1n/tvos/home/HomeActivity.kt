@@ -14,6 +14,10 @@ import android.view.KeyEvent
 import android.view.View
 import android.widget.FrameLayout
 import android.widget.ImageView
+import android.widget.LinearLayout
+import coil3.load
+import coil3.request.allowHardware
+import coil3.request.crossfade
 import android.widget.TextClock
 import android.widget.TextView
 import android.widget.Toast
@@ -51,6 +55,10 @@ import it.ron1n.tvos.ui.Surfaces
 import it.ron1n.tvos.ui.WRAP
 import it.ron1n.tvos.ui.dp
 import it.ron1n.tvos.ui.label
+import it.ron1n.tvos.ui.MetaRow
+import it.ron1n.tvos.ui.Fonts
+import it.ron1n.tvos.ui.prettyDate
+import it.ron1n.tvos.ui.prettyRuntime
 import it.ron1n.tvos.update.AppUpdater
 import it.ron1n.tvos.update.Release
 import it.ron1n.tvos.wallpaper.WallpaperRepository
@@ -87,6 +95,7 @@ class HomeActivity : Activity(), HomeActions {
     private val iptv: it.ron1n.tvos.iptv.IptvRepository by inject()
     private val upcoming: it.ron1n.tvos.content.UpcomingRepository by inject()
     private val positions: PlaybackPositions by inject()
+    private val cinemeta: it.ron1n.tvos.core.content.Cinemeta by inject()
     private val nextCache = HashMap<String, WatchEntry?>()
 
     private val state = HomeState()
@@ -97,6 +106,27 @@ class HomeActivity : Activity(), HomeActions {
     private lateinit var hint: TextView
     private lateinit var chrome: HomeChrome
     private lateinit var scrim: View
+    private lateinit var heroImage: ImageView
+    private lateinit var heroShade: View
+    private lateinit var heroText: LinearLayout
+    private lateinit var heroLogo: ImageView
+    private lateinit var heroName: TextView
+    private lateinit var heroMeta: MetaRow
+    private lateinit var heroOverview: TextView
+    private var heroOn = false
+    private var heroJob: Job? = null
+    private var heroKey: String? = null
+    private val tmdbIds = HashMap<String, Int>()
+    private val rowAlpha = java.util.WeakHashMap<View, Float>()
+    /** Lo sfondo della home sfocato: torna sotto il vetro quando lo sfondo dinamico si spegne. */
+    private var wallpaperBlur: Bitmap? = null
+    private var heroBlur: Bitmap? = null
+    private var bannerBlur: Bitmap? = null
+    private var bannerJob: Job? = null
+    /** Solo la home in primo piano decide la base del vetro: in sottofondo il carosello continua a girare. */
+    private var foreground = false
+    /** Dove sta la riga col focus quando lo sfondo dinamico è acceso (frazione dell'altezza). */
+    private var heroRowTop = 0
     private var safeY = 0
     private var headerShown = true
     /** Dove tornare col focus quando la barra si chiude. */
@@ -143,25 +173,57 @@ class HomeActivity : Activity(), HomeActions {
         val dm = resources.displayMetrics
         val safeX = (dm.widthPixels * 90 / 1920f).toInt()
         safeY = (dm.heightPixels * 60 / 1080f).toInt()
-        state.inset = safeX
+        val railLeft = safeX / 2
+        // Le righe partono a destra della colonna di icone.
+        state.inset = railLeft + dp(HomeChrome.RAIL_W) + dp(28)
+        heroRowTop = (dm.heightPixels * 0.50f).toInt()
+
+        // Sfondo dinamico (ADR 0032): l'immagine del titolo col focus, scurita a sinistra e in basso come Nuvio.
+        heroImage = ImageView(this).apply { scaleType = ImageView.ScaleType.CENTER_CROP; alpha = 0f }
+        root.addView(heroImage, FrameLayout.LayoutParams(MATCH, MATCH))
+        heroShade = View(this).apply {
+            alpha = 0f
+            background = android.graphics.drawable.LayerDrawable(arrayOf(
+                GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT, intArrayOf(0xF2000000.toInt(), 0xB3000000.toInt(), 0x33000000, 0x00000000)),
+                GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM, intArrayOf(0x00000000, 0x00000000, 0xCC000000.toInt(), 0xF7000000.toInt())),
+            ))
+        }
+        root.addView(heroShade, FrameLayout.LayoutParams(MATCH, MATCH))
+        heroLogo = ImageView(this).apply { scaleType = ImageView.ScaleType.FIT_START; adjustViewBounds = true; visibility = View.GONE }
+        heroName = label(sizeSp = 40f, bold = true).apply { maxLines = 2; ellipsize = android.text.TextUtils.TruncateAt.END }
+        heroMeta = MetaRow(this)
+        heroOverview = label(sizeSp = 16f).apply { maxLines = 3; ellipsize = android.text.TextUtils.TruncateAt.END; setLineSpacing(0f, 1.15f) }
+        heroText = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            alpha = 0f
+            addView(heroLogo, LinearLayout.LayoutParams(dp(400), dp(120)))
+            addView(heroName, LinearLayout.LayoutParams(dp(640), WRAP))
+            addView(heroMeta, LinearLayout.LayoutParams(dp(640), WRAP).apply { topMargin = dp(14) })
+            addView(heroOverview, LinearLayout.LayoutParams(dp(600), WRAP).apply { topMargin = dp(10) })
+        }
+        root.addView(heroText, FrameLayout.LayoutParams(WRAP, WRAP, Gravity.BOTTOM or Gravity.START).apply {
+            leftMargin = state.inset
+            bottomMargin = dm.heightPixels - heroRowTop + dp(18)
+        })
 
         adapter = HomeRowsAdapter(state, this)
         list = RecyclerView(this).apply {
             // Come in tvOS la riga col focus sale in cima; il banner resta attaccato al bordo alto.
-            layoutManager = AlignedLayoutManager(this@HomeActivity) { pos -> if (pos == 0) 0 else safeY }
+            // Con lo sfondo dinamico la riga col focus sta a metà schermo, sotto logo e trama.
+            layoutManager = AlignedLayoutManager(this@HomeActivity) { pos -> if (pos == 0) 0 else if (state.layout.chrome) heroRowTop else safeY }
             adapter = this@HomeActivity.adapter
             clipChildren = false
             clipToPadding = false
             itemAnimator = null
             isVerticalScrollBarEnabled = false
             addOnScrollListener(object : RecyclerView.OnScrollListener() {
-                override fun onScrolled(rv: RecyclerView, dx: Int, dy: Int) = updateHeader()
+                override fun onScrolled(rv: RecyclerView, dx: Int, dy: Int) { updateHeader(); fadeRowsAbove() }
             })
         }
         root.addView(list, FrameLayout.LayoutParams(MATCH, MATCH))
 
         chrome = HomeChrome(this, this) { closeSidebar(); scrollToTop() }
-        chrome.header.setPadding(safeX, safeY, safeX, 0)
+        chrome.header.setPadding(state.inset, safeY, safeX, 0)
         root.addView(chrome.header)
 
         // Velo che scurisce le righe quando la barra è aperta.
@@ -170,11 +232,13 @@ class HomeActivity : Activity(), HomeActions {
             visibility = View.GONE
         }
         root.addView(scrim, FrameLayout.LayoutParams(MATCH, MATCH))
-        root.addView(chrome.sidebar, FrameLayout.LayoutParams(dp(250), MATCH).apply {
-            setMargins(safeX / 2, safeY / 2, 0, safeY / 2)
+        root.addView(chrome.sidebar, FrameLayout.LayoutParams(dp(HomeChrome.RAIL_W), WRAP, Gravity.START or Gravity.CENTER_VERTICAL).apply {
+            leftMargin = railLeft
         })
+        list.viewTreeObserver.addOnGlobalFocusChangeListener { _, _ -> fadeRowsAbove() }
 
         smallClock = TextClock(this).apply {
+            typeface = it.ron1n.tvos.ui.Fonts.regular
             format24Hour = "HH:mm"
             format12Hour = "HH:mm"
             setTextColor(Palette.TEXT)
@@ -238,9 +302,17 @@ class HomeActivity : Activity(), HomeActions {
             state.dock = appsRepo.dock(appsRepo.apps.value, s.dock)
             adapter.refresh(RowType.APPS)
         }
+        // Carattere cambiato nelle impostazioni: la home si ridisegna da capo.
+        if (old != null && old.font != s.font) { Fonts.use(this, s.font); recreate(); return }
+        if (old?.focusStyle != s.focusStyle) {
+            state.focusStyle = s.focusStyle
+            if (old != null) adapter.notifyItemRangeChanged(0, adapter.itemCount)
+        }
         if (old?.layout != s.layout || old.rows != s.rows) {
             state.layout = HomeLayouts.byId(s.layout)
             val chromeOn = state.layout.chrome
+            chrome.sidebar.visibility = if (chromeOn) View.VISIBLE else View.GONE
+            if (!chromeOn) onHero(null)
             smallClock.visibility = if (state.layout.smallClock && !chromeOn) View.VISIBLE else View.GONE
             if (!chromeOn) closeSidebar(restoreFocus = false)
             chrome.header.visibility = if (chromeOn) View.VISIBLE else View.GONE
@@ -269,8 +341,10 @@ class HomeActivity : Activity(), HomeActions {
         state.recs = List(RecommendationsRepository.SLOTS) { recs.titles(it) }
         state.recTitles = List(RecommendationsRepository.SLOTS) { recs.title(it) }
         state.banner = content.banner().map { t ->
-            BannerPick(t.name, listOf(t.year, if (t.rating > 0) "★ %.1f".format(t.rating) else "").filter { it.isNotEmpty() }.joinToString(" · ") +
-                (if (t.overview.isNotEmpty()) " — " + t.overview.take(90).trimEnd() + "…" else ""), t.backdrop, t)
+            val d = content.cachedDetail(t.type, t.id)
+            BannerPick(t.name, t.overview, t.backdrop, t, logo = d?.logo.orEmpty(),
+                meta = if (d != null) detailParts(t.type, d) else listOf(getString(if (t.type == MediaType.MOVIE) R.string.kind_movie else R.string.kind_series), t.year),
+                imdb = d?.let { cinemeta.cached(it.imdbId) }.orEmpty(), tmdb = t.rating, certification = d?.certification.orEmpty())
         }
         if (::adapter.isInitialized) { adapter.refresh(RowType.BANNER) }
     }
@@ -296,6 +370,134 @@ class HomeActivity : Activity(), HomeActions {
         loadContent(); showRows()
     }
 
+    /** I loghi dei titoli del carosello: un dettaglio per titolo, poi il carosello si ridisegna. */
+    private suspend fun prefetchBannerLogos() {
+        val missing = content.banner().filter { t -> content.cachedDetail(t.type, t.id).let { it == null || cinemeta.cached(it.imdbId) == null } }
+        if (missing.isEmpty()) return
+        missing.forEach { t -> runCatching { content.detail(t.type, t.id) }.getOrNull()?.let { d -> cinemeta.imdbRating(t.type, d.imdbId) } }
+        loadContent()
+    }
+
+    // ------------------------------------------------------------------ sfondo dinamico (hero)
+
+    override fun onBannerImage(bitmap: Bitmap) {
+        if (!state.layout.chrome) return
+        bannerJob?.cancel()
+        bannerJob = scope.launch {
+            val blurred = withContext(Dispatchers.Default) { Blur.glass(bitmap, saturation = 1.1f, gain = 0.75f, lift = 6f) }
+            bannerBlur = blurred
+            if (!heroOn && foreground) Surfaces.setBackdrop(blurred)
+        }
+    }
+
+    override fun onHero(info: HeroInfo?) {
+        if (!state.layout.chrome) return
+        if (info == null) {
+            if (!heroOn) return
+            heroOn = false
+            heroKey = null
+            heroJob?.cancel()
+            listOf(heroImage, heroShade, heroText).forEach { it.animate().alpha(0f).setDuration(220).start() }
+            (bannerBlur ?: wallpaperBlur)?.let { Surfaces.setBackdrop(it) }
+            return
+        }
+        val key = info.title?.let { "${it.type}:${it.id}:${it.imdbId}:${it.name}" } ?: info.name
+        if (heroOn && key == heroKey) return
+        heroKey = key
+        if (!heroOn) {
+            heroOn = true
+            listOf(heroShade, heroText).forEach { it.animate().alpha(1f).setDuration(220).start() }
+        }
+        showHero(info)
+        // Il dettaglio porta logo, generi e durata: si chiede solo se il focus resta qui un attimo.
+        heroJob?.cancel()
+        val t = info.title ?: return
+        heroJob = scope.launch {
+            val cached = if (t.id > 0) content.cachedDetail(t.type, t.id) else null
+            val d = cached ?: run {
+                delay(350)
+                // I titoli dei consigli degli addon hanno solo l'id IMDb: prima si abbinano a TMDB.
+                val id = t.id.takeIf { it > 0 } ?: tmdbIds.getOrPut(t.imdbId) {
+                    if (t.imdbId.isEmpty()) 0 else runCatching { content.tmdb.findByImdb(t.imdbId, t.type)?.id }.getOrNull() ?: 0
+                }
+                if (id <= 0) null else runCatching { content.detail(t.type, id) }.getOrNull()
+            } ?: return@launch
+            if (heroKey != key) return@launch
+            val full = info.copy(
+                logo = d.logo,
+                parts = detailParts(t.type, d),
+                tmdb = d.title.rating, certification = d.certification,
+                imdb = cinemeta.cached(d.imdbId).orEmpty(),
+                overview = info.overview.ifEmpty { d.title.overview },
+                backdrop = info.backdrop.ifEmpty { d.title.backdrop },
+            )
+            showHero(full)
+            // Il voto IMDb arriva da Cinemeta, a parte.
+            if (full.imdb.isEmpty() && d.imdbId.isNotEmpty()) {
+                val r = cinemeta.imdbRating(t.type, d.imdbId)
+                if (heroKey == key && r.isNotEmpty()) showHero(full.copy(imdb = r))
+            }
+        }
+    }
+
+    /** Le parti della riga dei dati come Nuvio: tipo, generi, durata, data di uscita. */
+    private fun detailParts(type: MediaType, d: it.ron1n.tvos.core.content.TitleDetail) = listOf(
+        getString(if (type == MediaType.MOVIE) R.string.kind_movie else R.string.kind_series),
+        d.genres.take(2).joinToString(", "),
+        prettyRuntime(d.runtimeMin),
+        prettyDate(d.releaseDate).ifEmpty { d.title.year },
+    )
+
+    private fun showHero(info: HeroInfo) {
+        heroName.text = info.name
+        heroMeta.set(info.parts.ifEmpty { listOf(info.meta) }, info.imdb, info.tmdb, info.certification)
+        heroOverview.text = info.overview
+        heroOverview.visibility = if (info.overview.isEmpty()) View.GONE else View.VISIBLE
+        if (info.logo.isNotEmpty()) {
+            heroLogo.visibility = View.VISIBLE
+            heroName.visibility = View.GONE
+            heroLogo.load(info.logo) { crossfade(true) }
+        } else {
+            heroLogo.visibility = View.GONE
+            heroName.visibility = View.VISIBLE
+        }
+        if (info.backdrop.isEmpty()) {
+            heroImage.animate().alpha(0f).setDuration(220).start()
+            wallpaperBlur?.let { Surfaces.setBackdrop(it) }
+            return
+        }
+        heroImage.load(info.backdrop) {
+            crossfade(300)
+            allowHardware(false)
+            listener(onSuccess = { _, r ->
+                heroImage.animate().alpha(1f).setDuration(220).start()
+                // Il vetro della colonna e dei widget prende i colori dello sfondo nuovo.
+                val bmp = (r.image as? coil3.BitmapImage)?.bitmap ?: return@listener
+                scope.launch {
+                    val blurred = withContext(Dispatchers.Default) { Blur.glass(bmp, saturation = 0.9f, gain = 0.6f, lift = 4f) }
+                    heroBlur = blurred
+                    if (heroOn && foreground) Surfaces.setBackdrop(blurred)
+                }
+            })
+        }
+    }
+
+    /** Con lo sfondo dinamico le righe sopra quella col focus spariscono: logo e trama restano leggibili. */
+    private fun fadeRowsAbove() {
+        val focused = currentFocus?.let { list.findContainingViewHolder(it)?.bindingAdapterPosition } ?: return
+        val hide = state.layout.chrome && focused > 0
+        for (i in 0 until list.childCount) {
+            val child = list.getChildAt(i)
+            val pos = list.getChildAdapterPosition(child)
+            val target = if (hide && pos in 0 until focused) 0f else 1f
+            // Anche se una riga è stata ridisegnata (opacità rimessa a 1) si riallinea all'obiettivo.
+            if (rowAlpha[child] != target || (child.alpha != target && child.animation == null && !child.hasTransientState())) {
+                rowAlpha[child] = target
+                child.animate().alpha(target).setDuration(180).start()
+            }
+        }
+    }
+
     override fun openContinue(e: WatchEntry) {
         if (e.url.isNotEmpty()) startActivity(Intent(this, PlayerActivity::class.java)
             .putExtra(PlayerActivity.EXTRA_URL, e.url).putExtra(PlayerActivity.EXTRA_TITLE, e.title)
@@ -316,14 +518,20 @@ class HomeActivity : Activity(), HomeActions {
         val changed = adapter.submit(HomeLayouts.visibleRows(state.layout, settings.current.rows[state.layout.id]))
         // Se l'elenco delle righe è lo stesso, i dati dentro le righe si aggiornano comunque.
         if (!changed) adapter.refreshData()
+        rowAlpha.clear()
+        list.post { fadeRowsAbove() }
     }
 
     override fun onResume() {
         super.onResume()
+        foreground = true
+        // Le altre schermate cambiano la base del vetro: qui torna quella della home.
+        (if (heroOn) heroBlur else bannerBlur ?: wallpaperBlur)?.let { Surfaces.setBackdrop(it) }
         chrome.bind(state)
         // Tornando dal player la riga «Continua a guardare» e i preferiti vanno riletti.
         loadContent(); showRows()
         scope.launch { resolveNexts() }
+        scope.launch { prefetchBannerLogos() }
         scope.launch {
             state.inputs = withContext(Dispatchers.IO) { inputs.list() }
             showRows()
@@ -338,6 +546,7 @@ class HomeActivity : Activity(), HomeActions {
     }
 
     override fun onPause() {
+        foreground = false
         closeSidebar()
         refresher?.cancel()
         super.onPause()
@@ -374,7 +583,8 @@ class HomeActivity : Activity(), HomeActions {
                 defaultWallpaper().apply { setBounds(0, 0, 192, 108) }.draw(android.graphics.Canvas(it))
             }
             val blurred = withContext(Dispatchers.Default) { Blur.glass(source) }
-            Surfaces.setBackdrop(blurred)
+            wallpaperBlur = blurred
+            if (!heroOn && bannerBlur == null) Surfaces.setBackdrop(blurred)
         }
     }
 
@@ -487,16 +697,12 @@ class HomeActivity : Activity(), HomeActions {
 
     // ------------------------------------------------------------------ barra a scomparsa e intestazione
 
-    private val sidebarOpen get() = chrome.sidebar.visibility == View.VISIBLE
+    private val sidebarOpen get() = chrome.expanded
 
     private fun openSidebar() {
         if (sidebarOpen || !state.layout.chrome) return
         beforeSidebar = currentFocus
-        val bar = chrome.sidebar
-        bar.visibility = View.VISIBLE
-        bar.translationX = -dp(270).toFloat()
-        bar.alpha = 0f
-        bar.animate().translationX(0f).alpha(1f).setDuration(220).start()
+        chrome.setExpanded(true)
         scrim.visibility = View.VISIBLE
         scrim.alpha = 0f
         scrim.animate().alpha(1f).setDuration(220).start()
@@ -505,12 +711,10 @@ class HomeActivity : Activity(), HomeActions {
 
     private fun closeSidebar(restoreFocus: Boolean = true) {
         if (!sidebarOpen) return
-        val bar = chrome.sidebar
         // Prima il focus torna dov'era, poi la barra esce: così non resta mai senza focus.
         if (restoreFocus) (beforeSidebar?.takeIf { it.isAttachedToWindow && it.isShown } ?: list).requestFocus()
         beforeSidebar = null
-        bar.animate().translationX(-dp(270).toFloat()).alpha(0f).setDuration(180)
-            .withEndAction { bar.visibility = View.GONE }.start()
+        chrome.setExpanded(false)
         scrim.animate().alpha(0f).setDuration(180).withEndAction { scrim.visibility = View.GONE }.start()
     }
 

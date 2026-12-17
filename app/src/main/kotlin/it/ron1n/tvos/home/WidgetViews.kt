@@ -28,7 +28,7 @@ import java.util.Date
 import java.util.Locale
 
 /** Widget Meteo (ADR 0015). Compatto = per la colonna a destra; altrimenti con tre giorni di previsione. */
-class WeatherWidget(c: Context, private val compact: Boolean, onClick: () -> Unit, onLongClick: () -> Unit) : GlassFrame(c) {
+class WeatherWidget(c: Context, private val compact: Boolean, onClick: () -> Unit, onLongClick: () -> Unit) : GlassFrame(c, 26f, lensDp = 12f) {
     private val icon = ImageView(c)
     private val temp = c.label(sizeSp = if (compact) 36f else 44f)
     private val text = c.label(sizeSp = 14f)
@@ -92,7 +92,7 @@ class WeatherWidget(c: Context, private val compact: Boolean, onClick: () -> Uni
 }
 
 /** Widget Calcio (ADR 0015): partite in corso, poi quelle delle squadre preferite, poi le prossime. */
-class FootballWidget(c: Context, private val rowsShown: Int, onClick: () -> Unit, onLongClick: () -> Unit) : GlassFrame(c) {
+class FootballWidget(c: Context, private val rowsShown: Int, onClick: () -> Unit, onLongClick: () -> Unit) : GlassFrame(c, 26f, lensDp = 12f) {
     private val matches = LinearLayout(c).apply { orientation = LinearLayout.VERTICAL }
 
     init {
@@ -149,7 +149,7 @@ class FootballWidget(c: Context, private val rowsShown: Int, onClick: () -> Unit
 }
 
 /** Widget Memoria: quanta RAM è in uso. Serve a tenere d'occhio il budget di una TV da 2 GB (ADR 0001). */
-class MemoryWidget(c: Context) : GlassFrame(c) {
+class MemoryWidget(c: Context) : GlassFrame(c, 26f, lensDp = 12f) {
     private val ring = Ring(c)
     private val detail = c.label(sizeSp = 12f, color = Palette.TEXT_DIM)
 

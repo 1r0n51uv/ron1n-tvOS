@@ -23,7 +23,8 @@ import it.ron1n.tvos.core.content.Title
 import it.ron1n.tvos.iptv.IptvRepository
 import it.ron1n.tvos.iptv.LiveSession
 import it.ron1n.tvos.player.PlayerActivity
-import it.ron1n.tvos.ui.GlassFrame
+import it.ron1n.tvos.ui.posterFocus
+import it.ron1n.tvos.ui.rounded
 import it.ron1n.tvos.ui.MATCH
 import it.ron1n.tvos.ui.Palette
 import it.ron1n.tvos.ui.WRAP
@@ -40,7 +41,8 @@ import org.koin.android.ext.android.inject
 /** Sfondo e margini comuni alle pagine di elenco (area sicura di tvOS). */
 private fun Activity.browseRoot(): Pair<FrameLayout, LinearLayout> {
     val dm = resources.displayMetrics
-    val root = FrameLayout(this).apply { background = GradientDrawable(GradientDrawable.Orientation.TL_BR, intArrayOf(0xFF0E1222.toInt(), 0xFF151020.toInt())) }
+    // Nero come Nuvio e Apple TV (ADR 0032): i contenuti danno il colore.
+    val root = FrameLayout(this).apply { setBackgroundColor(0xFF000000.toInt()) }
     val body = LinearLayout(this).apply {
         orientation = LinearLayout.VERTICAL
         clipChildren = false
@@ -66,14 +68,11 @@ private class PosterGrid(private val c: Context, private val onOpen: (Title) -> 
         view.adapter = object : RecyclerView.Adapter<RecyclerView.ViewHolder>() {
             override fun getItemCount() = items.size
             override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): RecyclerView.ViewHolder {
-                val frame = GlassFrame(c, 14f)
+                // Locandina senza cornice (ADR 0032): col focus si ingrandisce con il filo bianco.
+                val frame = FrameLayout(c).apply { setBackgroundColor(0x1FFFFFFF); rounded(12f) }
                 val image = ImageView(c).apply { scaleType = ImageView.ScaleType.CENTER_CROP }
-                frame.clipToOutline = true
-                frame.outlineProvider = object : android.view.ViewOutlineProvider() {
-                    override fun getOutline(v: View, o: android.graphics.Outline) = o.setRoundRect(0, 0, v.width, v.height, v.dp(14f).toFloat())
-                }
                 frame.addView(image, FrameLayout.LayoutParams(MATCH, MATCH))
-                frame.focusScale()
+                frame.posterFocus({ it.ron1n.tvos.settings.FocusStyle.APPLE }, 0, 0)
                 frame.layoutParams = RecyclerView.LayoutParams(c.dp(CARD_W), c.dp(CARD_H)).apply { setMargins(c.dp(8), c.dp(8), c.dp(8), c.dp(8)) }
                 frame.tag = image
                 return object : RecyclerView.ViewHolder(frame) {}
@@ -168,7 +167,8 @@ class SearchActivity : Activity() {
             setTextColor(Palette.TEXT)
             setHintTextColor(Palette.TEXT_DIM)
             imeOptions = EditorInfo.IME_ACTION_SEARCH
-            background = GradientDrawable().apply { cornerRadius = dp(14f).toFloat(); setColor(0x33FFFFFF) }
+            background = GradientDrawable().apply { cornerRadius = dp(28f).toFloat(); setColor(0x26FFFFFF) }
+            typeface = it.ron1n.tvos.ui.Fonts.regular
             setPadding(dp(20), dp(12), dp(20), dp(12))
             addTextChangedListener(object : android.text.TextWatcher {
                 override fun afterTextChanged(s: android.text.Editable?) = search(s?.toString().orEmpty())
@@ -197,7 +197,7 @@ class SearchActivity : Activity() {
         val vis = if (found.isEmpty()) View.GONE else View.VISIBLE
         channelsLabel.visibility = vis; channelsScroll.visibility = vis
         found.forEachIndexed { i, ch ->
-            val card = GlassFrame(this, 14f)
+            val card = FrameLayout(this).apply { background = GradientDrawable().apply { cornerRadius = dp(12f).toFloat(); setColor(0x24FFFFFF) }; rounded(12f) }
             card.addView(LinearLayout(this).apply {
                 orientation = LinearLayout.HORIZONTAL
                 gravity = android.view.Gravity.CENTER_VERTICAL
@@ -206,7 +206,7 @@ class SearchActivity : Activity() {
                 addView(label(ch.name, 14f, bold = true).apply { maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.END }, LinearLayout.LayoutParams(0, WRAP, 1f).apply { leftMargin = dp(10) })
             })
             card.contentDescription = ch.name
-            card.focusScale()
+            card.posterFocus({ it.ron1n.tvos.settings.FocusStyle.APPLE }, 0, 0)
             card.setOnClickListener {
                 LiveSession.channels = found
                 LiveSession.index = i

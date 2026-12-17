@@ -23,12 +23,21 @@ import it.ron1n.tvos.core.content.Episode
 import it.ron1n.tvos.core.content.MediaType
 import it.ron1n.tvos.core.content.TitleDetail
 import it.ron1n.tvos.core.log.RotatingLog
-import it.ron1n.tvos.ui.GlassFrame
+import it.ron1n.tvos.ui.GlassButton
+import it.ron1n.tvos.ui.glassPill
+import it.ron1n.tvos.ui.glassRound
+import it.ron1n.tvos.ui.loadBackdrop
+import it.ron1n.tvos.ui.MetaRow
+import it.ron1n.tvos.ui.chip
+import it.ron1n.tvos.ui.countryNames
+import it.ron1n.tvos.ui.prettyDate
+import it.ron1n.tvos.ui.prettyRuntime
+import it.ron1n.tvos.ui.rounded
+import it.ron1n.tvos.ui.setRoundIcon
 import it.ron1n.tvos.ui.MATCH
 import it.ron1n.tvos.ui.Palette
 import it.ron1n.tvos.ui.WRAP
 import it.ron1n.tvos.ui.dp
-import it.ron1n.tvos.ui.focusScale
 import it.ron1n.tvos.ui.label
 import kotlinx.coroutines.MainScope
 import kotlinx.coroutines.cancel
@@ -44,6 +53,8 @@ class DetailActivity : Activity() {
     private val content: ContentRepository by inject()
     private val log: RotatingLog by inject()
     private val favorites: FavoritesRepository by inject()
+    private val positions: it.ron1n.tvos.player.PlaybackPositions by inject()
+    private val cinemeta: it.ron1n.tvos.core.content.Cinemeta by inject()
     private val scope = MainScope()
     private lateinit var body: LinearLayout
     private lateinit var backdrop: ImageView
@@ -63,22 +74,23 @@ class DetailActivity : Activity() {
         id = intent.getIntExtra(EXTRA_ID, 0)
         val imdb = intent.getStringExtra(EXTRA_IMDB).orEmpty()
         val dm = resources.displayMetrics
-        val root = FrameLayout(this).apply { setBackgroundColor(0xFF0A0C14.toInt()) }
+        // Come Nuvio (ADR 0032): sfondo a tutto schermo, scurito a sinistra e in basso; testo e comandi a sinistra.
+        val root = FrameLayout(this).apply { setBackgroundColor(0xFF000000.toInt()) }
         backdrop = ImageView(this).apply { scaleType = ImageView.ScaleType.CENTER_CROP }
         root.addView(backdrop, FrameLayout.LayoutParams(MATCH, MATCH))
         root.addView(View(this).apply {
-            background = GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT, intArrayOf(0xF2080A12.toInt(), 0xCC080A12.toInt(), 0x66080A12))
+            background = GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT, intArrayOf(0xF5000000.toInt(), 0xCC000000.toInt(), 0x40000000, 0x00000000))
         }, FrameLayout.LayoutParams(MATCH, MATCH))
         root.addView(View(this).apply {
-            background = GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM, intArrayOf(0x00000000, 0xE6080A12.toInt()))
+            background = GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM, intArrayOf(0x00000000, 0x00000000, 0xB3000000.toInt(), 0xF2000000.toInt()))
         }, FrameLayout.LayoutParams(MATCH, MATCH))
         body = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             clipChildren = false
             clipToPadding = false
-            // Area sicura di tvOS: 90 px ai lati, 60 sopra.
-            setPadding((dm.widthPixels * 90 / 1920f).toInt(), (dm.heightPixels * 60 / 1080f).toInt(),
-                (dm.widthPixels * 90 / 1920f).toInt(), dp(60))
+            // Il titolo parte a un terzo dello schermo, come in Nuvio; sotto c'è spazio per scorrere.
+            setPadding((dm.widthPixels * 90 / 1920f).toInt(), (dm.heightPixels * 0.30f).toInt(),
+                (dm.widthPixels * 90 / 1920f).toInt(), dp(80))
         }
         status = label(getString(R.string.detail_loading), 18f, color = Palette.TEXT_DIM)
         body.addView(status)
@@ -107,170 +119,274 @@ class DetailActivity : Activity() {
     }
 
     /** Apre le fonti: [videoId] è `tt123` per un film e `tt123:1:2` per un episodio. */
-    private fun openSources(label: String, videoId: String?, season: Int? = null, episode: Int? = null) {
+    private fun openSources(label: String, videoId: String?, season: Int? = null, episode: Int? = null, backdropUrl: String = "") {
         val d = detail ?: return
         startActivity(Intent(this, SourcesActivity::class.java)
             .putExtra(SourcesActivity.EXTRA_TYPE, type.name).putExtra(SourcesActivity.EXTRA_TITLE, label)
             .putExtra(SourcesActivity.EXTRA_VIDEO_ID, videoId ?: d.imdbId).putExtra(SourcesActivity.EXTRA_TMDB_ID, d.title.id)
-            .putExtra(SourcesActivity.EXTRA_SHOW, d.title.name).putExtra(SourcesActivity.EXTRA_YEAR, d.title.year).putExtra(SourcesActivity.EXTRA_BACKDROP, d.title.backdrop).putExtra(SourcesActivity.EXTRA_SEASON, season ?: -1).putExtra(SourcesActivity.EXTRA_EPISODE, episode ?: -1))
+            .putExtra(SourcesActivity.EXTRA_SHOW, d.title.name).putExtra(SourcesActivity.EXTRA_YEAR, d.title.year).putExtra(SourcesActivity.EXTRA_BACKDROP, backdropUrl.ifEmpty { d.title.backdrop })
+            .putExtra(SourcesActivity.EXTRA_LOGO, d.logo).putExtra(SourcesActivity.EXTRA_SEASON, season ?: -1).putExtra(SourcesActivity.EXTRA_EPISODE, episode ?: -1))
     }
 
     private fun show(d: TitleDetail) {
         detail = d
         body.removeAllViews()
-        backdrop.load(d.title.backdrop) { crossfade(true) }
+        // Lo sfondo del titolo fa anche da base al vetro dei pulsanti.
+        showBackdrop(d.title.backdrop.ifEmpty { d.title.poster })
 
-        val top = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; clipChildren = false }
-        val poster = GlassFrame(this, 14f).apply {
-            clipToOutline = true
-            addView(ImageView(this@DetailActivity).apply { scaleType = ImageView.ScaleType.CENTER_CROP; load(d.title.poster) { crossfade(true) } },
-                FrameLayout.LayoutParams(MATCH, MATCH))
+        // Logo del titolo (o il nome in grande se TMDB non ce l'ha).
+        if (d.logo.isNotEmpty()) {
+            body.addView(ImageView(this).apply { scaleType = ImageView.ScaleType.FIT_START; adjustViewBounds = true; contentDescription = d.title.name; load(d.logo) },
+                LinearLayout.LayoutParams(dp(440), dp(130)))
+        } else {
+            body.addView(label(d.title.name, 44f, bold = true).apply { maxLines = 2 }, LinearLayout.LayoutParams(dp(700), WRAP))
         }
-        top.addView(poster, LinearLayout.LayoutParams(dp(150), dp(225)).apply { rightMargin = dp(28) })
 
-        val info = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; clipChildren = false }
-        info.addView(label(d.title.name, 36f, bold = true).apply { maxLines = 2 })
-        val meta = listOfNotNull(
-            d.title.year.ifEmpty { null },
-            d.runtimeMin.takeIf { it > 0 }?.let { getString(R.string.detail_minutes, it) },
-            d.genres.take(3).joinToString(", ").ifEmpty { null },
-            d.title.rating.takeIf { it > 0 }?.let { "★ %.1f".format(it) },
-        ).joinToString("  ·  ")
-        info.addView(label(meta, 16f, color = Palette.TEXT_DIM), LinearLayout.LayoutParams(WRAP, WRAP).apply { topMargin = dp(8) })
-        if (d.tagline.isNotEmpty()) info.addView(label(d.tagline, 15f, color = Palette.TEXT_DIM).apply { maxLines = 2 },
-            LinearLayout.LayoutParams(WRAP, WRAP).apply { topMargin = dp(8) })
-        info.addView(label(d.title.overview.ifEmpty { getString(R.string.detail_no_overview) }, 16f).apply { maxLines = 5; ellipsize = android.text.TextUtils.TruncateAt.END },
-            LinearLayout.LayoutParams(dp(560), WRAP).apply { topMargin = dp(12) })
-        val buttons = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; clipChildren = false; clipToPadding = false; setPadding(dp(6), dp(6), dp(6), dp(6)) }
-        buttons.addView(pill(getString(R.string.detail_play)) { openSources(d.title.name, if (type == MediaType.SERIES) "${d.imdbId}:1:1" else null, if (type == MediaType.SERIES) 1 else null, if (type == MediaType.SERIES) 1 else null) },
-            LinearLayout.LayoutParams(WRAP, dp(44)))
-        lateinit var fav: TextView
-        fav = pill(getString(if (favorites.isFavorite(d.title)) R.string.detail_unfav else R.string.detail_fav)) {
+        // Riproduci a pillola e pulsanti rotondi in vetro.
+        val buttons = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; clipChildren = false; clipToPadding = false; setPadding(dp(8), dp(8), dp(8), dp(8)) }
+        // Serie: come Nuvio «Riproduci S1 E1», o l'episodio da cui riprendere / il successivo a quello finito.
+        val target = if (type == MediaType.SERIES) seriesTarget(d) else null
+        val playLabel = when {
+            target == null -> getString(R.string.detail_play)
+            target.third -> getString(R.string.detail_resume_ep, target.first, target.second)
+            else -> getString(R.string.detail_play_ep, target.first, target.second)
+        }
+        val play = glassPill(playLabel, R.drawable.ic_play, 52) {
+            if (target == null) openSources(d.title.name, null)
+            else openSources("${d.title.name} · S${target.first}E${target.second}", "${d.imdbId}:${target.first}:${target.second}", target.first, target.second)
+        }
+        buttons.addView(play)
+        lateinit var fav: GlassButton
+        fav = glassRound(if (favorites.isFavorite(d.title)) R.drawable.ic_check else R.drawable.ic_add,
+            getString(if (favorites.isFavorite(d.title)) R.string.detail_unfav else R.string.detail_fav), 52) {
             val on = favorites.toggle(d.title)
-            fav.text = getString(if (on) R.string.detail_unfav else R.string.detail_fav)
+            fav.setRoundIcon(if (on) R.drawable.ic_check else R.drawable.ic_add)
+            fav.contentDescription = getString(if (on) R.string.detail_unfav else R.string.detail_fav)
             Toast.makeText(this, if (on) R.string.detail_fav_added else R.string.detail_fav_removed, Toast.LENGTH_SHORT).show()
-        } as TextView
-        buttons.addView(fav, LinearLayout.LayoutParams(WRAP, dp(44)).apply { leftMargin = dp(14) })
-        info.addView(buttons, LinearLayout.LayoutParams(WRAP, WRAP).apply { topMargin = dp(14); leftMargin = -dp(6) })
-        top.addView(info, LinearLayout.LayoutParams(0, WRAP, 1f))
-        body.addView(top)
+        }
+        buttons.addView(fav, LinearLayout.LayoutParams(dp(52), dp(52)).apply { leftMargin = dp(16) })
+        // Visto / da vedere (solo film: per le serie lo dicono gli episodi), come l'occhio di Nuvio.
+        if (type == MediaType.MOVIE && d.imdbId.isNotEmpty()) {
+            fun watched() = positions.get(d.imdbId)?.let { it.durationMs > 0 && it.fraction >= 0.9f } == true
+            lateinit var eye: GlassButton
+            eye = glassRound(if (watched()) R.drawable.ic_check else R.drawable.ic_eye, getString(if (watched()) R.string.detail_unwatched else R.string.detail_watched), 52) {
+                if (watched()) positions.forget(d.imdbId)
+                else positions.save(it.ron1n.tvos.player.WatchEntry(key = d.imdbId, title = d.title.name, type = type.name, tmdbId = d.title.id,
+                    positionMs = 1, durationMs = 1, backdrop = d.title.backdrop))
+                eye.setRoundIcon(if (watched()) R.drawable.ic_check else R.drawable.ic_eye)
+                eye.contentDescription = getString(if (watched()) R.string.detail_unwatched else R.string.detail_watched)
+                if (watched()) Toast.makeText(this, R.string.detail_watched_done, Toast.LENGTH_SHORT).show()
+            }
+            buttons.addView(eye, LinearLayout.LayoutParams(dp(52), dp(52)).apply { leftMargin = dp(16) })
+        }
+        // Trailer su YouTube.
+        if (d.trailer.isNotEmpty()) buttons.addView(glassRound(R.drawable.ic_trailer, getString(R.string.detail_trailer), 52) {
+            runCatching { startActivity(Intent(Intent.ACTION_VIEW, android.net.Uri.parse("https://www.youtube.com/watch?v=${d.trailer}"))) }
+                .onFailure { Toast.makeText(this, R.string.app_open_failed, Toast.LENGTH_SHORT).show() }
+        }, LinearLayout.LayoutParams(dp(52), dp(52)).apply { leftMargin = dp(16) })
+        body.addView(buttons, LinearLayout.LayoutParams(WRAP, WRAP).apply { topMargin = dp(18); leftMargin = -dp(8) })
 
+        // Come Nuvio: regia, trama, poi generi e anno, poi durata, paese, divieto e voti.
+        if (d.directors.isNotEmpty()) body.addView(label(getString(if (type == MediaType.MOVIE) R.string.detail_directed else R.string.detail_created, d.directors.joinToString(", ")), 16f),
+            LinearLayout.LayoutParams(WRAP, WRAP).apply { topMargin = dp(14) })
+        body.addView(label(d.title.overview.ifEmpty { getString(R.string.detail_no_overview) }, 16f).apply {
+            maxLines = 4; ellipsize = android.text.TextUtils.TruncateAt.END; setLineSpacing(0f, 1.15f)
+        }, LinearLayout.LayoutParams(dp(620), WRAP).apply { topMargin = dp(10) })
+        body.addView(MetaRow(this).apply { set(listOf(d.genres.take(3).joinToString(", "), prettyDate(d.releaseDate).ifEmpty { d.title.year })) },
+            LinearLayout.LayoutParams(WRAP, WRAP).apply { topMargin = dp(14) })
+        val second = MetaRow(this)
+        fun fillSecond(imdb: String) = second.set(listOf(prettyRuntime(d.runtimeMin), countryNames(d.countries)), imdb, d.title.rating, d.certification, statusLabel(d.status))
+        fillSecond(cinemeta.cached(d.imdbId).orEmpty())
+        body.addView(second, LinearLayout.LayoutParams(WRAP, WRAP).apply { topMargin = dp(8) })
+        if (d.imdbId.isNotEmpty() && cinemeta.cached(d.imdbId) == null) scope.launch { fillSecond(cinemeta.imdbRating(type, d.imdbId)) }
+
+        if (type == MediaType.SERIES && d.seasons.isNotEmpty()) {
+            section(R.string.detail_episodes)
+            if (d.seasons.size > 1) body.addView(strip(d.seasons.map { s ->
+                glassPill(getString(R.string.detail_season, s.number), heightDp = 40) { loadEpisodes(s.number, changeBackdrop = true) }
+            }, gap = 12))
+            episodesBox = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; clipChildren = false; clipToPadding = false }
+            body.addView(episodesBox)
+            // Valutazioni degli episodi della stagione mostrata, a riquadri colorati come in Nuvio.
+            ratingsTitle = label(getString(R.string.detail_ratings), 20f, bold = true)
+            body.addView(ratingsTitle, LinearLayout.LayoutParams(WRAP, WRAP).apply { topMargin = dp(30); bottomMargin = dp(4) })
+            ratingsBox = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+            body.addView(ratingsBox)
+            loadEpisodes(target?.first ?: d.seasons.first().number)
+        }
         if (d.cast.isNotEmpty()) {
             section(R.string.detail_cast)
-            body.addView(strip(d.cast.map { castCard(it) }))
+            body.addView(strip(d.cast.map { castCard(it) }, gap = 22))
         }
-        if (type == MediaType.SERIES && d.seasons.isNotEmpty()) {
-            section(R.string.detail_seasons)
-            body.addView(strip(d.seasons.map { s ->
-                pill(getString(R.string.detail_season, s.number)) { loadEpisodes(s.number) }
-            }, gap = 12, height = 48))
-            section(R.string.detail_episodes)
-            episodesBox = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; clipChildren = false }
-            body.addView(episodesBox)
-            loadEpisodes(d.seasons.first().number)
-        }
-        buttons.getChildAt(0).requestFocus()
+        play.requestFocus()
     }
 
-    private fun loadEpisodes(season: Int) {
+    private var ratingsBox: LinearLayout? = null
+    private var ratingsTitle: View? = null
+
+    /** La stagione e l'episodio del pulsante principale e se si riprende (true) o si inizia (false). */
+    private fun seriesTarget(d: TitleDetail): Triple<Int, Int, Boolean>? {
+        if (d.imdbId.isEmpty()) return null
+        val last = positions.all().filter { it.key.startsWith(d.imdbId + ":") && it.season > 0 }.maxByOrNull { it.savedAt }
+            ?: return Triple(d.seasons.firstOrNull()?.number ?: 1, 1, false)
+        if (last.durationMs > 0 && last.fraction < 0.9f) return Triple(last.season, last.episode, true)
+        val next = it.ron1n.tvos.core.content.NextEpisode.after(last.season, last.episode, d.seasons) ?: return Triple(last.season, last.episode, false)
+        return Triple(next.first, next.second, false)
+    }
+
+    private fun statusLabel(status: String) = when (status) {
+        "Returning Series", "In Production", "Planned" -> getString(R.string.status_ongoing)
+        "Ended" -> getString(R.string.status_ended)
+        "Canceled" -> getString(R.string.status_canceled)
+        else -> ""
+    }
+
+    /** Lo sfondo della pagina diventa l'immagine dell'episodio col focus (o del primo della stagione scelta). */
+    private fun showBackdrop(url: String) {
+        if (url.isEmpty() || url == shownBackdrop) return
+        shownBackdrop = url
+        backdrop.loadBackdrop(url, scope)
+    }
+
+    private var shownBackdrop = ""
+
+    private fun loadEpisodes(season: Int, changeBackdrop: Boolean = false) {
         val box = episodesBox ?: return
         box.removeAllViews()
         box.addView(label(getString(R.string.detail_loading), 15f, color = Palette.TEXT_DIM))
         scope.launch {
             runCatching { content.episodes(id, season) }
-                .onSuccess { eps -> box.removeAllViews(); box.addView(strip(eps.map(::episodeCard), gap = 16, height = 200)) }
+                .onSuccess { eps ->
+                    box.removeAllViews(); box.addView(strip(eps.map(::episodeCard), gap = 20))
+                    if (changeBackdrop) eps.firstOrNull()?.stillLarge?.let(::showBackdrop)
+                    showRatings(season, eps)
+                }
                 .onFailure { log.w(TAG, "episodi $id S$season: ${it.message}"); box.removeAllViews(); box.addView(label(getString(R.string.detail_error), 15f, color = Palette.TEXT_DIM)) }
         }
     }
 
+    /** Un riquadro per episodio col voto, colorato dal rosso (basso) al blu (altissimo). */
+    private fun showRatings(season: Int, eps: List<Episode>) {
+        val box = ratingsBox ?: return
+        box.removeAllViews()
+        val rated = eps.filter { it.rating > 0 }
+        ratingsTitle?.visibility = if (rated.isEmpty()) View.GONE else View.VISIBLE
+        if (rated.isEmpty()) return
+        box.addView(label(getString(R.string.detail_ratings_season, season, eps.size), 13f, color = Palette.TEXT_DIM), LinearLayout.LayoutParams(WRAP, WRAP).apply { bottomMargin = dp(8) })
+        val grid = android.widget.GridLayout(this).apply { columnCount = 12 }
+        rated.forEach { e ->
+            val color = when {
+                e.rating >= 9 -> 0xFF1E90FF.toInt()
+                e.rating >= 8 -> 0xFF1E8E4E.toInt()
+                e.rating >= 7 -> 0xFF2FA866.toInt()
+                e.rating >= 6 -> 0xFFC9A227.toInt()
+                else -> 0xFFC0392B.toInt()
+            }
+            grid.addView(LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                gravity = Gravity.CENTER
+                background = GradientDrawable().apply { cornerRadius = dp(10f).toFloat(); setColor(color) }
+                addView(label("E${e.number}", 11f).apply { setShadowLayer(0f, 0f, 0f, 0); gravity = Gravity.CENTER }, LinearLayout.LayoutParams(MATCH, WRAP))
+                addView(label("%.1f".format(e.rating), 15f, bold = true).apply { setShadowLayer(0f, 0f, 0f, 0); gravity = Gravity.CENTER }, LinearLayout.LayoutParams(MATCH, WRAP))
+            }, android.widget.GridLayout.LayoutParams().apply { width = dp(62); height = dp(46); setMargins(0, 0, dp(8), dp(8)) })
+        }
+        box.addView(grid)
+    }
+
     private fun section(title: Int) {
-        body.addView(label(getString(title), 18f, bold = true, color = Palette.TEXT_DIM),
-            LinearLayout.LayoutParams(WRAP, WRAP).apply { topMargin = dp(26); bottomMargin = dp(6) })
+        body.addView(label(getString(title), 20f, bold = true),
+            LinearLayout.LayoutParams(WRAP, WRAP).apply { topMargin = dp(30); bottomMargin = dp(4) })
     }
 
     /** Fila orizzontale scorrevole; il margine serve alla scala del focus, che altrimenti verrebbe tagliata. */
-    private fun strip(cards: List<View>, gap: Int = 14, height: Int = WRAP): View = HorizontalScrollView(this).apply {
+    private fun strip(cards: List<View>, gap: Int = 14): View = HorizontalScrollView(this).apply {
         isHorizontalScrollBarEnabled = false
         clipChildren = false
         clipToPadding = false
-        setPadding(dp(8), dp(10), dp(8), dp(14))
+        setPadding(dp(8), dp(12), dp(8), dp(14))
         addView(LinearLayout(context).apply {
             orientation = LinearLayout.HORIZONTAL
             clipChildren = false
             clipToPadding = false
-            cards.forEach { addView(it, (it.layoutParams as? LinearLayout.LayoutParams ?: LinearLayout.LayoutParams(WRAP, if (height > 0) dp(height) else WRAP)).apply { rightMargin = dp(gap) }) }
+            cards.forEach { addView(it, (it.layoutParams as? LinearLayout.LayoutParams ?: LinearLayout.LayoutParams(WRAP, WRAP)).apply { rightMargin = dp(gap) }) }
         })
     }
 
+    /** Attore come in Nuvio: foto rotonda, nome e ruolo sotto, nessun riquadro. */
     private fun castCard(m: CastMember): View {
-        val card = GlassFrame(this, 14f)
-        card.contentDescription = m.name
-        card.addView(LinearLayout(this).apply {
+        val photo = FrameLayout(this).apply {
+            background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(0x33FFFFFF) }
+            rounded(0f, oval = true)
+            if (m.photo.isNotEmpty()) addView(ImageView(context).apply { scaleType = ImageView.ScaleType.CENTER_CROP; load(m.photo) }, FrameLayout.LayoutParams(MATCH, MATCH))
+            else addView(label(m.name.take(1), 30f, bold = true).apply { gravity = Gravity.CENTER }, FrameLayout.LayoutParams(MATCH, MATCH))
+        }
+        val ring = GradientDrawable().apply { shape = GradientDrawable.OVAL; setStroke(dp(3), 0xFFFFFFFF.toInt()); setColor(0) }
+        val card = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER_HORIZONTAL
-            setPadding(dp(8), dp(8), dp(8), dp(8))
-            addView(ImageView(context).apply {
-                scaleType = ImageView.ScaleType.CENTER_CROP
-                clipToOutline = true
-                outlineProvider = object : android.view.ViewOutlineProvider() {
-                    override fun getOutline(v: View, o: android.graphics.Outline) = o.setOval(0, 0, v.width, v.height)
-                }
-                setBackgroundColor(0x33FFFFFF)
-                if (m.photo.isNotEmpty()) load(m.photo)
-            }, LinearLayout.LayoutParams(dp(64), dp(64)))
-            addView(label(m.name, 13f, bold = true).apply { maxLines = 2; ellipsize = android.text.TextUtils.TruncateAt.END; gravity = Gravity.CENTER }, LinearLayout.LayoutParams(dp(100), WRAP).apply { topMargin = dp(8) })
-            if (m.role.isNotEmpty()) addView(label(m.role.substringBefore(" / "), 12f, color = Palette.TEXT_DIM).apply { maxLines = 2; ellipsize = android.text.TextUtils.TruncateAt.END; gravity = Gravity.CENTER }, LinearLayout.LayoutParams(dp(100), WRAP))
-        })
-        card.focusScale()
-        card.layoutParams = LinearLayout.LayoutParams(dp(116), dp(150))
+            clipChildren = false
+            addView(photo, LinearLayout.LayoutParams(dp(92), dp(92)))
+            addView(label(m.name, 14f, bold = true).apply { maxLines = 2; ellipsize = android.text.TextUtils.TruncateAt.END; gravity = Gravity.CENTER }, LinearLayout.LayoutParams(dp(120), WRAP).apply { topMargin = dp(10) })
+            if (m.role.isNotEmpty()) addView(label(m.role.substringBefore(" / "), 12f, color = Palette.TEXT_DIM).apply { maxLines = 2; ellipsize = android.text.TextUtils.TruncateAt.END; gravity = Gravity.CENTER }, LinearLayout.LayoutParams(dp(120), WRAP))
+            contentDescription = m.name
+            isFocusable = true
+            setOnFocusChangeListener { _, has ->
+                photo.foreground = if (has) ring else null
+                photo.animate().scaleX(if (has) 1.1f else 1f).scaleY(if (has) 1.1f else 1f).setDuration(150).start()
+            }
+        }
+        card.layoutParams = LinearLayout.LayoutParams(dp(120), WRAP)
         return card
     }
 
+    /**
+     * Episodio come in Nuvio: immagine grande con «Episodio N», titolo, trama, voto e data sopra
+     * una sfumatura; in alto a destra se è visto (spunta) o a che punto è (barra). Col focus lo
+     * sfondo della pagina diventa l'immagine dell'episodio.
+     */
     private fun episodeCard(e: Episode): View {
-        val card = GlassFrame(this, 14f)
-        card.contentDescription = "${e.number}. ${e.name}"
-        card.clipToOutline = true
-        card.outlineProvider = object : android.view.ViewOutlineProvider() {
-            override fun getOutline(v: View, o: android.graphics.Outline) = o.setRoundRect(0, 0, v.width, v.height, v.dp(14f).toFloat())
-        }
-        card.addView(ImageView(this).apply { scaleType = ImageView.ScaleType.CENTER_CROP; if (e.still.isNotEmpty()) load(e.still) },
-            FrameLayout.LayoutParams(MATCH, MATCH))
+        val w = dp(400); val h = dp(240)
+        val card = FrameLayout(this).apply { setBackgroundColor(0x1FFFFFFF); rounded(14f) }
+        card.addView(ImageView(this).apply { scaleType = ImageView.ScaleType.CENTER_CROP; if (e.still.isNotEmpty()) load(e.stillLarge.ifEmpty { e.still }) }, FrameLayout.LayoutParams(MATCH, MATCH))
         card.addView(View(this).apply {
-            background = GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM, intArrayOf(0x00000000, 0xE6000000.toInt()))
-        }, FrameLayout.LayoutParams(MATCH, dp(90), Gravity.BOTTOM))
-        card.addView(LinearLayout(this).apply {
+            background = GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM, intArrayOf(0x00000000, 0x99000000.toInt(), 0xF2000000.toInt()))
+        }, FrameLayout.LayoutParams(MATCH, (h * 0.78f).toInt(), Gravity.BOTTOM))
+        val text = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            addView(label("${e.number}. ${e.name}", 14f, bold = true).apply { maxLines = 2 })
-            if (e.runtimeMin > 0) addView(label(getString(R.string.detail_minutes, e.runtimeMin), 12f, color = Palette.TEXT_DIM))
-        }, FrameLayout.LayoutParams(MATCH, WRAP, Gravity.BOTTOM).apply { setMargins(dp(12), 0, dp(12), dp(10)) })
-        card.focusScale()
-        card.setOnClickListener { openSources("${detail?.title?.name.orEmpty()} · S${e.season}E${e.number}", "${detail?.imdbId}:${e.season}:${e.number}", e.season, e.number) }
-        card.layoutParams = LinearLayout.LayoutParams(dp(260), dp(146))
+            addView(chip(getString(R.string.detail_episode_n, e.number).uppercase(), fill = 0x66000000), LinearLayout.LayoutParams(WRAP, WRAP))
+            addView(label(e.name, 17f, bold = true).apply { maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.END }, LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = dp(6) })
+            if (e.overview.isNotEmpty()) addView(label(e.overview, 13f, color = 0xD9F2F4F8.toInt()).apply { maxLines = 2; ellipsize = android.text.TextUtils.TruncateAt.END },
+                LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = dp(4) })
+            addView(LinearLayout(context).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+                addView(MetaRow(context, 13f).apply { set(listOf(prettyRuntime(e.runtimeMin)), tmdb = e.rating) }, LinearLayout.LayoutParams(0, WRAP, 1f))
+                addView(label(prettyDate(e.airDate), 12f, color = Palette.TEXT_DIM))
+            }, LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = dp(6) })
+        }
+        card.addView(text, FrameLayout.LayoutParams(MATCH, WRAP, Gravity.BOTTOM).apply { setMargins(dp(18), 0, dp(18), dp(14)) })
+        // Visto o a metà: dalle posizioni salvate.
+        val saved = detail?.imdbId?.let { positions.get("$it:${e.season}:${e.number}") }
+        if (saved != null && saved.durationMs > 0) {
+            if (saved.fraction >= 0.9f) card.addView(ImageView(this).apply {
+                setImageResource(R.drawable.ic_check)
+                background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(0xCC000000.toInt()) }
+                setPadding(dp(5), dp(5), dp(5), dp(5))
+            }, FrameLayout.LayoutParams(dp(30), dp(30), Gravity.TOP or Gravity.END).apply { setMargins(0, dp(12), dp(12), 0) })
+            else card.addView(View(this).apply { setBackgroundColor(0xFFFFFFFF.toInt()) },
+                FrameLayout.LayoutParams((w * saved.fraction).toInt().coerceAtLeast(dp(6)), dp(4), Gravity.BOTTOM))
+        }
+        card.contentDescription = "${e.number}. ${e.name}"
+        card.isFocusable = true
+        val ring = GradientDrawable().apply { cornerRadius = dp(14f).toFloat(); setStroke(dp(3), 0xFFFFFFFF.toInt()); setColor(0) }
+        card.setOnFocusChangeListener { v, has ->
+            v.foreground = if (has) ring else null
+            v.animate().scaleX(if (has) 1.05f else 1f).scaleY(if (has) 1.05f else 1f).translationZ(if (has) dp(14f).toFloat() else 0f).setDuration(150).start()
+            if (has) showBackdrop(e.stillLarge)
+        }
+        card.setOnClickListener { openSources("${detail?.title?.name.orEmpty()} · S${e.season}E${e.number}", "${detail?.imdbId}:${e.season}:${e.number}", e.season, e.number, e.stillLarge) }
+        card.layoutParams = LinearLayout.LayoutParams(w, h)
         return card
-    }
-
-    /** Pulsante come in tvOS: grigio traslucido; col focus riquadro chiaro con testo scuro. */
-    private fun pill(text: String, onClick: () -> Unit): View {
-        val v = label(text, 17f, bold = true).apply {
-            gravity = Gravity.CENTER
-            setPadding(dp(26), 0, dp(26), 0)
-            setSingleLine()
-        }
-        fun bg(focused: Boolean) = GradientDrawable().apply {
-            cornerRadius = dp(14f).toFloat()
-            setColor(if (focused) 0xFFECECEC.toInt() else 0xA6707070.toInt())
-        }
-        v.background = bg(false)
-        v.focusScale(1.1f)
-        val prev = v.onFocusChangeListener
-        v.setOnFocusChangeListener { x, has ->
-            prev?.onFocusChange(x, has)
-            x.background = bg(has)
-            (x as TextView).setTextColor(if (has) 0xFF101218.toInt() else Palette.TEXT)
-        }
-        v.setOnClickListener { onClick() }
-        v.layoutParams = LinearLayout.LayoutParams(WRAP, dp(44))
-        return v
     }
 
     companion object {

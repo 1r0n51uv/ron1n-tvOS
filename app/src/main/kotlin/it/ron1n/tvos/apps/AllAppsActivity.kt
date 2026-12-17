@@ -19,7 +19,7 @@ import androidx.recyclerview.widget.RecyclerView
 import it.ron1n.tvos.AppLocale
 import it.ron1n.tvos.R
 import it.ron1n.tvos.settings.AppSettings
-import it.ron1n.tvos.ui.GlassFrame
+import it.ron1n.tvos.ui.posterFocus
 import it.ron1n.tvos.ui.MATCH
 import it.ron1n.tvos.ui.Surfaces
 import it.ron1n.tvos.ui.WRAP
@@ -45,6 +45,7 @@ class AllAppsActivity : Activity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        it.ron1n.tvos.ui.Surfaces.setNeutral()
         val dm = resources.displayMetrics
         val frame = FrameLayout(this).apply { background = GradientDrawable(GradientDrawable.Orientation.TL_BR, intArrayOf(0xFF0E1222.toInt(), 0xFF151020.toInt())) }
         // Lo sfondo della home, sfocato, dietro al vetro (come Impostazioni).
@@ -94,7 +95,7 @@ class AllAppsActivity : Activity() {
         override fun onBindViewHolder(holder: Holder, position: Int) = holder.bind(items[position])
 
         inner class Holder(c: Context) : RecyclerView.ViewHolder(LinearLayout(c)) {
-            private val tile = GlassFrame(c, 14f)
+            private val tile = FrameLayout(c).apply { background = GradientDrawable().apply { cornerRadius = c.dp(12f).toFloat(); setColor(0x24FFFFFF) } }
             private val banner = ImageView(c).apply { scaleType = ImageView.ScaleType.CENTER_CROP }
             private val icon = ImageView(c)
             private val pin = View(c).apply {
@@ -121,7 +122,7 @@ class AllAppsActivity : Activity() {
                 tile.addView(pin, FrameLayout.LayoutParams(c.dp(10), c.dp(10), Gravity.TOP or Gravity.END).apply {
                     setMargins(0, c.dp(8), c.dp(8), 0)
                 })
-                tile.focusScale()
+                tile.posterFocus({ it.ron1n.tvos.settings.FocusStyle.APPLE }, 0, 0)
                 tile.setOnClickListener { app?.let { if (!repo.launch(it)) Toast.makeText(c, R.string.app_open_failed, Toast.LENGTH_SHORT).show() } }
                 tile.setOnLongClickListener { app?.let(::toggleDock); true }
             }

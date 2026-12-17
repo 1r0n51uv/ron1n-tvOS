@@ -21,6 +21,10 @@ import it.ron1n.tvos.core.content.MediaType
 import it.ron1n.tvos.core.content.StreamRank
 import it.ron1n.tvos.player.PlayerActivity
 import it.ron1n.tvos.ui.GlassFrame
+import it.ron1n.tvos.ui.Tv
+import android.widget.ImageView
+import coil3.load
+import it.ron1n.tvos.ui.loadBackdrop
 import it.ron1n.tvos.ui.MATCH
 import it.ron1n.tvos.ui.Palette
 import it.ron1n.tvos.ui.WRAP
@@ -42,6 +46,7 @@ class SourcesActivity : Activity() {
 
     private val addons: AddonRepository by inject()
     private val sources: SourcesRepository by inject()
+    private val content: ContentRepository by inject()
     private val scope = MainScope()
     private lateinit var status: TextView
     private lateinit var list: LinearLayout
@@ -53,31 +58,56 @@ class SourcesActivity : Activity() {
         super.attachBaseContext(AppLocale.wrap(newBase))
     }
 
+    private lateinit var chips: LinearLayout
+    private var all: List<AddonStream> = emptyList()
+    /** Il fornitore scelto nei filtri in alto; `null` = tutte le fonti. */
+    private var filter: String? = null
+    private var chipsFor: List<String> = emptyList()
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         type = runCatching { MediaType.valueOf(intent.getStringExtra(EXTRA_TYPE).orEmpty()) }.getOrDefault(MediaType.MOVIE)
         title = intent.getStringExtra(EXTRA_TITLE).orEmpty()
         val videoId = intent.getStringExtra(EXTRA_VIDEO_ID).orEmpty()
         val dm = resources.displayMetrics
-        val root = FrameLayout(this).apply { background = GradientDrawable(GradientDrawable.Orientation.TL_BR, intArrayOf(0xFF0E1222.toInt(), 0xFF151020.toInt())) }
-        val body = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            clipChildren = false
-            clipToPadding = false
-            setPadding((dm.widthPixels * 90 / 1920f).toInt(), (dm.heightPixels * 60 / 1080f).toInt(), (dm.widthPixels * 90 / 1920f).toInt(), dp(60))
+        val safeX = (dm.widthPixels * 90 / 1920f).toInt()
+        val safeY = (dm.heightPixels * 60 / 1080f).toInt()
+        // Come Nuvio (ADR 0032): sfondo del titolo, logo a sinistra, pannello di vetro con le fonti a destra.
+        val root = FrameLayout(this).apply { setBackgroundColor(0xFF000000.toInt()) }
+        val bg = ImageView(this).apply { scaleType = ImageView.ScaleType.CENTER_CROP }
+        root.addView(bg, FrameLayout.LayoutParams(MATCH, MATCH))
+        root.addView(View(this).apply { setBackgroundColor(0x8C000000.toInt()) }, FrameLayout.LayoutParams(MATCH, MATCH))
+        // Il vetro del pannello prende i colori dello sfondo del titolo.
+        bg.loadBackdrop(intent.getStringExtra(EXTRA_BACKDROP).orEmpty(), scope, gain = 0.38f)
+
+        val left = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER_VERTICAL }
+        val logoUrl = intent.getStringExtra(EXTRA_LOGO).orEmpty()
+        if (logoUrl.isNotEmpty()) left.addView(ImageView(this).apply { scaleType = ImageView.ScaleType.FIT_START; adjustViewBounds = true; load(logoUrl) }, LinearLayout.LayoutParams(dp(360), dp(120)))
+        else left.addView(label(intent.getStringExtra(EXTRA_SHOW) ?: title, 34f, bold = true).apply { maxLines = 3 })
+        if (title.contains(" · ")) left.addView(label(title.substringAfter(" · "), 20f, bold = true), LinearLayout.LayoutParams(WRAP, WRAP).apply { topMargin = dp(14) })
+        // Sotto il logo, come in Nuvio: generi e anno (dal dettaglio già letto).
+        content.cachedDetail(type, intent.getIntExtra(EXTRA_TMDB_ID, 0))?.let { d ->
+            left.addView(it.ron1n.tvos.ui.MetaRow(this, 18f).apply { set(listOf(d.genres.take(3).joinToString(", "), d.title.year), "", d.title.rating) },
+                LinearLayout.LayoutParams(WRAP, WRAP).apply { topMargin = dp(16) })
         }
-        body.addView(label(title, 30f, bold = true).apply { maxLines = 2 })
         status = label(getString(R.string.sources_searching), 16f, color = Palette.TEXT_DIM)
-        body.addView(status, LinearLayout.LayoutParams(WRAP, WRAP).apply { topMargin = dp(6); bottomMargin = dp(12) })
-        list = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; clipChildren = false; clipToPadding = false; setPadding(dp(10), dp(8), dp(10), dp(8)) }
-        body.addView(list)
-        root.addView(ScrollView(this).apply {
+        left.addView(status, LinearLayout.LayoutParams(WRAP, WRAP).apply { topMargin = dp(10) })
+        root.addView(left, FrameLayout.LayoutParams((dm.widthPixels * 0.34f).toInt(), MATCH, Gravity.START).apply { leftMargin = safeX })
+
+        val panel = GlassFrame(this, 28f, lensDp = 12f).apply { shade = 0x8C000000.toInt() }
+        val inner = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; clipChildren = false; clipToPadding = false; setPadding(dp(18), dp(16), dp(18), dp(8)) }
+        chips = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; clipChildren = false; clipToPadding = false; setPadding(dp(6), dp(6), dp(6), dp(6)) }
+        inner.addView(android.widget.HorizontalScrollView(this).apply { isHorizontalScrollBarEnabled = false; clipChildren = false; clipToPadding = false; addView(chips) })
+        list = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; clipChildren = false; clipToPadding = false; setPadding(dp(6), dp(8), dp(6), dp(24)) }
+        inner.addView(ScrollView(this).apply {
             clipChildren = false
             clipToPadding = false
             isVerticalScrollBarEnabled = false
             isSmoothScrollingEnabled = true
-            addView(body)
-        }, FrameLayout.LayoutParams(MATCH, MATCH))
+            addView(list)
+        }, LinearLayout.LayoutParams(MATCH, 0, 1f).apply { topMargin = dp(6) })
+        panel.addView(inner, FrameLayout.LayoutParams(MATCH, MATCH))
+        root.addView(panel, FrameLayout.LayoutParams((dm.widthPixels * 0.56f).toInt(), MATCH, Gravity.END).apply { setMargins(0, safeY, safeX, safeY) })
         setContentView(root)
         job = scope.launch {
             addons.refresh()
@@ -97,32 +127,84 @@ class SourcesActivity : Activity() {
     }
 
     private fun show(streams: List<AddonStream>) {
-        val focusedIndex = (0 until list.childCount).firstOrNull { list.getChildAt(it).hasFocus() } ?: -1
-        list.removeAllViews()
+        all = streams
         status.text = getString(R.string.sources_found, streams.size)
-        streams.forEach { s -> list.addView(row(s), LinearLayout.LayoutParams(MATCH, WRAP).apply { bottomMargin = dp(8) }) }
-        // Con la lista che cresce il focus resta sulla stessa riga; la prima volta va sulla migliore.
-        list.getChildAt(if (focusedIndex >= 0) focusedIndex.coerceAtMost(list.childCount - 1) else 0)?.requestFocus()
+        // Filtri: «Tutte» e un fornitore per addon/plugin, nell'ordine in cui compaiono.
+        val names = streams.map { it.addon }.filter { it.isNotEmpty() }.distinct()
+        if (names != chipsFor) {
+            chipsFor = names
+            chips.removeAllViews()
+            (listOf<String?>(null) + names).forEach { n ->
+                chips.addView(chip(n), LinearLayout.LayoutParams(WRAP, dp(40)).apply { rightMargin = dp(10) })
+            }
+        }
+        renderList()
     }
 
+    private fun chip(name: String?): View {
+        val text = name ?: getString(R.string.sources_all)
+        val v = label(text, 15f, bold = true).apply { gravity = Gravity.CENTER; setPadding(dp(18), 0, dp(18), 0); setSingleLine(); setShadowLayer(0f, 0f, 0f, 0) }
+        fun paint(focused: Boolean) {
+            val selected = filter == name
+            v.background = GradientDrawable().apply { cornerRadius = dp(20f).toFloat(); setColor(if (focused) Tv.FOCUS_FILL else if (selected) 0x40FFFFFF else 0x14FFFFFF) }
+            v.setTextColor(if (focused) Tv.DARK else Palette.TEXT)
+        }
+        v.tag = "chip"
+        paint(false)
+        v.focusScale(1.06f)
+        val prev = v.onFocusChangeListener
+        v.setOnFocusChangeListener { x, has -> prev?.onFocusChange(x, has); paint(has) }
+        v.setOnClickListener {
+            filter = name
+            (0 until chips.childCount).forEach { i -> chips.getChildAt(i).let { c -> c.onFocusChangeListener?.onFocusChange(c, c.hasFocus()) } }
+            renderList()
+            list.getChildAt(0)?.requestFocus()
+        }
+        return v
+    }
+
+    private fun renderList() {
+        val focusedIndex = (0 until list.childCount).firstOrNull { list.getChildAt(it).hasFocus() } ?: -1
+        val chipFocused = chips.hasFocus()
+        list.removeAllViews()
+        all.filter { filter == null || it.addon == filter }.forEach { s -> list.addView(row(s), LinearLayout.LayoutParams(MATCH, WRAP).apply { bottomMargin = dp(8) }) }
+        // Con la lista che cresce il focus resta sulla stessa riga; la prima volta va sulla migliore.
+        if (!chipFocused) list.getChildAt(if (focusedIndex >= 0) focusedIndex.coerceAtMost(list.childCount - 1) else 0)?.requestFocus()
+    }
+
+    /** Fonte come in Nuvio: nome, dettagli e fornitore, senza cornice; col focus diventa bianca. */
     private fun row(s: AddonStream): View {
         val q = StreamRank.quality(s)
         val badges = listOfNotNull(q.label.ifEmpty { null }, if (StreamRank.italian(s)) "ITA" else null, if (!StreamRank.playable(s)) getString(R.string.sources_torrent) else null)
-        val card = GlassFrame(this, 14f)
-        card.addView(LinearLayout(this).apply {
+        val name = label(s.name.ifEmpty { s.addon }, 17f, bold = true).apply { maxLines = 2; setShadowLayer(0f, 0f, 0f, 0) }
+        val badge = label(badges.joinToString("  ·  "), 14f, bold = true, color = Palette.ACCENT).apply { maxLines = 1; setShadowLayer(0f, 0f, 0f, 0) }
+        val details = label(s.title, 14f, color = Palette.TEXT_DIM).apply { maxLines = 4; setShadowLayer(0f, 0f, 0f, 0) }
+        val provider = label(s.addon, 12f, color = Palette.TEXT_DIM).apply { maxLines = 1; setShadowLayer(0f, 0f, 0f, 0) }
+        val card = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(dp(20), dp(12), dp(20), dp(12))
+            setPadding(dp(20), dp(14), dp(20), dp(14))
             addView(LinearLayout(context).apply {
                 orientation = LinearLayout.HORIZONTAL
                 gravity = Gravity.CENTER_VERTICAL
-                addView(label(s.name.ifEmpty { s.addon }, 17f, bold = true).apply { maxLines = 1 }, LinearLayout.LayoutParams(0, WRAP, 1f))
-                if (badges.isNotEmpty()) addView(label(badges.joinToString("  ·  "), 14f, bold = true, color = Palette.ACCENT).apply { maxLines = 1 })
+                addView(name, LinearLayout.LayoutParams(0, WRAP, 1f))
+                if (badges.isNotEmpty()) addView(badge, LinearLayout.LayoutParams(WRAP, WRAP).apply { leftMargin = dp(12) })
             })
-            if (s.title.isNotEmpty()) addView(label(s.title, 14f, color = Palette.TEXT_DIM).apply { maxLines = 3 }, LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = dp(4) })
-        })
+            if (s.title.isNotEmpty()) addView(details, LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = dp(6) })
+            addView(provider, LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = dp(6) })
+        }
+        fun paint(focused: Boolean) {
+            card.background = GradientDrawable().apply { cornerRadius = dp(18f).toFloat(); setColor(if (focused) Tv.FOCUS_FILL else 0x14FFFFFF) }
+            name.setTextColor(Tv.ink(focused))
+            details.setTextColor(if (focused) 0xB3101218.toInt() else Palette.TEXT_DIM)
+            provider.setTextColor(if (focused) 0x99101218.toInt() else Palette.TEXT_DIM)
+            badge.setTextColor(if (focused) 0xFF0A5BD3.toInt() else Palette.ACCENT)
+        }
+        paint(false)
         card.alpha = if (StreamRank.playable(s)) 1f else 0.55f
         card.contentDescription = "${s.name} ${s.title}"
         card.focusScale(1.02f)
+        val prev = card.onFocusChangeListener
+        card.setOnFocusChangeListener { v, has -> prev?.onFocusChange(v, has); paint(has) }
         card.setOnClickListener { play(s) }
         return card
     }
@@ -172,6 +254,7 @@ class SourcesActivity : Activity() {
             .putExtra(PlayerActivity.EXTRA_BACKDROP, intent.getStringExtra(EXTRA_BACKDROP).orEmpty())
             .putExtra(PlayerActivity.EXTRA_ADDON, s.addon)
             .putExtra(PlayerActivity.EXTRA_QUALITY, StreamRank.quality(s).name)
+            .putExtra(PlayerActivity.EXTRA_FROM_SOURCES, true).putExtra(PlayerActivity.EXTRA_LOGO, intent.getStringExtra(EXTRA_LOGO).orEmpty())
             .putStringArrayListExtra(PlayerActivity.EXTRA_SUBTITLES, ArrayList(s.subtitleUrls)))
     }
 
@@ -185,5 +268,6 @@ class SourcesActivity : Activity() {
         const val EXTRA_SHOW = "show"
         const val EXTRA_YEAR = "year"
         const val EXTRA_BACKDROP = "backdrop"
+        const val EXTRA_LOGO = "logo"
     }
 }
