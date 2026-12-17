@@ -48,6 +48,8 @@ open class GlassButton(context: Context, radiusDp: Float) : GlassFrame(context, 
     private var fill: ValueAnimator? = null
     /** Riempimento pieno invece della barra sul bordo: lo sfondo si colora di bianco da sinistra e il testo, sopra la parte coperta, diventa scuro. */
     var fullFill = false
+    /** Col focus il pulsante diventa bianco (predefinito); spento resta vetro e si ingrandisce soltanto (pulsanti «Salta»). */
+    var whiteOnFocus = true
     private val fillPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0xFFFFFFFF.toInt() }
 
     private fun firstText(v: View): android.widget.TextView? {
@@ -124,7 +126,7 @@ open class GlassButton(context: Context, radiusDp: Float) : GlassFrame(context, 
             canvas.restore()
             return
         }
-        if (isFocused) {
+        if (isFocused && whiteOnFocus) {
             box.set(0f, 0f, width.toFloat(), height.toFloat())
             val rr = minOf(dp(r).toFloat(), height / 2f)
             canvas.drawRoundRect(box, rr, rr, white)
@@ -149,8 +151,9 @@ fun Context.glassPill(text: String, icon: Int = 0, heightDp: Int = 48, onClick: 
     val prev = b.onFocusChangeListener
     b.setOnFocusChangeListener { v, has ->
         prev?.onFocusChange(v, has)
-        name.setTextColor(Tv.ink(has))
-        glyph.imageTintList = ColorStateList.valueOf(Tv.ink(has))
+        val white = has && (v as? GlassButton)?.whiteOnFocus != false
+        name.setTextColor(Tv.ink(white))
+        glyph.imageTintList = ColorStateList.valueOf(Tv.ink(white))
         v.invalidate()
     }
     b.setOnClickListener { onClick() }

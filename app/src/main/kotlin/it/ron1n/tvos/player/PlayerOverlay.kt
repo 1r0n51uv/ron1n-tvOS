@@ -58,7 +58,7 @@ class PlayerOverlay(private val c: Context, private val style: PlayerStyle, priv
     val root = FrameLayout(c).apply { clipChildren = false; clipToPadding = false }
     private val controls = FrameLayout(c).apply { clipChildren = false; clipToPadding = false; visibility = View.GONE }
     private val clock = LinearLayout(c).apply { orientation = LinearLayout.VERTICAL; gravity = Gravity.END; visibility = View.GONE }
-    private val endsAt = c.label(sizeSp = 13f, color = Palette.TEXT_DIM)
+    private val endsAt = c.label(sizeSp = 17f, color = Palette.TEXT_DIM)
     private val title = c.label(sizeSp = if (style == PlayerStyle.NUVIO) 28f else 22f, bold = true).apply { maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.END }
     private val subtitle = c.label(sizeSp = 15f, color = Palette.TEXT_DIM).apply { maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.END }
     private val elapsed = c.label(sizeSp = 15f, color = Palette.TEXT)
@@ -105,7 +105,7 @@ class PlayerOverlay(private val c: Context, private val style: PlayerStyle, priv
         clock.addView(TextClock(c).apply {
             typeface = it.ron1n.tvos.ui.Fonts.regular
             format24Hour = "HH:mm"; format12Hour = "HH:mm"
-            setTextColor(Palette.TEXT); textSize = 24f
+            setTextColor(Palette.TEXT); textSize = 34f
             setShadowLayer(c.dp(4f).toFloat(), 0f, 0f, 0x99000000.toInt())
         })
         clock.addView(endsAt, LinearLayout.LayoutParams(WRAP, WRAP).apply { topMargin = c.dp(2) })
@@ -122,21 +122,27 @@ class PlayerOverlay(private val c: Context, private val style: PlayerStyle, priv
         val col = LinearLayout(c).apply { orientation = LinearLayout.VERTICAL; clipChildren = false; clipToPadding = false }
         col.addView(title)
         col.addView(subtitle, LinearLayout.LayoutParams(WRAP, WRAP).apply { topMargin = c.dp(2) })
-        // La barra è una capsula di liquid glass (dinamico come il resto): dentro, il tratto già visto in bianco.
-        val barGlass = GlassFrame(c, 12f, lensDp = 4f).apply { clipChildren = false; clipToPadding = false }
+        // Barra: solo il tratto in buffer (grigio) e il progresso vero, che è liquid glass dinamico (niente capsula esterna).
+        val barBox = FrameLayout(c).apply { clipChildren = false; clipToPadding = false }
+        val fill = GlassFrame(c, 8f, lensDp = 3f).apply { clipChildren = false }
         bar.glassTrack = true
-        barGlass.addView(bar, FrameLayout.LayoutParams(MATCH, MATCH))
-        col.addView(barGlass, LinearLayout.LayoutParams(MATCH, c.dp(24)).apply { topMargin = c.dp(14) })
-        // Pulsanti rotondi dentro una capsula di vetro; il tempo a destra.
+        barBox.addView(bar, FrameLayout.LayoutParams(MATCH, MATCH))
+        val fillLp = FrameLayout.LayoutParams(c.dp(10), c.dp(10), Gravity.CENTER_VERTICAL or Gravity.START)
+        barBox.addView(fill, fillLp)
+        bar.onFraction = { f, focused ->
+            val h = c.dp(if (focused) 14f else 10f)
+            val w = ((barBox.width * f).toInt()).coerceAtLeast(h)
+            if (fillLp.width != w || fillLp.height != h) { fillLp.width = w; fillLp.height = h; fill.layoutParams = fillLp }
+        }
+        col.addView(barBox, LinearLayout.LayoutParams(MATCH, c.dp(24)).apply { topMargin = c.dp(14) })
+        // Menu al centro in una capsula di vetro: a sinistra gli altri comandi, Play/Pausa al centro, a destra prossimo episodio, sottotitoli e audio; sotto il tempo.
         val capsule = GlassFrame(c, 32f, lensDp = 10f).apply { clipChildren = false; clipToPadding = false }
         buttons.setPadding(c.dp(6), c.dp(6), c.dp(6), c.dp(6))
-        capsule.addView(buttons, FrameLayout.LayoutParams(WRAP, WRAP))
+        capsule.addView(buttons, FrameLayout.LayoutParams(c.dp(560), WRAP))
         addButtons(inCapsule = true)
-        val row = LinearLayout(c).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; clipChildren = false; clipToPadding = false }
-        row.addView(capsule, LinearLayout.LayoutParams(WRAP, WRAP))
-        row.addView(View(c), LinearLayout.LayoutParams(0, 0, 1f))
-        row.addView(LinearLayout(c).apply { orientation = LinearLayout.HORIZONTAL; addView(elapsed); addView(c.label(" / ", 15f, color = Palette.TEXT_DIM)); addView(remaining) })
-        col.addView(row, LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = c.dp(14) })
+        col.addView(capsule, LinearLayout.LayoutParams(WRAP, WRAP).apply { topMargin = c.dp(14); gravity = Gravity.CENTER_HORIZONTAL })
+        col.addView(LinearLayout(c).apply { orientation = LinearLayout.HORIZONTAL; addView(elapsed); addView(c.label(" / ", 15f, color = Palette.TEXT_DIM)); addView(remaining) },
+            LinearLayout.LayoutParams(WRAP, WRAP).apply { topMargin = c.dp(8); gravity = Gravity.CENTER_HORIZONTAL })
         controls.addView(col, FrameLayout.LayoutParams(MATCH, WRAP, Gravity.BOTTOM).apply { setMargins(safeX, 0, safeX, safeY) })
     }
 
@@ -164,9 +170,22 @@ class PlayerOverlay(private val c: Context, private val style: PlayerStyle, priv
     private fun addButtons(inCapsule: Boolean) {
         val size = if (inCapsule) 52 else 46
         if (inCapsule) {
+            // Tre zone: gli altri comandi a sinistra, Play/Pausa al centro, prossimo episodio, sottotitoli e audio a destra.
+            val left = LinearLayout(c).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.END or Gravity.CENTER_VERTICAL; clipChildren = false; clipToPadding = false }
+            val right = LinearLayout(c).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.START or Gravity.CENTER_VERTICAL; clipChildren = false; clipToPadding = false }
             val (v, g) = roundButton(R.drawable.ic_pause, R.string.player_pause, size) { cb.playPause() }
             playButton = v; playGlyph = g
-            buttons.addView(v)
+            buttons.addView(left, LinearLayout.LayoutParams(0, WRAP, 1f))
+            buttons.addView(v, LinearLayout.LayoutParams(c.dp(size), c.dp(size)).apply { leftMargin = c.dp(10); rightMargin = c.dp(10) })
+            buttons.addView(right, LinearLayout.LayoutParams(0, WRAP, 1f))
+            fun add(into: LinearLayout, b: View) { into.addView(b); (b.layoutParams as LinearLayout.LayoutParams).apply { if (into.childCount > 1) { if (into === left) rightMargin = 0; leftMargin = c.dp(6) } } }
+            episodesButton = roundButton(R.drawable.ic_list, R.string.player_episodes, size) { cb.episodes() }.first.also { it.visibility = View.GONE; add(left, it) }
+            sourcesButton = roundButton(R.drawable.ic_swap, R.string.player_sources, size) { cb.sources() }.first.also { it.visibility = View.GONE; add(left, it) }
+            add(left, roundButton(R.drawable.ic_aspect, R.string.player_aspect, size) { cb.aspect() }.first)
+            nextButton = roundButton(R.drawable.ic_skip_next, R.string.player_next_episode, size) { cb.nextEpisode() }.first.also { it.visibility = View.GONE; add(right, it) }
+            add(right, roundButton(R.drawable.ic_cc, R.string.player_subtitles, size) { cb.subtitles() }.first)
+            add(right, roundButton(R.drawable.ic_audio, R.string.player_audio, size) { cb.audio() }.first)
+            return
         }
         nextButton = roundButton(R.drawable.ic_skip_next, R.string.player_next_episode, size) { cb.nextEpisode() }.first.also { it.visibility = View.GONE; buttons.addView(it) }
         buttons.addView(roundButton(R.drawable.ic_aspect, R.string.player_aspect, size) { cb.aspect() }.first)
@@ -391,8 +410,10 @@ class SeekBarView(c: Context) : View(c) {
     var onOk: (() -> Unit)? = null
     /** Il fondo lo fa il vetro dietro (capsula): niente binario, il tratto occupa quasi tutta l'altezza. */
     var glassTrack = false
+    /** (frazione già vista, focus): chi sta sopra disegna il progresso in liquid glass. */
+    var onFraction: ((Float, Boolean) -> Unit)? = null
     private val track = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0x4DFFFFFF }
-    private val buffered = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0x66FFFFFF }
+    private val buffered = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0x73B8BCC6 }
     private val played = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.WHITE }
     private val knob = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.WHITE; setShadowLayer(8f, 0f, 2f, 0x80000000.toInt()) }
     private val r = RectF()
@@ -400,7 +421,7 @@ class SeekBarView(c: Context) : View(c) {
     init {
         isFocusable = true
         contentDescription = c.getString(R.string.player_play)
-        setOnFocusChangeListener { _, _ -> invalidate() }
+        setOnFocusChangeListener { _, _ -> invalidate(); onFraction?.invoke(if (dur > 0) (pos.toFloat() / dur).coerceIn(0f, 1f) else 0f, isFocused) }
         setOnKeyListener { _, code, e ->
             if (e.action != KeyEvent.ACTION_DOWN) return@setOnKeyListener false
             when (code) {
@@ -412,23 +433,30 @@ class SeekBarView(c: Context) : View(c) {
         }
     }
 
-    fun set(p: Long, d: Long, b: Long) { pos = p; dur = d; buf = b; invalidate() }
+    fun set(p: Long, d: Long, b: Long) { pos = p; dur = d; buf = b; invalidate(); onFraction?.invoke(if (d > 0) (p.toFloat() / d).coerceIn(0f, 1f) else 0f, isFocused) }
 
     override fun onDraw(canvas: Canvas) {
-        val h = if (glassTrack) height - dp(if (isFocused) 8f else 10f).toFloat() else dp(if (isFocused) 8f else 5f).toFloat()
         val cy = height / 2f
-        val w = width.toFloat() - (if (glassTrack) dp(10f).toFloat() else 0f)
-        val x0 = if (glassTrack) dp(5f).toFloat() else 0f
+        if (glassTrack) {
+            // Solo il tratto in buffer, grigio; il progresso vero lo disegna il vetro che sta sopra (vedi onFraction).
+            if (dur <= 0) return
+            val h = dp(if (isFocused) 14f else 10f).toFloat()
+            val fb = (buf.toFloat() / dur).coerceIn(0f, 1f)
+            if (fb > 0f) { r.set(0f, cy - h / 2, width * fb, cy + h / 2); canvas.drawRoundRect(r, h / 2, h / 2, buffered) }
+            return
+        }
+        val h = dp(if (isFocused) 8f else 5f).toFloat()
+        val w = width.toFloat()
         val rad = h / 2
-        r.set(x0, cy - h / 2, x0 + w, cy + h / 2)
-        if (!glassTrack) canvas.drawRoundRect(r, rad, rad, track)
+        r.set(0f, cy - h / 2, w, cy + h / 2)
+        canvas.drawRoundRect(r, rad, rad, track)
         if (dur <= 0) return
         val fb = (buf.toFloat() / dur).coerceIn(0f, 1f)
         val fp = (pos.toFloat() / dur).coerceIn(0f, 1f)
-        if (fb > 0f) { r.set(x0, cy - h / 2, x0 + w * fb, cy + h / 2); canvas.drawRoundRect(r, rad, rad, buffered) }
-        r.set(x0, cy - h / 2, x0 + (w * fp).coerceAtLeast(h), cy + h / 2)
+        if (fb > 0f) { r.set(0f, cy - h / 2, w * fb, cy + h / 2); canvas.drawRoundRect(r, rad, rad, buffered) }
+        r.set(0f, cy - h / 2, (w * fp).coerceAtLeast(h), cy + h / 2)
         canvas.drawRoundRect(r, rad, rad, played)
-        if (isFocused && !glassTrack) canvas.drawCircle((w * fp).coerceIn(dp(8f).toFloat(), w - dp(8f)), cy, dp(9f).toFloat(), knob)
+        if (isFocused) canvas.drawCircle((w * fp).coerceIn(dp(8f).toFloat(), w - dp(8f)), cy, dp(9f).toFloat(), knob)
     }
 }
 

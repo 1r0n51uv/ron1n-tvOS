@@ -26,21 +26,22 @@ class SeekHud(private val c: Context) : FrameLayout(c) {
 
     init {
         val dm = c.resources.displayMetrics
-        val side = (dm.widthPixels * 0.16f).toInt()
+        val side = (dm.widthPixels * 0.30f).toInt()
         addView(left, LayoutParams(WRAP, WRAP, Gravity.START or Gravity.CENTER_VERTICAL).apply { leftMargin = side })
         addView(right, LayoutParams(WRAP, WRAP, Gravity.END or Gravity.CENTER_VERTICAL).apply { rightMargin = side })
         left.alpha = 0f; right.alpha = 0f
         isClickable = false; isFocusable = false
     }
 
-    private fun pill(icon: Int): GlassFrame {
-        val box = GlassFrame(c, 40f, lensDp = 10f)
+    /** Icona e secondi senza vetro (solo ombra per leggerli su qualsiasi immagine). */
+    private fun pill(icon: Int): FrameLayout {
+        val box = FrameLayout(c)
         val col = LinearLayout(c).apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER
             setPadding(c.dp(26), c.dp(18), c.dp(26), c.dp(14))
-            addView(ImageView(c).apply { setImageResource(icon) }, LinearLayout.LayoutParams(c.dp(40), c.dp(40)))
-            addView(c.label("10 s", 18f, bold = true).apply { tag = "t"; setShadowLayer(0f, 0f, 0f, 0) }, LinearLayout.LayoutParams(WRAP, WRAP).apply { topMargin = c.dp(4) })
+            addView(ImageView(c).apply { setImageResource(icon); elevation = 0f }, LinearLayout.LayoutParams(c.dp(48), c.dp(48)))
+            addView(c.label("10 s", 20f, bold = true).apply { tag = "t"; setShadowLayer(c.dp(6f).toFloat(), 0f, 0f, 0xCC000000.toInt()) }, LinearLayout.LayoutParams(WRAP, WRAP).apply { topMargin = c.dp(4) })
         }
         box.addView(col)
         return box
