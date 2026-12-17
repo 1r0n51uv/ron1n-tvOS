@@ -9,6 +9,7 @@ import it.ron1n.tvos.core.content.Title
 import it.ron1n.tvos.core.log.RotatingLog
 import it.ron1n.tvos.core.nuvio.NuvioAccount
 import it.ron1n.tvos.plugins.PluginManager
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.serialization.builtins.MapSerializer
@@ -33,6 +34,7 @@ class NuvioLink(
     private val content: ContentRepository,
     private val json: Json,
     private val log: RotatingLog,
+    private val positions: it.ron1n.tvos.player.PlaybackPositions,
 ) {
     private val prefs = context.getSharedPreferences("nuvio", Context.MODE_PRIVATE)
     private val lock = Mutex()
@@ -99,8 +101,9 @@ class NuvioLink(
             saveManaged("addons", nowAddons)
 
             val added = importLibrary(library)
+            val progress = runCatching { importProgress(token) }.onFailure { log.w(TAG, "progressi: ${it.message}") }.getOrDefault(0)
             prefs.edit().putLong("last", System.currentTimeMillis()).apply()
-            log.i(TAG, "sync: ${wantedAddons.size} addon, ${wantedRepos.size} repository di plugin, ${library.size} in libreria (+$added nuovi)")
+            log.i(TAG, "sync: ${wantedAddons.size} addon, ${wantedRepos.size} repository di plugin, ${library.size} in libreria (+$added nuovi), $progress progressi")
             NuvioSyncResult(wantedAddons.size, wantedRepos.size, added)
         }.onFailure { log.w(TAG, "sync: ${it.message}") }
     }
@@ -123,8 +126,70 @@ class NuvioLink(
         return add.size
     }
 
+    private var lastProgressPull = 0L
+
+    /** Solo i progressi di visione, al più ogni [everyMs]: serve a «Continua a guardare» quando si torna sulla home. Torna quanti nuovi. */
+    suspend fun syncProgressIfDue(everyMs: Long = 120_000L): Int {
+        if (!linked || System.currentTimeMillis() - lastProgressPull < everyMs) return 0
+        lastProgressPull = System.currentTimeMillis()
+        return runCatching { lock.withLock { importProgress(token() ?: return 0) } }.onFailure { log.w(TAG, "progressi: ${it.message}") }.getOrDefault(0)
+    }
+
+    private val scope = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.SupervisorJob() + kotlinx.coroutines.Dispatchers.IO)
+    private val lastPush = HashMap<String, Long>()
+
+    /** L'identità con cui questa TV scrive su Nuvio (lunga 32 caratteri, come quelle di Nuvio TV). */
+    private val clientId: String get() = prefs.getString("client", null) ?: ("ron1n-tvos-" + java.util.UUID.randomUUID().toString().replace("-", "")).take(40).also { prefs.edit().putString("client", it).apply() }
+
+    /** `ttXXX` per un film, `ttXXX:1:2` per un episodio (la nostra chiave) ↔ `ttXXX` / `ttXXX_s1e2` (quella di Nuvio). */
+    private fun progressKey(e: it.ron1n.tvos.player.WatchEntry) = if (e.isEpisode) "${e.key.substringBefore(':')}_s${e.season}e${e.episode}" else e.key
+
+    /**
+     * Dopo una visione la posizione va anche su Nuvio, così «Continua a guardare» è lo stesso sui due
+     * dispositivi. Al più una volta ogni 25 s per titolo; solo titoli con id IMDb.
+     */
+    fun pushProgress(e: it.ron1n.tvos.player.WatchEntry, force: Boolean = false) {
+        if (!linked || !e.key.startsWith("tt") || e.durationMs <= 1 || e.positionMs <= 1) return
+        val now = System.currentTimeMillis()
+        if (!force && now - (lastPush[e.key] ?: 0L) < 25_000) return
+        lastPush[e.key] = now
+        scope.launch {
+            runCatching {
+                val token = token() ?: return@launch
+                val imdb = e.key.substringBefore(':')
+                account.pushWatchProgress(token, listOf(it.ron1n.tvos.core.nuvio.NuvioProgress(
+                    imdb, if (e.type == "SERIES") "series" else "movie", if (e.isEpisode) "$imdb:${e.season}:${e.episode}" else imdb,
+                    e.season.takeIf { e.isEpisode }, e.episode.takeIf { e.isEpisode }, e.positionMs, e.durationMs, now, progressKey(e))), clientId)
+            }.onFailure { log.w(TAG, "progresso non inviato: ${it.message}") }
+        }
+    }
+
+    /** Porta qui i progressi di Nuvio che mancano o sono più recenti; i titoli si abbinano a TMDB (al più [MAX_PROGRESS] per volta). */
+    private suspend fun importProgress(token: String): Int {
+        val remote = account.watchProgress(token).filter { it.contentId.startsWith("tt") && it.duration > 1 }
+        var n = 0
+        for (p in remote.sortedByDescending { it.lastWatched }) {
+            if (n >= MAX_PROGRESS) break
+            val episode = p.season != null && p.episode != null
+            val key = if (episode) "${p.contentId}:${p.season}:${p.episode}" else p.contentId
+            val mine = positions.get(key)
+            if (mine != null && mine.savedAt >= p.lastWatched - 1_000) continue
+            val type = if (p.contentType.equals("movie", true)) MediaType.MOVIE else MediaType.SERIES
+            val t = runCatching { content.tmdb.findByImdb(p.contentId, type) }.getOrNull() ?: continue
+            positions.saveRaw(it.ron1n.tvos.player.WatchEntry(
+                key = key, title = if (episode) "${t.name} · S${p.season}E${p.episode}" else t.name, type = type.name, tmdbId = t.id,
+                show = if (episode) t.name else "", season = if (episode) p.season!! else -1, episode = if (episode) p.episode!! else -1,
+                positionMs = p.position, durationMs = p.duration, savedAt = p.lastWatched, backdrop = t.backdrop.ifEmpty { t.poster },
+                url = mine?.url.orEmpty(), headers = mine?.headers.orEmpty(), addon = mine?.addon.orEmpty(), quality = mine?.quality.orEmpty(),
+            ))
+            n++
+        }
+        return n
+    }
+
     private companion object {
         const val TAG = "Nuvio"
+        const val MAX_PROGRESS = 40
         /** Per non fare centinaia di richieste a TMDB in una volta: il resto arriva alla sincronizzazione dopo. */
         const val MAX_NEW = 80
     }

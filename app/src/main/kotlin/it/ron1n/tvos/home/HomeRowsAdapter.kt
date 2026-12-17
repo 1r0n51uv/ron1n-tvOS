@@ -34,6 +34,7 @@ import it.ron1n.tvos.ui.focusScale
 import it.ron1n.tvos.ui.label
 import it.ron1n.tvos.ui.glassPill
 import it.ron1n.tvos.ui.glassRound
+import it.ron1n.tvos.ui.setPillText
 import it.ron1n.tvos.ui.chip
 import it.ron1n.tvos.ui.posterFocus
 import it.ron1n.tvos.ui.resetPosterWidth
@@ -231,6 +232,11 @@ class HomeRowsAdapter(
         private val subtitle = c.label(sizeSp = 16f).apply { maxLines = 2; ellipsize = android.text.TextUtils.TruncateAt.END; setLineSpacing(0f, 1.12f) }
         private val meta = it.ron1n.tvos.ui.MetaRow(c)
         private val dots = LinearLayout(c).apply { orientation = LinearLayout.HORIZONTAL }
+        private val playPill = c.glassPill(c.getString(R.string.resume), R.drawable.ic_play, 46) {
+            val t = picks()[index].source
+            val e = t?.let { tt -> state.continueItems.firstOrNull { it.tmdbId == tt.id } }
+            if (e != null) actions.openContinue(e) else if (t != null) actions.openTitle(t) else actions.comingSoon()
+        }
         private val fade = View(c).apply {
             background = GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM, intArrayOf(Color.TRANSPARENT, 0x40000000, 0x99000000.toInt()))
         }
@@ -273,7 +279,8 @@ class HomeRowsAdapter(
             // Nel template il banner va da bordo a bordo e sfuma in basso nello sfondo, come la Top Shelf.
             card.addView(fade, FrameLayout.LayoutParams(MATCH, MATCH))
             card.addView(text, textParams)
-            buttons.addView(c.glassPill(c.getString(R.string.resume), R.drawable.ic_play, 46) { actions.comingSoon() }.also { it.bannerKeys() })
+            // «Riprendi» se il titolo è tra quelli in sospeso, altrimenti «Riproduci»: apre la ripresa o le fonti del dettaglio.
+            buttons.addView(playPill.also { it.bannerKeys() })
             // «Altre info» è solo l'icona, in un pulsante rotondo di vetro.
             buttons.addView(c.glassRound(R.drawable.ic_info, c.getString(R.string.more_info), 46) { picks()[index].source?.let(actions::openTitle) ?: actions.comingSoon() }.also {
                 it.bannerKeys(); (it.layoutParams as LinearLayout.LayoutParams).leftMargin = dp(16)
@@ -346,6 +353,8 @@ class HomeRowsAdapter(
                 title.visibility = View.VISIBLE
             }
             subtitle.text = pick.subtitle
+            val resumable = pick.source?.let { tt -> state.continueItems.any { it.tmdbId == tt.id } } == true
+            playPill.setPillText(itemView.context.getString(if (resumable) R.string.resume else R.string.detail_play))
             meta.set(pick.meta, pick.imdb, pick.tmdb, pick.certification)
             image.load(pick.backdrop) {
                 crossfade(true)

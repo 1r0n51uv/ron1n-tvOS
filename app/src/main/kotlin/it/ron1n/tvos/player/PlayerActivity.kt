@@ -107,6 +107,7 @@ class PlayerActivity : Activity(), PlayerControls {
     private val introDb: it.ron1n.tvos.core.content.IntroDbClient by inject()
     private val aniSkip: it.ron1n.tvos.core.content.AniSkipClient by inject()
     private val cinemeta: it.ron1n.tvos.core.content.Cinemeta by inject()
+    private val nuvio: it.ron1n.tvos.nuvio.NuvioLink by inject()
     private lateinit var skipButton: it.ron1n.tvos.ui.GlassButton
     private lateinit var nextCard: GlassFrameCard
     private lateinit var nextText: TextView
@@ -732,24 +733,27 @@ class PlayerActivity : Activity(), PlayerControls {
     }
 
     /** Salva dove sei arrivato con tutto il necessario per riprendere (ADR 0024). */
-    private fun saveEntry(pos: Long, dur: Long) {
+    private fun saveEntry(pos: Long, dur: Long, force: Boolean = false) {
         @Suppress("UNCHECKED_CAST")
         val headers = (intent.getSerializableExtra(EXTRA_HEADERS) as? HashMap<String, String>).orEmpty()
-        positions.save(WatchEntry(
+        val entry = WatchEntry(
             key = key, title = title, type = intent.getStringExtra(EXTRA_TYPE) ?: "MOVIE", tmdbId = intent.getIntExtra(EXTRA_TMDB_ID, 0),
             show = intent.getStringExtra(EXTRA_SHOW).orEmpty(), season = season ?: -1, episode = episode ?: -1, positionMs = pos, durationMs = dur,
             backdrop = intent.getStringExtra(EXTRA_BACKDROP).orEmpty(), url = intent.getStringExtra(EXTRA_URL).orEmpty(), headers = headers,
             addon = intent.getStringExtra(EXTRA_ADDON).orEmpty(), quality = intent.getStringExtra(EXTRA_QUALITY).orEmpty(),
-        ))
+        )
+        positions.save(entry)
+        // Anche su Nuvio, se l'account è collegato: «Continua a guardare» uguale sui due dispositivi.
+        nuvio.pushProgress(entry, force)
     }
 
-    private fun savePosition() {
+    private fun savePosition(force: Boolean = false) {
         val p = player ?: return
-        if (p.duration > 0 && !live) saveEntry(p.currentPosition, p.duration)
+        if (p.duration > 0 && !live) saveEntry(p.currentPosition, p.duration, force)
     }
 
     override fun onPause() {
-        savePosition()
+        savePosition(force = true)
         player?.playWhenReady = false
         super.onPause()
     }

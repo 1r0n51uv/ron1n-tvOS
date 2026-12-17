@@ -38,6 +38,12 @@ data class NuvioLibraryItem(
     val description: String, val releaseInfo: String, val imdbRating: Double, val addedAt: Long,
 )
 
+/** Dove sei arrivato in un titolo, come lo conserva Nuvio: posizione e durata in millisecondi. */
+data class NuvioProgress(
+    val contentId: String, val contentType: String, val videoId: String, val season: Int?, val episode: Int?,
+    val position: Long, val duration: Long, val lastWatched: Long, val progressKey: String,
+)
+
 /**
  * Il collegamento all'account Nuvio (ADR 0033), per non gestire noi addon, plugin e libreria:
  * il backend di Nuvio è Supabase. Il login è quello a codice di nuvio.tv/link (la stessa cosa del
@@ -90,6 +96,26 @@ class NuvioAccount(private val http: OkHttpClient, private val json: Json, baseU
         return all
     }
 
+    /** I progressi di visione («Continua a guardare») dell'account, i più recenti per primi. */
+    suspend fun watchProgress(token: String, profile: Int = 1, limit: Int = 200): List<NuvioProgress> =
+        parseProgress(call("/rest/v1/rpc/sync_pull_watch_progress", buildJsonObject { put("p_profile_id", profile); put("p_limit", limit) }, token))
+
+    /** Scrive i progressi su Nuvio con le stesse chiavi che usa l'app (`ttXXX` o `ttXXX_s1e2`). */
+    suspend fun pushWatchProgress(token: String, entries: List<NuvioProgress>, originClientId: String, profile: Int = 1) {
+        if (entries.isEmpty()) return
+        call("/rest/v1/rpc/sync_push_watch_progress", buildJsonObject {
+            put("p_entries", JsonArray(entries.map { e ->
+                buildJsonObject {
+                    put("content_id", e.contentId); put("content_type", e.contentType); put("video_id", e.videoId)
+                    e.season?.let { put("season", it) }; e.episode?.let { put("episode", it) }
+                    put("position", e.position); put("duration", e.duration); put("last_watched", e.lastWatched); put("progress_key", e.progressKey)
+                }
+            }))
+            put("p_profile_id", profile)
+            put("p_origin_client_id", originClientId)
+        }, token)
+    }
+
     private suspend fun call(path: String, body: JsonObject, token: String? = null): String = send(path, token) { post(body.toString().toRequestBody(JSON)) }
     private suspend fun get(path: String, token: String): String = send(path, token) { get() }
 
@@ -139,6 +165,13 @@ class NuvioAccount(private val http: OkHttpClient, private val json: Json, baseU
 
         fun parsePlugins(text: String) = rows(text).filter { it.str("url").isNotEmpty() }
             .map { NuvioPlugin(it.str("url"), it.str("name"), (it["enabled"] as? JsonPrimitive)?.booleanOrNull ?: true) }
+
+        fun parseProgress(text: String) = rows(text).filter { it.str("content_id").isNotEmpty() }.map {
+            NuvioProgress(it.str("content_id"), it.str("content_type"), it.str("video_id"),
+                (it["season"] as? JsonPrimitive)?.intOrNull, (it["episode"] as? JsonPrimitive)?.intOrNull,
+                (it["position"] as? JsonPrimitive)?.longOrNull ?: 0L, (it["duration"] as? JsonPrimitive)?.longOrNull ?: 0L,
+                (it["last_watched"] as? JsonPrimitive)?.longOrNull ?: 0L, it.str("progress_key"))
+        }
 
         fun parseLibrary(text: String) = rows(text).filter { it.str("content_id").isNotEmpty() }.map {
             NuvioLibraryItem(it.str("content_id"), it.str("content_type"), it.str("name"), it.str("poster"), it.str("background"), it.str("description"),

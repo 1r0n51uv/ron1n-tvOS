@@ -49,7 +49,7 @@ val appModule = module {
     single { Cinemeta(get(), get()) }
     // Account Nuvio (ADR 0033): indirizzo e chiave pubblica del backend, da local.properties o dai secret della CI.
     single { NuvioAccount(get(), get(), BuildConfig.NUVIO_SUPABASE_URL, BuildConfig.NUVIO_SUPABASE_ANON_KEY) }
-    single { NuvioLink(androidContext(), get(), get(), get(), get(), get(), get(), get()) }
+    single { NuvioLink(androidContext(), get(), get(), get(), get(), get(), get(), get(), get()) }
     single { AddonRepository(androidContext(), get(), get(), get(), get()) }
     single { XtreamClient(get(), get(), java.io.File(androidContext().filesDir, "iptv")) }
     single { EpgStore(androidContext()) }
