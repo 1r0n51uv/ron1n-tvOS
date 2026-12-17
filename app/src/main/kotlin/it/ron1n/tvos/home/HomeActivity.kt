@@ -96,6 +96,7 @@ class HomeActivity : Activity(), HomeActions {
     private val upcoming: it.ron1n.tvos.content.UpcomingRepository by inject()
     private val positions: PlaybackPositions by inject()
     private val cinemeta: it.ron1n.tvos.core.content.Cinemeta by inject()
+    private val nuvio: it.ron1n.tvos.nuvio.NuvioLink by inject()
     private val nextCache = HashMap<String, WatchEntry?>()
 
     private val state = HomeState()
@@ -559,6 +560,7 @@ class HomeActivity : Activity(), HomeActions {
             runCatching { football.refresh() }.onFailure { log.w(TAG, "calcio: ${it.message}") }
             runCatching { upcoming.refresh() }.onFailure { log.w(TAG, "in arrivo: ${it.message}") }
             runCatching { if (iptv.configured()) { iptv.refresh(); iptv.refreshGuide(); loadContent(); showRows() } }.onFailure { log.w(TAG, "iptv: ${it.message}") }
+            runCatching { nuvio.syncIfDue()?.getOrNull()?.let { loadContent(); showRows() } }.onFailure { log.w(TAG, "nuvio: ${it.message}") }
             runCatching { recs.refresh() }.onFailure { log.w(TAG, "consigli: ${it.message}") }
             runCatching { content.refresh() }.onFailure { log.w(TAG, "contenuti: ${it.message}") }
             content.warmUp()

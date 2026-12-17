@@ -267,4 +267,17 @@
     <string name="usb_exported">Saved to %1$s</string>
     <string name="usb_failed">Cannot read or write the USB drive</string>
     <string name="usb_not_found">No ron1n-tvos-sync.json file on the USB drive</string>
+    <string name="set_nuvio">Nuvio account</string>
+    <string name="nuvio_not_linked">Not linked: press to link</string>
+    <string name="nuvio_linked">Linked</string>
+    <string name="nuvio_synced_at">Synced %1$s</string>
+    <string name="nuvio_sync_now">Sync now</string>
+    <string name="nuvio_logout">Unlink account</string>
+    <string name="nuvio_syncing">Syncing with Nuvio…</string>
+    <string name="nuvio_sync_done">Synced: %1$d add-ons, %2$d plugin repositories, %3$d new library titles</string>
+    <string name="nuvio_sync_failed">Nuvio sync failed</string>
+    <string name="nuvio_preparing">Preparing the code…</string>
+    <string name="nuvio_waiting">Waiting: enter the code on your phone</string>
+    <string name="nuvio_failed">Cannot reach Nuvio</string>
+    <string name="nuvio_expired">Code expired: try again</string>
 </resources>
