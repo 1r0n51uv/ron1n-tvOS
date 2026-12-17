@@ -166,11 +166,20 @@ class NuvioLink(
 
     /** Porta qui i progressi di Nuvio che mancano o sono più recenti; i titoli si abbinano a TMDB (al più [MAX_PROGRESS] per volta). */
     private suspend fun importProgress(token: String): Int {
-        val remote = account.watchProgress(token).filter { it.contentId.startsWith("tt") && it.duration > 1 }
+        val remote = account.watchProgress(token, limit = 1000).filter { it.contentId.startsWith("tt") && it.duration > 1 }
+        // Gli episodi finiti su Nuvio vanno tutti tra i «visti» (insieme senza limite, nessuna richiesta a TMDB):
+        // la lista di «Continua a guardare» tiene solo 60 voci, e One Piece da solo ne ha centinaia.
+        positions.markSeen(remote.filter { it.season != null && it.episode != null && it.position >= it.duration * 0.9 }
+            .map { "${it.contentId}:${it.season}:${it.episode}" })
         var n = 0
+        val shows = HashSet<String>()
         for (p in remote.sortedByDescending { it.lastWatched }) {
             if (n >= MAX_PROGRESS) break
             val episode = p.season != null && p.episode != null
+            val finished = p.position >= p.duration * 0.9
+            // Per ogni serie basta la voce più recente (serve a proporre l'episodio dopo); le altre finite sono già tra i visti.
+            if (episode && finished && !shows.add(p.contentId)) continue
+            if (episode && !finished) shows.add(p.contentId)
             val key = if (episode) "${p.contentId}:${p.season}:${p.episode}" else p.contentId
             val mine = positions.get(key)
             if (mine != null && mine.savedAt >= p.lastWatched - 1_000) continue

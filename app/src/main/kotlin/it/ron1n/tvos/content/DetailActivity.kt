@@ -317,12 +317,13 @@ class DetailActivity : Activity() {
         }
         val seasonSeen = currentEps.isNotEmpty() && currentEps.all { positions.isWatched(key(it.season, it.number)) }
         items += MenuItem(getString(if (seasonSeen) R.string.episodes_mark_season_unwatched else R.string.episodes_mark_season_watched), R.drawable.ic_check) {
-            currentEps.forEach { if (seasonSeen) positions.forget(key(it.season, it.number)) else mark(it.season, it.number) }; loadEpisodes(e.season)
+            if (seasonSeen) currentEps.forEach { positions.forget(key(it.season, it.number)) } else positions.markSeen(currentEps.map { key(it.season, it.number) }); loadEpisodes(e.season)
         }
         items += MenuItem(getString(R.string.episodes_mark_previous_watched), R.drawable.ic_list) {
             scope.launch {
-                currentEps.filter { it.number < e.number }.forEach { mark(it.season, it.number) }
-                d.seasons.filter { it.number < e.season }.forEach { s -> runCatching { content.episodes(id, s.number) }.getOrDefault(emptyList()).forEach { mark(it.season, it.number) } }
+                val keys = currentEps.filter { it.number < e.number }.map { key(it.season, it.number) }.toMutableList()
+                d.seasons.filter { it.number < e.season }.forEach { s -> runCatching { content.episodes(id, s.number) }.getOrDefault(emptyList()).forEach { keys += key(it.season, it.number) } }
+                positions.markSeen(keys)
                 loadEpisodes(e.season)
                 Toast.makeText(this@DetailActivity, R.string.detail_watched_done, Toast.LENGTH_SHORT).show()
             }
@@ -338,13 +339,13 @@ class DetailActivity : Activity() {
         val hide = detailPrefs.getBoolean("hideSeasonLabel", false)
         fun mark(eps: List<Episode>, on: Boolean) = eps.forEach {
             val k = "$imdb:${it.season}:${it.number}"
-            if (on) positions.markWatched(k, "${d.title.name} · S${it.season}E${it.number}", "SERIES", d.title.id, d.title.name, it.season, it.number, d.title.backdrop) else positions.forget(k)
-        }
+            if (!on) positions.forget(k)
+        }.also { if (on) positions.markSeen(eps.map { "$imdb:${it.season}:${it.number}" }) }
         val items = listOf(
             MenuItem(getString(R.string.season_mark_watched), R.drawable.ic_check) { scope.launch { mark(runCatching { content.episodes(id, number) }.getOrDefault(emptyList()), true); loadEpisodes(currentSeason) } },
             MenuItem(getString(R.string.season_mark_unwatched), R.drawable.ic_eye) { scope.launch { mark(runCatching { content.episodes(id, number) }.getOrDefault(emptyList()), false); loadEpisodes(currentSeason) } },
             MenuItem(getString(R.string.season_mark_previous), R.drawable.ic_list) {
-                scope.launch { d.seasons.filter { it.number < number }.forEach { sn -> mark(runCatching { content.episodes(id, sn.number) }.getOrDefault(emptyList()), true) }; loadEpisodes(currentSeason); Toast.makeText(this@DetailActivity, R.string.detail_watched_done, Toast.LENGTH_SHORT).show() }
+                scope.launch { val keys = mutableListOf<String>(); d.seasons.filter { it.number < number }.forEach { sn -> runCatching { content.episodes(id, sn.number) }.getOrDefault(emptyList()).forEach { keys += "$imdb:${it.season}:${it.number}" } }; positions.markSeen(keys); loadEpisodes(currentSeason); Toast.makeText(this@DetailActivity, R.string.detail_watched_done, Toast.LENGTH_SHORT).show() }
             },
             MenuItem(getString(if (hide) R.string.season_show_label else R.string.season_hide_label), R.drawable.ic_info) {
                 detailPrefs.edit().putBoolean("hideSeasonLabel", !hide).apply()

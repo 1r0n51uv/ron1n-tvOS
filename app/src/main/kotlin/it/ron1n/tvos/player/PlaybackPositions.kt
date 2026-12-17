@@ -52,14 +52,21 @@ class PlaybackPositions(context: Context, private val json: Json = Json { ignore
 
     fun get(key: String): WatchEntry? = read().firstOrNull { it.key == key }
 
-    fun isWatched(key: String) = get(key)?.let { it.durationMs > 0 && it.fraction >= 0.9f } == true
+    /** Gli episodi visti a mano: un insieme a parte senza limite (la lista sopra tiene solo le ultime 60 voci, e One Piece ne ha centinaia). */
+    private val seen = context.getSharedPreferences("visti", Context.MODE_PRIVATE)
+    private fun seenSet(): Set<String> = seen.getStringSet("chiavi", emptySet()).orEmpty()
+
+    fun isWatched(key: String) = key in seenSet() || get(key)?.let { it.durationMs > 0 && it.fraction >= 0.9f } == true
+
+    /** Segna visti molti episodi in una volta, senza toccare «Continua a guardare». */
+    fun markSeen(keys: Collection<String>) { seen.edit().putStringSet("chiavi", seenSet() + keys).apply() }
 
     /** Segna visto (come l'occhio di Nuvio): una voce finita, senza fonte. */
     fun markWatched(key: String, title: String, type: String, tmdbId: Int, show: String = "", season: Int = -1, episode: Int = -1, backdrop: String = "") {
         save(WatchEntry(key = key, title = title, type = type, tmdbId = tmdbId, show = show, season = season, episode = episode, positionMs = 1, durationMs = 1, backdrop = backdrop))
     }
     fun all(): List<WatchEntry> = read().sortedByDescending { it.savedAt }
-    fun forget(key: String) = write(read().filterNot { it.key == key })
+    fun forget(key: String) { write(read().filterNot { it.key == key }); if (key in seenSet()) seen.edit().putStringSet("chiavi", seenSet() - key).apply() }
     fun export(): String = json.encodeToString(serializer, read())
     fun import(text: String) { runCatching { write(json.decodeFromString(serializer, text) + read()) } }
 
