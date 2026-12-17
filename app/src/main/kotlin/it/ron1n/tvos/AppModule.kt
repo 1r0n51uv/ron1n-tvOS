@@ -10,6 +10,7 @@ import it.ron1n.tvos.content.FavoritesRepository
 import it.ron1n.tvos.content.RecommendationsRepository
 import it.ron1n.tvos.content.SourcesRepository
 import it.ron1n.tvos.content.UpcomingRepository
+import it.ron1n.tvos.content.CalendarRepository
 import it.ron1n.tvos.core.content.AniSkipClient
 import it.ron1n.tvos.core.content.Cinemeta
 import it.ron1n.tvos.core.nuvio.NuvioAccount
@@ -56,6 +57,7 @@ val appModule = module {
     single { IptvRepository(androidContext(), get(), get(), get(), get(), get()) }
     single { FavoritesRepository(androidContext(), get()) }
     single { UpcomingRepository(androidContext(), get(), get(), get(), get()) }
+    single { CalendarRepository(androidContext(), get(), get(), get(), get()) }
     single { SourcesRepository(get(), get(), get()) }
     single { SyncRepository(get(), get(), get(), get(), get(), get(), get()) }
     single { RecommendationsRepository(androidContext(), get(), get(), get(), get()) }

@@ -2,6 +2,11 @@
 
 Una sezione per versione, la più nuova in alto (ADR 0011).
 
+## [0.13.0] - 2026-12-17
+
+- Calendario (icona in barra): le uscite dei prossimi mesi — episodi delle serie che segui (libreria e «Continua a guardare»), film della libreria e film in arrivo al cinema in Italia. Due viste: elenco per giorni (Oggi, Domani…) e mese; la scelta resta salvata. OK su una card apre il dettaglio.
+- Home: la riga «In arrivo» comprende anche i film della libreria che stanno per uscire.
+
 ## [0.12.5] - 2026-12-17
 
 - Dettaglio: «segna precedenti come visti» (e «stagione vista») ora vale per tutte le stagioni e tutti gli episodi: i visti stanno in un insieme a parte, senza il limite di 60 voci di «Continua a guardare».

@@ -398,4 +398,13 @@
     <string name="hero_library">My library</string>
     <string name="hero_recs">Addon recommendations</string>
     <string name="default_source_failed">The default source failed: pick another one</string>
+    <string name="cal_film">Movie</string>
+    <string name="cal_list">List</string>
+    <string name="cal_month">Month</string>
+    <string name="cal_empty">No releases scheduled</string>
+    <string name="cal_today">Today</string>
+    <string name="cal_tomorrow">Tomorrow</string>
+    <string name="cal_more">+%1$d</string>
+    <string name="cal_prev">Previous month</string>
+    <string name="cal_next">Next month</string>
 </resources>

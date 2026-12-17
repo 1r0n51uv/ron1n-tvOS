@@ -54,7 +54,7 @@ class AppSidebar(private val activity: Activity, root: FrameLayout, private val 
             Entry(R.drawable.ic_tv, R.string.nav_series) { go(CatalogActivity::class.java, MediaType.SERIES.name) },
             Entry(R.drawable.ic_live_tv, R.string.nav_tv) { go(LiveTvActivity::class.java) },
             Entry(R.drawable.ic_sport, R.string.nav_sport) { Toast.makeText(activity, R.string.coming_soon, Toast.LENGTH_SHORT).show() },
-            Entry(R.drawable.ic_calendar, R.string.nav_calendar) { Toast.makeText(activity, R.string.coming_soon, Toast.LENGTH_SHORT).show() },
+            Entry(R.drawable.ic_calendar, R.string.nav_calendar) { go(it.ron1n.tvos.content.CalendarActivity::class.java) },
             Entry(R.drawable.ic_apps, R.string.nav_apps) { go(AllAppsActivity::class.java) },
             Entry(R.drawable.ic_settings, R.string.settings) { go(SettingsActivity::class.java) },
         )

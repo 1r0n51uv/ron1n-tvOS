@@ -33,7 +33,7 @@ class UpcomingRepository(
     private val sig = context.getSharedPreferences("in_arrivo", Context.MODE_PRIVATE)
     val items = CachedData(File(context.filesDir, "content/in-arrivo.json"), ListSerializer(UpcomingItem.serializer()), json)
 
-    private fun followed(): List<Title> {
+    fun followed(): List<Title> {
         val fav = favorites.all().filter { it.type == MediaType.SERIES }
         val watching = positions.all().filter { it.type == "SERIES" && it.tmdbId > 0 }.distinctBy { it.tmdbId }
             .map { Title(id = it.tmdbId, type = MediaType.SERIES, name = it.show.ifEmpty { it.title }, backdrop = it.backdrop) }
@@ -62,6 +62,11 @@ class UpcomingRepository(
                 if (now - ms(l.date) in 0..14 * 86_400_000L && l.season * 10_000 + l.episode > seen) out += UpcomingItem(t, l.season, l.episode, l.date, aired = true)
             }
             a.next?.let { n -> if (ms(n.date) - now in -86_400_000L..30 * 86_400_000L) out += UpcomingItem(t, n.season, n.episode, n.date, aired = false) }
+        }
+        // I film della libreria che devono ancora uscire (entro due mesi): stagione -1 = film.
+        favorites.all().filter { it.type == MediaType.MOVIE }.take(40).forEach { m ->
+            val d = runCatching { tmdb.movieReleaseDate(m.id) }.getOrDefault("")
+            if (d.isNotEmpty() && ms(d) - now in -86_400_000L..60 * 86_400_000L) out += UpcomingItem(m, -1, -1, d, aired = false)
         }
         // Prima i nuovi (più recenti in cima), poi quelli in uscita (il più vicino per primo).
         return out.sortedWith(compareBy<UpcomingItem>({ !it.aired }, { if (it.aired) -ms(it.date) else ms(it.date) }))

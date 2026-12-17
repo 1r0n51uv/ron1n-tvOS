@@ -73,6 +73,15 @@ class TmdbClient(
     /** Ultimo e prossimo episodio di una serie (`last_episode_to_air`, `next_episode_to_air`). */
     suspend fun airing(tvId: Int): Airing = parseAiring(getJson("/tv/$tvId"))
 
+    /** La data di uscita di un film (`yyyy-MM-dd`), vuota se non c'è. */
+    suspend fun movieReleaseDate(id: Int): String = getJson("/movie/$id")["release_date"]?.jsonPrimitive?.contentOrNull.orEmpty()
+
+    /** I film in uscita nella [region] (come «Prossimamente» di TMDB), con la data; [pages] pagine da 20. */
+    suspend fun upcomingMovies(region: String = "IT", pages: Int = 2): List<Pair<Title, String>> =
+        (1..pages).flatMap { p ->
+            runCatching { getJson("/movie/upcoming", "region" to region, "page" to p.toString()).arr("results").map { it.jsonObject } }.getOrDefault(emptyList())
+        }.mapNotNull { o -> toTitle(o, MediaType.MOVIE)?.takeIf { it.poster.isNotEmpty() }?.let { it to o.str("release_date") } }.filter { it.second.isNotEmpty() }.distinctBy { it.first.id }
+
     suspend fun episodes(tvId: Int, season: Int): List<Episode> =
         parseEpisodes(getJson("/tv/$tvId/season/$season"))
 
