@@ -2,6 +2,10 @@
 
 Una sezione per versione, la più nuova in alto (ADR 0011).
 
+## [0.12.4] - 2026-12-17
+
+- Fonti: torna il filtro «Tutte» (non veniva creato); le card e il pulsante di ricarica non si tagliano più ai bordi quando prendono il focus.
+
 ## [0.12.3] - 2026-12-17
 
 - Player: il tipo di flusso si riconosce anche senza estensione nell'URL (come in Nuvio, sondando i primi byte): la sorgente predefinita (es. vixcloud, HLS) ora parte.

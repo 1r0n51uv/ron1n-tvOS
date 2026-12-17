@@ -127,10 +127,10 @@ class SourcesActivity : Activity() {
         refreshBtn = glassRound(R.drawable.ic_swap, getString(R.string.sources_reload), 38) { reload() }
         spinner = it.ron1n.tvos.player.SpinnerView(this).apply { visibility = View.GONE }
         val top = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; clipChildren = false; clipToPadding = false }
-        top.addView(FrameLayout(this).apply { clipChildren = false; addView(refreshBtn); addView(spinner, FrameLayout.LayoutParams(dp(22), dp(22), Gravity.CENTER)); setPadding(dp(10), dp(8), dp(10), dp(8)) }, LinearLayout.LayoutParams(dp(68), dp(58)))
+        top.addView(FrameLayout(this).apply { clipChildren = false; addView(refreshBtn); addView(spinner, FrameLayout.LayoutParams(dp(22), dp(22), Gravity.CENTER)); setPadding(dp(14), dp(12), dp(14), dp(12)) }, LinearLayout.LayoutParams(dp(78), dp(68)))
         top.addView(android.widget.HorizontalScrollView(this).apply { isHorizontalScrollBarEnabled = false; clipChildren = false; clipToPadding = false; addView(chips) }, LinearLayout.LayoutParams(0, WRAP, 1f))
         inner.addView(top)
-        list = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(8), dp(8), dp(8), dp(24)) }
+        list = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(18), dp(16), dp(18), dp(28)) }
         val box = FrameLayout(this).apply {
             clipChildren = true
             background = GradientDrawable().apply { cornerRadius = dp(20f).toFloat(); setColor(0x33000000) }
@@ -213,7 +213,7 @@ class SourcesActivity : Activity() {
         if (names != chipsFor) {
             chipsFor = names
             chips.removeAllViews()
-            val firsts = listOfNotNull(if (def != null && def in names) FAV else null, null)
+            val firsts: List<String?> = (if (def != null && def in names) listOf<String?>(FAV) else emptyList()) + listOf<String?>(null)
             (firsts + names).forEach { n ->
                 chips.addView(chip(n), LinearLayout.LayoutParams(WRAP, dp(40)).apply { rightMargin = dp(10) })
             }
