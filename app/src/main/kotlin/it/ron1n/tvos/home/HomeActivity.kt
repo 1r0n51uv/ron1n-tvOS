@@ -657,16 +657,9 @@ class HomeActivity : Activity(), HomeActions {
         }
     }
 
+    /** «Continua a guardare» passa dalla selezione fonti: con una fonte predefinita parte da sola (loader del player), altrimenti si sceglie; riprende dal punto salvato. */
     override fun openContinue(e: WatchEntry) {
-        if (e.url.isNotEmpty()) startActivity(Intent(this, PlayerActivity::class.java)
-            .putExtra(PlayerActivity.EXTRA_URL, e.url).putExtra(PlayerActivity.EXTRA_TITLE, e.title)
-            .putExtra(PlayerActivity.EXTRA_KEY, e.key).putExtra(PlayerActivity.EXTRA_VIDEO_ID, e.key)
-            .putExtra(PlayerActivity.EXTRA_TYPE, e.type).putExtra(PlayerActivity.EXTRA_TMDB_ID, e.tmdbId)
-            .putExtra(PlayerActivity.EXTRA_SEASON, e.season).putExtra(PlayerActivity.EXTRA_EPISODE, e.episode)
-            .putExtra(PlayerActivity.EXTRA_SHOW, e.show).putExtra(PlayerActivity.EXTRA_ADDON, e.addon)
-            .putExtra(PlayerActivity.EXTRA_QUALITY, e.quality).putExtra(PlayerActivity.EXTRA_BACKDROP, e.backdrop)
-            .putExtra(PlayerActivity.EXTRA_HEADERS, HashMap(e.headers)))
-        else startActivity(Intent(this, SourcesActivity::class.java)
+        startActivity(Intent(this, SourcesActivity::class.java)
             .putExtra(SourcesActivity.EXTRA_TYPE, e.type).putExtra(SourcesActivity.EXTRA_TITLE, e.title)
             .putExtra(SourcesActivity.EXTRA_VIDEO_ID, e.key).putExtra(SourcesActivity.EXTRA_TMDB_ID, e.tmdbId)
             .putExtra(SourcesActivity.EXTRA_SEASON, e.season).putExtra(SourcesActivity.EXTRA_EPISODE, e.episode)
@@ -825,11 +818,15 @@ class HomeActivity : Activity(), HomeActions {
         // Il logo che si vede (hero della riga o carosello) passa al dettaglio, che lo sposta al suo posto mentre il resto sfuma.
         val (view, url) = if (heroOn && heroLogo.isShown) heroLogo to heroLogoUrl else adapter.banner?.let { it.logoView to it.logoUrl } ?: (null to "")
         val rect = view?.takeIf { it.isShown && it.width > 0 && url.isNotEmpty() }?.let { v -> val l = IntArray(2).also { v.getLocationOnScreen(it) }; intArrayOf(l[0], l[1], v.width, v.height) }
+        // Lo sfondo che si vede nell'hero resta quello del dettaglio.
+        val bg = (if (heroOn) lastHero?.backdrop else adapter.banner?.backdropUrl).orEmpty().ifEmpty { title.backdrop }
         startActivity(
             Intent(this, DetailActivity::class.java).putExtra(DetailActivity.EXTRA_TYPE, title.type.name).putExtra(DetailActivity.EXTRA_ID, title.id)
-                .putExtra(DetailActivity.EXTRA_IMDB, title.imdbId)
+                .putExtra(DetailActivity.EXTRA_IMDB, title.imdbId).putExtra(DetailActivity.EXTRA_BACKDROP, bg)
                 .apply { if (rect != null) { putExtra(DetailActivity.EXTRA_LOGO_RECT, rect); putExtra(DetailActivity.EXTRA_LOGO_URL, url) } },
         )
+        // Niente dissolvenza incrociata: il dettaglio appare subito con lo stesso sfondo; il logo si sposta, il resto scompare e luccicano i segnaposto.
+        if (rect != null) overridePendingTransition(0, 0)
     }
 
     private var heroLogoUrl = ""

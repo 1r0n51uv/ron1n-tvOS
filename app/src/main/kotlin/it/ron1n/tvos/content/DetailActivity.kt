@@ -115,6 +115,7 @@ class DetailActivity : Activity() {
         }, FrameLayout.LayoutParams(MATCH, MATCH))
         sidebar = it.ron1n.tvos.ui.AppSidebar(this, root, -1)
         setContentView(root)
+        showBackdrop(heroBackdrop)
         // Dalla Home: il logo già caricato vola dalla sua posizione a quella del dettaglio mentre il resto sfuma e luccicano i segnaposto.
         val flyRect = intent.getIntArrayExtra(EXTRA_LOGO_RECT)?.takeIf { it.size == 4 }
         val flyUrl = intent.getStringExtra(EXTRA_LOGO_URL).orEmpty()
@@ -202,7 +203,7 @@ class DetailActivity : Activity() {
         body.alpha = 0f
         body.animate().alpha(1f).setDuration(280).start()
         // Lo sfondo del titolo fa anche da base al vetro dei pulsanti.
-        showBackdrop(d.title.backdrop.ifEmpty { d.title.poster })
+        showBackdrop(heroBackdrop.ifEmpty { d.title.backdrop.ifEmpty { d.title.poster } })
 
         // Logo del titolo (o il nome in grande se TMDB non ce l'ha).
         if (d.logo.isNotEmpty()) {
@@ -440,6 +441,8 @@ class DetailActivity : Activity() {
     }
 
     private var shownBackdrop = ""
+    /** Lo sfondo che si vedeva nell'hero della Home: resta quello. */
+    private val heroBackdrop: String get() = intent.getStringExtra(EXTRA_BACKDROP).orEmpty()
 
     private fun loadEpisodes(season: Int, changeBackdrop: Boolean = false) {
         val box = episodesBox ?: return
@@ -598,6 +601,7 @@ class DetailActivity : Activity() {
         const val EXTRA_ID = "id"
         const val EXTRA_IMDB = "imdb"
         const val EXTRA_LOGO_RECT = "logoRect"
+        const val EXTRA_BACKDROP = "backdrop"
         const val EXTRA_LOGO_URL = "logoUrl"
         private const val TAG = "Dettaglio"
     }

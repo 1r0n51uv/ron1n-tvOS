@@ -131,7 +131,8 @@ class PlayerOverlay(private val c: Context, private val style: PlayerStyle, priv
         bar.glassTrack = true
         barGlass.addView(bar, FrameLayout.LayoutParams(MATCH, MATCH))
         barBox.addView(barGlass, FrameLayout.LayoutParams(MATCH, MATCH))
-        val knob = GlassFrame(c, 17f, lensDp = 6f).apply { visibility = View.GONE; clipChildren = false }
+        // Il pallino alla fine del tratto visto: bianco, ben visibile.
+        val knob = View(c).apply { visibility = View.GONE; background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(Color.WHITE) }; elevation = c.dp(6f).toFloat() }
         barBox.addView(knob, FrameLayout.LayoutParams(c.dp(34), c.dp(34), Gravity.CENTER_VERTICAL or Gravity.START))
         bar.onFraction = { f, focused ->
             knob.visibility = if (focused) View.VISIBLE else View.GONE

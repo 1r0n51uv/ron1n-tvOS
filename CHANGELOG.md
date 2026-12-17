@@ -2,6 +2,16 @@
 
 Una sezione per versione, la più nuova in alto (ADR 0011).
 
+## [0.15.2] - 2026-12-17
+
+- Player, «Salta» e «Prossimo episodio»: finito il riempimento, con il focus restano bianchi; appena il focus si sposta tornano liquid. Con uno dei due in focus, ↑/↓ lasciano il focus lì (si mostrano solo i comandi).
+- Player: il pallino alla fine della barra è bianco. Spostandosi (←/→) a comandi nascosti compare anche la barra di avanzamento, insieme alle icone dei 10 secondi.
+- Prossimo episodio: il pulsante c'è durante il conto alla rovescia e ogni volta che i comandi sono aperti; Indietro lo nasconde (la rimostra l'apertura dei comandi); click = prossimo episodio, tenuto premuto = selezione fonte del prossimo. Segue il flusso delle fonti (fonte già pronta → partenza immediata col loader del player; altrimenti fonte predefinita o selezione) e Indietro non torna più alla selezione dell'episodio di prima.
+- «Continua a guardare» passa dalla selezione fonti: con la fonte predefinita parte da sola col loader, altrimenti si sceglie; riprende dal punto salvato.
+- Dettaglio serie: scendendo alle card degli episodi il focus va sull'episodio in corso o sul prossimo da guardare (anche se la riga è scorsa e non si vede), non sul primo.
+- Dettaglio: lo sfondo resta quello visto nell'hero e il passaggio dalla Home è immediato (logo che si sposta, resto che scompare, segnaposto), senza dissolvenza incrociata.
+- Home: tornando dal player/dettaglio il focus su «Continua a guardare» non si riprende due volte (le card non si ricostruiscono se i dati non cambiano).
+
 ## [0.15.1] - 2026-12-17
 
 - Player: la barra di avanzamento torna a tre livelli (capsula liquid glass, buffer grigio, progresso bianco) e, quando è selezionata, ha un cerchio liquid glass alla fine del tratto visto.
