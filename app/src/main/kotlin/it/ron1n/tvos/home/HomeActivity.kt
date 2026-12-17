@@ -659,7 +659,9 @@ class HomeActivity : Activity(), HomeActions {
 
     /** «Continua a guardare» passa dalla selezione fonti: con una fonte predefinita parte da sola (loader del player), altrimenti si sceglie; riprende dal punto salvato. */
     override fun openContinue(e: WatchEntry) {
+        val (rect, url) = currentLogo()
         startActivity(Intent(this, SourcesActivity::class.java)
+            .apply { if (rect != null) { putExtra(SourcesActivity.EXTRA_LOGO_RECT, rect); putExtra(SourcesActivity.EXTRA_LOGO_URL, url); putExtra(SourcesActivity.EXTRA_LOGO, url) } }
             .putExtra(SourcesActivity.EXTRA_TYPE, e.type).putExtra(SourcesActivity.EXTRA_TITLE, e.title)
             .putExtra(SourcesActivity.EXTRA_VIDEO_ID, e.key).putExtra(SourcesActivity.EXTRA_TMDB_ID, e.tmdbId)
             .putExtra(SourcesActivity.EXTRA_SEASON, e.season).putExtra(SourcesActivity.EXTRA_EPISODE, e.episode)
@@ -816,8 +818,7 @@ class HomeActivity : Activity(), HomeActions {
 
     override fun openTitle(title: Title) {
         // Il logo che si vede (hero della riga o carosello) passa al dettaglio, che lo sposta al suo posto mentre il resto sfuma.
-        val (view, url) = if (heroOn && heroLogo.isShown) heroLogo to heroLogoUrl else adapter.banner?.let { it.logoView to it.logoUrl } ?: (null to "")
-        val rect = view?.takeIf { it.isShown && it.width > 0 && url.isNotEmpty() }?.let { v -> val l = IntArray(2).also { v.getLocationOnScreen(it) }; intArrayOf(l[0], l[1], v.width, v.height) }
+        val (rect, url) = currentLogo()
         // Lo sfondo che si vede nell'hero resta quello del dettaglio.
         val bg = (if (heroOn) lastHero?.backdrop else adapter.banner?.backdropUrl).orEmpty().ifEmpty { title.backdrop }
         startActivity(
@@ -830,6 +831,13 @@ class HomeActivity : Activity(), HomeActions {
     }
 
     private var heroLogoUrl = ""
+
+    /** Il logo che si vede adesso (hero della riga o carosello): posizione e misura sullo schermo e indirizzo, per la schermata dopo. */
+    private fun currentLogo(): Pair<IntArray?, String> {
+        val (view, url) = if (heroOn && heroLogo.isShown) heroLogo to heroLogoUrl else adapter.banner?.let { it.logoView to it.logoUrl } ?: (null to "")
+        val rect = view?.takeIf { it.isShown && it.width > 0 && url.isNotEmpty() }?.let { v -> val l = IntArray(2).also { v.getLocationOnScreen(it) }; intArrayOf(l[0], l[1], v.width, v.height) }
+        return rect to url
+    }
 
     override fun openInput(input: Input) {
         if (!inputs.open(input)) Toast.makeText(this, R.string.source_unavailable, Toast.LENGTH_SHORT).show()

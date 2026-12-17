@@ -99,7 +99,8 @@ class DetailActivity : Activity() {
             clipChildren = false
             clipToPadding = false
             // Il titolo parte a un terzo dello schermo, come in Nuvio; sotto c'è spazio per scorrere.
-            setPadding((dm.widthPixels * 130 / 1920f).toInt(), (dm.heightPixels * 0.17f).toInt(),
+            val anchor = intent.getIntArrayExtra(EXTRA_LOGO_RECT)?.takeIf { it.size == 4 && !intent.getStringExtra(EXTRA_LOGO_URL).isNullOrEmpty() }
+            setPadding(anchor?.get(0) ?: (dm.widthPixels * 130 / 1920f).toInt(), anchor?.get(1) ?: (dm.heightPixels * 0.17f).toInt(),
                 (dm.widthPixels * 130 / 1920f).toInt(), dp(260))
         }
         status = label("", 18f, color = Palette.TEXT_DIM).apply { visibility = View.GONE }
@@ -116,21 +117,14 @@ class DetailActivity : Activity() {
         sidebar = it.ron1n.tvos.ui.AppSidebar(this, root, -1)
         setContentView(root)
         showBackdrop(heroBackdrop)
-        // Dalla Home: il logo già caricato vola dalla sua posizione a quella del dettaglio mentre il resto sfuma e luccicano i segnaposto.
+        // Dalla Home: il logo sta già nella posizione e misura che aveva nell'hero (il dettaglio si dispone attorno a lui): nessuno spostamento, il resto scompare e luccicano i segnaposto.
         val flyRect = intent.getIntArrayExtra(EXTRA_LOGO_RECT)?.takeIf { it.size == 4 }
         val flyUrl = intent.getStringExtra(EXTRA_LOGO_URL).orEmpty()
         if (flyRect != null && flyUrl.isNotEmpty()) {
-            val fly = ImageView(this).apply { scaleType = ImageView.ScaleType.FIT_START; load(flyUrl); pivotX = 0f; pivotY = 0f }
+            val fly = ImageView(this).apply { scaleType = ImageView.ScaleType.FIT_START; load(flyUrl) }
             flyLogo = fly
             root.addView(fly, FrameLayout.LayoutParams(flyRect[2], flyRect[3], Gravity.TOP or Gravity.START).apply { leftMargin = flyRect[0]; topMargin = flyRect[1] })
-            skeleton.post {
-                val target = (skeleton as? ViewGroup)?.getChildAt(0)
-                val loc = IntArray(2).also { target?.getLocationOnScreen(it) }
-                if (target != null) target.visibility = View.INVISIBLE
-                val k = dp(440).toFloat() / flyRect[2].coerceAtLeast(1)
-                fly.animate().translationX((loc[0] - flyRect[0]).toFloat()).translationY((loc[1] - flyRect[1]).toFloat()).scaleX(k).scaleY(k)
-                    .setDuration(420).setInterpolator(android.view.animation.DecelerateInterpolator()).start()
-            }
+            (skeleton as? ViewGroup)?.getChildAt(0)?.visibility = View.INVISIBLE
         }
         scope.launch {
             runCatching {
@@ -198,7 +192,7 @@ class DetailActivity : Activity() {
     private fun show(d: TitleDetail) {
         detail = d
         logoImage = null
-        flyLogo?.let { f -> f.animate().alpha(0f).setStartDelay(380).setDuration(220).withEndAction { (f.parent as? ViewGroup)?.removeView(f) }.start(); flyLogo = null }
+        flyLogo?.let { f -> f.animate().alpha(0f).setStartDelay(200).setDuration(200).withEndAction { (f.parent as? ViewGroup)?.removeView(f) }.start(); flyLogo = null }
         body.removeAllViews()
         body.alpha = 0f
         body.animate().alpha(1f).setDuration(280).start()
@@ -208,7 +202,7 @@ class DetailActivity : Activity() {
         // Logo del titolo (o il nome in grande se TMDB non ce l'ha).
         if (d.logo.isNotEmpty()) {
             body.addView(ImageView(this).apply { scaleType = ImageView.ScaleType.FIT_START; adjustViewBounds = true; contentDescription = d.title.name; load(d.logo); logoImage = this },
-                LinearLayout.LayoutParams(dp(440), dp(130)))
+                intent.getIntArrayExtra(EXTRA_LOGO_RECT)?.takeIf { it.size == 4 && !intent.getStringExtra(EXTRA_LOGO_URL).isNullOrEmpty() }?.let { LinearLayout.LayoutParams(it[2], it[3]) } ?: LinearLayout.LayoutParams(dp(440), dp(130)))
         } else {
             body.addView(label(d.title.name, 44f, bold = true).apply { maxLines = 2 }, LinearLayout.LayoutParams(dp(700), WRAP))
         }

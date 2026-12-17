@@ -890,7 +890,13 @@ class PlayerActivity : Activity(), PlayerControls {
                 KeyEvent.KEYCODE_MEDIA_PAUSE -> { p.playWhenReady = false; pausedAt = System.currentTimeMillis(); extend(); return true }
                 KeyEvent.KEYCODE_DPAD_RIGHT, KeyEvent.KEYCODE_MEDIA_FAST_FORWARD -> { seekBy(10_000); return true }
                 KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_MEDIA_REWIND -> { seekBy(-10_000); return true }
-                KeyEvent.KEYCODE_DPAD_UP, KeyEvent.KEYCODE_DPAD_DOWN, KeyEvent.KEYCODE_MENU -> { extend(focus = !(skipButton.isFocused || nextCard.isFocused)); return true }
+                KeyEvent.KEYCODE_DPAD_UP, KeyEvent.KEYCODE_DPAD_DOWN, KeyEvent.KEYCODE_MENU -> {
+                    val onPill = skipButton.isFocused || nextCard.isFocused
+                    // Comandi già aperti e il focus sul pulsante: ci si sposta nel player (e di nuovo sul pulsante) con le frecce.
+                    if (onPill && overlay.visible && e.keyCode != KeyEvent.KEYCODE_MENU) return super.dispatchKeyEvent(e)
+                    // Aprendo il player mentre il pulsante «Salta» è in focus, il focus resta su di lui.
+                    extend(focus = !onPill); return true
+                }
             }
         }
         if (controlsFocused && e.action == KeyEvent.ACTION_DOWN) extend()

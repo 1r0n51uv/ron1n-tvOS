@@ -26,15 +26,13 @@ class SeekHud(private val c: Context) : FrameLayout(c) {
 
     private val bar = SeekBarView(c).apply { glassTrack = true; isFocusable = false }
     private val barBox = FrameLayout(c).apply { alpha = 0f; clipChildren = false }
-    private val knob = View(c).apply { background = android.graphics.drawable.GradientDrawable().apply { shape = android.graphics.drawable.GradientDrawable.OVAL; setColor(android.graphics.Color.WHITE) }; elevation = c.dp(6f).toFloat() }
 
     init {
         val dm = c.resources.displayMetrics
-        // Spostandosi a comandi chiusi compare anche la barra di avanzamento (capsula liquid, buffer, progresso, pallino bianco).
+        // Spostandosi a comandi chiusi compare anche la barra di avanzamento (capsula liquid, buffer e progresso, senza pallino).
         val glass = GlassFrame(c, 12f, lensDp = 4f).apply { clipChildren = false }
         glass.addView(bar, LayoutParams(MATCH, MATCH))
         barBox.addView(glass, LayoutParams(MATCH, MATCH))
-        barBox.addView(knob, LayoutParams(c.dp(34), c.dp(34), Gravity.CENTER_VERTICAL or Gravity.START))
         addView(barBox, LayoutParams(MATCH, c.dp(24), Gravity.BOTTOM).apply { setMargins((dm.widthPixels * 130 / 1920f).toInt(), 0, (dm.widthPixels * 130 / 1920f).toInt(), (dm.heightPixels * 72 / 1080f).toInt() + c.dp(70)) })
         val side = (dm.widthPixels * 0.30f).toInt()
         addView(left, LayoutParams(WRAP, WRAP, Gravity.START or Gravity.CENTER_VERTICAL).apply { leftMargin = side })
@@ -69,9 +67,6 @@ class SeekHud(private val c: Context) : FrameLayout(c) {
         on.animate().cancel(); on.alpha = 1f
         if (dur > 0) {
             bar.set(pos, dur, buf)
-            val f = (pos.toFloat() / dur).coerceIn(0f, 1f)
-            val inner = (width - 2 * (c.resources.displayMetrics.widthPixels * 130 / 1920f) - c.dp(10f)).coerceAtLeast(0f)
-            knob.translationX = c.dp(5f) + inner * f - c.dp(17f)
             barBox.animate().cancel(); barBox.alpha = 1f
         }
         removeCallbacks(hide); postDelayed(hide, 800)

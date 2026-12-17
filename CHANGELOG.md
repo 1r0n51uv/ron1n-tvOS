@@ -2,6 +2,13 @@
 
 Una sezione per versione, la più nuova in alto (ADR 0011).
 
+## [0.15.3] - 2026-12-17
+
+- Player, flusso dei pulsanti: il contenuto parte con il player nascosto e senza focus; quando compare «Salta intro» (liquid glass che si riempie di bianco) il focus si sposta su di lui e resta fino alla fine del tratto; a seguire «Salta riassunto», poi titoli di coda e scena post-credit, tutti con lo stesso stile e funzione. Aprendo il player mentre il pulsante è in focus, il focus resta sul pulsante; da lì ↑/↓ portano nel player e di nuovo sul pulsante (niente più lampi bianchi).
+- Player: durante il seek a comandi nascosti la barra di avanzamento appare senza pallino.
+- Dettaglio: il logo parte già nella posizione e nella misura che aveva nell'hero e il dettaglio si dispone attorno a lui, senza spostamenti.
+- «Continua a guardare» e scheda dell'episodio: se il titolo ha una fonte predefinita si salta la schermata delle fonti: appare subito il caricamento (logo che pulsa, nella posizione del logo di prima) e si cerca solo in quella fonte; se non c'è o non parte, compare la lista. Senza predefinita «Continua a guardare» apre la selezione fonti.
+
 ## [0.15.2] - 2026-12-17
 
 - Player, «Salta» e «Prossimo episodio»: finito il riempimento, con il focus restano bianchi; appena il focus si sposta tornano liquid. Con uno dei due in focus, ↑/↓ lasciano il focus lì (si mostrano solo i comandi).
