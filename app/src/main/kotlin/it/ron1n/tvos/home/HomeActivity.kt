@@ -967,7 +967,7 @@ class HomeActivity : Activity(), HomeActions {
                     if (at >= 0 && to != at) items[to].requestFocus()
                     return true
                 }
-            } else if (event.keyCode == KeyEvent.KEYCODE_DPAD_LEFT && atLeftEdge()) {
+            } else if (event.keyCode == KeyEvent.KEYCODE_DPAD_LEFT && atLeftEdge() && adapter.banner?.canGoBack(currentFocus) != true) {
                 openSidebar()
                 swallowUp = event.keyCode
                 return true

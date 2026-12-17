@@ -235,6 +235,7 @@ class HomeRowsAdapter(
 
     inner class BannerHolder(c: Context) : RowHolder(FadeFrame(c)) {
         init { banner = this }
+        private val c0 = c
         private val frame = itemView as FadeFrame
         private val card = GlassFrame(c, 22f)
         private val image = it.ron1n.tvos.ui.FadedImageView(c).apply { scaleType = ImageView.ScaleType.CENTER_CROP }
@@ -258,6 +259,8 @@ class HomeRowsAdapter(
         private var radius = 22f
         private var index = 0
         val bannerImage get() = image
+        /** Sul primo pulsante, se non è il primo titolo, «sinistra» torna al titolo prima invece di aprire la barra laterale. */
+        fun canGoBack(focus: View?) = focus === playPill && index > 0
         private val advance = object : Runnable {
             override fun run() {
                 if (state.trailerPlaying) { frame.postDelayed(this, 3_000); return }
@@ -298,10 +301,10 @@ class HomeRowsAdapter(
             card.addView(fade, FrameLayout.LayoutParams(MATCH, MATCH))
             card.addView(text, textParams)
             // «Riprendi» se il titolo è tra quelli in sospeso, altrimenti «Riproduci»: apre la ripresa o le fonti del dettaglio.
-            buttons.addView(playPill.also { it.bannerKeys() })
+            buttons.addView(playPill.also { it.bannerKeys(first = true, last = false) })
             // «Altre info» è solo l'icona, in un pulsante rotondo di vetro.
             buttons.addView(c.glassRound(R.drawable.ic_info, c.getString(R.string.more_info), 46) { picks()[index].source?.let(actions::openTitle) ?: actions.comingSoon() }.also {
-                it.bannerKeys(); (it.layoutParams as LinearLayout.LayoutParams).leftMargin = dp(16)
+                it.bannerKeys(first = false, last = true); (it.layoutParams as LinearLayout.LayoutParams).leftMargin = dp(16)
             })
             card.focusScale(1.02f)
             card.rowLongPress()
@@ -321,8 +324,17 @@ class HomeRowsAdapter(
         private fun picks() = state.banner.ifEmpty { BannerPicks.DEMO }
 
         /** OK tenuto premuto apre il menu della riga; il focus sul carosello toglie lo sfondo dinamico. */
-        private fun View.bannerKeys() {
+        private fun View.bannerKeys(first: Boolean, last: Boolean) {
             setOnLongClickListener { actions.rowMenu(RowType.BANNER, null); true }
+            // Avanti e indietro nel carosello: destra sull'ultimo pulsante porta al titolo dopo; sinistra sul primo a quello prima (dal primo titolo la sinistra apre la barra laterale).
+            setOnKeyListener { _, keyCode, event ->
+                if (event.action != KeyEvent.ACTION_DOWN) return@setOnKeyListener false
+                when {
+                    keyCode == KeyEvent.KEYCODE_DPAD_RIGHT && last -> { restart(); show(index + 1); true }
+                    keyCode == KeyEvent.KEYCODE_DPAD_LEFT && first && index > 0 -> { restart(); show(index - 1); true }
+                    else -> false
+                }
+            }
             val prev = onFocusChangeListener
             setOnFocusChangeListener { v, has -> prev?.onFocusChange(v, has); if (has) actions.onHero(null) }
         }
@@ -337,15 +349,20 @@ class HomeRowsAdapter(
             // Nel template il banner non ha vetro: altrimenti il blur coprirebbe il trailer che gli gira dietro.
             card.flat = chrome
             fade.visibility = if (chrome) View.VISIBLE else View.GONE
-            frame.fadeFraction = 0.22f
+            // Nel template lo sfondo del carosello è alto quanto il trailer (82% dello schermo): la riga resta alta come prima (margine negativo) e la sfumatura è la stessa.
+            frame.fadeFraction = if (chrome) 0.17f else 0.22f
             frame.fadeBottom = chrome
             radius = if (chrome) 0f else 22f
             card.invalidateOutline()
-            val h = (itemView.resources.displayMetrics.heightPixels * state.layout.bannerHeight).toInt()
+            val screenH = itemView.resources.displayMetrics.heightPixels
+            val h = (screenH * state.layout.bannerHeight).toInt()
+            val full = if (chrome) maxOf(h, (screenH * 0.82f).toInt()) else h
+            val extra = full - h
             val side = if (chrome) 0 else state.inset
-            card.layoutParams = FrameLayout.LayoutParams(MATCH, h).apply { setMargins(side, 0, side, 0) }
+            card.layoutParams = FrameLayout.LayoutParams(MATCH, full).apply { setMargins(side, 0, side, 0) }
+            (frame.layoutParams as? RecyclerView.LayoutParams)?.let { lp -> val m = c0.dp(12) - extra; if (lp.bottomMargin != m) { lp.bottomMargin = m; frame.requestLayout() } }
             // Il testo resta sopra la parte che sfuma.
-            textParams.setMargins(if (chrome) state.inset - dp(8) else dp(28), 0, 0, if (chrome) (h * 0.04f).toInt() else dp(30))
+            textParams.setMargins(if (chrome) state.inset - dp(8) else dp(28), 0, 0, if (chrome) (h * 0.04f).toInt() + extra else dp(30))
             card.updateViewLayout(card.getChildAt(card.childCount - 1), textParams)
             show(index)
             restart()
