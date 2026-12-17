@@ -2,6 +2,10 @@
 
 Una sezione per versione, la più nuova in alto (ADR 0011).
 
+## [0.13.2] - 2026-12-17
+
+- Calendario: frecce del mese al posto dell'icona di scambio; nel mese il focus parte sul giorno di oggi.
+
 ## [0.13.1] - 2026-12-17
 
 - Home: la voce «Calendario» della barra laterale apre davvero il calendario (mostrava ancora «presto disponibile»).
