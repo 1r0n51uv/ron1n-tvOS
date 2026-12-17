@@ -196,7 +196,15 @@ class PlayerActivity : Activity(), PlayerControls {
         overlay = PlayerOverlay(this, prefs.current.playerStyle, this)
         overlay.bar.onSeek = { seekBy(it) }
         overlay.bar.onOk = { playPause() }
-        overlay.onShown = { on -> subtitles.setBottomPaddingFraction(if (!on) 0.12f else if (prefs.current.playerStyle == it.ron1n.tvos.settings.PlayerStyle.APPLE) 0.34f else 0.30f) }
+        overlay.onShown = { on ->
+            subtitles.setBottomPaddingFraction(if (!on) 0.12f else if (prefs.current.playerStyle == it.ron1n.tvos.settings.PlayerStyle.APPLE) 0.34f else 0.30f)
+            // «Salta»: a comandi chiusi sta in basso a sinistra (col focus); a comandi aperti sale sopra il titolo, non lo copre.
+            root.post {
+                val up = if (on) -(overlay.blockHeight() - dp(26)).coerceAtLeast(0) else 0
+                skipButton.animate().translationY(up.toFloat()).setDuration(180).start()
+                if (!on && skipButton.visibility == View.VISIBLE) skipButton.requestFocus()
+            }
+        }
         overlay.setTitle(title, subtitleLine())
         overlay.setLive(live)
         overlay.setSourcesVisible(intent.getBooleanExtra(EXTRA_FROM_SOURCES, false))
@@ -205,9 +213,9 @@ class PlayerActivity : Activity(), PlayerControls {
 
         val dm = resources.displayMetrics
         val sideX = (dm.widthPixels * 130 / 1920f).toInt()
-        val above = (dm.heightPixels * 72 / 1080f).toInt() + dp(150)
+        val above = (dm.heightPixels * 72 / 1080f).toInt() + dp(40)
         // «Salta»: compare sopra i comandi quando si è dentro un'intro o nei titoli; OK lo preme.
-        skipButton = playerPill(getString(R.string.player_skip)) { skipTarget?.let { player?.seekTo((it.end * 1000).toLong()) } }.apply { visibility = View.GONE; isFocusable = false; fullFill = true }
+        skipButton = playerPill(getString(R.string.player_skip)) { skipTarget?.let { player?.seekTo((it.end * 1000).toLong()) } }.apply { visibility = View.GONE; isFocusable = true; fullFill = true }
         // A sinistra, come in Nuvio: lo sfondo si riempie di bianco in pochi secondi (il testo si scurisce sopra la parte coperta); il pulsante resta per tutto il tratto.
         root.addView(skipButton, FrameLayout.LayoutParams(WRAP, dp(48), Gravity.BOTTOM or Gravity.START).apply { setMargins(sideX, 0, 0, above) })
         // Scheda del prossimo episodio, in vetro: parte da sola dopo 10 s, Indietro annulla.
@@ -780,7 +788,10 @@ class PlayerActivity : Activity(), PlayerControls {
             skipSeg = seg; skipShownAt = now; skipDone = false
             if (seg != null) skipButton.fillProgress(SKIP_MS) { skipDone = true; skipButton.stopFill() } else skipButton.stopFill()
         }
+        val skipWas = skipButton.visibility == View.VISIBLE
         skipButton.visibility = if (seg != null && nextCard.visibility != View.VISIBLE && !overlay.panelOpen) View.VISIBLE else View.GONE
+        // Compare a comandi chiusi: prende subito il focus (ingrandito); se i comandi sono aperti resta raggiungibile da lì.
+        if (!skipWas && skipButton.visibility == View.VISIBLE && !overlay.visible) skipButton.requestFocus()
         // Sempre sopra la barra dei comandi: si vede anche quando i comandi sono in evidenza.
         if (skipButton.visibility == View.VISIBLE && skipButton.translationZ < 1f) { skipButton.translationZ = dp(40).toFloat(); skipButton.bringToFront() }
         // Prossimo episodio: negli ultimi 25 s o quando iniziano i titoli.

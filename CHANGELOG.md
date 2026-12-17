@@ -2,6 +2,12 @@
 
 Una sezione per versione, la più nuova in alto (ADR 0011).
 
+## [0.14.4] - 2026-12-17
+
+- Player: «Salta intro/riassunto/titoli» parte da una base bianca e, avanzando, diventa liquid glass dinamico (testo scuro sul bianco, chiaro sul vetro). A comandi chiusi sta in basso a sinistra e prende subito il focus (ingrandito); quando si aprono i comandi sale sopra il titolo invece di coprirlo e resta raggiungibile col telecomando.
+- Player: la barra di avanzamento è una capsula di liquid glass dinamico che segue il video.
+- Home: con il trailer in riproduzione tutto il vetro (barra, pulsanti, popup) segue il video con la sfocatura live (stesso interruttore del player). Nelle altre schermate il fondo del vetro è un'immagine ferma, quindi resta com'è.
+
 ## [0.14.3] - 2026-12-17
 
 - Nuvio, tutto sincronizzato: con l'account collegato non ci sono più addon preinstallati (Cinemeta, OpenSubtitles, TMDB): la TV ha solo quelli che hai su Nuvio. L'ordine di addon e repository di plugin è quello di Nuvio e si rispecchia nelle Impostazioni; gli addon e i repository spenti su Nuvio restano installati ma spenti.

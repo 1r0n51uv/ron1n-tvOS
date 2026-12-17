@@ -83,6 +83,9 @@ class PlayerOverlay(private val c: Context, private val style: PlayerStyle, priv
     private var panel: View? = null
     val panelOpen get() = panel != null
 
+    /** L'altezza del blocco dei comandi (titolo, barra, pulsanti, margine in basso): serve a mettere sopra di lui il pulsante «Salta». */
+    fun blockHeight(): Int = controls.getChildAt(controls.childCount - 1)?.height ?: 0
+
     private val safeX: Int
     private val safeY: Int
 
@@ -119,7 +122,11 @@ class PlayerOverlay(private val c: Context, private val style: PlayerStyle, priv
         val col = LinearLayout(c).apply { orientation = LinearLayout.VERTICAL; clipChildren = false; clipToPadding = false }
         col.addView(title)
         col.addView(subtitle, LinearLayout.LayoutParams(WRAP, WRAP).apply { topMargin = c.dp(2) })
-        col.addView(bar, LinearLayout.LayoutParams(MATCH, c.dp(22)).apply { topMargin = c.dp(14) })
+        // La barra è una capsula di liquid glass (dinamico come il resto): dentro, il tratto già visto in bianco.
+        val barGlass = GlassFrame(c, 12f, lensDp = 4f).apply { clipChildren = false; clipToPadding = false }
+        bar.glassTrack = true
+        barGlass.addView(bar, FrameLayout.LayoutParams(MATCH, MATCH))
+        col.addView(barGlass, LinearLayout.LayoutParams(MATCH, c.dp(24)).apply { topMargin = c.dp(14) })
         // Pulsanti rotondi dentro una capsula di vetro; il tempo a destra.
         val capsule = GlassFrame(c, 32f, lensDp = 10f).apply { clipChildren = false; clipToPadding = false }
         buttons.setPadding(c.dp(6), c.dp(6), c.dp(6), c.dp(6))
@@ -382,6 +389,8 @@ class SeekBarView(c: Context) : View(c) {
     private var buf = 0L
     var onSeek: ((Long) -> Unit)? = null
     var onOk: (() -> Unit)? = null
+    /** Il fondo lo fa il vetro dietro (capsula): niente binario, il tratto occupa quasi tutta l'altezza. */
+    var glassTrack = false
     private val track = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0x4DFFFFFF }
     private val buffered = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0x66FFFFFF }
     private val played = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.WHITE }
@@ -406,19 +415,20 @@ class SeekBarView(c: Context) : View(c) {
     fun set(p: Long, d: Long, b: Long) { pos = p; dur = d; buf = b; invalidate() }
 
     override fun onDraw(canvas: Canvas) {
-        val h = dp(if (isFocused) 8f else 5f).toFloat()
+        val h = if (glassTrack) height - dp(if (isFocused) 8f else 10f).toFloat() else dp(if (isFocused) 8f else 5f).toFloat()
         val cy = height / 2f
-        val w = width.toFloat()
+        val w = width.toFloat() - (if (glassTrack) dp(10f).toFloat() else 0f)
+        val x0 = if (glassTrack) dp(5f).toFloat() else 0f
         val rad = h / 2
-        r.set(0f, cy - h / 2, w, cy + h / 2)
-        canvas.drawRoundRect(r, rad, rad, track)
+        r.set(x0, cy - h / 2, x0 + w, cy + h / 2)
+        if (!glassTrack) canvas.drawRoundRect(r, rad, rad, track)
         if (dur <= 0) return
         val fb = (buf.toFloat() / dur).coerceIn(0f, 1f)
         val fp = (pos.toFloat() / dur).coerceIn(0f, 1f)
-        if (fb > 0f) { r.set(0f, cy - h / 2, w * fb, cy + h / 2); canvas.drawRoundRect(r, rad, rad, buffered) }
-        r.set(0f, cy - h / 2, (w * fp).coerceAtLeast(h), cy + h / 2)
+        if (fb > 0f) { r.set(x0, cy - h / 2, x0 + w * fb, cy + h / 2); canvas.drawRoundRect(r, rad, rad, buffered) }
+        r.set(x0, cy - h / 2, x0 + (w * fp).coerceAtLeast(h), cy + h / 2)
         canvas.drawRoundRect(r, rad, rad, played)
-        if (isFocused) canvas.drawCircle((w * fp).coerceIn(dp(8f).toFloat(), w - dp(8f)), cy, dp(9f).toFloat(), knob)
+        if (isFocused && !glassTrack) canvas.drawCircle((w * fp).coerceIn(dp(8f).toFloat(), w - dp(8f)), cy, dp(9f).toFloat(), knob)
     }
 }
 
