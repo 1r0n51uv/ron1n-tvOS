@@ -2,6 +2,12 @@
 
 Una sezione per versione, la più nuova in alto (ADR 0011).
 
+## [0.14.1] - 2026-12-17
+
+- «Prossimo episodio» corretto per le serie con la numerazione assoluta (One Piece su TMDB ha la stagione 7 numerata 196–228): ora si guardano gli episodi veri della stagione e si passa alla successiva solo a fine stagione (prima saltava alla stagione 8). Vale per la Home, il dettaglio e la card del player.
+- «Continua a guardare»: se si rimuove una voce non ritorna più alla sincronizzazione successiva (finché non la si guarda di nuovo); un progresso in sospeso rimosso si toglie anche da Nuvio, i «visti» restano. Come in Nuvio, una voce è «in sospeso» appena c'è un progresso (prima serviva almeno 2 minuti).
+- Cataloghi della Home: i consigli (Recommendr: «Per te» e le righe tematiche) vengono prima degli altri e quindi sono tra i primi 6 accesi; il log (`Cataloghi:`) elenca gli addon e i cataloghi accesi.
+
 ## [0.14.0] - 2026-12-17
 
 - Nuvio: si sceglie il profilo dell'account (Impostazioni → Contenuti → Profilo Nuvio) da cui leggere e su cui scrivere progressi, libreria, addon e plugin; i profili che usano gli addon/plugin del principale li ereditano. Il log dice quanti progressi arrivano e quanti si scartano.

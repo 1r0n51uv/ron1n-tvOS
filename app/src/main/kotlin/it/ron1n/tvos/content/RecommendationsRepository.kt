@@ -38,6 +38,8 @@ class RecommendationsRepository(
 
     suspend fun refresh(force: Boolean = false): Boolean = withContext(Dispatchers.IO) {
         val chosen = assigned()
+        // Per capire cosa c'è e cosa è acceso (es. se i consigli di Recommendr non compaiono).
+        log.i("Cataloghi", "addon attivi: ${addons.installed().joinToString { it.name + "(" + it.catalogs.size + ")" }}; cataloghi disponibili ${rows.available().size}, accesi: ${chosen.joinToString { it.label }}")
         val manifests = addons.installed().associateBy { it.baseUrl }
         var changed = false
         for (i in 0 until SLOTS) {

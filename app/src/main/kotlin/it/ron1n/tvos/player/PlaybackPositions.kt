@@ -65,6 +65,11 @@ class PlaybackPositions(context: Context, private val json: Json = Json { ignore
     fun markWatched(key: String, title: String, type: String, tmdbId: Int, show: String = "", season: Int = -1, episode: Int = -1, backdrop: String = "") {
         save(WatchEntry(key = key, title = title, type = type, tmdbId = tmdbId, show = show, season = season, episode = episode, positionMs = 1, durationMs = 1, backdrop = backdrop))
     }
+    /** «Rimuovi da Continua a guardare»: la serie (o il film) sparisce dalla riga finché non la si guarda di nuovo; i «visti» restano. */
+    private val hidden = context.getSharedPreferences("continua_nascosti", Context.MODE_PRIVATE)
+    private fun showId(e: WatchEntry) = if (e.isEpisode) e.key.substringBefore(':') else e.key
+    fun dismiss(e: WatchEntry) { hidden.edit().putLong(showId(e), System.currentTimeMillis()).apply() }
+    fun isDismissed(e: WatchEntry) = hidden.getLong(showId(e), 0L) >= e.savedAt && hidden.contains(showId(e))
     fun all(): List<WatchEntry> = read().sortedByDescending { it.savedAt }
     fun forget(key: String) { write(read().filterNot { it.key == key }); if (key in seenSet()) seen.edit().putStringSet("chiavi", seenSet() - key).apply() }
     fun export(): String = json.encodeToString(serializer, read())
@@ -72,7 +77,8 @@ class PlaybackPositions(context: Context, private val json: Json = Json { ignore
 
     companion object {
         const val MAX = 60
-        fun resumable(e: WatchEntry) = e.positionMs >= 120_000 && e.fraction < 0.9f
+        /** Come Nuvio: in sospeso appena c'è un progresso (nessuna soglia minima) e non è finito (90%). */
+        fun resumable(e: WatchEntry) = e.positionMs > 1 && e.durationMs > 1 && e.fraction < 0.9f
         fun finished(e: WatchEntry) = e.fraction >= 0.9f
     }
 }
