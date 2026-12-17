@@ -2,6 +2,11 @@
 
 Una sezione per versione, la più nuova in alto (ADR 0011).
 
+## [0.12.5] - 2026-12-17
+
+- Dettaglio: «segna precedenti come visti» (e «stagione vista») ora vale per tutte le stagioni e tutti gli episodi: i visti stanno in un insieme a parte, senza il limite di 60 voci di «Continua a guardare».
+- Nuvio: gli episodi finiti su Nuvio (fino a 1000 progressi) diventano tutti «visti» anche qui, e «Continua a guardare» riparte dall'ultimo episodio visto su Nuvio.
+
 ## [0.12.4] - 2026-12-17
 
 - Fonti: torna il filtro «Tutte» (non veniva creato); le card e il pulsante di ricarica non si tagliano più ai bordi quando prendono il focus.
