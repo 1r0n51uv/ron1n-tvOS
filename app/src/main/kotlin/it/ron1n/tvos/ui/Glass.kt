@@ -144,8 +144,12 @@ open class GlassFrame(context: Context, private val radiusDp: Float = 22f, priva
     private var tintArgb = 0x1F000000
     /** Velatura scura in più per i pannelli grandi con testo (fonti, scelte del player). */
     var shade = 0
+    /** Senza vetro né bordo: il pannello fa solo da contenitore (il carosello della home, sotto cui gira il trailer). */
+    var flat = false
+        set(v) { field = v; invalidate() }
 
     override fun onDraw(canvas: Canvas) {
+        if (flat) return
         val r = dp(radiusDp).toFloat()
         val w = width.toFloat()
         val h = height.toFloat()
