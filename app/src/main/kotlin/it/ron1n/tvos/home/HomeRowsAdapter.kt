@@ -53,6 +53,10 @@ class HomeState {
     var recTitles: List<String> = List(4) { "" }
     var recs: List<List<Title>> = List(4) { emptyList() }
     var library: List<Title> = emptyList()
+    var channelsFav: List<it.ron1n.tvos.iptv.IptvChannel> = emptyList()
+    /** Canali preferiti con il programma in onda (può mancare). */
+    var onAir: List<Pair<it.ron1n.tvos.iptv.IptvChannel, it.ron1n.tvos.iptv.EpgEntry?>> = emptyList()
+    var upcoming: List<it.ron1n.tvos.content.UpcomingItem> = emptyList()
     /** Cosa riprendere: in sospeso e prossimi episodi. Vuoto = riga nascosta. */
     var continueItems: List<it.ron1n.tvos.player.WatchEntry> = emptyList()
     /** Margine sicuro a sinistra e a destra, in px: le righe scorrono fino al bordo ma partono da qui. */
@@ -70,6 +74,7 @@ interface HomeActions {
     fun openCatalog(type: it.ron1n.tvos.core.content.MediaType)
     fun openLiveTv()
     fun openContinue(e: it.ron1n.tvos.player.WatchEntry)
+    fun openChannel(list: List<it.ron1n.tvos.iptv.IptvChannel>, index: Int)
     fun refreshWeather()
     fun refreshFootball()
     /** Per le cose che arrivano nelle fasi dopo (riprendi, dettaglio, ricerca). */
@@ -95,20 +100,28 @@ class HomeRowsAdapter(
 
     init { setHasStableIds(true) }
 
-    fun submit(newRows: List<RowType>) {
+    /** Torna `true` se l'elenco delle righe è cambiato. */
+    fun submit(newRows: List<RowType>): Boolean {
         // Le sorgenti spariscono se la TV non ha ingressi.
         val filtered = newRows.filter {
             (it != RowType.SOURCES || state.inputs.isNotEmpty()) &&
                 (it != RowType.MOVIES || state.movies.isNotEmpty()) && (it != RowType.SERIES || state.series.isNotEmpty()) &&
                 recIndex(it).let { i -> i < 0 || state.recs[i].isNotEmpty() } &&
-                (it != RowType.LIBRARY || state.library.isNotEmpty()) && (it != RowType.CONTINUE || state.continueItems.isNotEmpty())
+                (it != RowType.LIBRARY || state.library.isNotEmpty()) && (it != RowType.CHANNELS || state.channelsFav.isNotEmpty()) &&
+                (it != RowType.ON_AIR || state.onAir.isNotEmpty()) && (it != RowType.UPCOMING || state.upcoming.isNotEmpty()) && (it != RowType.CONTINUE || state.continueItems.isNotEmpty())
         }
-        if (filtered == rows) return
+        if (filtered == rows) return false
         rows = filtered
         notifyDataSetChanged()
+        return true
     }
 
     private fun recIndex(t: RowType) = when (t) { RowType.REC1 -> 0; RowType.REC2 -> 1; RowType.REC3 -> 2; RowType.REC4 -> 3; else -> -1 }
+
+    /** Rilegge i dati di tutte le righe che possono cambiare mentre la home è aperta (non il banner, che ricomincerebbe da capo). */
+    fun refreshData() = listOf(
+        RowType.CONTINUE, RowType.UPCOMING, RowType.ON_AIR, RowType.CHANNELS, RowType.LIBRARY, RowType.REC1, RowType.REC2, RowType.REC3, RowType.REC4, RowType.MOVIES, RowType.SERIES,
+    ).forEach(::refresh)
 
     fun refresh(type: RowType) {
         val i = rows.indexOf(type)
@@ -132,6 +145,9 @@ class HomeRowsAdapter(
             RowType.SOURCES -> SourcesHolder(c)
             RowType.MOVIES -> PosterHolder(c, RowType.MOVIES, { c.getString(R.string.row_movies) }) { state.movies }
             RowType.SERIES -> PosterHolder(c, RowType.SERIES, { c.getString(R.string.row_series) }) { state.series }
+            RowType.CHANNELS -> ChannelsHolder(c, onAir = false)
+            RowType.ON_AIR -> ChannelsHolder(c, onAir = true)
+            RowType.UPCOMING -> UpcomingHolder(c)
             RowType.LIBRARY -> PosterHolder(c, RowType.LIBRARY, { c.getString(R.string.row_library) }) { state.library }
             RowType.REC1, RowType.REC2, RowType.REC3, RowType.REC4 -> {
                 val i = recIndex(type)
@@ -386,6 +402,96 @@ class HomeRowsAdapter(
         }
     }
 
+    // ------------------------------------------------------------------ canali preferiti e in onda ora
+
+    /** «Canali preferiti» (logo e nome) o «In onda ora» (con il programma e quanto è avanzato). OK apre il live. */
+    inner class ChannelsHolder(c: Context, private val onAir: Boolean) : RowHolder(LinearLayout(c)) {
+        private val box = LinearLayout(c).apply { orientation = LinearLayout.HORIZONTAL; clipChildren = false; clipToPadding = false; setPadding(state.inset, dp(10), state.inset, dp(14)) }
+
+        init {
+            val scroll = android.widget.HorizontalScrollView(c).apply { isHorizontalScrollBarEnabled = false; clipChildren = false; clipToPadding = false; addView(box) }
+            titled(itemView as LinearLayout, if (onAir) R.string.row_on_air else R.string.row_channels, scroll)
+        }
+
+        override fun bind() {
+            val c = itemView.context
+            box.removeAllViews()
+            val items = if (onAir) state.onAir else state.channelsFav.map { it to null }
+            val list = items.map { it.first }
+            items.forEachIndexed { i, (ch, now) ->
+                val card = GlassFrame(c, 14f)
+                card.addView(LinearLayout(c).apply {
+                    orientation = LinearLayout.VERTICAL
+                    setPadding(c.dp(14), c.dp(10), c.dp(14), c.dp(10))
+                    addView(LinearLayout(c).apply {
+                        orientation = LinearLayout.HORIZONTAL
+                        gravity = Gravity.CENTER_VERTICAL
+                        addView(ImageView(c).apply { scaleType = ImageView.ScaleType.FIT_CENTER; if (ch.logo.isNotEmpty()) load(ch.logo) }, LinearLayout.LayoutParams(c.dp(52), c.dp(36)))
+                        addView(c.label(ch.name, 14f, bold = true).apply { maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.END }, LinearLayout.LayoutParams(0, WRAP, 1f).apply { leftMargin = c.dp(10) })
+                    })
+                    if (onAir) {
+                        addView(c.label(now?.title ?: c.getString(R.string.iptv_no_guide), 13f, color = Palette.TEXT_DIM).apply { maxLines = 2; ellipsize = android.text.TextUtils.TruncateAt.END },
+                            LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = c.dp(8) })
+                        if (now != null) {
+                            // Quanto del programma è già andato: due barre in proporzione (riempita e vuota).
+                            val frac = ((System.currentTimeMillis() - now.startMs).toFloat() / (now.endMs - now.startMs)).coerceIn(0.02f, 1f)
+                            addView(LinearLayout(c).apply {
+                                orientation = LinearLayout.HORIZONTAL
+                                background = GradientDrawable().apply { cornerRadius = c.dp(2f).toFloat(); setColor(0x33FFFFFF) }
+                                addView(View(c).apply { background = GradientDrawable().apply { cornerRadius = c.dp(2f).toFloat(); setColor(0xFFFFFFFF.toInt()) } }, LinearLayout.LayoutParams(0, MATCH, frac))
+                                addView(View(c), LinearLayout.LayoutParams(0, MATCH, 1f - frac))
+                            }, LinearLayout.LayoutParams(MATCH, c.dp(4)).apply { topMargin = c.dp(8) })
+                        }
+                    }
+                })
+                card.contentDescription = ch.name
+                card.focusScale()
+                card.setOnClickListener { actions.openChannel(list, i) }
+                card.rowLongPress()
+                box.addView(card, LinearLayout.LayoutParams(c.dp(if (onAir) 240 else 190), c.dp(if (onAir) 112 else 64)).apply { rightMargin = c.dp(14) })
+            }
+        }
+    }
+
+    // ------------------------------------------------------------------ in arrivo
+
+    /** «In arrivo»: copertina della serie con «Nuovo · S2 E4» o «S2 E5 · 24 dic». OK apre il dettaglio. */
+    inner class UpcomingHolder(c: Context) : RowHolder(LinearLayout(c)) {
+        private val box = LinearLayout(c).apply { orientation = LinearLayout.HORIZONTAL; clipChildren = false; clipToPadding = false; setPadding(state.inset, dp(10), state.inset, dp(14)) }
+
+        init {
+            val scroll = android.widget.HorizontalScrollView(c).apply { isHorizontalScrollBarEnabled = false; clipChildren = false; clipToPadding = false; addView(box) }
+            titled(itemView as LinearLayout, R.string.row_upcoming, scroll)
+        }
+
+        override fun bind() {
+            val c = itemView.context
+            box.removeAllViews()
+            val parse = SimpleDateFormat("yyyy-MM-dd", Locale.US)
+            val show = SimpleDateFormat("d MMM", Locale.getDefault())
+            state.upcoming.forEach { u ->
+                val card = GlassFrame(c, 14f)
+                card.clipToOutline = true
+                card.outlineProvider = object : android.view.ViewOutlineProvider() {
+                    override fun getOutline(view: View, outline: android.graphics.Outline) = outline.setRoundRect(0, 0, view.width, view.height, view.dp(14f).toFloat())
+                }
+                card.addView(ImageView(c).apply { scaleType = ImageView.ScaleType.CENTER_CROP; load(u.title.backdrop.ifEmpty { u.title.poster }) }, FrameLayout.LayoutParams(MATCH, MATCH))
+                card.addView(View(c).apply { background = GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM, intArrayOf(Color.TRANSPARENT, 0xE6000000.toInt())) }, FrameLayout.LayoutParams(MATCH, c.dp(70), Gravity.BOTTOM))
+                val when_ = if (u.aired) c.getString(R.string.upcoming_new) else runCatching { show.format(parse.parse(u.date)!!) }.getOrDefault(u.date)
+                card.addView(LinearLayout(c).apply {
+                    orientation = LinearLayout.VERTICAL
+                    addView(c.label(u.title.name, 15f, bold = true).apply { maxLines = 1 })
+                    addView(c.label("S${u.season} E${u.episode} · $when_", 12f, color = if (u.aired) 0xFF6EE7A8.toInt() else Palette.TEXT_DIM))
+                }, FrameLayout.LayoutParams(MATCH, WRAP, Gravity.BOTTOM).apply { setMargins(c.dp(12), 0, c.dp(12), c.dp(10)) })
+                card.contentDescription = "${u.title.name} S${u.season}E${u.episode}"
+                card.focusScale()
+                card.setOnClickListener { actions.openTitle(u.title) }
+                card.rowLongPress()
+                box.addView(card, LinearLayout.LayoutParams(c.dp(CONTINUE_W), c.dp(CONTINUE_H)).apply { rightMargin = c.dp(14) })
+            }
+        }
+    }
+
     // ------------------------------------------------------------------ orologio grande
 
     inner class ClockHolder(c: Context) : RowHolder(LinearLayout(c)) {
@@ -555,6 +661,7 @@ class HomeRowsAdapter(
         private val box = LinearLayout(c).apply {
             orientation = LinearLayout.HORIZONTAL
             clipChildren = false
+            clipToPadding = false
             setPadding(state.inset, dp(10), state.inset, dp(14))
         }
 
@@ -603,6 +710,7 @@ class HomeRowsAdapter(
         private val box = LinearLayout(c).apply {
             orientation = LinearLayout.HORIZONTAL
             clipChildren = false
+            clipToPadding = false
             setPadding(state.inset, dp(10), state.inset, dp(14))
         }
 

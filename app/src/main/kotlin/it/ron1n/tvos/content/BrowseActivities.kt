@@ -20,6 +20,9 @@ import it.ron1n.tvos.AppLocale
 import it.ron1n.tvos.R
 import it.ron1n.tvos.core.content.MediaType
 import it.ron1n.tvos.core.content.Title
+import it.ron1n.tvos.iptv.IptvRepository
+import it.ron1n.tvos.iptv.LiveSession
+import it.ron1n.tvos.player.PlayerActivity
 import it.ron1n.tvos.ui.GlassFrame
 import it.ron1n.tvos.ui.MATCH
 import it.ron1n.tvos.ui.Palette
@@ -144,6 +147,10 @@ class CatalogActivity : Activity() {
 /** Ricerca di film e serie su TMDB (la ricerca negli addon e nei canali arriva dopo). */
 class SearchActivity : Activity() {
     private val content: ContentRepository by inject()
+    private val iptv: IptvRepository by inject()
+    private lateinit var channelsBox: LinearLayout
+    private lateinit var channelsLabel: android.widget.TextView
+    private lateinit var channelsScroll: android.widget.HorizontalScrollView
     private val scope = MainScope()
     private var job: Job? = null
     private lateinit var grid: PosterGrid
@@ -172,14 +179,46 @@ class SearchActivity : Activity() {
         body.addView(input, LinearLayout.LayoutParams(MATCH, WRAP))
         status = label("", 15f, color = Palette.TEXT_DIM)
         body.addView(status, LinearLayout.LayoutParams(WRAP, WRAP).apply { topMargin = dp(8) })
+        // Canali IPTV che corrispondono (ADR 0018): una fila sopra le locandine, solo se ce ne sono.
+        channelsLabel = label(getString(R.string.search_channels), 16f, bold = true, color = Palette.TEXT_DIM).apply { visibility = View.GONE }
+        body.addView(channelsLabel, LinearLayout.LayoutParams(WRAP, WRAP).apply { topMargin = dp(6) })
+        channelsBox = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; clipChildren = false; setPadding(dp(8), dp(8), dp(8), dp(8)) }
+        channelsScroll = android.widget.HorizontalScrollView(this).apply { isHorizontalScrollBarEnabled = false; clipChildren = false; clipToPadding = false; visibility = View.GONE; addView(channelsBox) }
+        body.addView(channelsScroll, LinearLayout.LayoutParams(MATCH, WRAP))
         grid = PosterGrid(this, ::openTitle) {}
         body.addView(grid.view, LinearLayout.LayoutParams(MATCH, 0, 1f))
         setContentView(root)
         input.requestFocus()
     }
 
+    private fun showChannels(q: String) {
+        val found = if (q.trim().length < 2) emptyList() else iptv.all().filter { it.name.contains(q.trim(), ignoreCase = true) }.take(24)
+        channelsBox.removeAllViews()
+        val vis = if (found.isEmpty()) View.GONE else View.VISIBLE
+        channelsLabel.visibility = vis; channelsScroll.visibility = vis
+        found.forEachIndexed { i, ch ->
+            val card = GlassFrame(this, 14f)
+            card.addView(LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = android.view.Gravity.CENTER_VERTICAL
+                setPadding(dp(12), dp(8), dp(12), dp(8))
+                addView(ImageView(this@SearchActivity).apply { scaleType = ImageView.ScaleType.FIT_CENTER; if (ch.logo.isNotEmpty()) load(ch.logo) }, LinearLayout.LayoutParams(dp(48), dp(34)))
+                addView(label(ch.name, 14f, bold = true).apply { maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.END }, LinearLayout.LayoutParams(0, WRAP, 1f).apply { leftMargin = dp(10) })
+            })
+            card.contentDescription = ch.name
+            card.focusScale()
+            card.setOnClickListener {
+                LiveSession.channels = found
+                LiveSession.index = i
+                startActivity(Intent(this, PlayerActivity::class.java).putExtra(PlayerActivity.EXTRA_LIVE, true))
+            }
+            channelsBox.addView(card, LinearLayout.LayoutParams(dp(210), dp(56)).apply { rightMargin = dp(12) })
+        }
+    }
+
     private fun search(q: String) {
         job?.cancel()
+        showChannels(q)
         if (q.trim().length < 2) { grid.clear(); status.text = ""; return }
         job = scope.launch {
             delay(450)

@@ -24,6 +24,12 @@ enum class RowType {
     REC1, REC2, REC3, REC4,
     /** I preferiti (film e serie) della libreria. Si nasconde da sola se è vuota. */
     LIBRARY,
+    /** I canali preferiti (IPTV). Si nasconde da sola se non ce ne sono. */
+    CHANNELS,
+    /** Cosa danno ora i canali preferiti (guida XMLTV). */
+    ON_AIR,
+    /** Episodi nuovi e in uscita delle serie seguite. */
+    UPCOMING,
 }
 
 /** Un layout è solo una lista ordinata di righe (ADR 0013). */
@@ -40,7 +46,7 @@ data class HomeLayout(
 
 object HomeLayouts {
     /** Il template: barra a sinistra, banner \"In riproduzione\", Continua a guardare e app; widget a destra. */
-    val TV = HomeLayout("tv", listOf(RowType.BANNER, RowType.CONTINUE, RowType.LIBRARY, RowType.REC1, RowType.REC2, RowType.REC3, RowType.REC4, RowType.MOVIES, RowType.SERIES, RowType.APPS, RowType.SOURCES), bannerHeight = 0.66f, smallClock = false, chrome = true)
+    val TV = HomeLayout("tv", listOf(RowType.BANNER, RowType.CONTINUE, RowType.UPCOMING, RowType.ON_AIR, RowType.CHANNELS, RowType.LIBRARY, RowType.REC1, RowType.REC2, RowType.REC3, RowType.REC4, RowType.MOVIES, RowType.SERIES, RowType.APPS, RowType.SOURCES), bannerHeight = 0.66f, smallClock = false, chrome = true)
 
     /** Banner grande in alto, poi app, widget e sorgenti. */
     val CINEMA = HomeLayout("cinema", listOf(RowType.BANNER, RowType.APPS, RowType.WIDGETS, RowType.SOURCES))

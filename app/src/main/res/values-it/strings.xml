@@ -208,4 +208,14 @@
     <string name="torrent_wait">Continua ad aspettare</string>
     <string name="torrent_change">Cambia fonte</string>
     <string name="torrent_failed">Non riesco ad avviare questo torrent</string>
+    <string name="row_channels">Canali preferiti</string>
+    <string name="row_on_air">In onda ora</string>
+    <string name="row_upcoming">In arrivo</string>
+    <string name="upcoming_new">Nuovo</string>
+    <string name="iptv_no_guide">Nessuna guida</string>
+    <string name="set_iptv_guide">Guida TV (7 giorni)</string>
+    <string name="set_iptv_xmltv">Indirizzo XMLTV in più</string>
+    <string name="iptv_guide_count">%1$d programmi</string>
+    <string name="iptv_guide_none">Non ancora scaricata: premi per scaricarla</string>
+    <string name="search_channels">Canali</string>
 </resources>

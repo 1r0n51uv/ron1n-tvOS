@@ -210,4 +210,14 @@
     <string name="torrent_wait">Keep waiting</string>
     <string name="torrent_change">Change source</string>
     <string name="torrent_failed">Could not start this torrent</string>
+    <string name="row_channels">Favourite channels</string>
+    <string name="row_on_air">On air now</string>
+    <string name="row_upcoming">Coming up</string>
+    <string name="upcoming_new">New</string>
+    <string name="iptv_no_guide">No guide</string>
+    <string name="set_iptv_guide">TV guide (7 days)</string>
+    <string name="set_iptv_xmltv">Extra XMLTV guide address</string>
+    <string name="iptv_guide_count">%1$d programmes</string>
+    <string name="iptv_guide_none">Not downloaded yet: tap to download</string>
+    <string name="search_channels">Channels</string>
 </resources>

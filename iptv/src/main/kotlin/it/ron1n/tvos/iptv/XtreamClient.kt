@@ -53,6 +53,9 @@ class XtreamClient(private val http: OkHttpClient, private val json: Json, priva
         return parseChannels(json.parseToJsonElement(get(api(a, "get_live_streams"))), a, cats)
     }
 
+    /** L'indirizzo della guida XMLTV del provider. */
+    fun xmltvUrl(a: XtreamAccount) = "${a.base}/xmltv.php?username=${enc(a.user)}&password=${enc(a.password)}"
+
     /** Programma in onda e il successivo (`get_short_epg`). */
     suspend fun shortEpg(a: XtreamAccount, streamId: String, limit: Int = 3): List<EpgEntry> =
         parseEpg(json.parseToJsonElement(get(api(a, "get_short_epg", "&stream_id=$streamId&limit=$limit"))))
@@ -153,7 +156,8 @@ class XtreamClient(private val http: OkHttpClient, private val json: Json, priva
                 val id = it.str("stream_id").ifEmpty { return@mapNotNull null }
                 IptvChannel(
                     id = id, name = it.str("name"), group = cats[it.str("category_id")].orEmpty(), logo = it.str("stream_icon"),
-                    url = "${a.base}/live/${a.user}/${a.password}/$id.m3u8", epgId = id,
+                    // epgId = il canale della guida XMLTV (epg_channel_id); se manca resta l'id del flusso.
+                    url = "${a.base}/live/${a.user}/${a.password}/$id.m3u8", epgId = it.str("epg_channel_id").ifEmpty { id },
                 )
             }
 

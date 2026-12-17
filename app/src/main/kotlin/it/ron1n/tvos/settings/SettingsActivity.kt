@@ -356,6 +356,13 @@ class SettingsActivity : Activity() {
                 Toast.makeText(this, R.string.widget_refreshing, Toast.LENGTH_SHORT).show()
                 scope.launch { runCatching { iptvRepo.refresh(force = true) }; Toast.makeText(this@SettingsActivity, getString(R.string.iptv_count, iptvRepo.all().size), Toast.LENGTH_SHORT).show() }
             }
+            item("iptvGuide", R.string.set_iptv_guide, iptvRepo.epg.count().let { if (it > 0) getString(R.string.iptv_guide_count, it.toInt()) else getString(R.string.iptv_guide_none) }) {
+                Toast.makeText(this, R.string.widget_refreshing, Toast.LENGTH_SHORT).show()
+                scope.launch { val n = runCatching { iptvRepo.refreshGuide(force = true) }.getOrDefault(-1); Toast.makeText(this@SettingsActivity, if (n >= 0) getString(R.string.iptv_guide_count, n) else getString(R.string.detail_error), Toast.LENGTH_LONG).show(); render() }
+            }
+            item("iptvXmltv", R.string.set_iptv_xmltv, iptvRepo.extraXmltv().orEmpty()) {
+                editText(R.string.set_iptv_xmltv, iptvRepo.extraXmltv().orEmpty(), hint = R.string.set_iptv_xmltv) { iptvRepo.setExtraXmltv(it); render() }
+            }
             item("iptvRemove", R.string.set_iptv_remove, "") {
                 AlertDialog.Builder(this).setMessage(R.string.set_iptv_remove)
                     .setPositiveButton(R.string.remove) { _, _ -> iptvRepo.clear(); render() }.setNegativeButton(android.R.string.cancel, null).show()

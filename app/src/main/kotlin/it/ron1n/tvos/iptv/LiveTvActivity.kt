@@ -76,8 +76,9 @@ class LiveTvActivity : Activity() {
         list = RecyclerView(this).apply {
             layoutManager = LinearLayoutManager(this@LiveTvActivity)
             adapter = this@LiveTvActivity.adapter
-            clipChildren = false
-            clipToPadding = false
+            // Le righe non devono uscire dalla lista: sotto c'è il programma in onda e verrebbero disegnate sopra.
+            clipChildren = true
+            clipToPadding = true
             setPadding(dp(10), dp(8), dp(10), dp(8))
             itemAnimator = null
         }
