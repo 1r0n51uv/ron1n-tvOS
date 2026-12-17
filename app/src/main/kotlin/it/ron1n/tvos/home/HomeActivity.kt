@@ -571,13 +571,16 @@ class HomeActivity : Activity(), HomeActions {
                 if (id <= 0) null else runCatching { content.detail(t.type, id) }.getOrNull()
             } ?: return
             if (heroKey != key) return
+            // «Continua a guardare»: lo sfondo è l'immagine dell'episodio (dalla stagione, già in cache dopo la prima volta), non quella della serie.
+            val still = info.episode?.let { (s, n) -> runCatching { content.episodes(d.title.id.takeIf { it > 0 } ?: t.id, s) }.getOrNull()?.firstOrNull { it.number == n }?.stillLarge }.orEmpty()
+            if (heroKey != key) return
             val full = info.copy(
                 logo = d.logo,
                 parts = detailParts(t.type, d),
                 tmdb = d.title.rating, certification = d.certification,
                 imdb = cinemeta.cached(d.imdbId).orEmpty(),
                 overview = info.overview.ifEmpty { d.title.overview },
-                backdrop = info.backdrop.ifEmpty { d.title.backdrop },
+                backdrop = still.ifEmpty { info.backdrop.ifEmpty { d.title.backdrop } },
             )
             showHero(full)
             scheduleTrailer(key, d.trailer, info.resume)
