@@ -570,10 +570,10 @@ class HomeRowsAdapter(
                 card.addView(LinearLayout(c).apply {
                     orientation = LinearLayout.VERTICAL
                     addView(c.label(u.title.name, 15f, bold = true).apply { maxLines = 1 })
-                    addView(c.label("S${u.season} E${u.episode} · $when_", 12f, color = if (u.aired) 0xFF6EE7A8.toInt() else Palette.TEXT_DIM))
+                    addView(c.label((if (u.season < 0) c.getString(R.string.cal_film) else "S${u.season} E${u.episode}") + " · $when_", 12f, color = if (u.aired) 0xFF6EE7A8.toInt() else Palette.TEXT_DIM))
                 }, FrameLayout.LayoutParams(MATCH, WRAP, Gravity.BOTTOM).apply { setMargins(c.dp(12), 0, c.dp(12), c.dp(10)) })
-                card.contentDescription = "${u.title.name} S${u.season}E${u.episode}"
-                card.cardFocus { actions.onHero(hero(u.title).copy(meta = "S${u.season} E${u.episode} · $when_")) }
+                card.contentDescription = if (u.season < 0) u.title.name else "${u.title.name} S${u.season}E${u.episode}"
+                card.cardFocus { actions.onHero(hero(u.title).copy(meta = (if (u.season < 0) c.getString(R.string.cal_film) else "S${u.season} E${u.episode}") + " · $when_")) }
                 card.setOnClickListener { actions.openTitle(u.title) }
                 card.rowLongPress()
                 box.addView(card, LinearLayout.LayoutParams(c.dp(CONTINUE_W), c.dp(CONTINUE_H)).apply { rightMargin = c.dp(14) })
