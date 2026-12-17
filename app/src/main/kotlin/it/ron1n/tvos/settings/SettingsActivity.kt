@@ -424,6 +424,7 @@ class SettingsActivity : Activity() {
                 }
             }
         }
+        item("blurUnseen", R.string.set_blur_unseen, "", s.blurUnseen) { settings.edit { it.copy(blurUnseen = !it.blurUnseen) } }
         item("cardDelay", R.string.set_card_delay, if (s.cardDelayMs == 0) getString(R.string.instant) else "${s.cardDelayMs / 1000f} s") {
             val opts = listOf(0, 300, 600, 1000, 1500)
             settings.edit { it.copy(cardDelayMs = opts[(opts.indexOf(it.cardDelayMs).let { i -> if (i < 0) 2 else i } + 1) % opts.size]) }
