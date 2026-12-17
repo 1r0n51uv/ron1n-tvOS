@@ -112,6 +112,7 @@ class PlayerActivity : Activity(), PlayerControls {
     private var zapped = false
     private val addons: it.ron1n.tvos.content.AddonRepository by inject()
     private val sources: it.ron1n.tvos.content.SourcesRepository by inject()
+    private val defaultSources by lazy { it.ron1n.tvos.content.DefaultSources(this) }
     private val content: it.ron1n.tvos.content.ContentRepository by inject()
     private val introDb: it.ron1n.tvos.core.content.IntroDbClient by inject()
     private val aniSkip: it.ron1n.tvos.core.content.AniSkipClient by inject()
@@ -328,7 +329,7 @@ class PlayerActivity : Activity(), PlayerControls {
     override fun subtitles() = subtitlePanel()
     /** Torna all'elenco delle fonti da cui si è partiti. */
     override fun sources() { savePosition(); finish() }
-    override fun nextEpisode() { if (nextStream != null) startNext() }
+    override fun nextEpisode() { if (next != null) startNext() }
 
     /** Gli episodi della stagione in un pannello: sceglierne uno apre le sue fonti (come Nuvio). */
     override fun episodes() {
@@ -341,21 +342,29 @@ class PlayerActivity : Activity(), PlayerControls {
             overlay.choose(getString(R.string.detail_season, s), names, eps.indexOfFirst { it.number == episode }.coerceAtLeast(0)) { i ->
                 val e = eps[i]
                 if (e.number == episode) return@choose
-                savePosition()
-                val show = intent.getStringExtra(EXTRA_SHOW).orEmpty()
-                val imdb = intent.getStringExtra(EXTRA_VIDEO_ID).orEmpty().substringBefore(':')
-                startActivity(Intent(this@PlayerActivity, it.ron1n.tvos.content.SourcesActivity::class.java)
-                    .putExtra(it.ron1n.tvos.content.SourcesActivity.EXTRA_TYPE, mediaType.name)
-                    .putExtra(it.ron1n.tvos.content.SourcesActivity.EXTRA_TITLE, "$show · S${e.season}E${e.number}")
-                    .putExtra(it.ron1n.tvos.content.SourcesActivity.EXTRA_VIDEO_ID, "$imdb:${e.season}:${e.number}")
-                    .putExtra(it.ron1n.tvos.content.SourcesActivity.EXTRA_TMDB_ID, tmdb)
-                    .putExtra(it.ron1n.tvos.content.SourcesActivity.EXTRA_SEASON, e.season).putExtra(it.ron1n.tvos.content.SourcesActivity.EXTRA_EPISODE, e.number)
-                    .putExtra(it.ron1n.tvos.content.SourcesActivity.EXTRA_SHOW, show)
-                    .putExtra(it.ron1n.tvos.content.SourcesActivity.EXTRA_BACKDROP, e.stillLarge.ifEmpty { intent.getStringExtra(EXTRA_BACKDROP).orEmpty() })
-                    .putExtra(it.ron1n.tvos.content.SourcesActivity.EXTRA_LOGO, intent.getStringExtra(EXTRA_LOGO).orEmpty()))
-                finish()
+                openSourcesFor(e.season, e.number, e.name, e.stillLarge)
             }
         }
+    }
+
+    /** Apre direttamente la selezione fonte di un episodio (senza passare dalla home) e chiude il player. */
+    private fun openSourcesFor(ns: Int, ne: Int, epTitle: String, still: String) {
+        savePosition()
+        val tmdb = intent.getIntExtra(EXTRA_TMDB_ID, 0)
+        val show = intent.getStringExtra(EXTRA_SHOW).orEmpty()
+        val imdb = intent.getStringExtra(EXTRA_VIDEO_ID).orEmpty().substringBefore(':')
+        val S = it.ron1n.tvos.content.SourcesActivity
+        startActivity(Intent(this, S::class.java)
+            .putExtra(S.EXTRA_TYPE, mediaType.name)
+            .putExtra(S.EXTRA_TITLE, "$show · S${ns}E$ne")
+            .putExtra(S.EXTRA_VIDEO_ID, "$imdb:$ns:$ne")
+            .putExtra(S.EXTRA_TMDB_ID, tmdb)
+            .putExtra(S.EXTRA_SEASON, ns).putExtra(S.EXTRA_EPISODE, ne)
+            .putExtra(S.EXTRA_SHOW, show).putExtra(S.EXTRA_EPISODE_TITLE, epTitle)
+            .putExtra(S.EXTRA_BACKDROP, still.ifEmpty { intent.getStringExtra(EXTRA_BACKDROP).orEmpty() })
+            .putExtra(S.EXTRA_LOGO, intent.getStringExtra(EXTRA_LOGO).orEmpty())
+            .putExtra(S.EXTRA_MANUAL, true))
+        finish()
     }
 
     private fun start(url: String) {
@@ -509,16 +518,23 @@ class PlayerActivity : Activity(), PlayerControls {
         }
     }
 
-    /** Cerca in anticipo la fonte del prossimo episodio (stesso addon e qualità, se c'è). */
+    /**
+     * Cerca in anticipo la fonte del prossimo episodio, ma solo dalla fonte preferita del titolo (se c'è) o, come ripiego, da quella in
+     * riproduzione: una sola richiesta mirata invece di interrogare tutti. Se non ne esce nulla, «Prossimo» apre la selezione fonte.
+     */
     private suspend fun prepareNext(imdb: String, tmdb: Int, ns: Int, ne: Int) {
         val quality = runCatching { it.ron1n.tvos.core.content.StreamRank.Quality.valueOf(intent.getStringExtra(EXTRA_QUALITY).orEmpty()) }.getOrDefault(it.ron1n.tvos.core.content.StreamRank.Quality.UNKNOWN)
-        val addon = intent.getStringExtra(EXTRA_ADDON).orEmpty()
-        var last = emptyList<it.ron1n.tvos.core.content.AddonStream>()
-        kotlinx.coroutines.withTimeoutOrNull(25_000) {
-            sources.streams(mediaType, "$imdb:$ns:$ne", tmdb, ns, ne).collect { last = it }
+        val preferred = defaultSources.get(mediaType, tmdb)
+        val playing = intent.getStringExtra(EXTRA_ADDON).orEmpty().ifEmpty { null }
+        for (provider in listOfNotNull(preferred, playing).distinct()) {
+            var last = emptyList<it.ron1n.tvos.core.content.AddonStream>()
+            kotlinx.coroutines.withTimeoutOrNull(25_000) {
+                sources.streams(mediaType, "$imdb:$ns:$ne", tmdb, ns, ne, only = provider).collect { last = it }
+            }
+            nextStream = it.ron1n.tvos.core.content.NextEpisode.pick(last, provider, quality)?.takeIf { s -> s.addon == provider || preferred == null }
+            log.i(TAG, "fonte del prossimo ($provider): ${nextStream?.addon ?: "nessuna"}")
+            if (nextStream != null) return
         }
-        nextStream = it.ron1n.tvos.core.content.NextEpisode.pick(last, addon, quality)
-        log.i(TAG, "fonte del prossimo: ${nextStream?.addon}")
     }
 
     /** Diretta: nome del canale e programma in onda per qualche secondo. */
@@ -571,8 +587,13 @@ class PlayerActivity : Activity(), PlayerControls {
 
     private fun startNext() {
         val (ns, ne) = next ?: return
-        val st = nextStream ?: return
         if (nextStarted) return
+        // Nessuna fonte pronta (preferita o in riproduzione): si apre la selezione fonte del prossimo episodio.
+        val st = nextStream ?: run {
+            nextStarted = true
+            scope.launch { val e = runCatching { content.episodes(intent.getIntExtra(EXTRA_TMDB_ID, 0), ns).firstOrNull { it.number == ne } }.getOrNull(); openSourcesFor(ns, ne, e?.name.orEmpty(), e?.stillLarge.orEmpty()) }
+            return
+        }
         nextStarted = true
         savePosition()
         val show = intent.getStringExtra(EXTRA_SHOW).orEmpty()
@@ -776,7 +797,7 @@ class PlayerActivity : Activity(), PlayerControls {
         val dur = p.duration.takeIf { it > 0 } ?: return
         val pos = p.currentPosition
         overlay.update(pos, dur, p.bufferedPosition, p.playWhenReady)
-        overlay.setNextVisible(next != null && nextStream != null)
+        overlay.setNextVisible(next != null)
         val posS = pos / 1000.0
         val seg = segments.firstOrNull { posS >= it.start && posS < it.end - 1 }
         skipTarget = seg

@@ -126,9 +126,10 @@ class PluginManager(
      * Le fonti dei plugin per un film o un episodio; la lista cresce man mano che rispondono.
      * [mediaType] è `movie` o `tv`; [tmdbId] è l'identificativo TMDB.
      */
-    fun streams(mediaType: String, tmdbId: String, season: Int?, episode: Int?): Flow<List<AddonStream>> = callbackFlow {
+    fun streams(mediaType: String, tmdbId: String, season: Int?, episode: Int?, only: String? = null): Flow<List<AddonStream>> = callbackFlow {
         val wantSeries = mediaType == "tv"
         val todo = scrapers().filter { (_, s) ->
+            (only == null || s.name == only) &&
             s.supportedTypes.isEmpty() || s.supportedTypes.any { t -> if (wantSeries) t == "series" || t == "tv" else t == "movie" }
         }
         val all = mutableListOf<AddonStream>()

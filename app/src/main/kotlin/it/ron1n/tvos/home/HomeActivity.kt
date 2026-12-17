@@ -301,8 +301,11 @@ class HomeActivity : Activity(), HomeActions {
         })
         val bar = it.ron1n.tvos.ui.UpdateBar(this, updates)
         bar.bind(scope)
-        root.addView(bar, FrameLayout.LayoutParams(MATCH, WRAP, Gravity.TOP).apply { setMargins(safeX, safeY / 2, safeX, 0) })
-        setContentView(root)
+        // Come Nuvio: la barra degli aggiornamenti si prende il suo spazio in alto e spinge giù il resto (non sta sopra i contenuti).
+        val outer = android.widget.LinearLayout(this).apply { orientation = android.widget.LinearLayout.VERTICAL; setBackgroundColor(0xFF000000.toInt()) }
+        outer.addView(bar, android.widget.LinearLayout.LayoutParams(MATCH, WRAP).apply { setMargins(safeX, safeY / 2, safeX, dp(8)) })
+        outer.addView(root, android.widget.LinearLayout.LayoutParams(MATCH, 0, 1f))
+        setContentView(outer)
     }
 
     private fun defaultWallpaper() = GradientDrawable(
