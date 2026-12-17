@@ -79,7 +79,7 @@ class FootballRepository(
 
     /** Le partite da mostrare: in corso, poi quelle delle squadre preferite, poi le prossime. */
     fun pick(matches: List<Match>, limit: Int, now: Long = System.currentTimeMillis()): List<Match> =
-        pick(matches, settings.current.footballTeams, limit, now)
+        pickWidget(matches, settings.current.footballTeams, limit, now)
 
     private fun get(url: String): String {
         val req = Request.Builder().url(url).header("User-Agent", "ron1n-tvOS (Android TV)").build()
@@ -151,6 +151,19 @@ class FootballRepository(
 
         fun isFavorite(m: Match, teams: List<String>): Boolean =
             teams.any { t -> m.home.contains(t, ignoreCase = true) || m.away.contains(t, ignoreCase = true) }
+
+        /**
+         * Per il widget rettangolare: prima la partita in corso o la prossima della squadra preferita, poi le altre
+         * partite della stessa competizione (la prima salvata), poi le prossime delle altre.
+         */
+        fun pickWidget(matches: List<Match>, teams: List<String>, limit: Int, now: Long): List<Match> {
+            val upcoming = matches.filter { !it.finished && it.startMs >= now - 3 * HOUR }.sortedBy { it.startMs }
+            val first = upcoming.firstOrNull { it.live && isFavorite(it, teams) } ?: upcoming.firstOrNull { isFavorite(it, teams) }
+            val league = first?.league
+            val sameLeague = upcoming.filter { it.id != first?.id && it.league == league }
+            val rest = upcoming.filter { it.id != first?.id && it.league != league }
+            return (listOfNotNull(first) + sameLeague + rest).take(limit)
+        }
 
         fun pick(matches: List<Match>, teams: List<String>, limit: Int, now: Long): List<Match> {
             // Finite da più di 12 ore non interessano più.

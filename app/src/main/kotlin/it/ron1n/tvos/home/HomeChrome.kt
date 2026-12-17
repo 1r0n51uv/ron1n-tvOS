@@ -38,7 +38,7 @@ class HomeChrome(c: Context, private val actions: HomeActions, private val onHom
 
     private val greeting: TextView = c.label(sizeSp = 24f, bold = true).apply { setSingleLine() }
     private val weather = WeatherWidget(c, compact = true, onClick = { actions.refreshWeather() }, onLongClick = { actions.comingSoon() })
-    private val football = FootballWidget(c, rowsShown = 1, onClick = { actions.refreshFootball() }, onLongClick = { actions.comingSoon() })
+    private val football = FootballWidget(c, rowsShown = 3, onClick = { actions.refreshFootball() }, onLongClick = { actions.comingSoon() })
     private val memory = MemoryWidget(c)
     var userName = ""
     private lateinit var homeItem: View
@@ -218,9 +218,14 @@ class HomeChrome(c: Context, private val actions: HomeActions, private val onHom
             textSize = 24f
             setShadowLayer(dp(4f).toFloat(), 0f, 0f, 0x99000000.toInt())
         }, LinearLayout.LayoutParams(WRAP, WRAP).apply { bottomMargin = dp(12) })
-        right.addView(weather, LinearLayout.LayoutParams(MATCH, dp(96)).apply { bottomMargin = dp(8) })
-        right.addView(football, LinearLayout.LayoutParams(MATCH, dp(64)).apply { bottomMargin = dp(8) })
-        right.addView(memory, LinearLayout.LayoutParams(MATCH, dp(56)))
+        // Due versioni: quadrati (meteo e memoria, affiancati) e rettangolare (sport, a tutta larghezza).
+        right.addView(LinearLayout(c).apply {
+            orientation = LinearLayout.HORIZONTAL
+            clipChildren = false
+            addView(weather, LinearLayout.LayoutParams(0, dp(100), 1f).apply { rightMargin = dp(8) })
+            addView(memory, LinearLayout.LayoutParams(0, dp(100), 1f))
+        }, LinearLayout.LayoutParams(MATCH, WRAP).apply { bottomMargin = dp(8) })
+        right.addView(football, LinearLayout.LayoutParams(MATCH, dp(122)))
         box.addView(right, FrameLayout.LayoutParams(dp(290), WRAP, Gravity.TOP or Gravity.END))
         widgetsBlock = right
         box.layoutParams = FrameLayout.LayoutParams(MATCH, WRAP, Gravity.TOP)

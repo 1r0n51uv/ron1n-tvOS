@@ -354,4 +354,5 @@
     <string name="wizard_iptv">IPTV (from phone)</string>
     <string name="wizard_addons">Addons and plugins (from phone)</string>
     <string name="wizard_done">Done</string>
+    <string name="memory_freed">Freed %1$d MB</string>
 </resources>
