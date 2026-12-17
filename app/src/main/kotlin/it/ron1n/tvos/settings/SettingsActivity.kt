@@ -396,6 +396,8 @@ class SettingsActivity : Activity() {
         it.ron1n.tvos.home.RowType.UPCOMING -> R.string.row_upcoming
     }
 
+    private fun heroName(id: String) = when (id) { "movies" -> R.string.hero_movies; "series" -> R.string.hero_series; "library" -> R.string.hero_library; "recs" -> R.string.hero_recs; else -> R.string.hero_mix }
+
     private fun look(s: Settings) {
         item("layout", R.string.set_layout, getString(layoutName(s.layout))) { chooseLayout() }
         item("focusStyle", R.string.set_focus_style, getString(if (s.focusStyle == FocusStyle.WIDE) R.string.focus_style_wide else R.string.focus_style_apple)) {
@@ -423,6 +425,12 @@ class SettingsActivity : Activity() {
                     Toast.makeText(this@SettingsActivity, if (ok) R.string.wallpaper_changed else R.string.wallpaper_failed, Toast.LENGTH_SHORT).show()
                 }
             }
+        }
+        item("heroSource", R.string.set_hero_source, getString(heroName(s.heroSource))) {
+            val ids = listOf("mix", "movies", "series", "library", "recs")
+            GlassDialog.Builder(this).setTitle(R.string.set_hero_source)
+                .setSingleChoiceItems(ids.map { getString(heroName(it)) }.toTypedArray(), ids.indexOf(settings.current.heroSource).coerceAtLeast(0)) { _, i -> settings.edit { it.copy(heroSource = ids[i]) } }
+                .show()
         }
         item("blurUnseen", R.string.set_blur_unseen, "", s.blurUnseen) { settings.edit { it.copy(blurUnseen = !it.blurUnseen) } }
         item("cardDelay", R.string.set_card_delay, if (s.cardDelayMs == 0) getString(R.string.instant) else "${s.cardDelayMs / 1000f} s") {

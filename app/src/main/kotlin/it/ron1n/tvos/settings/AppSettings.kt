@@ -113,6 +113,8 @@ data class Settings(
     val leagues: Set<String> = emptySet(),
     /** Sfoca le anteprime degli episodi non ancora visti (niente spoiler). */
     val blurUnseen: Boolean = false,
+    /** Cosa mostra il carosello in alto: mix (film e serie in tendenza), movies, series, library, recs. */
+    val heroSource: String = "mix",
     /** La configurazione guidata è stata completata (o saltata). */
     val wizardDone: Boolean = false,
 )

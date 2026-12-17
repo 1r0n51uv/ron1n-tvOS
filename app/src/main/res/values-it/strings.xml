@@ -389,4 +389,10 @@
     <string name="set_blur_unseen">Sfoca le anteprime non viste</string>
     <string name="default_source_cleared">Sorgente predefinita tolta</string>
     <string name="default_source_is">Sorgente predefinita: %1$s</string>
+    <string name="set_hero_source">Carosello in alto</string>
+    <string name="hero_mix">Film e serie in tendenza</string>
+    <string name="hero_movies">Solo film in tendenza</string>
+    <string name="hero_series">Solo serie in tendenza</string>
+    <string name="hero_library">La mia libreria</string>
+    <string name="hero_recs">I consigli degli addon</string>
 </resources>

@@ -391,4 +391,10 @@
     <string name="set_blur_unseen">Blur unwatched thumbnails</string>
     <string name="default_source_cleared">Default source cleared</string>
     <string name="default_source_is">Default source: %1$s</string>
+    <string name="set_hero_source">Top carousel</string>
+    <string name="hero_mix">Trending movies and series</string>
+    <string name="hero_movies">Trending movies only</string>
+    <string name="hero_series">Trending series only</string>
+    <string name="hero_library">My library</string>
+    <string name="hero_recs">Addon recommendations</string>
 </resources>
