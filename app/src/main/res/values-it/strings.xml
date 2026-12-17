@@ -395,4 +395,5 @@
     <string name="hero_series">Solo serie in tendenza</string>
     <string name="hero_library">La mia libreria</string>
     <string name="hero_recs">I consigli degli addon</string>
+    <string name="default_source_failed">La sorgente predefinita non parte: scegline un\'altra</string>
 </resources>

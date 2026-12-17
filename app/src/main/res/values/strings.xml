@@ -397,4 +397,5 @@
     <string name="hero_series">Trending series only</string>
     <string name="hero_library">My library</string>
     <string name="hero_recs">Addon recommendations</string>
+    <string name="default_source_failed">The default source failed: pick another one</string>
 </resources>

@@ -47,10 +47,6 @@ import org.koin.android.ext.android.inject
  * riempie man mano e resta ordinata (italiano, poi qualità). OK avvia la fonte.
  */
 class SourcesActivity : Activity() {
-    private lateinit var sidebar: it.ron1n.tvos.ui.AppSidebar
-
-    override fun dispatchKeyEvent(event: android.view.KeyEvent) = sidebar.handleKey(event) || super.dispatchKeyEvent(event)
-
 
     private val addons: AddonRepository by inject()
     private val sources: SourcesRepository by inject()
@@ -99,8 +95,16 @@ class SourcesActivity : Activity() {
 
         val left = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER_VERTICAL }
         val logoUrl = intent.getStringExtra(EXTRA_LOGO).orEmpty()
-        if (logoUrl.isNotEmpty()) left.addView(ImageView(this).apply { scaleType = ImageView.ScaleType.FIT_START; adjustViewBounds = true; load(logoUrl) }, LinearLayout.LayoutParams(dp(360), dp(120)))
-        else left.addView(label(intent.getStringExtra(EXTRA_SHOW) ?: title, 34f, bold = true).apply { maxLines = 3 })
+        val logoView = ImageView(this).apply { scaleType = ImageView.ScaleType.FIT_START; adjustViewBounds = true; visibility = View.GONE }
+        left.addView(logoView, LinearLayout.LayoutParams(dp(360), dp(120)))
+        if (logoUrl.isNotEmpty()) { logoView.visibility = View.VISIBLE; logoView.load(logoUrl) }
+        // Il nome in grande resta finché non arriva il logo; da «Continua a guardare» il logo non viene con l'intent e si prende dal dettaglio.
+        val logoName = label(intent.getStringExtra(EXTRA_SHOW) ?: title, 34f, bold = true).apply { maxLines = 3; visibility = if (logoUrl.isNotEmpty()) View.GONE else View.VISIBLE }
+        left.addView(logoName)
+        if (logoUrl.isEmpty()) scope.launch {
+            val l = runCatching { content.detail(type, intent.getIntExtra(EXTRA_TMDB_ID, 0)).logo }.getOrDefault("")
+            if (l.isNotEmpty()) { logoView.visibility = View.VISIBLE; logoView.load(l); logoName.visibility = View.GONE }
+        }
         val sn = intent.getIntExtra(EXTRA_SEASON, -1); val en = intent.getIntExtra(EXTRA_EPISODE, -1)
         if (sn >= 0 && en >= 0) {
             val epTitle = intent.getStringExtra(EXTRA_EPISODE_TITLE).orEmpty()
@@ -139,7 +143,6 @@ class SourcesActivity : Activity() {
         inner.addView(box, LinearLayout.LayoutParams(MATCH, 0, 1f).apply { topMargin = dp(8) })
         panel.addView(inner, FrameLayout.LayoutParams(MATCH, MATCH))
         root.addView(panel, FrameLayout.LayoutParams((dm.widthPixels * 0.56f).toInt(), MATCH, Gravity.END).apply { setMargins(0, safeY, safeX, safeY) })
-        sidebar = it.ron1n.tvos.ui.AppSidebar(this, root, -1)
         setContentView(root)
         videoIdArg = videoId
         reload()
@@ -172,7 +175,7 @@ class SourcesActivity : Activity() {
                 val def = defaultName
                 if (!manual && !autoTried && def != null) {
                     val pick = StreamRank.sorted(it).firstOrNull { s -> s.addon == def && StreamRank.playable(s) && !StreamRank.isTorrent(s) }
-                    if (pick != null) { autoTried = true; status.text = getString(R.string.sources_default_playing, def); play(pick); return@collect }
+                    if (pick != null) { autoTried = true; status.text = getString(R.string.sources_default_playing, def); show(StreamRank.sorted(it)); play(pick, auto = true); return@collect }
                 }
                 show(StreamRank.sorted(it))
             }
@@ -338,14 +341,14 @@ class SourcesActivity : Activity() {
         }
     }
 
-    private fun play(s: AddonStream) {
+    private fun play(s: AddonStream, auto: Boolean = false) {
         if (!StreamRank.playable(s)) return
         if (StreamRank.isTorrent(s)) return playTorrent(s)
-        startPlayer(s, s.url, torrent = false)
+        startPlayer(s, s.url, torrent = false, auto = auto)
     }
 
-    private fun startPlayer(s: AddonStream, url: String, torrent: Boolean) {        startActivity(Intent(this, PlayerActivity::class.java).putExtra(PlayerActivity.EXTRA_URL, url).putExtra(PlayerActivity.EXTRA_TORRENT, torrent).putExtra(PlayerActivity.EXTRA_TITLE, title)
-            .putExtra(PlayerActivity.EXTRA_HEADERS, HashMap(s.headers))
+    private fun startPlayer(s: AddonStream, url: String, torrent: Boolean, auto: Boolean = false) {        startActivity(Intent(this, PlayerActivity::class.java).putExtra(PlayerActivity.EXTRA_URL, url).putExtra(PlayerActivity.EXTRA_TORRENT, torrent).putExtra(PlayerActivity.EXTRA_TITLE, title)
+            .putExtra(PlayerActivity.EXTRA_HEADERS, HashMap(s.headers)).putExtra(PlayerActivity.EXTRA_DEFAULT_TRY, auto)
             .putExtra(PlayerActivity.EXTRA_KEY, intent.getStringExtra(EXTRA_VIDEO_ID).orEmpty())
             .putExtra(PlayerActivity.EXTRA_VIDEO_ID, intent.getStringExtra(EXTRA_VIDEO_ID).orEmpty())
             .putExtra(PlayerActivity.EXTRA_TYPE, type.name)
