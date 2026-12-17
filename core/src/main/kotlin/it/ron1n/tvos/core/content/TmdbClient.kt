@@ -41,6 +41,16 @@ class TmdbClient(
     suspend fun popular(type: MediaType, page: Int = 1): List<Title> =
         parseList(getJson("/${type.tmdb}/popular", "page" to page.toString()), type)
 
+    /**
+     * Un elenco per le pagine Film e Serie: `trending`, `popular`, `top_rated`, `now_playing` / `upcoming`
+     * (film), `on_the_air` (serie), oppure `discover` con un genere ([genre] = id TMDB).
+     */
+    suspend fun browse(type: MediaType, section: String, page: Int = 1, genre: Int = 0): List<Title> = when (section) {
+        "trending" -> parseList(getJson("/trending/${type.tmdb}/week", "page" to page.toString()), type)
+        "discover" -> parseList(getJson("/discover/${type.tmdb}", "with_genres" to genre.toString(), "sort_by" to "popularity.desc", "include_adult" to "false", "page" to page.toString()), type)
+        else -> parseList(getJson("/${type.tmdb}/$section", "page" to page.toString()), type)
+    }
+
     suspend fun search(query: String, type: MediaType): List<Title> =
         parseList(getJson("/search/${type.tmdb}", "query" to query, "include_adult" to "false"), type)
 
