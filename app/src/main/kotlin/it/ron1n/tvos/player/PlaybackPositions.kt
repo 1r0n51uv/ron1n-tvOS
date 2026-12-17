@@ -47,6 +47,9 @@ class PlaybackPositions(context: Context, private val json: Json = Json { ignore
         write(read().filterNot { it.key == e.key } + e.copy(savedAt = System.currentTimeMillis()))
     }
 
+    /** Come [save] ma tenendo il momento dato (le voci che arrivano da Nuvio hanno il loro). */
+    fun saveRaw(e: WatchEntry) { if (e.key.isNotEmpty()) write(read().filterNot { it.key == e.key } + e) }
+
     fun get(key: String): WatchEntry? = read().firstOrNull { it.key == key }
     fun all(): List<WatchEntry> = read().sortedByDescending { it.savedAt }
     fun forget(key: String) = write(read().filterNot { it.key == key })

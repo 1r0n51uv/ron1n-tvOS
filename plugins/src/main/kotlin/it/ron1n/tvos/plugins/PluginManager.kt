@@ -69,6 +69,29 @@ class PluginManager(
         repo
     }
 
+    /** Interruttore generale dei plugin (come in Nuvio): spento, le fonti non li chiedono. */
+    @Volatile var enabled: Boolean = true
+
+    fun setScraperEnabled(repoUrl: String, scraperId: String, on: Boolean) {
+        repos = repos.map { r -> if (r.url != repoUrl) r else r.copy(scrapers = r.scrapers.map { if (it.id == scraperId) it.copy(enabled = on) else it }) }
+        writeRepos()
+    }
+
+    fun setAllEnabled(repoUrl: String, on: Boolean) {
+        repos = repos.map { r -> if (r.url != repoUrl) r else r.copy(scrapers = r.scrapers.map { it.copy(enabled = on) }) }
+        writeRepos()
+    }
+
+    /** Ricarica un solo repository, mantenendo quali plugin erano accesi. */
+    suspend fun refreshRepo(url: String): Boolean {
+        val old = repos.firstOrNull { it.url == url } ?: return false
+        val fresh = runCatching { withContext(Dispatchers.IO) { parseManifest(url, get(url)) } }.getOrNull() ?: return false
+        val was = old.scrapers.associate { it.id to it.enabled }
+        repos = repos.map { if (it.url == url) fresh.copy(scrapers = fresh.scrapers.map { sc -> sc.copy(enabled = was[sc.id] ?: sc.enabled) }) else it }
+        writeRepos()
+        return true
+    }
+
     fun removeRepo(url: String) {
         repos = repos.filterNot { it.url == url }
         writeRepos()
@@ -76,12 +99,12 @@ class PluginManager(
 
     /** Ricarica l'elenco dei plugin di ogni repository (nuove versioni, nuovi plugin). */
     suspend fun refresh() {
-        val fresh = repos.map { r -> runCatching { withContext(Dispatchers.IO) { parseManifest(r.url, get(r.url)) } }.getOrDefault(r) }
+        val fresh = repos.map { r -> runCatching { withContext(Dispatchers.IO) { parseManifest(r.url, get(r.url)) } }.map { n -> val was = r.scrapers.associate { it.id to it.enabled }; n.copy(scrapers = n.scrapers.map { sc -> sc.copy(enabled = was[sc.id] ?: sc.enabled) }) }.getOrDefault(r) }
         repos = fresh
         writeRepos()
     }
 
-    fun scrapers(): List<Pair<PluginRepo, ScraperInfo>> = repos.flatMap { r -> r.scrapers.filter { it.enabled }.map { r to it } }
+    fun scrapers(): List<Pair<PluginRepo, ScraperInfo>> = if (!enabled) emptyList() else repos.flatMap { r -> r.scrapers.filter { it.enabled }.map { r to it } }
 
     /**
      * Le fonti dei plugin per un film o un episodio; la lista cresce man mano che rispondono.
@@ -117,7 +140,8 @@ class PluginManager(
                 name = r.provider?.takeIf { it.isNotBlank() } ?: r.name?.takeIf { it.isNotBlank() } ?: s.name,
                 title = listOfNotNull(r.title.takeIf { it != "Unknown" }, r.quality, r.language, r.size).distinct().joinToString(" · "),
                 url = r.url, infoHash = r.infoHash.orEmpty(), headers = r.headers.orEmpty(),
-                subtitleUrls = r.subtitles.map { it.url },
+                subtitleUrls = r.subtitles.map { it.url }, subtitleLangs = r.subtitles.map { it.lang },
+                audioDelayMs = r.audioDelayMs ?: 0, audioDelayLanguage = r.audioDelayLanguage.orEmpty(),
             )
         }
     }

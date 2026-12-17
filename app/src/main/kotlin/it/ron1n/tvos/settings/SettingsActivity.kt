@@ -32,10 +32,11 @@ import it.ron1n.tvos.core.server.HttpResponse
 import it.ron1n.tvos.phone.PhoneLink
 import it.ron1n.tvos.firetv.HomeFixService
 import it.ron1n.tvos.home.HomeLayouts
-import it.ron1n.tvos.ui.GlassFrame
 import it.ron1n.tvos.ui.MATCH
 import it.ron1n.tvos.ui.Surfaces
 import it.ron1n.tvos.ui.Palette
+import it.ron1n.tvos.ui.MenuItem
+import it.ron1n.tvos.ui.glassMenu
 import it.ron1n.tvos.ui.WRAP
 import it.ron1n.tvos.ui.dp
 import it.ron1n.tvos.ui.focusScale
@@ -59,6 +60,8 @@ class SettingsActivity : Activity() {
         LOOK(R.string.sec_look, R.drawable.ic_home),
         GLASS(R.string.sec_glass, R.drawable.ic_explore),
         CONTENT(R.string.sec_content, R.drawable.ic_movie),
+        ADDONS(R.string.sec_addons, R.drawable.ic_add),
+        PLUGINS(R.string.sec_plugins, R.drawable.ic_swap),
         PLAYER(R.string.sec_player, R.drawable.ic_tv),
         IPTV(R.string.sec_iptv, R.drawable.ic_live_tv),
         WIDGETS(R.string.sec_widgets, R.drawable.ic_apps),
@@ -77,6 +80,7 @@ class SettingsActivity : Activity() {
     private val sync: SyncRepository by inject()
     private val nuvio: it.ron1n.tvos.nuvio.NuvioLink by inject()
     private val appLog: it.ron1n.tvos.core.log.RotatingLog by inject()
+    private val updates: it.ron1n.tvos.update.UpdateCoordinator by inject()
     private val scope = MainScope()
     private lateinit var content: LinearLayout
     private lateinit var pane: ScrollView
@@ -110,7 +114,7 @@ class SettingsActivity : Activity() {
             clipToPadding = false  // il focus ingrandisce la voce oltre il padding: non va tagliata
             setPadding(dp(14), dp(18), dp(14), dp(18))
         }
-        val left = GlassFrame(this, 28f)
+        val left = FrameLayout(this)
         left.clipChildren = false
         left.addView(sections, FrameLayout.LayoutParams(MATCH, MATCH))
         sections.addView(label(getString(R.string.settings), 26f, bold = true).apply { setPadding(dp(12), dp(2), 0, dp(14)); setShadowLayer(0f, 0f, 0f, 0) })
@@ -135,8 +139,12 @@ class SettingsActivity : Activity() {
         }
         columns.addView(pane, LinearLayout.LayoutParams(0, MATCH, 1f))
         root.addView(columns, FrameLayout.LayoutParams(MATCH, MATCH))
+        val bar = it.ron1n.tvos.ui.UpdateBar(this, updates)
+        bar.bind(scope)
+        root.addView(bar, FrameLayout.LayoutParams(MATCH, WRAP, Gravity.TOP).apply { setMargins(dm.widthPixels * 90 / 1920, dm.heightPixels * 30 / 1080, dm.widthPixels * 90 / 1920, 0) })
         setContentView(root)
         scope.launch { settings.state.collect { applyStyle(it); render() } }
+        if (intent.getBooleanExtra(EXTRA_NUVIO_LOGIN, false) && !nuvio.linked) root.post { nuvioLogin() }
     }
 
     private fun applyStyle(s: Settings) {
@@ -170,27 +178,32 @@ class SettingsActivity : Activity() {
         }
         fun paint(focused: Boolean) {
             val selected = sec == current
-            v.background = GradientDrawable().apply {
-                cornerRadius = dp(14f).toFloat()
-                setColor(if (focused) 0xFFECECEC.toInt() else if (selected) 0x26FFFFFF else 0)
-            }
-            name.setTextColor(if (focused) 0xFF101218.toInt() else Palette.TEXT)
-            glyph.imageTintList = ColorStateList.valueOf(if (focused) 0xFF101218.toInt() else Palette.TEXT)
+            v.background = flat(focused, selected)
+            name.setTextColor(if (focused || selected) Palette.TEXT else Palette.TEXT_DIM)
+            name.typeface = if (focused || selected) it.ron1n.tvos.ui.Fonts.bold else it.ron1n.tvos.ui.Fonts.regular
+            glyph.imageTintList = ColorStateList.valueOf(if (focused || selected) Palette.TEXT else Palette.TEXT_DIM)
         }
         paint(false)
-        v.focusScale(1.03f)
+        v.isFocusable = true
         val prev = v.onFocusChangeListener
         v.setOnFocusChangeListener { x, has ->
             prev?.onFocusChange(x, has)
             // Come nel launcher: basta passarci sopra per vedere la sezione.
             // Mentre si ridisegna il focus può finire per caso sulla prima sezione: non deve cambiare pagina.
             if (has && current != sec && !rendering) { current = sec; render() }
-            sectionViews.forEach { (k, view) -> if (view !== x) view.background = GradientDrawable().apply { cornerRadius = dp(14f).toFloat(); setColor(if (k == this@SettingsActivity.current) 0x26FFFFFF else 0) } }
+            sectionViews.forEach { (k, view) -> if (view !== x) view.background = flat(false, k == this@SettingsActivity.current) }
             paint(has)
         }
         v.setOnClickListener { enterPane() }
         v.layoutParams = LinearLayout.LayoutParams(MATCH, dp(46)).apply { bottomMargin = dp(4) }
         return v
+    }
+
+    /** Sfondo piatto delle voci (niente pillole): una barretta a sinistra per la voce scelta, un velo chiaro col focus. */
+    private fun flat(focused: Boolean, selected: Boolean): android.graphics.drawable.Drawable {
+        val fill = GradientDrawable().apply { cornerRadius = dp(6f).toFloat(); setColor(if (focused) 0x2EFFFFFF else 0) }
+        val bar = GradientDrawable().apply { cornerRadius = dp(2f).toFloat(); setColor(if (selected) Palette.TEXT else 0) }
+        return android.graphics.drawable.LayerDrawable(arrayOf(fill, bar)).apply { setLayerInset(1, 0, dp(10), dp(300), dp(10)) }
     }
 
     private fun enterPane() { content.getChildAt(firstRow())?.requestFocus() }
@@ -261,6 +274,8 @@ class SettingsActivity : Activity() {
             Section.LOOK -> look(s)
             Section.GLASS -> glass(s)
             Section.CONTENT -> contentSection()
+            Section.ADDONS -> addonsSection()
+            Section.PLUGINS -> pluginsSection()
             Section.PLAYER -> {
                 item("autoSkip", R.string.set_auto_skip, getString(if (s.autoSkip) R.string.on else R.string.off)) { settings.edit { it.copy(autoSkip = !it.autoSkip) } }
                 item("autoNext", R.string.set_auto_next, getString(if (s.autoNext) R.string.on else R.string.off)) { settings.edit { it.copy(autoNext = !it.autoNext) } }
@@ -274,9 +289,22 @@ class SettingsActivity : Activity() {
                 item("teams", R.string.set_teams, s.footballTeams.joinToString(", ")) { editTeams() }
             }
             Section.SYSTEM -> system(s)
-            Section.ABOUT -> item("version", R.string.set_version, "${BuildConfig.VERSION_NAME} · ${profile.type.label} ${profile.model}") { }
+            Section.ABOUT -> {
+                item("version", R.string.set_version, "${BuildConfig.VERSION_NAME} · ${profile.type.label} ${profile.model}") { }
+                item("updateNow", R.string.update_check_now, "") { checkUpdateNow() }
+            }
         }
         focusedTag?.let { content.findViewWithTag<View>(it)?.requestFocus() }
+    }
+
+    /** «Controlla ora»: se c'è una versione nuova la barra in alto si apre (anche qui) con Installa / Più tardi. */
+    private fun checkUpdateNow() {
+        Toast.makeText(this, R.string.update_checking, Toast.LENGTH_SHORT).show()
+        scope.launch {
+            val found = updates.check(manual = true)
+            val r = (updates.ui.value as? it.ron1n.tvos.update.UpdateUi.Available)?.release
+            Toast.makeText(this@SettingsActivity, if (found && r != null) getString(R.string.update_found, r.version) else getString(R.string.update_up_to_date), Toast.LENGTH_LONG).show()
+        }
     }
 
     private fun fontName(f: FontChoice) = when (f) {
@@ -334,6 +362,24 @@ class SettingsActivity : Activity() {
                     Toast.makeText(this@SettingsActivity, if (ok) R.string.wallpaper_changed else R.string.wallpaper_failed, Toast.LENGTH_SHORT).show()
                 }
             }
+        }
+        item("widgetsAlways", R.string.set_widgets_always, getString(if (s.widgetsAlways) R.string.on else R.string.off)) { settings.edit { it.copy(widgetsAlways = !it.widgetsAlways) } }
+        item("cardDelay", R.string.set_card_delay, if (s.cardDelayMs == 0) getString(R.string.instant) else "${s.cardDelayMs / 1000f} s") {
+            val opts = listOf(0, 300, 600, 1000, 1500)
+            settings.edit { it.copy(cardDelayMs = opts[(opts.indexOf(it.cardDelayMs).let { i -> if (i < 0) 2 else i } + 1) % opts.size]) }
+        }
+        item("trailerAuto", R.string.set_trailer_auto, getString(if (s.trailerAuto) R.string.on else R.string.off)) { settings.edit { it.copy(trailerAuto = !it.trailerAuto) } }
+        if (s.trailerAuto) {
+            item("trailerDelay", R.string.set_trailer_delay, "${s.trailerDelaySec} s") {
+                val opts = listOf(3, 5, 7, 10, 15)
+                settings.edit { it.copy(trailerDelaySec = opts[(opts.indexOf(it.trailerDelaySec).let { i -> if (i < 0) 2 else i } + 1) % opts.size]) }
+            }
+            item("trailerSound", R.string.set_trailer_sound, getString(if (s.trailerSound) R.string.on else R.string.off)) { settings.edit { it.copy(trailerSound = !it.trailerSound) } }
+        }
+        item("screensaver", R.string.set_screensaver, getString(if (s.screensaver) R.string.on else R.string.off)) { settings.edit { it.copy(screensaver = !it.screensaver) } }
+        if (s.screensaver) item("screensaverMin", R.string.set_screensaver_min, getString(R.string.minutes_n, s.screensaverMinutes)) {
+            val opts = listOf(1, 2, 5, 10, 15, 30)
+            settings.edit { it.copy(screensaverMinutes = opts[(opts.indexOf(it.screensaverMinutes).let { i -> if (i < 0) 2 else i } + 1) % opts.size]) }
         }
         item("rows", R.string.set_rows_reset, "") {
             val id = HomeLayouts.byId(s.layout).id
@@ -409,21 +455,23 @@ class SettingsActivity : Activity() {
         }
     }
 
-    /** Addon: aggiunta dal telefono o dall'indirizzo, elenco con rimozione (ADR 0016, 0030). */
+    private val webPanel by lazy { it.ron1n.tvos.phone.WebPanel(this, pluginMgr, settings, weather, sourcesRepo, addonRepo, iptvRepo) { runOnUiThread { render() } } }
+
+    /** Il pannello web dal telefono: profilo, addon, plugin e IPTV in un'unica pagina. */
+    private fun openWebPanel() = PhoneLink.show(this, R.string.set_web_panel, R.string.phone_hint) { req -> webPanel.handle(req) to false }
+
     private fun contentSection() {
+        item("webPanel", R.string.set_web_panel, "") { openWebPanel() }
         if (nuvio.available) nuvioRows()
-        item("addonPhone", R.string.set_add_addon_phone, "") {
-            PhoneLink.show(this, R.string.set_add_addon_phone, R.string.phone_hint) { req ->
-                if (req.method == "POST" && req.path == "/addon") {
-                    val r = kotlinx.coroutines.runBlocking { sourcesRepo.add(req.form["value"].orEmpty()) }
-                    runOnUiThread { render() }
-                    r.fold(
-                        { HttpResponse(body = PhoneLink.page(getString(R.string.addon_page_title), getString(R.string.addon_page_label), "/addon", getString(R.string.addon_added, it))) to true },
-                        { HttpResponse(body = PhoneLink.page(getString(R.string.addon_page_title), getString(R.string.addon_page_label), "/addon", getString(R.string.addon_failed))) to false },
-                    )
-                } else HttpResponse(body = PhoneLink.page(getString(R.string.addon_page_title), getString(R.string.addon_page_label), "/addon")) to false
-            }
+        item("userName", R.string.set_user_name, settings.current.userName.ifEmpty { "—" }) {
+            editText(R.string.set_user_name, settings.current.userName) { n -> settings.edit { it.copy(userName = n.trim()) } }
         }
+        item("wizard", R.string.set_wizard, "") { startActivity(Intent(this, it.ron1n.tvos.wizard.WizardActivity::class.java)) }
+    }
+
+    /** Addon come in Nuvio: aggiungi (telefono o indirizzo), poi l'elenco in ordine di priorità; OK su uno apre le azioni. */
+    private fun addonsSection() {
+        item("addonPhone", R.string.set_add_addon_phone, "") { openWebPanel() }
         item("addonUrl", R.string.set_add_addon_url, "") {
             editText(R.string.set_add_addon_url, "", hint = R.string.addon_page_label) { url ->
                 scope.launch {
@@ -433,19 +481,59 @@ class SettingsActivity : Activity() {
                 }
             }
         }
-        pluginMgr.repos().forEach { repo ->
-            item("repo:${repo.url}", R.string.plugin_row, "${repo.name} · ${repo.scrapers.size}") {
-                AlertDialog.Builder(this).setMessage(getString(R.string.set_addon_remove, repo.name))
-                    .setPositiveButton(R.string.remove) { _, _ -> pluginMgr.removeRepo(repo.url); render() }.setNegativeButton(android.R.string.cancel, null).show()
+        scope.launch { if (addonRepo.refresh()) render() }
+        addonRepo.installedAll().forEachIndexed { n, m ->
+            val default = addonRepo.isDefault(m.baseUrl)
+            val on = addonRepo.isEnabled(m.baseUrl)
+            val info = listOfNotNull("${n + 1}.", m.name, m.version.ifEmpty { null }, if (default) getString(R.string.addon_default) else null,
+                getString(if (on) R.string.on else R.string.off)).joinToString(" · ")
+            item("addon:${m.id}", R.string.addon_row, info) {
+                val items = mutableListOf(MenuItem(getString(if (on) R.string.disable else R.string.enable), R.drawable.ic_check) { addonRepo.setEnabled(m.baseUrl, !on); render() })
+                if (!default) {
+                    items += MenuItem(getString(R.string.move_up), R.drawable.ic_chevron_left) { addonRepo.move(m.baseUrl, -1); render() }
+                    items += MenuItem(getString(R.string.move_down), R.drawable.ic_chevron_right) { addonRepo.move(m.baseUrl, 1); render() }
+                    items += MenuItem(getString(R.string.remove), R.drawable.ic_eye) { addonRepo.remove(m.baseUrl); render() }
+                }
+                glassMenu(m.name, listOf(m.types.joinToString(", "), m.resources.joinToString(", ")).filter { it.isNotEmpty() }.joinToString(" · "), items)
             }
         }
-        // Solo se arriva qualcosa di nuovo si ridisegna: un render a ogni render faceva un ciclo infinito che toglieva il focus.
-        scope.launch { if (addonRepo.refresh()) render() }
-        addonRepo.installed().forEach { m ->
-            val default = addonRepo.isDefault(m.baseUrl)
-            item("addon:${m.id}", R.string.addon_row, listOfNotNull(m.name, m.version.ifEmpty { null }, if (default) getString(R.string.addon_default) else null).joinToString(" · ")) {
-                if (!default) AlertDialog.Builder(this).setMessage(getString(R.string.set_addon_remove, m.name))
-                    .setPositiveButton(R.string.remove) { _, _ -> addonRepo.remove(m.baseUrl); render() }.setNegativeButton(android.R.string.cancel, null).show()
+    }
+
+    /** Plugin come in Nuvio: interruttore generale, repository (aggiungi, aggiorna, rimuovi) e ogni plugin acceso o spento. */
+    private fun pluginsSection() {
+        val s = settings.current
+        item("pluginsOn", R.string.set_plugins_on, getString(if (s.pluginsOn) R.string.on else R.string.off)) {
+            val on = !settings.current.pluginsOn
+            settings.edit { it.copy(pluginsOn = on) }; pluginMgr.enabled = on
+        }
+        item("repoPhone", R.string.set_add_repo, "") { openWebPanel() }
+        item("repoUrl", R.string.set_add_repo_url, "") {
+            editText(R.string.set_add_repo_url, "", hint = R.string.addon_page_label) { url ->
+                scope.launch {
+                    pluginMgr.addRepo(url)
+                        .onSuccess { Toast.makeText(this@SettingsActivity, getString(R.string.addon_added, it.name), Toast.LENGTH_SHORT).show(); render() }
+                        .onFailure { Toast.makeText(this@SettingsActivity, R.string.addon_failed, Toast.LENGTH_LONG).show() }
+                }
+            }
+        }
+        item("repoRefresh", R.string.set_refresh_repos, "") {
+            Toast.makeText(this, R.string.widget_refreshing, Toast.LENGTH_SHORT).show()
+            scope.launch { pluginMgr.refresh(); render() }
+        }
+        pluginMgr.repos().forEach { repo ->
+            val on = repo.scrapers.count { it.enabled }
+            item("repo:${repo.url}", R.string.plugin_row, "${repo.name} · $on/${repo.scrapers.size}") {
+                glassMenu(repo.name, repo.url, listOf(
+                    MenuItem(getString(R.string.refresh), R.drawable.ic_swap) { scope.launch { pluginMgr.refreshRepo(repo.url); render() } },
+                    MenuItem(getString(R.string.enable_all), R.drawable.ic_check) { pluginMgr.setAllEnabled(repo.url, true); render() },
+                    MenuItem(getString(R.string.disable_all), R.drawable.ic_eye) { pluginMgr.setAllEnabled(repo.url, false); render() },
+                    MenuItem(getString(R.string.remove), R.drawable.ic_add) { pluginMgr.removeRepo(repo.url); render() },
+                ))
+            }
+            repo.scrapers.forEach { sc ->
+                item("sc:${repo.url}:${sc.id}", R.string.plugin_item, "${sc.name}${if (sc.version.isNotEmpty()) " ${sc.version}" else ""} · ${sc.supportedTypes.joinToString("/")} · ${getString(if (sc.enabled) R.string.on else R.string.off)}") {
+                    pluginMgr.setScraperEnabled(repo.url, sc.id, !sc.enabled); render()
+                }
             }
         }
     }
@@ -455,17 +543,7 @@ class SettingsActivity : Activity() {
         val a = iptvRepo.account()
         val summary = when { a != null -> "Xtream · ${a.host.removePrefix("http://")} · ${a.user}"; iptvRepo.m3uUrl() != null -> "M3U"; else -> getString(R.string.iptv_not_configured) }
         item("iptvState", R.string.set_iptv_account, summary) { }
-        item("iptvPhone", R.string.set_iptv_phone, "") {
-            PhoneLink.show(this, R.string.set_iptv_phone, R.string.phone_hint) { req ->
-                fun page(msg: String = "") = HttpResponse(body = PhoneLink.iptvPage(getString(R.string.set_iptv_phone), msg))
-                if (req.method == "POST" && req.path == "/iptv") {
-                    val server = req.form["server"].orEmpty().trim(); val user = req.form["user"].orEmpty().trim(); val pass = req.form["pass"].orEmpty()
-                    val ok = kotlinx.coroutines.runBlocking { if (user.isEmpty()) iptvRepo.setM3u(server) else iptvRepo.setXtream(it.ron1n.tvos.iptv.XtreamAccount(server, user, pass)) }
-                    runOnUiThread { render() }
-                    if (ok) page(getString(R.string.iptv_saved)) to true else page(getString(R.string.iptv_failed)) to false
-                } else page() to false
-            }
-        }
+        item("iptvPhone", R.string.set_iptv_phone, "") { openWebPanel() }
         if (iptvRepo.configured()) {
             item("iptvRefresh", R.string.set_iptv_refresh, "") {
                 Toast.makeText(this, R.string.widget_refreshing, Toast.LENGTH_SHORT).show()
@@ -559,8 +637,8 @@ class SettingsActivity : Activity() {
 
     /** Riga di opzione: titolo a sinistra (anche su più righe) e valore a destra, mai tagliati. */
     private fun item(tag: String, title: Int, value: String, onClick: () -> Unit) {
-        // Come i pulsanti di tvOS (ADR 0032): vetro, col focus bianco pieno con testo scuro.
-        val row = it.ron1n.tvos.ui.GlassButton(this, 16f)
+        // Righe piatte (niente pillole): testo e valore, un velo chiaro col focus e una linea sottile tra una e l'altra.
+        val row = FrameLayout(this)
         row.tag = tag
         val name = label(getString(title), 17f).apply { setShadowLayer(0f, 0f, 0f, 0) }
         val valueView = label(value, 16f, color = Palette.TEXT_DIM).apply { maxLines = 2; gravity = Gravity.END; setShadowLayer(0f, 0f, 0f, 0) }
@@ -573,17 +651,22 @@ class SettingsActivity : Activity() {
         }
         row.addView(line)
         row.contentDescription = if (value.isEmpty()) getString(title) else "${getString(title)}: $value"
-        row.focusScale(1.02f)
-        val prev = row.onFocusChangeListener
+        row.isFocusable = true
+        fun paint(has: Boolean) {
+            row.background = android.graphics.drawable.LayerDrawable(arrayOf(
+                GradientDrawable().apply { cornerRadius = dp(8f).toFloat(); setColor(if (has) 0x2EFFFFFF else 0) },
+                GradientDrawable().apply { setColor(if (has) 0 else 0x14FFFFFF) },
+            )).apply { setLayerInset(1, dp(10), 0, dp(10), 0); setLayerGravity(1, Gravity.BOTTOM); setLayerHeight(1, dp(1)) }
+            name.typeface = if (has) it.ron1n.tvos.ui.Fonts.bold else it.ron1n.tvos.ui.Fonts.regular
+            valueView.setTextColor(if (has) Palette.TEXT else Palette.TEXT_DIM)
+        }
+        paint(false)
         row.setOnFocusChangeListener { v, has ->
-            prev?.onFocusChange(v, has)
             if (has) paneTag = v.tag
-            name.setTextColor(it.ron1n.tvos.ui.Tv.ink(has))
-            valueView.setTextColor(if (has) 0xB3101218.toInt() else Palette.TEXT_DIM)
-            v.invalidate()
+            paint(has)
         }
         row.setOnClickListener { onClick() }
-        content.addView(row, LinearLayout.LayoutParams(MATCH, WRAP).apply { bottomMargin = dp(8) })
+        content.addView(row, LinearLayout.LayoutParams(MATCH, WRAP).apply { bottomMargin = dp(2) })
     }
 
     private fun layoutName(id: String) = when (HomeLayouts.byId(id)) {
@@ -737,8 +820,9 @@ class SettingsActivity : Activity() {
         }
     }
 
-    private companion object {
-        const val REQ_STORAGE = 7
-        const val SYNC_FILE = "ron1n-tvos-sync.json"
+    companion object {
+        const val EXTRA_NUVIO_LOGIN = "nuvioLogin"
+        private const val REQ_STORAGE = 7
+        private const val SYNC_FILE = "ron1n-tvos-sync.json"
     }
 }

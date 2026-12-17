@@ -1,0 +1,61 @@
+package it.ron1n.tvos.player
+
+import android.content.Context
+import android.view.Gravity
+import android.view.View
+import android.widget.FrameLayout
+import android.widget.ImageView
+import android.widget.LinearLayout
+import it.ron1n.tvos.R
+import it.ron1n.tvos.ui.GlassFrame
+import it.ron1n.tvos.ui.MATCH
+import it.ron1n.tvos.ui.WRAP
+import it.ron1n.tvos.ui.dp
+import it.ron1n.tvos.ui.label
+
+/**
+ * Premendo ← o → a comandi chiusi compare a sinistra o a destra l'icona di quanto si va
+ * indietro o avanti («10 s», che sale se si preme più volte di fila), poi sfuma.
+ */
+class SeekHud(private val c: Context) : FrameLayout(c) {
+    private val left = pill(R.drawable.ic_fast_rewind)
+    private val right = pill(R.drawable.ic_fast_forward)
+    private var total = 0L
+    private var lastAt = 0L
+    private val hide = Runnable { listOf(left, right).forEach { it.animate().alpha(0f).setDuration(300).start() } }
+
+    init {
+        val dm = c.resources.displayMetrics
+        val side = (dm.widthPixels * 0.16f).toInt()
+        addView(left, LayoutParams(WRAP, WRAP, Gravity.START or Gravity.CENTER_VERTICAL).apply { leftMargin = side })
+        addView(right, LayoutParams(WRAP, WRAP, Gravity.END or Gravity.CENTER_VERTICAL).apply { rightMargin = side })
+        left.alpha = 0f; right.alpha = 0f
+        isClickable = false; isFocusable = false
+    }
+
+    private fun pill(icon: Int): GlassFrame {
+        val box = GlassFrame(c, 40f, lensDp = 10f)
+        val col = LinearLayout(c).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER
+            setPadding(c.dp(26), c.dp(18), c.dp(26), c.dp(14))
+            addView(ImageView(c).apply { setImageResource(icon) }, LinearLayout.LayoutParams(c.dp(40), c.dp(40)))
+            addView(c.label("10 s", 18f, bold = true).apply { tag = "t"; setShadowLayer(0f, 0f, 0f, 0) }, LinearLayout.LayoutParams(WRAP, WRAP).apply { topMargin = c.dp(4) })
+        }
+        box.addView(col)
+        return box
+    }
+
+    /** Un salto di [ms] (negativo = indietro). Più salti ravvicinati si sommano. */
+    fun flash(ms: Long) {
+        val now = System.currentTimeMillis()
+        total = if (now - lastAt < 900 && (total > 0) == (ms > 0)) total + ms else ms
+        lastAt = now
+        val on = if (ms > 0) right else left
+        val off = if (ms > 0) left else right
+        off.alpha = 0f
+        (on.getChildAt(0).findViewWithTag<android.widget.TextView>("t")).text = "${Math.abs(total) / 1000} s"
+        on.animate().cancel(); on.alpha = 1f
+        removeCallbacks(hide); postDelayed(hide, 800)
+    }
+}

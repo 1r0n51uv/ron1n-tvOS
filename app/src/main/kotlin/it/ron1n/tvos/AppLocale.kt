@@ -15,7 +15,7 @@ import java.util.Locale
  */
 object AppLocale {
     private val DEFAULT = Locale.ITALIAN
-    const val CANVAS_WIDTH_DP = 1280
+    const val CANVAS_WIDTH_DP = 1440
 
     fun wrap(base: Context): Context {
         Locale.setDefault(DEFAULT)

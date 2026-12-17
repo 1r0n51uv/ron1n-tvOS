@@ -39,6 +39,8 @@ import it.ron1n.tvos.ui.Palette
 import it.ron1n.tvos.ui.WRAP
 import it.ron1n.tvos.ui.dp
 import it.ron1n.tvos.ui.label
+import it.ron1n.tvos.ui.SkeletonView
+import it.ron1n.tvos.ui.skeletonLines
 import kotlinx.coroutines.MainScope
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
@@ -60,6 +62,7 @@ class DetailActivity : Activity() {
     private lateinit var backdrop: ImageView
     private lateinit var status: TextView
     private var episodesBox: LinearLayout? = null
+    private lateinit var skeleton: View
     private var type = MediaType.MOVIE
     private var id = 0
     private var detail: TitleDetail? = null
@@ -92,8 +95,10 @@ class DetailActivity : Activity() {
             setPadding((dm.widthPixels * 90 / 1920f).toInt(), (dm.heightPixels * 0.30f).toInt(),
                 (dm.widthPixels * 90 / 1920f).toInt(), dp(80))
         }
-        status = label(getString(R.string.detail_loading), 18f, color = Palette.TEXT_DIM)
+        status = label("", 18f, color = Palette.TEXT_DIM).apply { visibility = View.GONE }
         body.addView(status)
+        skeleton = buildSkeleton()
+        body.addView(skeleton)
         root.addView(ScrollView(this).apply {
             clipChildren = false
             clipToPadding = false
@@ -109,13 +114,36 @@ class DetailActivity : Activity() {
                 content.detail(type, id)
             }
                 .onSuccess(::show)
-                .onFailure { log.w(TAG, "dettaglio $type $id: ${it.message}"); status.text = getString(R.string.detail_error) }
+                .onFailure { log.w(TAG, "dettaglio $type $id: ${it.message}"); skeleton.visibility = View.GONE; status.visibility = View.VISIBLE; status.text = getString(R.string.detail_error) }
         }
     }
+
+    private val column = it.ron1n.tvos.ui.ColumnFocus()
+
+    override fun dispatchKeyEvent(event: android.view.KeyEvent) = column.handle(this, event) || super.dispatchKeyEvent(event)
 
     override fun onDestroy() {
         scope.cancel()
         super.onDestroy()
+    }
+
+    /** Segnaposto luccicanti al posto di logo, pulsanti, trama e righe mentre il dettaglio arriva (come Nuvio). */
+    private fun buildSkeleton(): View = LinearLayout(this).apply {
+        orientation = LinearLayout.VERTICAL
+        clipChildren = false
+        addView(SkeletonView(context, 12f), LinearLayout.LayoutParams(dp(380), dp(86)))
+        addView(LinearLayout(context).apply {
+            orientation = LinearLayout.HORIZONTAL
+            addView(SkeletonView(context, 26f), LinearLayout.LayoutParams(dp(210), dp(52)))
+            repeat(3) { addView(SkeletonView(context, 26f), LinearLayout.LayoutParams(dp(52), dp(52)).apply { leftMargin = dp(16) }) }
+        }, LinearLayout.LayoutParams(WRAP, WRAP).apply { topMargin = dp(26) })
+        addView(skeletonLines(listOf(300), 16, 10), LinearLayout.LayoutParams(WRAP, WRAP).apply { topMargin = dp(24) })
+        addView(skeletonLines(listOf(620, 620, 620, 380), 14, 10))
+        addView(skeletonLines(listOf(420, 360), 16, 10), LinearLayout.LayoutParams(WRAP, WRAP).apply { topMargin = dp(10) })
+        addView(LinearLayout(context).apply {
+            orientation = LinearLayout.HORIZONTAL
+            repeat(4) { addView(SkeletonView(context, 14f), LinearLayout.LayoutParams(dp(400), dp(240)).apply { rightMargin = dp(20) }) }
+        }, LinearLayout.LayoutParams(WRAP, WRAP).apply { topMargin = dp(30) })
     }
 
     /** Apre le fonti: [videoId] è `tt123` per un film e `tt123:1:2` per un episodio. */
@@ -131,6 +159,8 @@ class DetailActivity : Activity() {
     private fun show(d: TitleDetail) {
         detail = d
         body.removeAllViews()
+        body.alpha = 0f
+        body.animate().alpha(1f).setDuration(280).start()
         // Lo sfondo del titolo fa anche da base al vetro dei pulsanti.
         showBackdrop(d.title.backdrop.ifEmpty { d.title.poster })
 
@@ -253,7 +283,11 @@ class DetailActivity : Activity() {
     private fun loadEpisodes(season: Int, changeBackdrop: Boolean = false) {
         val box = episodesBox ?: return
         box.removeAllViews()
-        box.addView(label(getString(R.string.detail_loading), 15f, color = Palette.TEXT_DIM))
+        box.addView(LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            setPadding(dp(8), dp(12), dp(8), dp(14))
+            repeat(4) { addView(SkeletonView(context, 14f), LinearLayout.LayoutParams(dp(400), dp(240)).apply { rightMargin = dp(20) }) }
+        })
         scope.launch {
             runCatching { content.episodes(id, season) }
                 .onSuccess { eps ->

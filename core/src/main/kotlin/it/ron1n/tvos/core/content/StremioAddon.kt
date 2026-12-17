@@ -52,6 +52,12 @@ data class AddonStream(
     val headers: Map<String, String> = emptyMap(),
     /** Per i sottotitoli e il ritardo audio dei plugin (futuro); per ora solo l'indirizzo. */
     val subtitleUrls: List<String> = emptyList(),
+    /** La lingua di ciascun sottotitolo di [subtitleUrls], nello stesso ordine (può essere vuota). */
+    val subtitleLangs: List<String> = emptyList(),
+    /** `behaviorHints.audioDelayMs`: ritardo dell'audio che la fonte chiede (come in Nuvio); 0 = nessuno. */
+    val audioDelayMs: Int = 0,
+    /** Per quale lingua vale il ritardo (`audioDelayLanguage`); vuoto = per tutte. */
+    val audioDelayLanguage: String = "",
 )
 
 /**
@@ -126,6 +132,8 @@ class StremioAddonClient(private val http: OkHttpClient, private val json: Json)
             AddonStream(
                 addon = addon, name = it.str("name").ifEmpty { addon }, title = it.str("title").ifEmpty { it.str("description") },
                 url = url, infoHash = hash, fileIdx = it["fileIdx"]?.jsonPrimitive?.contentOrNull?.toIntOrNull(),
+                audioDelayMs = (it["behaviorHints"] as? JsonObject)?.get("audioDelayMs")?.jsonPrimitive?.contentOrNull?.toDoubleOrNull()?.toInt() ?: 0,
+                audioDelayLanguage = (it["behaviorHints"] as? JsonObject)?.get("audioDelayLanguage")?.jsonPrimitive?.contentOrNull.orEmpty(),
             )
         }
     }

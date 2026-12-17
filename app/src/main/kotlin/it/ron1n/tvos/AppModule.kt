@@ -24,6 +24,7 @@ import it.ron1n.tvos.settings.SyncRepository
 import it.ron1n.tvos.sources.Inputs
 import it.ron1n.tvos.update.AppUpdater
 import it.ron1n.tvos.update.ReleaseChecker
+import it.ron1n.tvos.update.UpdateCoordinator
 import it.ron1n.tvos.wallpaper.WallpaperRepository
 import it.ron1n.tvos.widgets.FootballRepository
 import it.ron1n.tvos.widgets.WeatherRepository
@@ -34,6 +35,7 @@ val appModule = module {
     single { PluginConfig(BuildConfig.TMDB_API_KEY, BuildConfig.VERSION_NAME) }
     single { ReleaseChecker(get(), get(), BuildConfig.VERSION_NAME) }
     single { AppUpdater(androidContext(), get(), get(), get()) }
+    single { UpdateCoordinator(get(), get()) }
     single { AppSettings(androidContext(), get()) }
     single { PlaybackPositions(androidContext(), get()) }
     single { AppsRepository(androidContext(), get()) }
@@ -47,7 +49,7 @@ val appModule = module {
     single { Cinemeta(get(), get()) }
     // Account Nuvio (ADR 0033): indirizzo e chiave pubblica del backend, da local.properties o dai secret della CI.
     single { NuvioAccount(get(), get(), BuildConfig.NUVIO_SUPABASE_URL, BuildConfig.NUVIO_SUPABASE_ANON_KEY) }
-    single { NuvioLink(androidContext(), get(), get(), get(), get(), get(), get(), get()) }
+    single { NuvioLink(androidContext(), get(), get(), get(), get(), get(), get(), get(), get()) }
     single { AddonRepository(androidContext(), get(), get(), get(), get()) }
     single { XtreamClient(get(), get(), java.io.File(androidContext().filesDir, "iptv")) }
     single { EpgStore(androidContext()) }

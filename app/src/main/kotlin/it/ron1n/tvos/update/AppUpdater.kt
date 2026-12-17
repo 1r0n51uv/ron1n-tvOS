@@ -32,19 +32,37 @@ class AppUpdater(
         null
     }
 
-    suspend fun downloadAndInstall(release: Release) {
-        val apk = withContext(Dispatchers.IO) { download(release) }
+    suspend fun downloadAndInstall(release: Release, onProgress: (Float) -> Unit = {}) {
+        val apk = withContext(Dispatchers.IO) { download(release, onProgress) }
         log.i(TAG, "scaricata ${release.version} (${apk.length() / 1024} kB), installo")
         withContext(Dispatchers.IO) { install(apk) }
     }
 
-    private fun download(release: Release): File {
+    private fun download(release: Release, onProgress: (Float) -> Unit): File {
         val dir = File(context.cacheDir, "updates").apply { deleteRecursively(); mkdirs() }
         val file = File(dir, "ron1n-tvos-${release.version}.apk")
         val request = Request.Builder().url(release.apkUrl).header("User-Agent", "ron1n-tvOS-Updater").build()
         http.newCall(request).execute().use { response ->
             check(response.isSuccessful) { "download HTTP ${response.code}" }
-            file.outputStream().use { out -> response.body!!.byteStream().copyTo(out) }
+            val body = response.body!!
+            val total = body.contentLength().takeIf { it > 0 }
+            file.outputStream().use { out ->
+                val buf = ByteArray(64 * 1024)
+                var done = 0L
+                var lastPct = -1
+                body.byteStream().use { input ->
+                    while (true) {
+                        val n = input.read(buf)
+                        if (n < 0) break
+                        out.write(buf, 0, n)
+                        done += n
+                        if (total != null) {
+                            val pct = (done * 100 / total).toInt()
+                            if (pct != lastPct) { lastPct = pct; onProgress(done.toFloat() / total) }
+                        }
+                    }
+                }
+            }
         }
         return file
     }

@@ -1,0 +1,61 @@
+package it.ron1n.tvos.ui
+
+import android.app.Activity
+import android.graphics.Rect
+import android.view.KeyEvent
+import android.view.View
+import android.view.ViewGroup
+
+/**
+ * Su e giù tra righe diverse (pulsanti, stagioni, episodi, locandine, griglie) non saltano al
+ * primo elemento della riga: il focus resta nella stessa colonna e finisce sull'elemento più vicino
+ * in orizzontale, come in Nuvio. La colonna si ricorda finché si va solo su e giù.
+ */
+class ColumnFocus {
+    private var x = Int.MIN_VALUE
+    private var last: View? = null
+
+    /** Vero se il tasto è stato gestito qui. Da chiamare prima del `dispatchKeyEvent` normale. */
+    fun handle(activity: Activity, event: KeyEvent): Boolean {
+        if (event.action != KeyEvent.ACTION_DOWN) return false
+        val dir = when (event.keyCode) {
+            KeyEvent.KEYCODE_DPAD_UP -> View.FOCUS_UP
+            KeyEvent.KEYCODE_DPAD_DOWN -> View.FOCUS_DOWN
+            KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_DPAD_RIGHT -> { x = Int.MIN_VALUE; return false }
+            else -> return false
+        }
+        val from = activity.currentFocus ?: return false
+        if (from !== last || x == Int.MIN_VALUE) x = centerX(from)
+        val next = from.focusSearch(dir) ?: return false
+        if (next === from) return false
+        val target = best(activity, next, from, dir) ?: return false
+        if (target === from) return false
+        target.requestFocus()
+        last = activity.currentFocus ?: target
+        return true
+    }
+
+    fun reset() { x = Int.MIN_VALUE; last = null }
+
+    private fun centerX(v: View): Int = Rect().also { v.getGlobalVisibleRect(it) }.centerX()
+    private fun centerY(v: View): Int = Rect().also { v.getGlobalVisibleRect(it) }.centerY()
+
+    /** Tra i comandi della stessa fascia di [next], quello con il centro più vicino alla colonna ricordata. */
+    private fun best(activity: Activity, next: View, from: View, dir: Int): View? {
+        val band = Rect()
+        if (!next.getGlobalVisibleRect(band)) return next.takeIf { it.isFocusable }
+        val all = ArrayList<View>()
+        activity.window.decorView.addFocusables(all, dir, View.FOCUSABLES_ALL)
+        val r = Rect()
+        val tol = maxOf(band.height() / 2, 24)
+        val cy = band.centerY()
+        val fromY = centerY(from)
+        val pool = all.filter { v ->
+            v !== from && v.isShown && v.getGlobalVisibleRect(r) &&
+                (if (next is ViewGroup && !next.isFocusable) r.centerY() in band.top..band.bottom else kotlin.math.abs(r.centerY() - cy) <= tol) &&
+                (if (dir == View.FOCUS_DOWN) r.centerY() > fromY else r.centerY() < fromY)
+        }
+        if (pool.isEmpty()) return next.takeIf { it.isFocusable }
+        return pool.minByOrNull { v -> v.getGlobalVisibleRect(r); kotlin.math.abs(r.centerX() - x) }
+    }
+}

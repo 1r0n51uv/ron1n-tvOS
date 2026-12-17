@@ -2,6 +2,19 @@
 
 Una sezione per versione, la più nuova in alto (ADR 0011).
 
+## [0.11.0] - 2026-12-17
+
+Rifiniture da Nuvio.
+
+- Aggiornamenti: barra in alto con Installa / Più tardi e caricamento del download; «Controlla aggiornamenti ora» in Impostazioni → Info.
+- Navigazione su/giù per colonna (mai al primo elemento); Film e Serie a griglie per catalogo e genere con «Vedi tutto».
+- Segnaposto che luccicano al posto dei testi (home, dettaglio, fonti); fonti con righe in caricamento.
+- Barra laterale a tutta altezza con sfocatura finale; impostazioni senza pillole; «Altre info» solo icona; scala UI ridotta (1440 dp) contro i pannelli tagliati; widget sempre visibili (opzione).
+- Card che si aprono dopo un attimo di focus; popup in vetro al tenere premuto; trailer nello sfondo (player incorporato di YouTube); salvaschermo come Nuvio.
+- Player: caricamento con sfondo e logo animato, icona dei salti, info TMDB/IMDb in pausa, sfocatura del fotogramma reale, pannelli da sinistra, sottotitoli esterni con ritardo e dimensione, ritardo audio (anche dalle fonti).
+- Continua a guardare sincronizzato con Nuvio (lettura e scrittura).
+- Pannello web con le pagine di Nuvio (addon, repository di plugin, profilo, IPTV); gestione addon e plugin come in Nuvio; configurazione guidata al primo avvio.
+
 ## [0.10.0] - 2026-12-17
 
 Account Nuvio (ADR 0033).
