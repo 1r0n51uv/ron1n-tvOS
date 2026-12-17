@@ -284,6 +284,7 @@ class SettingsActivity : Activity() {
                 item("subSize", R.string.player_sub_size, "${s.subtitleSize}%") { settings.edit { it.copy(subtitleSize = if (it.subtitleSize >= 200) 50 else it.subtitleSize + 10) } }
                 item("autoSkip", R.string.set_auto_skip, "", s.autoSkip) { settings.edit { it.copy(autoSkip = !it.autoSkip) } }
                 item("autoNext", R.string.set_auto_next, "", s.autoNext) { settings.edit { it.copy(autoNext = !it.autoNext) } }
+                item("liveBlur", R.string.set_live_blur, "", s.liveBlur) { settings.edit { it.copy(liveBlur = !it.liveBlur) } }
                 item("playerStyle", R.string.set_player_style, getString(if (s.playerStyle == PlayerStyle.NUVIO) R.string.player_style_nuvio else R.string.player_style_apple)) {
                     settings.edit { it.copy(playerStyle = if (it.playerStyle == PlayerStyle.NUVIO) PlayerStyle.APPLE else PlayerStyle.NUVIO) }
                 }

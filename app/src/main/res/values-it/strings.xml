@@ -413,4 +413,5 @@
     <string name="nuvio_profile_set">Profilo «%1$s»: sincronizzo…</string>
     <string name="set_managed_by_nuvio">Gestiti dall\'account Nuvio</string>
     <string name="set_managed_by_nuvio_hint">Modificali nell\'app Nuvio, poi premi qui per sincronizzare</string>
+    <string name="set_live_blur">Sfocatura del vetro che segue il video</string>
 </resources>

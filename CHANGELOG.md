@@ -8,6 +8,12 @@ Una sezione per versione, la più nuova in alto (ADR 0011).
 - «Sincronizza ora» tra le impostazioni rapide; sincronizzazione anche all'avvio e al ritorno in Home (ogni 5 minuti al massimo).
 - Con Nuvio collegato, addon e plugin si gestiscono solo in Nuvio (la TV li scarica); il pannello web locale resta per IPTV.
 - Home: «Continua a guardare» mostra uno scheletro mentre arriva la sincronizzazione (al più 4 secondi).
+- Player: i pulsanti «Salta» restano visibili per tutto il tratto (prima sparivano dopo pochi secondi) e stanno sopra la barra dei comandi. L'animazione ora riempie lo sfondo del pulsante di bianco da sinistra, col testo che diventa scuro sopra la parte coperta.
+- Player: la card del prossimo episodio, se mancano i titoli di coda, compare negli ultimi 90 secondi o nell'ultimo 6%.
+- Player: la sfocatura del vetro segue il video di continuo (frequenza adattiva, rallenta da sola se il video perde fotogrammi); interruttore in Impostazioni → Player.
+- Dettaglio serie: bollino «visto» (cerchio bianco con spunta) anche per gli episodi segnati a mano; anteprime non viste con la sfocatura morbida di Nuvio.
+- Fonti: a sinistra la trama e il voto dell'episodio al posto del genere e del conteggio delle fonti.
+- Barra laterale: nera con il bordo destro sfumato.
 
 ## [0.13.2] - 2026-12-17
 

@@ -46,6 +46,33 @@ open class GlassButton(context: Context, radiusDp: Float) : GlassFrame(context, 
         set(v) { field = v; invalidate() }
     private val bar = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0xFFFFFFFF.toInt() }
     private var fill: ValueAnimator? = null
+    /** Riempimento pieno invece della barra sul bordo: lo sfondo si colora di bianco da sinistra e il testo, sopra la parte coperta, diventa scuro. */
+    var fullFill = false
+    private val fillPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0xFFFFFFFF.toInt() }
+
+    private fun firstText(v: View): android.widget.TextView? {
+        if (v is android.widget.TextView) return v
+        if (v is ViewGroup) for (i in 0 until v.childCount) firstText(v.getChildAt(i))?.let { return it }
+        return null
+    }
+
+    private fun drawFullFill(canvas: Canvas) {
+        val w = width.toFloat(); val h = height.toFloat()
+        val x = w * progress.coerceIn(0f, 1f)
+        val rr = minOf(dp(r).toFloat(), h / 2f)
+        val tv = firstText(this)
+        val light = tv?.currentTextColor ?: 0
+        canvas.save()
+        canvas.clipPath(android.graphics.Path().apply { addRoundRect(0f, 0f, w, h, rr, rr, android.graphics.Path.Direction.CW) })
+        // Parte non ancora coperta: com'è.
+        canvas.save(); canvas.clipRect(x, 0f, w, h); super.dispatchDraw(canvas); canvas.restore()
+        // Parte coperta: sfondo bianco e testo scuro.
+        canvas.save(); canvas.clipRect(0f, 0f, x, h)
+        canvas.drawRect(0f, 0f, w, h, fillPaint)
+        tv?.setTextColor(Tv.DARK); super.dispatchDraw(canvas); tv?.setTextColor(light)
+        canvas.restore()
+        canvas.restore()
+    }
 
     /** Riempie la barra del bordo in [ms] in modo continuo (60 fps), poi chiama [onDone]. */
     fun fillProgress(ms: Long, onDone: () -> Unit = {}) {
@@ -66,8 +93,9 @@ open class GlassButton(context: Context, radiusDp: Float) : GlassFrame(context, 
     fun stopFill() { fill?.cancel(); fill = null; progress = 0f }
 
     override fun dispatchDraw(canvas: Canvas) {
+        if (fullFill && progress > 0f) { drawFullFill(canvas); return }
         super.dispatchDraw(canvas)
-        if (progress > 0f) {
+        if (progress > 0f && !fullFill) {
             val h = dp(4).toFloat()
             val rr = minOf(dp(r).toFloat(), height / 2f)
             canvas.save()

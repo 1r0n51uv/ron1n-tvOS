@@ -92,6 +92,10 @@ class PlayerActivity : Activity(), PlayerControls {
     private var tracksReady: Tracks? = null
     private var autoExtDone = false
     private var lastGrab = 0L
+    /** Sfocatura live: pausa tra una copia e l'altra; sale se il video perde fotogrammi, scende piano quando va liscio. */
+    @Volatile private var liveEveryMs = 150L
+    @Volatile private var grabbing = false
+    private var lastDropAt = 0L
     private val blurBmp = android.graphics.Bitmap.createBitmap(192, 108, android.graphics.Bitmap.Config.ARGB_8888)
     private val grabThread by lazy { android.os.HandlerThread("blur").also { it.start() } }
     private var startBackdrop: android.graphics.Bitmap? = null
@@ -156,6 +160,20 @@ class PlayerActivity : Activity(), PlayerControls {
                 if (++saved % 20 == 0) savePosition()
             }
         }
+        // Sfocatura live: mentre i comandi o i pannelli sono aperti il fondale segue il video; la pausa si adatta (vedi liveEveryMs).
+        scope.launch {
+            var clean = 0
+            while (isActive) {
+                val pl = player
+                val active = overlay.visible || overlay.panelOpen || overlay.pauseShown
+                if (prefs.current.liveBlur && active && pl != null && pl.isPlaying) {
+                    grabBackdrop()
+                    delay(liveEveryMs)
+                    // Dieci secondi senza perdite: si prova ad andare un po' più veloce.
+                    if (System.currentTimeMillis() - lastDropAt > 10_000 && ++clean >= 20) { liveEveryMs = (liveEveryMs * 3 / 4).coerceAtLeast(150L); clean = 0 }
+                } else delay(250)
+            }
+        }
         // I sottotitoli esterni si aggiornano più spesso del resto: una battuta dura pochi secondi.
         scope.launch { while (isActive) { delay(120); updateExternalCues() } }
     }
@@ -189,8 +207,8 @@ class PlayerActivity : Activity(), PlayerControls {
         val sideX = (dm.widthPixels * 130 / 1920f).toInt()
         val above = (dm.heightPixels * 72 / 1080f).toInt() + dp(150)
         // «Salta»: compare sopra i comandi quando si è dentro un'intro o nei titoli; OK lo preme.
-        skipButton = playerPill(getString(R.string.player_skip)) { skipTarget?.let { player?.seekTo((it.end * 1000).toLong()) } }.apply { visibility = View.GONE; isFocusable = false }
-        // A sinistra, come in Nuvio: il bordo in basso si riempie in pochi secondi, poi il pulsante sparisce.
+        skipButton = playerPill(getString(R.string.player_skip)) { skipTarget?.let { player?.seekTo((it.end * 1000).toLong()) } }.apply { visibility = View.GONE; isFocusable = false; fullFill = true }
+        // A sinistra, come in Nuvio: lo sfondo si riempie di bianco in pochi secondi (il testo si scurisce sopra la parte coperta); il pulsante resta per tutto il tratto.
         root.addView(skipButton, FrameLayout.LayoutParams(WRAP, dp(48), Gravity.BOTTOM or Gravity.START).apply { setMargins(sideX, 0, 0, above) })
         // Scheda del prossimo episodio, in vetro: parte da sola dopo 10 s, Indietro annulla.
         nextText = label("", 18f, bold = true)
@@ -348,6 +366,12 @@ class PlayerActivity : Activity(), PlayerControls {
             .setIgnoredTextSelectionFlags(C.SELECTION_FLAG_DEFAULT or C.SELECTION_FLAG_FORCED)
             .build()
         p.setVideoSurfaceView(surface)
+        p.addAnalyticsListener(object : androidx.media3.exoplayer.analytics.AnalyticsListener {
+            override fun onDroppedVideoFrames(eventTime: androidx.media3.exoplayer.analytics.AnalyticsListener.EventTime, droppedFrames: Int, elapsedMs: Long) {
+                // Il video perde fotogrammi: la sfocatura rallenta (fino a una copia ogni 3 s).
+                if (droppedFrames >= 3) { liveEveryMs = (liveEveryMs * 2).coerceAtMost(3000L); lastDropAt = System.currentTimeMillis() }
+            }
+        })
         p.addListener(object : Player.Listener {
             override fun onCues(cueGroup: androidx.media3.common.text.CueGroup) = onEmbeddedCues(cueGroup.cues)
             override fun onTracksChanged(tracks: Tracks) = onTracks(tracks)
@@ -718,15 +742,17 @@ class PlayerActivity : Activity(), PlayerControls {
     /** Il fondale del vetro è il fotogramma vero, sfocato: copia piccola del video ogni tanto mentre i comandi sono aperti. */
     private fun grabBackdrop() {
         lastGrab = System.currentTimeMillis()
-        if (!firstFrame || !surface.holder.surface.isValid) return
+        if (!firstFrame || !surface.holder.surface.isValid || grabbing) return
+        grabbing = true
         runCatching {
             android.view.PixelCopy.request(surface, blurBmp, { res ->
+                grabbing = false
                 if (res == android.view.PixelCopy.SUCCESS) {
                     val blurred = Blur.glass(blurBmp, saturation = 1.25f, gain = 0.9f, lift = 0f)
                     runOnUiThread { Surfaces.setBackdrop(blurred) }
                 }
             }, android.os.Handler(grabThread.looper))
-        }
+        }.onFailure { grabbing = false }
     }
 
     private fun tick() {
@@ -734,11 +760,11 @@ class PlayerActivity : Activity(), PlayerControls {
         val now = System.currentTimeMillis()
         val idle = now - lastKeyAt > HIDE_MS
         if (live) {
-            if ((overlay.visible || overlay.panelOpen) && now - lastGrab > 3000) grabBackdrop()
+            if (!prefs.current.liveBlur && (overlay.visible || overlay.panelOpen) && now - lastGrab > 3000) grabBackdrop()
             if (overlay.visible && idle && now > hideAt) overlay.hide()
             return
         }
-        if ((overlay.visible || overlay.panelOpen || overlay.pauseShown) && now - lastGrab > 3000) grabBackdrop()
+        if (!prefs.current.liveBlur && (overlay.visible || overlay.panelOpen || overlay.pauseShown) && now - lastGrab > 3000) grabBackdrop()
         val dur = p.duration.takeIf { it > 0 } ?: return
         val pos = p.currentPosition
         overlay.update(pos, dur, p.bufferedPosition, p.playWhenReady)
@@ -752,12 +778,15 @@ class PlayerActivity : Activity(), PlayerControls {
         // Il bordo si riempie in modo continuo in 8 secondi (animatore a 60 fps), poi il pulsante sparisce fino al prossimo tratto.
         if (seg !== skipSeg) {
             skipSeg = seg; skipShownAt = now; skipDone = false
-            if (seg != null) skipButton.fillProgress(SKIP_MS) { skipDone = true; skipButton.visibility = View.GONE } else skipButton.stopFill()
+            if (seg != null) skipButton.fillProgress(SKIP_MS) { skipDone = true; skipButton.stopFill() } else skipButton.stopFill()
         }
-        skipButton.visibility = if (seg != null && !skipDone && nextCard.visibility != View.VISIBLE && !overlay.panelOpen) View.VISIBLE else View.GONE
+        skipButton.visibility = if (seg != null && nextCard.visibility != View.VISIBLE && !overlay.panelOpen) View.VISIBLE else View.GONE
+        // Sempre sopra la barra dei comandi: si vede anche quando i comandi sono in evidenza.
+        if (skipButton.visibility == View.VISIBLE && skipButton.translationZ < 1f) { skipButton.translationZ = dp(40).toFloat(); skipButton.bringToFront() }
         // Prossimo episodio: negli ultimi 25 s o quando iniziano i titoli.
         val credits = segments.firstOrNull { it.isCredits }
-        val nearEnd = dur - pos < 25_000 || (credits != null && posS >= credits.start)
+        // Con i titoli di coda noti si parte da lì; senza (AniSkip/IntroDB non li hanno, es. One Piece) negli ultimi 90 s o nell'ultimo 6%, il maggiore.
+        val nearEnd = if (credits != null) posS >= credits.start || dur - pos < 25_000 else dur - pos < maxOf(90_000L, (dur * 0.06).toLong())
         if (next != null && nextStream != null && nearEnd && prefs.current.autoNext && !nextCancelled && nextCard.visibility != View.VISIBLE) {
             nextCard.visibility = View.VISIBLE
             nextCountdownAt = now + 10_000

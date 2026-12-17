@@ -296,6 +296,14 @@ object Blur {
         return out
     }
 
+    /** Sfocatura morbida «a vetro smerigliato» come le anteprime non viste di Nuvio: riduce di [factor], sfoca (raggio [radius] sull'originale) e torna piccola; ingrandita a schermo resta liscia. */
+    fun soft(src: Bitmap, radius: Int = 25, factor: Int = 4): Bitmap {
+        val w = (src.width / factor).coerceAtLeast(1); val h = (src.height / factor).coerceAtLeast(1)
+        val out = Bitmap.createScaledBitmap(src, w, h, true).copy(Bitmap.Config.ARGB_8888, true)
+        blurInPlace(out, ((radius + factor / 2) / factor).coerceAtLeast(1), 3)
+        return out
+    }
+
     private fun blurInPlace(b: Bitmap, radius: Int, passes: Int) {
         val w = b.width
         val h = b.height

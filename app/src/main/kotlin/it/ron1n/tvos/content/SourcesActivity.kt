@@ -111,10 +111,17 @@ class SourcesActivity : Activity() {
             left.addView(label(getString(R.string.detail_season, sn) + "  ·  " + getString(R.string.detail_episode_n, en), 20f, bold = true), LinearLayout.LayoutParams(WRAP, WRAP).apply { topMargin = dp(14) })
             if (epTitle.isNotEmpty()) left.addView(label(epTitle, 17f, color = Palette.TEXT_DIM).apply { maxLines = 2 }, LinearLayout.LayoutParams(WRAP, WRAP).apply { topMargin = dp(4) })
         } else if (title.contains(" · ")) left.addView(label(title.substringAfter(" · "), 20f, bold = true), LinearLayout.LayoutParams(WRAP, WRAP).apply { topMargin = dp(14) })
-        // Sotto il logo, come in Nuvio: generi e anno (dal dettaglio già letto).
-        content.cachedDetail(type, intent.getIntExtra(EXTRA_TMDB_ID, 0))?.let { d ->
-            left.addView(it.ron1n.tvos.ui.MetaRow(this, 18f).apply { set(listOf(d.genres.take(3).joinToString(", "), d.title.year), "", d.title.rating) },
-                LinearLayout.LayoutParams(WRAP, WRAP).apply { topMargin = dp(16) })
+        // Sotto il titolo dell'episodio: la sua trama e il voto (come nella card dell'episodio), non il genere della serie.
+        if (sn >= 0 && en >= 0) {
+            val epDesc = label("", 16f, color = 0xD9F2F4F8.toInt()).apply { maxLines = 7; ellipsize = android.text.TextUtils.TruncateAt.END; visibility = View.GONE }
+            val epRating = it.ron1n.tvos.ui.MetaRow(this, 16f).apply { visibility = View.GONE }
+            left.addView(epRating, LinearLayout.LayoutParams(WRAP, WRAP).apply { topMargin = dp(14) })
+            left.addView(epDesc, LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = dp(8) })
+            scope.launch {
+                val ep = runCatching { content.episodes(intent.getIntExtra(EXTRA_TMDB_ID, 0), sn).firstOrNull { it.number == en } }.getOrNull() ?: return@launch
+                if (ep.rating > 0) { epRating.set(listOf(it.ron1n.tvos.ui.prettyDate(ep.airDate)).filter { d -> d.isNotEmpty() }, "", ep.rating); epRating.visibility = View.VISIBLE }
+                if (ep.overview.isNotEmpty()) { epDesc.text = ep.overview; epDesc.visibility = View.VISIBLE }
+            }
         }
         status = label(getString(R.string.sources_searching), 16f, color = Palette.TEXT_DIM)
         left.addView(status, LinearLayout.LayoutParams(WRAP, WRAP).apply { topMargin = dp(10) })
@@ -182,7 +189,7 @@ class SourcesActivity : Activity() {
             autoTried = true
             loadingDone = true
             refreshBtn.visibility = View.VISIBLE; spinner.visibility = View.GONE
-            status.text = if (last.isEmpty()) getString(R.string.sources_none) else getString(R.string.sources_count, last.size)
+            status.text = if (last.isEmpty()) getString(R.string.sources_none) else ""
             if (all.isEmpty()) { list.removeAllViews(); chips.removeAllViews() } else { renderNow() }
         }
     }
@@ -207,7 +214,7 @@ class SourcesActivity : Activity() {
         // La sorgente predefinita sta prima di tutte (l'ordine delle altre resta quello di prima).
         val def = defaultName
         all = if (def == null) streams else streams.filter { it.addon == def } + streams.filter { it.addon != def }
-        status.text = getString(R.string.sources_found, streams.size)
+        status.text = ""
         // Filtri: la preferita (se c'è), «Tutte» e un fornitore per addon/plugin, nell'ordine in cui compaiono.
         val names = streams.map { it.addon }.filter { it.isNotEmpty() }.distinct()
         if (names != chipsFor) {
