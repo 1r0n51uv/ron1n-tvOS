@@ -132,6 +132,7 @@ class PlayerActivity : Activity(), PlayerControls {
         overlay.setTitle(title, subtitleLine())
         overlay.setLive(live)
         overlay.setSourcesVisible(intent.getBooleanExtra(EXTRA_FROM_SOURCES, false))
+        overlay.setEpisodesVisible(!live && season != null && episode != null && intent.getIntExtra(EXTRA_TMDB_ID, 0) > 0)
         root.addView(overlay.root, FrameLayout.LayoutParams(MATCH, MATCH))
 
         val dm = resources.displayMetrics
@@ -197,6 +198,34 @@ class PlayerActivity : Activity(), PlayerControls {
     /** Torna all'elenco delle fonti da cui si è partiti. */
     override fun sources() { savePosition(); finish() }
     override fun nextEpisode() { if (nextStream != null) startNext() }
+
+    /** Gli episodi della stagione in un pannello: sceglierne uno apre le sue fonti (come Nuvio). */
+    override fun episodes() {
+        val s = season ?: return
+        val tmdb = intent.getIntExtra(EXTRA_TMDB_ID, 0)
+        scope.launch {
+            val eps = runCatching { content.episodes(tmdb, s) }.getOrDefault(emptyList())
+            if (eps.isEmpty()) return@launch
+            val names = eps.map { "${it.number}. ${it.name}" }
+            overlay.choose(getString(R.string.detail_season, s), names, eps.indexOfFirst { it.number == episode }.coerceAtLeast(0)) { i ->
+                val e = eps[i]
+                if (e.number == episode) return@choose
+                savePosition()
+                val show = intent.getStringExtra(EXTRA_SHOW).orEmpty()
+                val imdb = intent.getStringExtra(EXTRA_VIDEO_ID).orEmpty().substringBefore(':')
+                startActivity(Intent(this@PlayerActivity, it.ron1n.tvos.content.SourcesActivity::class.java)
+                    .putExtra(it.ron1n.tvos.content.SourcesActivity.EXTRA_TYPE, mediaType.name)
+                    .putExtra(it.ron1n.tvos.content.SourcesActivity.EXTRA_TITLE, "$show · S${e.season}E${e.number}")
+                    .putExtra(it.ron1n.tvos.content.SourcesActivity.EXTRA_VIDEO_ID, "$imdb:${e.season}:${e.number}")
+                    .putExtra(it.ron1n.tvos.content.SourcesActivity.EXTRA_TMDB_ID, tmdb)
+                    .putExtra(it.ron1n.tvos.content.SourcesActivity.EXTRA_SEASON, e.season).putExtra(it.ron1n.tvos.content.SourcesActivity.EXTRA_EPISODE, e.number)
+                    .putExtra(it.ron1n.tvos.content.SourcesActivity.EXTRA_SHOW, show)
+                    .putExtra(it.ron1n.tvos.content.SourcesActivity.EXTRA_BACKDROP, e.stillLarge.ifEmpty { intent.getStringExtra(EXTRA_BACKDROP).orEmpty() })
+                    .putExtra(it.ron1n.tvos.content.SourcesActivity.EXTRA_LOGO, intent.getStringExtra(EXTRA_LOGO).orEmpty()))
+                finish()
+            }
+        }
+    }
 
     private fun start(url: String) {
         if (url.isEmpty()) { finish(); return }
@@ -318,6 +347,28 @@ class PlayerActivity : Activity(), PlayerControls {
             val nxt = e.firstOrNull { it.startMs >= (cur?.endMs ?: now) }
             overlay.setTitle(ch.name, listOfNotNull(cur?.title, nxt?.let { "→ ${it.title}" }).joinToString("   "))
             if (cur != null) overlay.updateLive(((now - cur.startMs).toFloat() / (cur.endMs - cur.startMs)).coerceIn(0f, 1f))
+        }
+    }
+
+    /** La lista dei canali aperta, in un pannello di vetro: nome, programma in onda e quello dopo. */
+    private fun showChannelList() {
+        val list = it.ron1n.tvos.iptv.LiveSession.channels
+        if (list.isEmpty()) return
+        scope.launch {
+            val now = System.currentTimeMillis()
+            val hm = java.text.SimpleDateFormat("HH:mm", Locale.getDefault())
+            // In blocco dalla guida salvata il programma in onda; «dopo» solo per i canali vicini a quello aperto.
+            val onAir = runCatching { iptv.nowFor(list) }.getOrDefault(emptyMap())
+            val here = it.ron1n.tvos.iptv.LiveSession.index
+            val names = list.mapIndexed { i, ch ->
+                val cur = onAir[ch.epgId.ifEmpty { ch.id }]
+                val nxt = if (kotlin.math.abs(i - here) <= 6) runCatching { iptv.nowNext(ch) }.getOrDefault(emptyList())
+                    .firstOrNull { it.startMs >= (cur?.endMs ?: now) } else null
+                listOfNotNull(ch.name, cur?.title?.let { getString(R.string.live_now, it) }, nxt?.let { getString(R.string.live_next, hm.format(java.util.Date(it.startMs)), it.title) }).joinToString("\n")
+            }
+            overlay.choose(getString(R.string.nav_tv), names, it.ron1n.tvos.iptv.LiveSession.index.coerceIn(0, list.lastIndex)) { i ->
+                zap(i - it.ron1n.tvos.iptv.LiveSession.index)
+            }
         }
     }
 
@@ -448,7 +499,8 @@ class PlayerActivity : Activity(), PlayerControls {
             when (e.keyCode) {
                 KeyEvent.KEYCODE_DPAD_UP, KeyEvent.KEYCODE_CHANNEL_UP -> { zap(-1); return true }
                 KeyEvent.KEYCODE_DPAD_DOWN, KeyEvent.KEYCODE_CHANNEL_DOWN -> { zap(1); return true }
-                KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER -> { it.ron1n.tvos.iptv.LiveSession.current()?.let(::showChannelInfo); return true }
+                // OK: la lista dei canali con il programma in onda e quello dopo (Fase 4).
+                KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER -> { showChannelList(); return true }
                 KeyEvent.KEYCODE_MENU -> { extend(focus = true); return true }
                 KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_DPAD_RIGHT -> return true
             }

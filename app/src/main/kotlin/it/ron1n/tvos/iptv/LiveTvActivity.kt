@@ -58,6 +58,7 @@ class LiveTvActivity : Activity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        it.ron1n.tvos.ui.Surfaces.setNeutral()
         val dm = resources.displayMetrics
         val root = FrameLayout(this).apply { background = GradientDrawable(GradientDrawable.Orientation.TL_BR, intArrayOf(0xFF0E1222.toInt(), 0xFF151020.toInt())) }
         val cols = LinearLayout(this).apply {
@@ -159,7 +160,8 @@ class LiveTvActivity : Activity() {
         override fun getItemCount() = shown.size
         override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): RecyclerView.ViewHolder {
             val c = parent.context
-            val card = GlassFrame(c, 14f)
+            // Riga senza cornice come le fonti (ADR 0032): col focus diventa bianca con testo scuro.
+            val card = FrameLayout(c)
             val logo = ImageView(c).apply { scaleType = ImageView.ScaleType.FIT_CENTER }
             val name = c.label("", 18f, bold = true).apply { maxLines = 1 }
             val group = c.label("", 13f, color = Palette.TEXT_DIM).apply { maxLines = 1 }
@@ -173,6 +175,14 @@ class LiveTvActivity : Activity() {
                 addView(star)
             })
             card.focusScale(1.02f)
+            fun paint(f: Boolean) {
+                card.background = GradientDrawable().apply { cornerRadius = c.dp(16f).toFloat(); setColor(if (f) it.ron1n.tvos.ui.Tv.FOCUS_FILL else 0x14FFFFFF) }
+                name.setTextColor(it.ron1n.tvos.ui.Tv.ink(f)); name.setShadowLayer(0f, 0f, 0f, 0)
+                group.setTextColor(if (f) 0x99101218.toInt() else Palette.TEXT_DIM); group.setShadowLayer(0f, 0f, 0f, 0)
+            }
+            paint(false)
+            val prev = card.onFocusChangeListener
+            card.setOnFocusChangeListener { v, has -> prev?.onFocusChange(v, has); paint(has) }
             card.layoutParams = RecyclerView.LayoutParams(MATCH, c.dp(64)).apply { bottomMargin = c.dp(6) }
             card.tag = arrayOf(logo, name, group, star)
             return object : RecyclerView.ViewHolder(card) {}

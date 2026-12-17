@@ -41,6 +41,7 @@ interface PlayerControls {
     fun subtitles()
     fun sources()
     fun nextEpisode()
+    fun episodes()
 }
 
 /**
@@ -68,6 +69,7 @@ class PlayerOverlay(private val c: Context, private val style: PlayerStyle, priv
     private lateinit var playGlyph: ImageView
     private var nextButton: View? = null
     private var sourcesButton: View? = null
+    private var episodesButton: View? = null
 
     // «Stai guardando»
     private val pause = FrameLayout(c).apply { visibility = View.GONE; setBackgroundColor(0x8C000000.toInt()) }
@@ -162,6 +164,7 @@ class PlayerOverlay(private val c: Context, private val style: PlayerStyle, priv
         buttons.addView(roundButton(R.drawable.ic_cc, R.string.player_subtitles, size) { cb.subtitles() }.first)
         buttons.addView(roundButton(R.drawable.ic_audio, R.string.player_audio, size) { cb.audio() }.first)
         sourcesButton = roundButton(R.drawable.ic_swap, R.string.player_sources, size) { cb.sources() }.first.also { it.visibility = View.GONE; buttons.addView(it) }
+        episodesButton = roundButton(R.drawable.ic_list, R.string.player_episodes, size) { cb.episodes() }.first.also { it.visibility = View.GONE; buttons.addView(it) }
         if (!inCapsule) {
             // Stile Apple: niente pulsante Play (lo fa OK), il primo comando è la barra.
             playButton = bar
@@ -224,6 +227,7 @@ class PlayerOverlay(private val c: Context, private val style: PlayerStyle, priv
 
     fun setNextVisible(on: Boolean) { nextButton?.visibility = if (on) View.VISIBLE else View.GONE }
     fun setSourcesVisible(on: Boolean) { sourcesButton?.visibility = if (on) View.VISIBLE else View.GONE }
+    fun setEpisodesVisible(on: Boolean) { episodesButton?.visibility = if (on) View.VISIBLE else View.GONE }
     /** In diretta non c'è barra da scorrere. */
     fun setLive(on: Boolean) { bar.isFocusable = !on; if (on) { elapsed.text = ""; remaining.text = "" } }
 
@@ -287,7 +291,7 @@ class PlayerOverlay(private val c: Context, private val style: PlayerStyle, priv
         col.addView(c.label(titleText, 24f, bold = true).apply { setPadding(c.dp(10), 0, 0, c.dp(14)); setShadowLayer(0f, 0f, 0f, 0) })
         val list = LinearLayout(c).apply { orientation = LinearLayout.VERTICAL; clipChildren = false; clipToPadding = false; setPadding(c.dp(4), c.dp(4), c.dp(4), c.dp(4)) }
         items.forEachIndexed { i, text ->
-            val name = c.label(text, 17f).apply { maxLines = 2; setShadowLayer(0f, 0f, 0f, 0) }
+            val name = c.label(text, 17f).apply { maxLines = 3; setShadowLayer(0f, 0f, 0f, 0) }
             val check = ImageView(c).apply { setImageResource(R.drawable.ic_check); visibility = if (i == selected) View.VISIBLE else View.INVISIBLE }
             val row = LinearLayout(c).apply {
                 orientation = LinearLayout.HORIZONTAL

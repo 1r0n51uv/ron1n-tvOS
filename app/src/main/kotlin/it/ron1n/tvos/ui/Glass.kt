@@ -64,6 +64,13 @@ object Surfaces {
         listeners.toList().forEach { it() }
     }
 
+    /** Base neutra per le pagine col fondo scuro (TV, app): il vetro non deve riflettere l'ultimo titolo visto. */
+    fun setNeutral(color: Int = 0xFF1A1D2A.toInt()) {
+        val b = Bitmap.createBitmap(192, 108, Bitmap.Config.ARGB_8888)
+        b.eraseColor(color)
+        setBackdrop(b)
+    }
+
     fun listen(l: () -> Unit) { listeners += l }
     fun unlisten(l: () -> Unit) { listeners -= l }
 }

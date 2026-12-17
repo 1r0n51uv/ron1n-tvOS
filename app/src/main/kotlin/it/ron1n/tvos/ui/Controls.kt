@@ -198,11 +198,12 @@ fun ImageView.loadBackdrop(url: String, scope: kotlinx.coroutines.CoroutineScope
 class MetaRow(c: Context, private val sizeSp: Float = 16f) : LinearLayout(c) {
     init { orientation = HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
 
-    fun set(parts: List<String>, imdb: String = "", tmdb: Double = 0.0, certification: String = "") {
+    fun set(parts: List<String>, imdb: String = "", tmdb: Double = 0.0, certification: String = "", status: String = "") {
         removeAllViews()
         val text = parts.filter { it.isNotEmpty() }.joinToString("  ·  ")
         if (text.isNotEmpty()) addView(context.label(text, sizeSp, color = Palette.TEXT_DIM).apply { setSingleLine(); ellipsize = android.text.TextUtils.TruncateAt.END },
             LayoutParams(WRAP, WRAP, 1f).apply { weight = 0f })
+        if (status.isNotEmpty()) badge(status.uppercase(), 0x00000000, Palette.TEXT, stroke = true)
         if (certification.isNotEmpty()) badge(certification, 0x00000000, Palette.TEXT, stroke = true)
         if (imdb.isNotEmpty()) { badge("IMDb", 0xFFF5C518.toInt(), 0xFF000000.toInt()); value(imdb) }
         if (tmdb > 0) { badge("TMDB", 0xFF01B4E4.toInt(), 0xFF0D253F.toInt()); value("%.1f".format(tmdb)) }

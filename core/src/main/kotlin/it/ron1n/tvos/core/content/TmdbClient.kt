@@ -150,6 +150,7 @@ class TmdbClient(
                 else o.arr("created_by").map { it.jsonObject.str("name") }.filter { it.isNotEmpty() }.take(2),
                 certification = pickCertification(o, type),
                 trailer = pickTrailer(o),
+                status = if (type == MediaType.SERIES) o.str("status") else "",
             )
         }
 
@@ -162,7 +163,8 @@ class TmdbClient(
         }
 
         fun parseEpisodes(o: JsonObject): List<Episode> = o.arr("episodes").map { it.jsonObject }.map {
-            Episode(it.int("season_number"), it.int("episode_number"), it.str("name"), it.str("overview"), still(it.str("still_path")), it.int("runtime"))
+            Episode(it.int("season_number"), it.int("episode_number"), it.str("name"), it.str("overview"), still(it.str("still_path")), it.int("runtime"),
+                rating = it["vote_average"]?.jsonPrimitive?.doubleOrNull ?: 0.0, airDate = it.str("air_date"), stillLarge = backdrop(it.str("still_path")))
         }
     }
 }

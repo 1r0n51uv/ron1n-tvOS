@@ -249,4 +249,22 @@
     <string name="font_manrope">Manrope</string>
     <string name="font_outfit">Outfit</string>
     <string name="font_system">System (Roboto)</string>
+    <string name="detail_play_ep">Play S%1$d E%2$d</string>
+    <string name="detail_resume_ep">Resume S%1$d E%2$d</string>
+    <string name="status_ongoing">Ongoing</string>
+    <string name="status_ended">Ended</string>
+    <string name="status_canceled">Canceled</string>
+    <string name="detail_ratings">Ratings</string>
+    <string name="detail_ratings_season">Season %1$d · %2$d episodes</string>
+    <string name="detail_episode_n">Episode %1$d</string>
+    <string name="player_episodes">Season episodes</string>
+    <string name="live_now">Now: %1$s</string>
+    <string name="live_next">At %1$s: %2$s</string>
+    <string name="sec_quick">Quick</string>
+    <string name="set_usb_export">Export to USB drive</string>
+    <string name="set_usb_import">Import from USB drive</string>
+    <string name="usb_none">No USB drive connected</string>
+    <string name="usb_exported">Saved to %1$s</string>
+    <string name="usb_failed">Cannot read or write the USB drive</string>
+    <string name="usb_not_found">No ron1n-tvos-sync.json file on the USB drive</string>
 </resources>

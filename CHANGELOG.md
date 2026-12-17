@@ -13,6 +13,10 @@ Ridisegno: grafica Apple con Liquid Glass, contenuti e player come Nuvio (ADR 00
 - Player in due stili (Nuvio con capsula di vetro, Apple TV), «Finisce alle», «Stai guardando» in pausa, audio e sottotitoli in un pannello laterale.
 - Vetro più marcato e che prende i colori di ciò che ha dietro; widget e impostazioni nello stesso stile.
 - Carattere a scelta: Inter (default), Manrope, Outfit o di sistema.
+- Serie come Nuvio: «Riproduci S1 E1» o «Riprendi» sull'episodio giusto, stato (In corso, Conclusa), card episodio grandi con trama, voto, data e visto; lo sfondo segue l'episodio col focus e la stagione scelta; valutazioni degli episodi a riquadri colorati.
+- Player: pannello degli episodi della stagione; nella diretta OK apre la lista dei canali con il programma in onda e quello dopo.
+- Impostazioni rapide in cima alle impostazioni; file di sync esportabile e importabile da chiavetta USB.
+- Ricerca, cataloghi, TV e tutte le app nello stesso stile (senza cornici di vetro sui contenuti).
 
 ## [0.8.0] - 2026-12-17
 

@@ -247,4 +247,22 @@
     <string name="font_manrope">Manrope</string>
     <string name="font_outfit">Outfit</string>
     <string name="font_system">Di sistema (Roboto)</string>
+    <string name="detail_play_ep">Riproduci S%1$d E%2$d</string>
+    <string name="detail_resume_ep">Riprendi S%1$d E%2$d</string>
+    <string name="status_ongoing">In corso</string>
+    <string name="status_ended">Conclusa</string>
+    <string name="status_canceled">Cancellata</string>
+    <string name="detail_ratings">Valutazioni</string>
+    <string name="detail_ratings_season">Stagione %1$d · %2$d episodi</string>
+    <string name="detail_episode_n">Episodio %1$d</string>
+    <string name="player_episodes">Episodi della stagione</string>
+    <string name="live_now">Ora: %1$s</string>
+    <string name="live_next">Alle %1$s: %2$s</string>
+    <string name="sec_quick">Rapide</string>
+    <string name="set_usb_export">Esporta su chiavetta USB</string>
+    <string name="set_usb_import">Importa da chiavetta USB</string>
+    <string name="usb_none">Nessuna chiavetta USB collegata</string>
+    <string name="usb_exported">Salvato in %1$s</string>
+    <string name="usb_failed">Non riesco a leggere o scrivere sulla chiavetta</string>
+    <string name="usb_not_found">Nessun file ron1n-tvos-sync.json sulla chiavetta</string>
 </resources>

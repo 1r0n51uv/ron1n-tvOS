@@ -55,6 +55,7 @@ import java.io.File
 class SettingsActivity : Activity() {
 
     private enum class Section(val title: Int, val icon: Int) {
+        QUICK(R.string.sec_quick, R.drawable.ic_bell),
         LOOK(R.string.sec_look, R.drawable.ic_home),
         GLASS(R.string.sec_glass, R.drawable.ic_explore),
         CONTENT(R.string.sec_content, R.drawable.ic_movie),
@@ -79,7 +80,7 @@ class SettingsActivity : Activity() {
     private lateinit var content: LinearLayout
     private lateinit var pane: ScrollView
     private lateinit var sections: LinearLayout
-    private var current = Section.LOOK
+    private var current = Section.QUICK
     private val sectionViews = mutableMapOf<Section, View>()
     private var afterPermission: (() -> Unit)? = null
 
@@ -255,6 +256,7 @@ class SettingsActivity : Activity() {
         content.removeAllViews()
         content.addView(label(getString(current.title), 30f, bold = true), LinearLayout.LayoutParams(WRAP, WRAP).apply { bottomMargin = dp(14); leftMargin = dp(6) })
         when (current) {
+            Section.QUICK -> quick(s)
             Section.LOOK -> look(s)
             Section.GLASS -> glass(s)
             Section.CONTENT -> contentSection()
@@ -281,6 +283,27 @@ class SettingsActivity : Activity() {
         FontChoice.MANROPE -> R.string.font_manrope
         FontChoice.OUTFIT -> R.string.font_outfit
         FontChoice.SYSTEM -> R.string.font_system
+    }
+
+    /** Le impostazioni rapide in alto (Fase 5): le scelte che si cambiano più spesso, una pressione ciascuna. */
+    private fun quick(s: Settings) {
+        item("q-player", R.string.set_player_style, getString(if (s.playerStyle == PlayerStyle.NUVIO) R.string.player_style_nuvio else R.string.player_style_apple)) {
+            settings.edit { it.copy(playerStyle = if (it.playerStyle == PlayerStyle.NUVIO) PlayerStyle.APPLE else PlayerStyle.NUVIO) }
+        }
+        item("q-focus", R.string.set_focus_style, getString(if (s.focusStyle == FocusStyle.WIDE) R.string.focus_style_wide else R.string.focus_style_apple)) {
+            settings.edit { it.copy(focusStyle = if (it.focusStyle == FocusStyle.WIDE) FocusStyle.APPLE else FocusStyle.WIDE) }
+        }
+        item("q-font", R.string.set_font, getString(fontName(s.font))) {
+            val all = FontChoice.entries
+            val next = all[(all.indexOf(s.font) + 1) % all.size]
+            settings.edit { it.copy(font = next) }
+            it.ron1n.tvos.ui.Fonts.use(this, next); recreate()
+        }
+        item("q-skip", R.string.set_auto_skip, getString(if (s.autoSkip) R.string.on else R.string.off)) { settings.edit { it.copy(autoSkip = !it.autoSkip) } }
+        item("q-next", R.string.set_auto_next, getString(if (s.autoNext) R.string.on else R.string.off)) { settings.edit { it.copy(autoNext = !it.autoNext) } }
+        item("q-glass", R.string.set_surface, getString(if (s.surface == SurfaceKind.GLASS) R.string.surface_glass else R.string.surface_dark)) {
+            settings.edit { it.copy(surface = if (it.surface == SurfaceKind.GLASS) SurfaceKind.DARK else SurfaceKind.GLASS) }
+        }
     }
 
     private fun look(s: Settings) {
@@ -411,6 +434,29 @@ class SettingsActivity : Activity() {
         item("glassReset", R.string.glass_reset, "") { settings.edit { it.copy(glass = GlassPrefs()) } }
     }
 
+    /** File di sync su chiavetta USB (Fase 5): nella cartella dell'app sul disco esterno, che si scrive senza permessi. */
+    private fun usbDirs(): List<File> = getExternalFilesDirs(null).drop(1).filterNotNull()
+        .filter { android.os.Environment.getExternalStorageState(it) == android.os.Environment.MEDIA_MOUNTED }
+
+    private fun usbRows() {
+        item("usbExport", R.string.set_usb_export, "") {
+            val dir = usbDirs().firstOrNull()
+            if (dir == null) { Toast.makeText(this, R.string.usb_none, Toast.LENGTH_LONG).show(); return@item }
+            runCatching { File(dir, SYNC_FILE).writeText(sync.export()) }
+                .onSuccess { Toast.makeText(this, getString(R.string.usb_exported, File(dir, SYNC_FILE).path), Toast.LENGTH_LONG).show() }
+                .onFailure { Toast.makeText(this, R.string.usb_failed, Toast.LENGTH_LONG).show() }
+        }
+        item("usbImport", R.string.set_usb_import, "") {
+            // Prima la cartella dell'app sulla chiavetta, poi la radice della chiavetta (se leggibile).
+            val candidates = usbDirs().flatMap { d -> listOfNotNull(File(d, SYNC_FILE), d.parentFile?.parentFile?.parentFile?.parentFile?.let { File(it, SYNC_FILE) }) }
+            val f = candidates.firstOrNull { runCatching { it.canRead() && it.length() > 0 }.getOrDefault(false) }
+            if (f == null) { Toast.makeText(this, R.string.usb_not_found, Toast.LENGTH_LONG).show(); return@item }
+            val n = runCatching { sync.import(f.readText()) }.getOrDefault(-1)
+            Toast.makeText(this, if (n >= 0) getString(R.string.sync_done, n) else getString(R.string.usb_failed), Toast.LENGTH_LONG).show()
+            render()
+        }
+    }
+
     private fun backupRows() {
         item("backup", R.string.set_backup, "") {
             PhoneLink.show(this, R.string.set_backup, R.string.phone_hint) { req ->
@@ -427,6 +473,7 @@ class SettingsActivity : Activity() {
 
     private fun system(s: Settings) {
         backupRows()
+        usbRows()
         if (profile.isFireTv) {
             val status = when {
                 !s.homeFix -> getString(R.string.off)
@@ -623,6 +670,6 @@ class SettingsActivity : Activity() {
 
     private companion object {
         const val REQ_STORAGE = 7
+        const val SYNC_FILE = "ron1n-tvos-sync.json"
     }
 }
-

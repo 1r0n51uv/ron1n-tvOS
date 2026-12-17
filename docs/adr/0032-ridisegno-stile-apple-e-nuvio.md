@@ -15,4 +15,5 @@ La home aveva troppe card: ogni locandina, canale, app e widget era un riquadro 
 - **Fonti** come Nuvio: sfondo e logo a sinistra, pannello di vetro a destra con i filtri per fornitore.
 - **Player** configurabile: «Nuvio con vetro» (titolo, barra sottile, pulsanti rotondi in una capsula di vetro, tempo a destra, ora e «Finisce alle» in alto) o «Apple TV» (pannello di vetro con barra e tempo trascorso/mancante). In pausa compare «Stai guardando» con logo e trama. Audio e sottotitoli in un pannello di vetro a destra.
 - **Carattere** a scelta: Inter (default, il più vicino a SF Pro, che non si può includere), Manrope, Outfit o quello di sistema. I file sono il sottoinsieme latino da Fontsource, licenza SIL Open Font License 1.1.
-
+- **Serie**: oltre a quanto fa Nuvio, lo sfondo del dettaglio segue l'episodio col focus (immagine dell'episodio) e la stagione scelta (primo episodio). Valutazioni per episodio da TMDB (Nuvio usa IMDb per episodio, che senza chiave non c'è).
+- **Pagine senza sfondo proprio** (TV, tutte le app) usano una base di vetro neutra, per non riflettere l'ultimo titolo visto.

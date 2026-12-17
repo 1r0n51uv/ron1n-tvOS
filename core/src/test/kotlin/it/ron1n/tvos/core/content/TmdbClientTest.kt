@@ -59,6 +59,7 @@ class TmdbClientTest {
         assertEquals(listOf("DE"), d.countries)
         assertEquals(listOf("Baran bo Odar", "Jantje Friese"), d.directors)
         assertEquals("TV-MA", d.certification)
+        assertEquals("", d.status)
         assertEquals("", d.trailer)
     }
 
@@ -75,7 +76,10 @@ class TmdbClientTest {
             "seasons":[{"season_number":0,"name":"Extra","episode_count":2},{"season_number":1,"name":"Stagione 1","episode_count":10}]}"""), MediaType.SERIES)
         assertEquals(55, d.runtimeMin)
         assertEquals(listOf(1), d.seasons.map { it.number })
-        val eps = TmdbClient.parseEpisodes(obj("""{"episodes":[{"season_number":1,"episode_number":3,"name":"Passato e presente","still_path":"/s.jpg","runtime":50}]}"""))
+        val eps = TmdbClient.parseEpisodes(obj("""{"episodes":[{"season_number":1,"episode_number":3,"name":"Passato e presente","still_path":"/s.jpg","runtime":50,"vote_average":8.4,"air_date":"2017-12-01"}]}"""))
+        assertEquals(8.4, eps.single().rating, 0.001)
+        assertEquals("2017-12-01", eps.single().airDate)
+        assertEquals("https://image.tmdb.org/t/p/w1280/s.jpg", eps.single().stillLarge)
         assertEquals(3, eps.single().number)
         assertEquals("https://image.tmdb.org/t/p/w300/s.jpg", eps.single().still)
     }
