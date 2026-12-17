@@ -42,6 +42,7 @@ interface PlayerControls {
     fun sources()
     fun nextEpisode()
     fun episodes()
+    fun aspect()
 }
 
 /**
@@ -161,6 +162,7 @@ class PlayerOverlay(private val c: Context, private val style: PlayerStyle, priv
             buttons.addView(v)
         }
         nextButton = roundButton(R.drawable.ic_skip_next, R.string.player_next_episode, size) { cb.nextEpisode() }.first.also { it.visibility = View.GONE; buttons.addView(it) }
+        buttons.addView(roundButton(R.drawable.ic_aspect, R.string.player_aspect, size) { cb.aspect() }.first)
         buttons.addView(roundButton(R.drawable.ic_cc, R.string.player_subtitles, size) { cb.subtitles() }.first)
         buttons.addView(roundButton(R.drawable.ic_audio, R.string.player_audio, size) { cb.audio() }.first)
         sourcesButton = roundButton(R.drawable.ic_swap, R.string.player_sources, size) { cb.sources() }.first.also { it.visibility = View.GONE; buttons.addView(it) }

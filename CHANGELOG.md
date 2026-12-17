@@ -2,6 +2,11 @@
 
 Una sezione per versione, la più nuova in alto (ADR 0011).
 
+## [0.11.4] - 2026-12-17
+
+- Player: proporzioni del video come in Nuvio (Adatta, Riempi, Ritaglia, Larghezza, Altezza) con l'icona per cambiarle; prima il video riempiva lo schermo deformato.
+- Fonti dei plugin: risultati ricordati per 10 minuti e fonte del prossimo episodio cercata solo negli ultimi minuti: niente più raffiche di richieste che facevano rispondere 429 alla mappatura di AnimeUnity (One Piece).
+
 ## [0.11.3] - 2026-12-17
 
 - Trailer: estrazione e riproduzione prese da Nuvio (ExoPlayer, niente più WebView di YouTube).

@@ -130,7 +130,16 @@ class PluginManager(
         awaitClose { jobs.forEach { it.cancel() } }
     }
 
+    /** Risultati recenti per plugin e titolo: aprire due volte le stesse fonti o ricaricarle non rifà le richieste (alcuni servizi, come la mappatura di AnimeUnity, rispondono 429). */
+    private val recent = java.util.concurrent.ConcurrentHashMap<String, Pair<Long, List<AddonStream>>>()
+
     private suspend fun run(repo: PluginRepo, s: ScraperInfo, mediaType: String, tmdbId: String, season: Int?, episode: Int?): List<AddonStream> {
+        val key = "${repo.url}|${s.id}|$mediaType|$tmdbId|$season|$episode"
+        recent[key]?.takeIf { System.currentTimeMillis() - it.first < 10 * 60_000 }?.let { return it.second }
+        return runUncached(repo, s, mediaType, tmdbId, season, episode).also { if (it.isNotEmpty()) recent[key] = System.currentTimeMillis() to it }
+    }
+
+    private suspend fun runUncached(repo: PluginRepo, s: ScraperInfo, mediaType: String, tmdbId: String, season: Int?, episode: Int?): List<AddonStream> {
         val code = code(repo, s)
         // Come in Nuvio: un plugin che dichiara `series` riceve `series` per gli episodi.
         val type = if (mediaType == "tv" && season != null && episode != null && s.supportedTypes.any { it.equals("series", true) }) "series" else mediaType

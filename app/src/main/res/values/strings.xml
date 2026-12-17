@@ -363,4 +363,10 @@
     <string name="safe_scale_hint">Applies on the next screen</string>
     <string name="set_leagues">Leagues</string>
     <string name="set_teams_type">Type</string>
+    <string name="player_aspect">Aspect ratio</string>
+    <string name="player_aspect_fit">Fit</string>
+    <string name="player_aspect_stretch">Stretch</string>
+    <string name="player_aspect_crop">Crop</string>
+    <string name="player_aspect_fit_width">Fit width</string>
+    <string name="player_aspect_fit_height">Fit height</string>
 </resources>

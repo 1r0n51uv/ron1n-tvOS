@@ -361,4 +361,10 @@
     <string name="safe_scale_hint">Si applica alla prossima schermata</string>
     <string name="set_leagues">Campionati</string>
     <string name="set_teams_type">Scrivi</string>
+    <string name="player_aspect">Proporzioni</string>
+    <string name="player_aspect_fit">Adatta</string>
+    <string name="player_aspect_stretch">Riempi</string>
+    <string name="player_aspect_crop">Ritaglia</string>
+    <string name="player_aspect_fit_width">Adatta alla larghezza</string>
+    <string name="player_aspect_fit_height">Adatta all\'altezza</string>
 </resources>
