@@ -765,6 +765,8 @@ class HomeActivity : Activity(), HomeActions {
         if (!appsRepo.launch(app)) Toast.makeText(this, R.string.app_open_failed, Toast.LENGTH_SHORT).show()
     }
 
+    override fun openCalendar() = startActivity(Intent(this, it.ron1n.tvos.content.CalendarActivity::class.java))
+
     override fun comingSoon() = Toast.makeText(this, R.string.coming_soon, Toast.LENGTH_SHORT).show()
 
     override fun openAllApps() = startActivity(Intent(this, AllAppsActivity::class.java))

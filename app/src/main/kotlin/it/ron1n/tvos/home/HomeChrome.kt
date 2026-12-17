@@ -116,7 +116,7 @@ class HomeChrome(c: Context, private val actions: HomeActions, private val onHom
         bar.addView(item(c, R.drawable.ic_tv, R.string.nav_series) { actions.openCatalog(it.ron1n.tvos.core.content.MediaType.SERIES) })
         bar.addView(item(c, R.drawable.ic_live_tv, R.string.nav_tv) { actions.openLiveTv() })
         bar.addView(item(c, R.drawable.ic_sport, R.string.nav_sport) { soon() })
-        bar.addView(item(c, R.drawable.ic_calendar, R.string.nav_calendar) { soon() })
+        bar.addView(item(c, R.drawable.ic_calendar, R.string.nav_calendar) { actions.openCalendar() })
         bar.addView(item(c, R.drawable.ic_apps, R.string.nav_apps) { actions.openAllApps() })
         bar.addView(item(c, R.drawable.ic_settings, R.string.settings) { actions.openSettings() }.also {
             (it.layoutParams as LinearLayout.LayoutParams).topMargin = dp(14)
