@@ -148,7 +148,9 @@ class CatalogActivity : Activity() {
 
     override fun attachBaseContext(newBase: Context) = super.attachBaseContext(AppLocale.wrap(newBase))
 
-    override fun dispatchKeyEvent(event: android.view.KeyEvent) = column.handle(this, event) || super.dispatchKeyEvent(event)
+    private lateinit var sidebar: it.ron1n.tvos.ui.AppSidebar
+
+    override fun dispatchKeyEvent(event: android.view.KeyEvent) = sidebar.handleKey(event) || (!sidebar.open && column.handle(this, event)) || super.dispatchKeyEvent(event)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -163,14 +165,13 @@ class CatalogActivity : Activity() {
         heroLogo = ImageView(this).apply { scaleType = ImageView.ScaleType.FIT_START; adjustViewBounds = true; visibility = View.GONE }
         heroName = label(sizeSp = 40f, bold = true).apply { maxLines = 2 }
         heroMeta = it.ron1n.tvos.ui.MetaRow(this)
-        heroOverview = label(sizeSp = 16f).apply { maxLines = 2; ellipsize = android.text.TextUtils.TruncateAt.END; setLineSpacing(0f, 1.15f) }
+        heroOverview = label(sizeSp = 16f).apply { maxLines = 3; ellipsize = android.text.TextUtils.TruncateAt.END; setLineSpacing(0f, 1.15f) }
         val hero = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            addView(label(getString(if (type == MediaType.MOVIE) R.string.nav_movies else R.string.nav_series), 20f, bold = true, color = Palette.TEXT_DIM))
-            addView(heroLogo, LinearLayout.LayoutParams(dp(400), dp(100)).apply { topMargin = dp(6) })
+            addView(heroLogo, LinearLayout.LayoutParams(dp(400), dp(120)))
             addView(heroName, LinearLayout.LayoutParams(dp(760), WRAP).apply { topMargin = dp(6) })
-            addView(heroMeta, LinearLayout.LayoutParams(dp(900), WRAP).apply { topMargin = dp(8) })
-            addView(heroOverview, LinearLayout.LayoutParams(dp(680), WRAP).apply { topMargin = dp(6) })
+            addView(heroMeta, LinearLayout.LayoutParams(dp(900), WRAP).apply { topMargin = dp(14) })
+            addView(heroOverview, LinearLayout.LayoutParams(dp(720), WRAP).apply { topMargin = dp(10) })
             // Come nella home: Riproduci e Altre info sul titolo mostrato.
             addView(LinearLayout(context).apply {
                 orientation = LinearLayout.HORIZONTAL; clipChildren = false; clipToPadding = false; setPadding(0, dp(8), 0, dp(4))
@@ -178,10 +179,13 @@ class CatalogActivity : Activity() {
                 addView(glassRound(R.drawable.ic_info, getString(R.string.more_info), 46) { heroTitle?.let(::openTitle) }, LinearLayout.LayoutParams(dp(46), dp(46)).apply { leftMargin = dp(16) })
             })
         }
-        root.addView(hero, FrameLayout.LayoutParams(WRAP, WRAP, Gravity.TOP or Gravity.START).apply { setMargins(safeX, (dm.heightPixels * 0.07f).toInt(), 0, 0) })
-        page = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; clipChildren = false; clipToPadding = false; setPadding(safeX - dp(8), 0, 0, dp(80)) }
+        // Stessa posizione della home: a sinistra dopo la barra, appoggiato sopra le righe.
+        val inset = dp(58) + dp(28)
+        root.addView(hero, FrameLayout.LayoutParams(WRAP, WRAP, Gravity.BOTTOM or Gravity.START).apply { setMargins(inset, 0, 0, (dm.heightPixels * 0.5f).toInt() + dp(6)) })
+        page = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; clipChildren = false; clipToPadding = false; setPadding(dp(58) + dp(20), 0, 0, dp(80)) }
         scroll = android.widget.ScrollView(this).apply { clipChildren = false; clipToPadding = false; isVerticalScrollBarEnabled = false; isSmoothScrollingEnabled = true; addView(page) }
         root.addView(scroll, FrameLayout.LayoutParams(MATCH, (dm.heightPixels * 0.50f).toInt(), Gravity.BOTTOM))
+        sidebar = it.ron1n.tvos.ui.AppSidebar(this, root, if (type == MediaType.MOVIE) 2 else 3)
         setContentView(root)
         val sections = if (type == MediaType.MOVIE) MOVIE_SECTIONS else SERIES_SECTIONS
         val holders = sections.map { sec -> sectionView(sec).also { page.addView(it.root, LinearLayout.LayoutParams(MATCH, WRAP)) } }
@@ -293,6 +297,10 @@ class CatalogActivity : Activity() {
 
 /** La griglia completa di una sezione, a pagine che si caricano scorrendo. OK apre il dettaglio. */
 class CatalogGridActivity : Activity() {
+    private lateinit var sidebar: it.ron1n.tvos.ui.AppSidebar
+
+    override fun dispatchKeyEvent(event: android.view.KeyEvent) = sidebar.handleKey(event) || super.dispatchKeyEvent(event)
+
     private val content: ContentRepository by inject()
     private val scope = MainScope()
     private var page = 0
@@ -313,6 +321,7 @@ class CatalogGridActivity : Activity() {
         body.addView(label(intent.getStringExtra(EXTRA_NAME).orEmpty(), 30f, bold = true))
         grid = PosterGrid(this, ::openTitle, ::more)
         body.addView(grid.view, LinearLayout.LayoutParams(MATCH, 0, 1f))
+        sidebar = it.ron1n.tvos.ui.AppSidebar(this, root, if (type == MediaType.MOVIE) 2 else 3)
         setContentView(root)
         more()
     }
@@ -338,6 +347,10 @@ class CatalogGridActivity : Activity() {
 
 /** Ricerca di film e serie su TMDB (la ricerca negli addon e nei canali arriva dopo). */
 class SearchActivity : Activity() {
+    private lateinit var sidebar: it.ron1n.tvos.ui.AppSidebar
+
+    override fun dispatchKeyEvent(event: android.view.KeyEvent) = sidebar.handleKey(event) || super.dispatchKeyEvent(event)
+
     private val content: ContentRepository by inject()
     private val iptv: IptvRepository by inject()
     private lateinit var channelsBox: LinearLayout
@@ -383,6 +396,7 @@ class SearchActivity : Activity() {
         body.addView(searchSkeleton)
         grid = PosterGrid(this, ::openTitle) {}
         body.addView(grid.view, LinearLayout.LayoutParams(MATCH, 0, 1f))
+        sidebar = it.ron1n.tvos.ui.AppSidebar(this, root, 1)
         setContentView(root)
         input.requestFocus()
     }

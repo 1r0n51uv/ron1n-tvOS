@@ -106,6 +106,7 @@ class DetailActivity : Activity() {
             isSmoothScrollingEnabled = true
             addView(body)
         }, FrameLayout.LayoutParams(MATCH, MATCH))
+        sidebar = it.ron1n.tvos.ui.AppSidebar(this, root, -1)
         setContentView(root)
         scope.launch {
             runCatching {
@@ -120,7 +121,9 @@ class DetailActivity : Activity() {
 
     private val column = it.ron1n.tvos.ui.ColumnFocus()
 
-    override fun dispatchKeyEvent(event: android.view.KeyEvent) = column.handle(this, event) || super.dispatchKeyEvent(event)
+    private lateinit var sidebar: it.ron1n.tvos.ui.AppSidebar
+
+    override fun dispatchKeyEvent(event: android.view.KeyEvent) = sidebar.handleKey(event) || (!sidebar.open && column.handle(this, event)) || super.dispatchKeyEvent(event)
 
     override fun onDestroy() {
         scope.cancel()

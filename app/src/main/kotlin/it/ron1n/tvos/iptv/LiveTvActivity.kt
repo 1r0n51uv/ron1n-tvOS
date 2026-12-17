@@ -42,6 +42,10 @@ import java.util.Locale
  * del canale selezionato. Su e giù nel player cambiano canale tra quelli della categoria aperta.
  */
 class LiveTvActivity : Activity() {
+    private lateinit var sidebar: it.ron1n.tvos.ui.AppSidebar
+
+    override fun dispatchKeyEvent(event: android.view.KeyEvent) = sidebar.handleKey(event) || super.dispatchKeyEvent(event)
+
 
     private val repo: IptvRepository by inject()
     private val scope = MainScope()
@@ -88,6 +92,7 @@ class LiveTvActivity : Activity() {
         right.addView(epg, LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = dp(8) })
         cols.addView(right, LinearLayout.LayoutParams(0, MATCH, 1f))
         root.addView(cols, FrameLayout.LayoutParams(MATCH, MATCH))
+        sidebar = it.ron1n.tvos.ui.AppSidebar(this, root, 4)
         setContentView(root)
         scope.launch { repo.channels.state.collect { buildCategories(); showGroup(group) } }
         scope.launch { runCatching { repo.refresh() }.onFailure { status.text = getString(R.string.detail_error) } }
