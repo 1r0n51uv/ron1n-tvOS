@@ -367,6 +367,11 @@ class PlayerActivity : Activity(), PlayerControls {
                 spinner.visibility = View.GONE
                 stateText.visibility = View.VISIBLE
                 stateText.text = getString(R.string.player_error)
+                // La sorgente predefinita non parte: si torna alla lista per sceglierne un'altra (ripiego, come in Nuvio).
+                if (intent.getBooleanExtra(EXTRA_DEFAULT_TRY, false)) {
+                    android.widget.Toast.makeText(this@PlayerActivity, R.string.default_source_failed, android.widget.Toast.LENGTH_LONG).show()
+                    finish()
+                }
             }
         })
         val langs = intent.getStringArrayListExtra(EXTRA_SUBTITLE_LANGS).orEmpty()
@@ -851,6 +856,8 @@ class PlayerActivity : Activity(), PlayerControls {
         const val EXTRA_LOGO = "logo"
         const val EXTRA_YEAR = "year"
         const val EXTRA_SUBTITLE_LANGS = "subtitleLangs"
+        /** Partito dalla sorgente predefinita: se non va si torna alla lista delle fonti. */
+        const val EXTRA_DEFAULT_TRY = "defaultTry"
         const val EXTRA_AUDIO_DELAY = "audioDelay"
         const val EXTRA_AUDIO_DELAY_LANG = "audioDelayLang"
         private const val HIDE_MS = 5_000L

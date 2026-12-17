@@ -2,6 +2,10 @@
 
 Una sezione per versione, la più nuova in alto (ADR 0011).
 
+## [0.12.1] - 2026-12-17
+
+- Fonti: se parte la sorgente predefinita la lista si costruisce comunque (prima restava vuota: mancava «Tutte»); se la sorgente predefinita non parte, si torna alla lista. Il logo torna anche da «Continua a guardare». Nessuna barra laterale nella schermata delle fonti.
+
 ## [0.12.0] - 2026-12-17
 
 - Home: barra laterale tutta nera, sfondo del carosello a destra (fondo nero a sinistra), trailer nello stesso riquadro e senza immagine sotto; il trailer non viene più interrotto dal carosello né dal salvaschermo. Hero su tre righe (tipo/generi/durata; data/divieto/voti; trama che scorre da sola). Carosello configurabile (tendenza, film, serie, libreria, consigli) in Impostazioni → Aspetto.
