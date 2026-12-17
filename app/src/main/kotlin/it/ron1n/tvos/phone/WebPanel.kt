@@ -38,8 +38,8 @@ class WebPanel(
         return when {
             req.method == "GET" && req.path == "/addons" -> HttpResponse(body = asset("addons.html"))
             req.method == "GET" && req.path == "/plugins" -> HttpResponse(body = asset("repos.html"))
-            req.method == "GET" && req.path == "/api/state" ->
-                json("""{"addons":[${addons.installedAll().joinToString(",") { """{"url":${q(it.baseUrl)},"name":${q(it.name)},"description":${q(it.version)}}""" }}],"catalogs":[],"collections":[],"disabledCollectionKeys":[],"followAddonsOrder":false}""")
+            req.method == "GET" && req.path == "/api/state" -> { runBlocking { addons.refresh() }
+                json("""{"addons":[${addons.installedAll().joinToString(",") { """{"url":${q(it.baseUrl)},"name":${q(it.name)},"description":${q(it.version)}}""" }}],"catalogs":[],"collections":[],"disabledCollectionKeys":[],"followAddonsOrder":false}""") }
             req.method == "GET" && req.path == "/api/repositories" ->
                 json("[" + plugins.repos().joinToString(",") { """{"url":${q(it.url)},"name":${q(it.name)},"description":${q("${it.scrapers.size} plugin")}}""" } + "]")
             req.method == "POST" && req.path == "/api/addons" -> {
