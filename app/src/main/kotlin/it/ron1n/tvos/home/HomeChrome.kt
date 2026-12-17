@@ -38,7 +38,7 @@ class HomeChrome(c: Context, private val actions: HomeActions, private val onHom
 
     private val greeting: TextView = c.label(sizeSp = 24f, bold = true).apply { setSingleLine() }
     private val weather = WeatherWidget(c, compact = true, onClick = { actions.refreshWeather() }, onLongClick = { actions.comingSoon() })
-    private val football = FootballWidget(c, rowsShown = 1, onClick = { actions.refreshFootball() }, onLongClick = { actions.comingSoon() })
+    private val football = FootballWidget(c, rowsShown = 3, onClick = { actions.refreshFootball() }, onLongClick = { actions.comingSoon() })
     private val memory = MemoryWidget(c)
     var userName = ""
     private lateinit var homeItem: View
@@ -51,7 +51,7 @@ class HomeChrome(c: Context, private val actions: HomeActions, private val onHom
 
     companion object {
         /** Larghezza della colonna chiusa (solo icone) e aperta (icone e nomi), in dp. */
-        const val RAIL_W = 84
+        const val RAIL_W = 66
         const val RAIL_OPEN_W = 300
     }
 
@@ -131,6 +131,8 @@ class HomeChrome(c: Context, private val actions: HomeActions, private val onHom
         expanded = on
         sidebar.descendantFocusability = if (on) ViewGroup.FOCUS_AFTER_DESCENDANTS else ViewGroup.FOCUS_BLOCK_DESCENDANTS
         labels.forEach { it.visibility = if (on) View.VISIBLE else View.GONE }
+        // Chiusa, ogni voce è un cerchio attorno all'icona; aperta, una riga intera.
+        items.forEach { v -> (v.layoutParams as LinearLayout.LayoutParams).width = if (on) MATCH else dp(44); v.requestLayout() }
         appName.visibility = if (on) View.VISIBLE else View.GONE
         val lp = sidebar.layoutParams ?: return
         val from = lp.width
@@ -179,7 +181,7 @@ class HomeChrome(c: Context, private val actions: HomeActions, private val onHom
             glyph.imageTintList = ColorStateList.valueOf(if (has) Tv.DARK else Palette.TEXT)
         }
         v.setOnClickListener { onClick() }
-        v.layoutParams = LinearLayout.LayoutParams(MATCH, dp(44)).apply { bottomMargin = dp(4) }
+        v.layoutParams = LinearLayout.LayoutParams(dp(44), dp(44)).apply { bottomMargin = dp(6) }
         items += v
         return v
     }
@@ -218,9 +220,14 @@ class HomeChrome(c: Context, private val actions: HomeActions, private val onHom
             textSize = 24f
             setShadowLayer(dp(4f).toFloat(), 0f, 0f, 0x99000000.toInt())
         }, LinearLayout.LayoutParams(WRAP, WRAP).apply { bottomMargin = dp(12) })
-        right.addView(weather, LinearLayout.LayoutParams(MATCH, dp(96)).apply { bottomMargin = dp(8) })
-        right.addView(football, LinearLayout.LayoutParams(MATCH, dp(64)).apply { bottomMargin = dp(8) })
-        right.addView(memory, LinearLayout.LayoutParams(MATCH, dp(56)))
+        // Due versioni: quadrati (meteo e memoria, affiancati) e rettangolare (sport, a tutta larghezza).
+        right.addView(LinearLayout(c).apply {
+            orientation = LinearLayout.HORIZONTAL
+            clipChildren = false
+            addView(weather, LinearLayout.LayoutParams(0, dp(100), 1f).apply { rightMargin = dp(8) })
+            addView(memory, LinearLayout.LayoutParams(0, dp(100), 1f))
+        }, LinearLayout.LayoutParams(MATCH, WRAP).apply { bottomMargin = dp(8) })
+        right.addView(football, LinearLayout.LayoutParams(MATCH, dp(122)))
         box.addView(right, FrameLayout.LayoutParams(dp(290), WRAP, Gravity.TOP or Gravity.END))
         widgetsBlock = right
         box.layoutParams = FrameLayout.LayoutParams(MATCH, WRAP, Gravity.TOP)
@@ -233,10 +240,18 @@ class HomeChrome(c: Context, private val actions: HomeActions, private val onHom
     }
 
     /** Il saluto, e i widget se non sono fissi, sfumano scendendo nelle righe. */
+    private var widgetsHidden = false
+    private var lastShow = true
+    private var lastAlways = false
+
+    /** Con il trailer nello sfondo i widget si nascondono; tornano quando finisce o ci si sposta. */
+    fun hideWidgets(on: Boolean) { widgetsHidden = on; fadeHeader(lastShow, lastAlways) }
+
     fun fadeHeader(show: Boolean, widgetsAlways: Boolean) {
+        lastShow = show; lastAlways = widgetsAlways
         val dy = if (show) 0f else -dp(16).toFloat()
         greetingBlock.animate().alpha(if (show) 1f else 0f).translationY(dy).setDuration(200).start()
-        val keep = show || widgetsAlways
+        val keep = (show || widgetsAlways) && !widgetsHidden
         widgetsBlock.animate().alpha(if (keep) 1f else 0f).translationY(if (keep) 0f else dy).setDuration(200).start()
     }
 

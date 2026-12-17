@@ -120,6 +120,7 @@ class HomeActivity : Activity(), HomeActions {
     private lateinit var heroOverview: TextView
     private lateinit var heroSkel: LinearLayout
     private var heroLoading = false
+    private lateinit var heroLogoSkel: View
     private var heroOn = false
     private var heroJob: Job? = null
     private var heroKey: String? = null
@@ -202,6 +203,7 @@ class HomeActivity : Activity(), HomeActions {
         heroName = label(sizeSp = 40f, bold = true).apply { maxLines = 2; ellipsize = android.text.TextUtils.TruncateAt.END }
         heroMeta = MetaRow(this)
         heroOverview = label(sizeSp = 16f).apply { maxLines = 3; ellipsize = android.text.TextUtils.TruncateAt.END; setLineSpacing(0f, 1.15f) }
+        heroLogoSkel = it.ron1n.tvos.ui.SkeletonView(this, 14f).apply { visibility = View.GONE }
         heroSkel = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             visibility = View.GONE
@@ -212,6 +214,7 @@ class HomeActivity : Activity(), HomeActions {
             orientation = LinearLayout.VERTICAL
             alpha = 0f
             addView(heroLogo, LinearLayout.LayoutParams(dp(400), dp(120)))
+            addView(heroLogoSkel, LinearLayout.LayoutParams(dp(340), dp(70)).apply { bottomMargin = dp(8) })
             addView(heroName, LinearLayout.LayoutParams(dp(760), WRAP))
             addView(heroMeta, LinearLayout.LayoutParams(dp(900), WRAP).apply { topMargin = dp(14) })
             addView(heroOverview, LinearLayout.LayoutParams(dp(720), WRAP).apply { topMargin = dp(10) })
@@ -314,6 +317,7 @@ class HomeActivity : Activity(), HomeActions {
         val old = shown
         shown = s
         state.cardDelayMs = s.cardDelayMs
+        state.trailerAuto = s.trailerAuto
         if (old?.surface != s.surface) Surfaces.setKind(s.surface)
         Surfaces.setGlass(s.glass.refraction, s.glass.rim, s.glass.tint)
         if (old?.userName != s.userName) { chrome.userName = s.userName; if (old != null) chrome.bind(state) }
@@ -449,19 +453,50 @@ class HomeActivity : Activity(), HomeActions {
         if (!s.trailerAuto || youtubeId.isEmpty()) return
         trailerJob = scope.launch {
             delay(s.trailerDelaySec * 1000L)
-            if (heroKey == key && heroOn && foreground && !sidebarOpen) trailer.play(youtubeId, s.trailerSound)
+            if (heroKey == key && heroOn && foreground && !sidebarOpen) playTrailer(youtubeId)
         }
     }
 
     private fun stopTrailer() {
         trailerJob?.cancel()
         trailer.stop()
+        trailerOnScreen(false)
+    }
+
+    /** Il trailer parte: sparisce l'immagine del carosello e i widget; quando finisce tornano. */
+    private fun trailerOnScreen(on: Boolean) {
+        chrome.hideWidgets(on)
+        adapter.banner?.bannerImage?.animate()?.alpha(if (on) 0f else 1f)?.setDuration(400)?.start()
+    }
+
+    private fun playTrailer(id: String) {
+        val s = settings.current
+        trailer.play(id, s.trailerSound, onFail = { trailerOnScreen(false) }, onPlaying = { trailerOnScreen(true) })
+    }
+
+    private var bannerTitle: Title? = null
+
+    /** Anche sul carosello, fermi sul titolo qualche secondo, parte il trailer. */
+    override fun onBannerPick(title: Title?) {
+        bannerTitle = title
+        if (heroOn || !state.layout.chrome) return
+        stopTrailer()
+        if (title == null) return
+        trailerJob = scope.launch {
+            val s = settings.current
+            if (!s.trailerAuto) return@launch
+            delay(s.trailerDelaySec * 1000L)
+            if (heroOn || !foreground || bannerTitle !== title || sidebarOpen) return@launch
+            val d = runCatching { content.detail(title.type, title.id) }.getOrNull() ?: return@launch
+            if (d.trailer.isNotEmpty() && !heroOn && foreground && bannerTitle === title) playTrailer(d.trailer)
+        }
     }
 
     private fun setHeroLoading(on: Boolean) {
         if (heroLoading == on) return
         heroLoading = on
         heroSkel.visibility = if (on) View.VISIBLE else View.GONE
+        heroLogoSkel.visibility = if (on) View.VISIBLE else View.GONE
         if (!on) {
             lastHero?.let(::showHero)
             listOf<View>(heroMeta, heroOverview).forEach { it.alpha = 0f; it.animate().alpha(1f).setDuration(260).start() }
@@ -514,14 +549,14 @@ class HomeActivity : Activity(), HomeActions {
         heroMeta.set(info.parts.ifEmpty { listOf(info.meta) }, info.imdb, info.tmdb, info.certification)
         heroOverview.text = info.overview
         heroOverview.visibility = if (info.overview.isEmpty()) View.GONE else View.VISIBLE
-        if (heroLoading) { heroMeta.visibility = View.GONE; heroOverview.visibility = View.GONE }
+        if (heroLoading) { heroMeta.visibility = View.GONE; heroOverview.visibility = View.GONE; heroName.visibility = View.GONE; heroLogo.visibility = View.GONE }
         if (info.logo.isNotEmpty()) {
-            heroLogo.visibility = View.VISIBLE
-            heroName.visibility = View.GONE
             heroLogo.load(info.logo) { crossfade(true) }
+            heroLogo.visibility = if (heroLoading) View.GONE else View.VISIBLE
+            heroName.visibility = View.GONE
         } else {
             heroLogo.visibility = View.GONE
-            heroName.visibility = View.VISIBLE
+            heroName.visibility = if (heroLoading) View.GONE else View.VISIBLE
         }
         if (info.backdrop.isEmpty()) {
             heroImage.animate().alpha(0f).setDuration(220).start()
@@ -617,14 +652,23 @@ class HomeActivity : Activity(), HomeActions {
     private fun startScreensaver() {
         if (!foreground || isFinishing) return
         val pool = (state.banner.map { it.source } + state.movies + state.series + state.library).filterNotNull().distinctBy { it.type to it.id }
-        val slides = pool.filter { it.backdrop.isNotEmpty() }.shuffled().take(30).map { t ->
-            val d = content.cachedDetail(t.type, t.id)
-            it.ron1n.tvos.screensaver.Slide(t.name, t.backdrop, d?.logo.orEmpty(), d?.genres.orEmpty().take(3))
+            .filter { it.backdrop.isNotEmpty() }.shuffled().take(24)
+        if (pool.isEmpty()) return
+        scope.launch {
+            // Logo, voti e trama servono al salvaschermo come nel dettaglio: si completano quelli che mancano (con un limite di tempo).
+            kotlinx.coroutines.withTimeoutOrNull(8_000) {
+                pool.filter { content.cachedDetail(it.type, it.id) == null }.take(12).forEach { t -> runCatching { content.detail(t.type, t.id).also { d -> cinemeta.imdbRating(t.type, d.imdbId) } } }
+            }
+            if (!foreground || isFinishing) return@launch
+            it.ron1n.tvos.screensaver.ScreensaverSession.slides = pool.map { t ->
+                val d = content.cachedDetail(t.type, t.id)
+                it.ron1n.tvos.screensaver.Slide(t.name, t.backdrop, d?.logo.orEmpty(), d?.genres.orEmpty().take(3),
+                    parts = if (d != null) detailParts(t.type, d) else listOf(t.year), overview = d?.title?.overview.orEmpty().ifEmpty { t.overview },
+                    imdb = d?.let { cinemeta.cached(it.imdbId) }.orEmpty(), tmdb = t.rating, cert = d?.certification.orEmpty())
+            }
+            stopTrailer()
+            startActivity(Intent(this@HomeActivity, it.ron1n.tvos.screensaver.ScreensaverActivity::class.java))
         }
-        if (slides.isEmpty()) return
-        it.ron1n.tvos.screensaver.ScreensaverSession.slides = slides
-        stopTrailer()
-        startActivity(Intent(this, it.ron1n.tvos.screensaver.ScreensaverActivity::class.java))
     }
 
     override fun onPause() {
@@ -723,6 +767,8 @@ class HomeActivity : Activity(), HomeActions {
     override fun rowMenu(row: RowType, app: AppEntry?, title: Title?, entry: WatchEntry?) {
         if (state.moving != null) return
         val items = mutableListOf<MenuItem>()
+        // Spostare o nascondere le righe si fa solo da Impostazioni → Aspetto, come in Nuvio.
+        if (title == null && entry == null && app == null) return
         if (title != null) {
             items += MenuItem(getString(R.string.menu_details), R.drawable.ic_info) { openTitle(title) }
             val fav = favorites.isFavorite(title)
@@ -738,12 +784,6 @@ class HomeActivity : Activity(), HomeActions {
             items += MenuItem(getString(R.string.menu_app_left), R.drawable.ic_chevron_left) { appsRepo.moveInDock(app.packageName, -1) }
             items += MenuItem(getString(R.string.menu_app_right), R.drawable.ic_chevron_right) { appsRepo.moveInDock(app.packageName, 1) }
             items += MenuItem(getString(R.string.menu_app_remove), R.drawable.ic_check) { appsRepo.removeFromDock(app.packageName) }
-        }
-        items += MenuItem(getString(R.string.menu_row_move), R.drawable.ic_list) { startMoving(row) }
-        items += MenuItem(getString(R.string.menu_row_hide), R.drawable.ic_eye) {
-            settings.edit { s -> s.copy(rows = s.rows + (state.layout.id to HomeLayouts.hide(state.layout, s.rows[state.layout.id], row))) }
-            applySettings(settings.current)
-            Toast.makeText(this, R.string.row_hidden, Toast.LENGTH_LONG).show()
         }
         glassMenu(title?.name ?: entry?.title ?: app?.label ?: getString(rowName(row)), subtitle = if (title != null || entry != null || app != null) getString(rowName(row)) else "", items = items)
     }

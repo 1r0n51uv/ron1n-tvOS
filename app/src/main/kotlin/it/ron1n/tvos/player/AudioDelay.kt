@@ -38,16 +38,16 @@ class DelayAudioProcessor : BaseAudioProcessor() {
     }
 
     override fun queueInput(inputBuffer: ByteBuffer) {
-        var remaining = inputBuffer.remaining()
-        if (skipBytes > 0) {
-            val drop = minOf(skipBytes, remaining)
-            inputBuffer.position(inputBuffer.position() + drop)
-            skipBytes -= drop
-            remaining -= drop
-        }
-        val out = replaceOutputBuffer(silenceBytes + remaining)
-        if (silenceBytes > 0) { out.put(ByteArray(silenceBytes)); silenceBytes = 0 }
-        out.put(inputBuffer)
+        // Si copia prima l'ingresso: il buffer di uscita può essere lo stesso oggetto (ByteBuffer.put(self) lancia, e rompeva la riproduzione).
+        val n = inputBuffer.remaining()
+        val data = ByteArray(n).also { inputBuffer.get(it) }
+        var from = 0
+        if (skipBytes > 0) { val drop = minOf(skipBytes, n); from = drop; skipBytes -= drop }
+        val silence = silenceBytes
+        silenceBytes = 0
+        val out = replaceOutputBuffer(silence + n - from)
+        if (silence > 0) out.put(ByteArray(silence))
+        out.put(data, from, n - from)
         out.flip()
     }
 }

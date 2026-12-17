@@ -29,7 +29,8 @@ import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 
 /** Una diapositiva del salvaschermo: sfondo, logo (o titolo) e generi. */
-data class Slide(val title: String, val backdrop: String, val logo: String = "", val genres: List<String> = emptyList())
+data class Slide(val title: String, val backdrop: String, val logo: String = "", val genres: List<String> = emptyList(),
+    val parts: List<String> = emptyList(), val overview: String = "", val imdb: String = "", val tmdb: Double = 0.0, val cert: String = "")
 
 /** Le diapositive le prepara la home prima di aprire il salvaschermo. */
 object ScreensaverSession { var slides: List<Slide> = emptyList() }
@@ -47,6 +48,8 @@ class ScreensaverActivity : Activity() {
     private lateinit var logo: ImageView
     private lateinit var name: TextView
     private lateinit var genres: TextView
+    private lateinit var meta: it.ron1n.tvos.ui.MetaRow
+    private lateinit var overview: TextView
     private lateinit var info: LinearLayout
     private var swallowed = -1
 
@@ -65,14 +68,18 @@ class ScreensaverActivity : Activity() {
         root.addView(shade, FrameLayout.LayoutParams(MATCH, MATCH))
         logo = ImageView(this).apply { scaleType = ImageView.ScaleType.FIT_CENTER; adjustViewBounds = true; visibility = View.GONE }
         name = label(sizeSp = 44f, bold = true).apply { gravity = Gravity.CENTER; maxLines = 2 }
-        genres = label(sizeSp = 17f, color = 0xD9F2F4F8.toInt()).apply { gravity = Gravity.CENTER; setSingleLine() }
+        genres = label(sizeSp = 17f, color = 0xD9F2F4F8.toInt()).apply { gravity = Gravity.START; setSingleLine() }
+        meta = it.ron1n.tvos.ui.MetaRow(this)
+        overview = label(sizeSp = 16f).apply { maxLines = 3; ellipsize = android.text.TextUtils.TruncateAt.END; setLineSpacing(0f, 1.15f) }
         info = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            gravity = Gravity.CENTER_HORIZONTAL
+            gravity = Gravity.START
             alpha = 0f
             addView(logo, LinearLayout.LayoutParams(dp(460), dp(150)))
             addView(name, LinearLayout.LayoutParams(dp(700), WRAP))
-            addView(genres, LinearLayout.LayoutParams(WRAP, WRAP).apply { topMargin = dp(14) })
+            addView(meta, LinearLayout.LayoutParams(dp(900), WRAP).apply { topMargin = dp(12) })
+            addView(genres, LinearLayout.LayoutParams(WRAP, WRAP).apply { topMargin = dp(8) })
+            addView(overview, LinearLayout.LayoutParams(dp(720), WRAP).apply { topMargin = dp(10) })
         }
         root.addView(info, FrameLayout.LayoutParams(WRAP, WRAP, Gravity.BOTTOM or Gravity.START).apply { setMargins(dp(72), 0, dp(72), dp(64)) })
         setContentView(root)
@@ -96,7 +103,9 @@ class ScreensaverActivity : Activity() {
             val logoBmp = if (s.logo.isNotEmpty()) load(s.logo, 0, 0) else null
             if (logoBmp != null) { logo.setImageBitmap(logoBmp); logo.visibility = View.VISIBLE; name.visibility = View.GONE }
             else { logo.visibility = View.GONE; name.visibility = View.VISIBLE; name.text = s.title }
-            genres.text = s.genres.joinToString("  •  "); genres.visibility = if (s.genres.isEmpty()) View.GONE else View.VISIBLE
+            genres.visibility = View.GONE
+            meta.set(s.parts, s.imdb, s.tmdb, s.cert)
+            overview.text = s.overview; overview.visibility = if (s.overview.isEmpty()) View.GONE else View.VISIBLE
             // Uno dei sette movimenti di Nuvio: zoom avanti/indietro o scorrimenti lenti.
             motion = nextMotion(motion)
             val (s0, s1, x0, x1, y0, y1) = MOTIONS[motion]

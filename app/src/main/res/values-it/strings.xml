@@ -352,4 +352,9 @@
     <string name="wizard_iptv">IPTV (dal telefono)</string>
     <string name="wizard_addons">Addon e plugin (dal telefono)</string>
     <string name="wizard_done">Fine</string>
+    <string name="memory_freed">Liberati %1$d MB</string>
+    <string name="sec_media">Trailer e salvaschermo</string>
+    <string name="set_home_row">Riga della home</string>
+    <string name="show_row">Mostra la riga</string>
+    <string name="sources_reload">Ricarica le fonti</string>
 </resources>

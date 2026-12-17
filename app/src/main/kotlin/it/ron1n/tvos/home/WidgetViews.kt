@@ -35,10 +35,27 @@ class WeatherWidget(c: Context, private val compact: Boolean, onClick: () -> Uni
     private val place = c.label(sizeSp = 13f, color = Palette.TEXT_DIM).apply { maxLines = 1 }
     private val forecast = LinearLayout(c).apply { orientation = LinearLayout.HORIZONTAL }
 
-    init {
+    init { run {
         val box = LinearLayout(c).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(16), dp(12), dp(16), dp(10))
+        }
+        if (compact) {
+            // Versione quadrata: icona e gradi sopra, la descrizione sotto.
+            box.gravity = Gravity.CENTER
+            box.setPadding(dp(8), dp(8), dp(8), dp(8))
+            box.addView(LinearLayout(c).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER
+                addView(icon, LinearLayout.LayoutParams(dp(38), dp(38)))
+                addView(temp.apply { setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 26f) }, LinearLayout.LayoutParams(WRAP, WRAP).apply { leftMargin = dp(6) })
+            })
+            box.addView(text.apply { setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 12f); maxLines = 1; gravity = Gravity.CENTER }, LinearLayout.LayoutParams(WRAP, WRAP).apply { topMargin = dp(4) })
+            addView(box, FrameLayout.LayoutParams(MATCH, MATCH))
+            focusScale(1.04f)
+            setOnClickListener { onClick() }
+            setOnLongClickListener { onLongClick(); true }
+            return@run
         }
         val top = LinearLayout(c).apply {
             orientation = LinearLayout.HORIZONTAL
@@ -57,7 +74,7 @@ class WeatherWidget(c: Context, private val compact: Boolean, onClick: () -> Uni
         focusScale(1.04f)
         setOnClickListener { onClick() }
         setOnLongClickListener { onLongClick(); true }
-    }
+    } }
 
     fun bind(w: WeatherData?) {
         val c = context
@@ -92,7 +109,7 @@ class WeatherWidget(c: Context, private val compact: Boolean, onClick: () -> Uni
 }
 
 /** Widget Calcio (ADR 0015): partite in corso, poi quelle delle squadre preferite, poi le prossime. */
-class FootballWidget(c: Context, private val rowsShown: Int, onClick: () -> Unit, onLongClick: () -> Unit) : GlassFrame(c, 26f, lensDp = 12f) {
+class FootballWidget(c: Context, private var rowsShown: Int, onClick: () -> Unit, onLongClick: () -> Unit) : GlassFrame(c, 26f, lensDp = 12f) {
     private val matches = LinearLayout(c).apply { orientation = LinearLayout.VERTICAL }
 
     init {
@@ -148,25 +165,39 @@ class FootballWidget(c: Context, private val rowsShown: Int, onClick: () -> Unit
     }
 }
 
-/** Widget Memoria: quanta RAM è in uso. Serve a tenere d'occhio il budget di una TV da 2 GB (ADR 0001). */
+/**
+ * Widget Memoria, quadrato: anello con la percentuale e «Libera». OK chiude le app in secondo piano
+ * (come il tvOS-Launcher) e mostra quanta memoria è tornata libera.
+ */
 class MemoryWidget(c: Context) : GlassFrame(c, 26f, lensDp = 12f) {
     private val ring = Ring(c)
-    private val detail = c.label(sizeSp = 12f, color = Palette.TEXT_DIM)
+    private val detail = c.label(sizeSp = 11f, color = Palette.TEXT_DIM)
 
     init {
         val box = LinearLayout(c).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-            setPadding(dp(16), dp(10), dp(16), dp(10))
-            addView(ring, LinearLayout.LayoutParams(dp(48), dp(48)))
-            addView(LinearLayout(c).apply {
-                orientation = LinearLayout.VERTICAL
-                addView(c.label(c.getString(R.string.widget_memory), 14f, bold = true))
-                addView(detail, LinearLayout.LayoutParams(WRAP, WRAP).apply { topMargin = dp(3) })
-            }, LinearLayout.LayoutParams(0, WRAP, 1f).apply { leftMargin = dp(12) })
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER
+            setPadding(dp(6), dp(8), dp(6), dp(8))
+            addView(ring, LinearLayout.LayoutParams(dp(50), dp(50)))
+            addView(detail.apply { maxLines = 1; gravity = Gravity.CENTER }, LinearLayout.LayoutParams(WRAP, WRAP).apply { topMargin = dp(4) })
         }
         addView(box, FrameLayout.LayoutParams(MATCH, MATCH))
-        isFocusable = false
+        focusScale(1.04f)
+        contentDescription = c.getString(R.string.widget_memory)
+        setOnClickListener { free() }
+    }
+
+    /** Chiude i processi in secondo piano di tutte le altre app e riferisce quanta RAM si è liberata. */
+    private fun free() {
+        val am = context.getSystemService(ActivityManager::class.java) ?: return
+        val before = ActivityManager.MemoryInfo().also { am.getMemoryInfo(it) }.availMem
+        val pm = context.packageManager
+        pm.getInstalledApplications(0).filter { it.packageName != context.packageName }.forEach { runCatching { am.killBackgroundProcesses(it.packageName) } }
+        postDelayed({
+            refresh()
+            val after = ActivityManager.MemoryInfo().also { am.getMemoryInfo(it) }.availMem
+            android.widget.Toast.makeText(context, context.getString(R.string.memory_freed, ((after - before).coerceAtLeast(0) / 1_048_576).toInt()), android.widget.Toast.LENGTH_SHORT).show()
+        }, 900)
     }
 
     fun refresh() {
@@ -175,7 +206,7 @@ class MemoryWidget(c: Context) : GlassFrame(c, 26f, lensDp = 12f) {
         if (info.totalMem <= 0) return
         val usedPct = (((info.totalMem - info.availMem) * 100) / info.totalMem).toInt().coerceIn(0, 100)
         ring.percent = usedPct
-        detail.text = context.getString(R.string.memory_detail, usedPct, gb(info.totalMem - info.availMem), gb(info.totalMem))
+        detail.text = "$usedPct% · ${gb(info.totalMem - info.availMem)} GB"
     }
 
     private fun gb(bytes: Long) = String.format(Locale.getDefault(), "%.1f", bytes / 1_073_741_824.0)

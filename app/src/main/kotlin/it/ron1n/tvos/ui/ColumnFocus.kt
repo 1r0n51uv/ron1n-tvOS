@@ -25,6 +25,8 @@ class ColumnFocus {
             else -> return false
         }
         val from = activity.currentFocus ?: return false
+        // La trama scorrevole gestisce da sé ↑/↓ finché ha altro da mostrare.
+        if (from.tag == "scrollText" && from.canScrollVertically(if (dir == View.FOCUS_DOWN) 1 else -1)) return false
         if (from !== last || x == Int.MIN_VALUE) x = centerX(from)
         val next = from.focusSearch(dir) ?: return false
         if (next === from) return false
@@ -56,6 +58,7 @@ class ColumnFocus {
                 (if (dir == View.FOCUS_DOWN) r.centerY() > fromY else r.centerY() < fromY)
         }
         if (pool.isEmpty()) return next.takeIf { it.isFocusable }
-        return pool.minByOrNull { v -> v.getGlobalVisibleRect(r); kotlin.math.abs(r.centerX() - x) }
+        // Scorrendo tra le righe si arriva sempre al primo elemento da sinistra; solo la stagione scelta resta quella (tag «seasonSel»).
+        return pool.firstOrNull { it.tag == "seasonSel" } ?: pool.minByOrNull { v -> v.getGlobalVisibleRect(r); r.left }
     }
 }

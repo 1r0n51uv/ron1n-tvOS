@@ -93,7 +93,7 @@ class DetailActivity : Activity() {
             clipToPadding = false
             // Il titolo parte a un terzo dello schermo, come in Nuvio; sotto c'è spazio per scorrere.
             setPadding((dm.widthPixels * 90 / 1920f).toInt(), (dm.heightPixels * 0.30f).toInt(),
-                (dm.widthPixels * 90 / 1920f).toInt(), dp(80))
+                (dm.widthPixels * 90 / 1920f).toInt(), dp(160))
         }
         status = label("", 18f, color = Palette.TEXT_DIM).apply { visibility = View.GONE }
         body.addView(status)
@@ -142,7 +142,7 @@ class DetailActivity : Activity() {
         addView(skeletonLines(listOf(420, 360), 16, 10), LinearLayout.LayoutParams(WRAP, WRAP).apply { topMargin = dp(10) })
         addView(LinearLayout(context).apply {
             orientation = LinearLayout.HORIZONTAL
-            repeat(4) { addView(SkeletonView(context, 14f), LinearLayout.LayoutParams(dp(400), dp(240)).apply { rightMargin = dp(20) }) }
+            repeat(4) { addView(SkeletonView(context, 14f), LinearLayout.LayoutParams(dp(340), dp(204)).apply { rightMargin = dp(20) }) }
         }, LinearLayout.LayoutParams(WRAP, WRAP).apply { topMargin = dp(30) })
     }
 
@@ -171,6 +171,18 @@ class DetailActivity : Activity() {
         } else {
             body.addView(label(d.title.name, 44f, bold = true).apply { maxLines = 2 }, LinearLayout.LayoutParams(dp(700), WRAP))
         }
+
+        // Sotto il logo: 1) tipo, generi, durata, data; 2) divieto, stato e voti con le icone; 3) la trama, che scorre.
+        body.addView(MetaRow(this).apply { set(listOf(getString(if (type == MediaType.MOVIE) R.string.kind_movie else R.string.kind_series), d.genres.take(3).joinToString(", "), prettyRuntime(d.runtimeMin), prettyDate(d.releaseDate).ifEmpty { d.title.year }, countryNames(d.countries))) },
+            LinearLayout.LayoutParams(WRAP, WRAP).apply { topMargin = dp(10) })
+        val second = MetaRow(this)
+        fun fillSecond(imdb: String) = second.set(emptyList(), imdb, d.title.rating, d.certification, statusLabel(d.status))
+        fillSecond(cinemeta.cached(d.imdbId).orEmpty())
+        body.addView(second, LinearLayout.LayoutParams(WRAP, WRAP).apply { topMargin = dp(8) })
+        if (d.imdbId.isNotEmpty() && cinemeta.cached(d.imdbId) == null) scope.launch { fillSecond(cinemeta.imdbRating(type, d.imdbId)) }
+        body.addView(scrollableText(d.title.overview.ifEmpty { getString(R.string.detail_no_overview) }), LinearLayout.LayoutParams(dp(640), dp(104)).apply { topMargin = dp(10) })
+        if (d.directors.isNotEmpty()) body.addView(label(getString(if (type == MediaType.MOVIE) R.string.detail_directed else R.string.detail_created, d.directors.joinToString(", ")), 15f, color = Palette.TEXT_DIM),
+            LinearLayout.LayoutParams(WRAP, WRAP).apply { topMargin = dp(8) })
 
         // Riproduci a pillola e pulsanti rotondi in vetro.
         val buttons = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; clipChildren = false; clipToPadding = false; setPadding(dp(8), dp(8), dp(8), dp(8)) }
@@ -216,24 +228,10 @@ class DetailActivity : Activity() {
         }, LinearLayout.LayoutParams(dp(52), dp(52)).apply { leftMargin = dp(16) })
         body.addView(buttons, LinearLayout.LayoutParams(WRAP, WRAP).apply { topMargin = dp(18); leftMargin = -dp(8) })
 
-        // Come Nuvio: regia, trama, poi generi e anno, poi durata, paese, divieto e voti.
-        if (d.directors.isNotEmpty()) body.addView(label(getString(if (type == MediaType.MOVIE) R.string.detail_directed else R.string.detail_created, d.directors.joinToString(", ")), 16f),
-            LinearLayout.LayoutParams(WRAP, WRAP).apply { topMargin = dp(14) })
-        body.addView(label(d.title.overview.ifEmpty { getString(R.string.detail_no_overview) }, 16f).apply {
-            maxLines = 4; ellipsize = android.text.TextUtils.TruncateAt.END; setLineSpacing(0f, 1.15f)
-        }, LinearLayout.LayoutParams(dp(620), WRAP).apply { topMargin = dp(10) })
-        body.addView(MetaRow(this).apply { set(listOf(d.genres.take(3).joinToString(", "), prettyDate(d.releaseDate).ifEmpty { d.title.year })) },
-            LinearLayout.LayoutParams(WRAP, WRAP).apply { topMargin = dp(14) })
-        val second = MetaRow(this)
-        fun fillSecond(imdb: String) = second.set(listOf(prettyRuntime(d.runtimeMin), countryNames(d.countries)), imdb, d.title.rating, d.certification, statusLabel(d.status))
-        fillSecond(cinemeta.cached(d.imdbId).orEmpty())
-        body.addView(second, LinearLayout.LayoutParams(WRAP, WRAP).apply { topMargin = dp(8) })
-        if (d.imdbId.isNotEmpty() && cinemeta.cached(d.imdbId) == null) scope.launch { fillSecond(cinemeta.imdbRating(type, d.imdbId)) }
-
         if (type == MediaType.SERIES && d.seasons.isNotEmpty()) {
             section(R.string.detail_episodes)
             if (d.seasons.size > 1) body.addView(strip(d.seasons.map { s ->
-                glassPill(getString(R.string.detail_season, s.number), heightDp = 40) { loadEpisodes(s.number, changeBackdrop = true) }
+                glassPill(getString(R.string.detail_season, s.number), heightDp = 40) { loadEpisodes(s.number, changeBackdrop = true) }.also { seasonPills[s.number] = it }
             }, gap = 12))
             episodesBox = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; clipChildren = false; clipToPadding = false }
             body.addView(episodesBox)
@@ -251,6 +249,28 @@ class DetailActivity : Activity() {
         play.requestFocus()
     }
 
+    /** La trama in un riquadro di tre righe: col focus ↑/↓ la fanno scorrere per leggerla tutta, poi il focus prosegue. */
+    private fun scrollableText(text: String): View {
+        val tv = label(text, 16f).apply { setLineSpacing(0f, 1.15f); setPadding(dp(10), dp(6), dp(10), dp(6)) }
+        return android.widget.ScrollView(this).apply {
+            tag = "scrollText"
+            isFocusable = true
+            isVerticalScrollBarEnabled = false
+            isSmoothScrollingEnabled = true
+            addView(tv)
+            val ring = GradientDrawable().apply { cornerRadius = dp(12f).toFloat(); setStroke(dp(2), 0xCCFFFFFF.toInt()); setColor(0) }
+            setOnFocusChangeListener { v, has -> v.background = if (has) ring else null }
+            setOnKeyListener { v, code, e ->
+                if (e.action != android.view.KeyEvent.ACTION_DOWN) return@setOnKeyListener false
+                val dir = when (code) { android.view.KeyEvent.KEYCODE_DPAD_DOWN -> 1; android.view.KeyEvent.KEYCODE_DPAD_UP -> -1; else -> 0 }
+                if (dir != 0 && v.canScrollVertically(dir)) { (v as android.widget.ScrollView).smoothScrollBy(0, dir * dp(48)); true } else false
+            }
+            contentDescription = text
+        }
+    }
+
+    private var currentSeason = -1
+    private val seasonPills = HashMap<Int, View>()
     private var ratingsBox: LinearLayout? = null
     private var ratingsTitle: View? = null
 
@@ -282,11 +302,13 @@ class DetailActivity : Activity() {
 
     private fun loadEpisodes(season: Int, changeBackdrop: Boolean = false) {
         val box = episodesBox ?: return
+        currentSeason = season
+        seasonPills.forEach { (n, v) -> v.tag = if (n == season) "seasonSel" else null }
         box.removeAllViews()
         box.addView(LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             setPadding(dp(8), dp(12), dp(8), dp(14))
-            repeat(4) { addView(SkeletonView(context, 14f), LinearLayout.LayoutParams(dp(400), dp(240)).apply { rightMargin = dp(20) }) }
+            repeat(4) { addView(SkeletonView(context, 14f), LinearLayout.LayoutParams(dp(340), dp(204)).apply { rightMargin = dp(20) }) }
         })
         scope.launch {
             runCatching { content.episodes(id, season) }
@@ -379,7 +401,7 @@ class DetailActivity : Activity() {
      * sfondo della pagina diventa l'immagine dell'episodio.
      */
     private fun episodeCard(e: Episode): View {
-        val w = dp(400); val h = dp(240)
+        val w = dp(340); val h = dp(204)
         val card = FrameLayout(this).apply { setBackgroundColor(0x1FFFFFFF); rounded(14f) }
         card.addView(ImageView(this).apply { scaleType = ImageView.ScaleType.CENTER_CROP; if (e.still.isNotEmpty()) load(e.stillLarge.ifEmpty { e.still }) }, FrameLayout.LayoutParams(MATCH, MATCH))
         card.addView(View(this).apply {
@@ -389,16 +411,14 @@ class DetailActivity : Activity() {
             orientation = LinearLayout.VERTICAL
             addView(chip(getString(R.string.detail_episode_n, e.number).uppercase(), fill = 0x66000000), LinearLayout.LayoutParams(WRAP, WRAP))
             addView(label(e.name, 17f, bold = true).apply { maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.END }, LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = dp(6) })
-            if (e.overview.isNotEmpty()) addView(label(e.overview, 13f, color = 0xD9F2F4F8.toInt()).apply { maxLines = 2; ellipsize = android.text.TextUtils.TruncateAt.END },
+            if (e.overview.isNotEmpty()) addView(label(e.overview, 12f, color = 0xD9F2F4F8.toInt()).apply { maxLines = 2; ellipsize = android.text.TextUtils.TruncateAt.END },
+                LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = dp(3) })
+            // Prima durata e data, poi (a parte) il voto con l'icona.
+            addView(label(listOf(prettyRuntime(e.runtimeMin), prettyDate(e.airDate)).filter { it.isNotEmpty() }.joinToString("  ·  "), 11f, color = Palette.TEXT_DIM).apply { setSingleLine() },
                 LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = dp(4) })
-            addView(LinearLayout(context).apply {
-                orientation = LinearLayout.HORIZONTAL
-                gravity = Gravity.CENTER_VERTICAL
-                addView(MetaRow(context, 13f).apply { set(listOf(prettyRuntime(e.runtimeMin)), tmdb = e.rating) }, LinearLayout.LayoutParams(0, WRAP, 1f))
-                addView(label(prettyDate(e.airDate), 12f, color = Palette.TEXT_DIM))
-            }, LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = dp(6) })
+            if (e.rating > 0) addView(MetaRow(context, 12f).apply { set(emptyList(), tmdb = e.rating) }, LinearLayout.LayoutParams(WRAP, WRAP).apply { topMargin = dp(3) })
         }
-        card.addView(text, FrameLayout.LayoutParams(MATCH, WRAP, Gravity.BOTTOM).apply { setMargins(dp(18), 0, dp(18), dp(14)) })
+        card.addView(text, FrameLayout.LayoutParams(MATCH, WRAP, Gravity.BOTTOM).apply { setMargins(dp(14), 0, dp(14), dp(10)) })
         // Visto o a metà: dalle posizioni salvate.
         val saved = detail?.imdbId?.let { positions.get("$it:${e.season}:${e.number}") }
         if (saved != null && saved.durationMs > 0) {
