@@ -2,6 +2,15 @@
 
 Una sezione per versione, la più nuova in alto (ADR 0011).
 
+## [0.11.2] - 2026-12-17
+
+- Margine di sicurezza (Impostazioni → Sistema, 92% di base) contro i bordi tagliati dalle TV; barra laterale in tutte le pagine tranne le impostazioni, più stretta; widget ancora più piccoli.
+- «Salta intro» e gli altri salti a sinistra, con il bordo che si riempie e poi sparisce; sfocatura del player meno pesante.
+- Widget sport: campionati attivabili e squadre preferite scelte da elenco (Napoli compreso).
+- Fonti: «On Demand» al posto di «Xtream», con risoluzione, codec e audio come le altre.
+- Film e Serie con l'hero identico alla home; hero anche su «Continua a guardare»; nome nascosto sulle card estese; salvaschermo con trama completa.
+- Log del trailer per capire perché non parte.
+
 ## [0.11.1] - 2026-12-17
 
 - Fix: il player non partiva (ritardo audio).
