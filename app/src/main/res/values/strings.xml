@@ -355,4 +355,8 @@
     <string name="wizard_addons">Addons and plugins (from phone)</string>
     <string name="wizard_done">Done</string>
     <string name="memory_freed">Freed %1$d MB</string>
+    <string name="sec_media">Trailer &amp; screensaver</string>
+    <string name="set_home_row">Home row</string>
+    <string name="show_row">Show row</string>
+    <string name="sources_reload">Reload sources</string>
 </resources>

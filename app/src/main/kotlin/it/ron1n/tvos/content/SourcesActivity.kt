@@ -30,6 +30,7 @@ import it.ron1n.tvos.ui.Palette
 import it.ron1n.tvos.ui.WRAP
 import it.ron1n.tvos.ui.dp
 import it.ron1n.tvos.ui.focusScale
+import it.ron1n.tvos.ui.glassRound
 import it.ron1n.tvos.ui.label
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.MainScope
@@ -100,19 +101,42 @@ class SourcesActivity : Activity() {
         val panel = GlassFrame(this, 28f, lensDp = 12f).apply { shade = 0xB3000000.toInt() }
         val inner = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; clipChildren = false; clipToPadding = false; setPadding(dp(18), dp(16), dp(18), dp(8)) }
         chips = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; clipChildren = false; clipToPadding = false; setPadding(dp(6), dp(6), dp(6), dp(6)) }
-        inner.addView(android.widget.HorizontalScrollView(this).apply { isHorizontalScrollBarEnabled = false; clipChildren = false; clipToPadding = false; addView(chips) })
-        list = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; clipChildren = false; clipToPadding = false; setPadding(dp(6), dp(8), dp(6), dp(24)) }
-        inner.addView(ScrollView(this).also { scroll = it }.apply {
-            clipChildren = false
-            clipToPadding = false
-            isVerticalScrollBarEnabled = false
-            isSmoothScrollingEnabled = true
-            addView(list)
-        }, LinearLayout.LayoutParams(MATCH, 0, 1f).apply { topMargin = dp(6) })
+        // In alto i filtri e il pulsante di ricarica (fissi); sotto, in un riquadro a parte che ritaglia, le fonti: scorrendo non finiscono mai sotto i filtri.
+        refreshBtn = glassRound(R.drawable.ic_swap, getString(R.string.sources_reload), 40) { reload() }
+        spinner = it.ron1n.tvos.player.SpinnerView(this).apply { visibility = View.GONE }
+        val top = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; clipChildren = false; clipToPadding = false }
+        top.addView(FrameLayout(this).apply { clipChildren = false; addView(refreshBtn); addView(spinner, FrameLayout.LayoutParams(dp(22), dp(22), Gravity.CENTER)); setPadding(dp(6), dp(6), dp(6), dp(6)) }, LinearLayout.LayoutParams(dp(56), dp(52)))
+        top.addView(android.widget.HorizontalScrollView(this).apply { isHorizontalScrollBarEnabled = false; clipChildren = false; clipToPadding = false; addView(chips) }, LinearLayout.LayoutParams(0, WRAP, 1f))
+        inner.addView(top)
+        list = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(8), dp(8), dp(8), dp(24)) }
+        val box = FrameLayout(this).apply {
+            clipChildren = true
+            background = GradientDrawable().apply { cornerRadius = dp(20f).toFloat(); setColor(0x33000000) }
+            addView(ScrollView(this@SourcesActivity).also { scroll = it }.apply {
+                isVerticalScrollBarEnabled = false
+                isSmoothScrollingEnabled = true
+                addView(list)
+            }, FrameLayout.LayoutParams(MATCH, MATCH))
+        }
+        inner.addView(box, LinearLayout.LayoutParams(MATCH, 0, 1f).apply { topMargin = dp(8) })
         panel.addView(inner, FrameLayout.LayoutParams(MATCH, MATCH))
         root.addView(panel, FrameLayout.LayoutParams((dm.widthPixels * 0.56f).toInt(), MATCH, Gravity.END).apply { setMargins(0, safeY, safeX, safeY) })
         setContentView(root)
+        videoIdArg = videoId
+        reload()
+    }
+
+    private lateinit var refreshBtn: View
+    private lateinit var spinner: View
+    private var videoIdArg = ""
+
+    /** Avvia (o rifà) la ricerca delle fonti: mentre va, il pulsante mostra il cerchio che gira. */
+    private fun reload() {
+        job?.cancel()
+        all = emptyList(); loadingDone = false; filter = null; chipsFor = emptyList()
         showLoading()
+        refreshBtn.visibility = View.INVISIBLE; spinner.visibility = View.VISIBLE
+        val videoId = videoIdArg
         job = scope.launch {
             addons.refresh()
             var last = emptyList<AddonStream>()
@@ -121,6 +145,7 @@ class SourcesActivity : Activity() {
             val episode = intent.getIntExtra(EXTRA_EPISODE, -1).takeIf { it >= 0 }
             sources.streams(type, videoId, tmdb, season, episode, intent.getStringExtra(EXTRA_SHOW) ?: title.substringBefore(" · S"), intent.getStringExtra(EXTRA_YEAR).orEmpty()).collect { last = it; show(StreamRank.sorted(it)) }
             loadingDone = true
+            refreshBtn.visibility = View.VISIBLE; spinner.visibility = View.GONE
             status.text = if (last.isEmpty()) getString(R.string.sources_none) else getString(R.string.sources_count, last.size)
             if (all.isEmpty()) { list.removeAllViews(); chips.removeAllViews() } else renderList()
         }
@@ -184,7 +209,6 @@ class SourcesActivity : Activity() {
         val chipFocused = chips.hasFocus()
         list.removeAllViews()
         all.filter { filter == null || it.addon == filter }.forEach { s -> list.addView(row(s), LinearLayout.LayoutParams(MATCH, WRAP).apply { bottomMargin = dp(8) }) }
-        if (!loadingDone) repeat(2) { list.addView(skeletonRow().apply { isFocusable = false }, LinearLayout.LayoutParams(MATCH, dp(84)).apply { bottomMargin = dp(8) }) }
         // Con la lista che cresce il focus resta sulla stessa riga; la prima volta va sulla migliore.
         if (!chipFocused && list.childCount > 0 && list.getChildAt(0).isFocusable) list.getChildAt(if (focusedIndex >= 0) focusedIndex.coerceAtMost(list.childCount - 1) else 0)?.takeIf { it.isFocusable }?.requestFocus()
     }

@@ -51,7 +51,7 @@ class HomeChrome(c: Context, private val actions: HomeActions, private val onHom
 
     companion object {
         /** Larghezza della colonna chiusa (solo icone) e aperta (icone e nomi), in dp. */
-        const val RAIL_W = 84
+        const val RAIL_W = 66
         const val RAIL_OPEN_W = 300
     }
 
@@ -131,6 +131,8 @@ class HomeChrome(c: Context, private val actions: HomeActions, private val onHom
         expanded = on
         sidebar.descendantFocusability = if (on) ViewGroup.FOCUS_AFTER_DESCENDANTS else ViewGroup.FOCUS_BLOCK_DESCENDANTS
         labels.forEach { it.visibility = if (on) View.VISIBLE else View.GONE }
+        // Chiusa, ogni voce è un cerchio attorno all'icona; aperta, una riga intera.
+        items.forEach { v -> (v.layoutParams as LinearLayout.LayoutParams).width = if (on) MATCH else dp(44); v.requestLayout() }
         appName.visibility = if (on) View.VISIBLE else View.GONE
         val lp = sidebar.layoutParams ?: return
         val from = lp.width
@@ -179,7 +181,7 @@ class HomeChrome(c: Context, private val actions: HomeActions, private val onHom
             glyph.imageTintList = ColorStateList.valueOf(if (has) Tv.DARK else Palette.TEXT)
         }
         v.setOnClickListener { onClick() }
-        v.layoutParams = LinearLayout.LayoutParams(MATCH, dp(44)).apply { bottomMargin = dp(4) }
+        v.layoutParams = LinearLayout.LayoutParams(dp(44), dp(44)).apply { bottomMargin = dp(6) }
         items += v
         return v
     }

@@ -96,4 +96,10 @@ object HomeLayouts {
 
     fun hide(layout: HomeLayout, prefs: RowPrefs?, row: RowType): RowPrefs =
         RowPrefs(orderedRows(layout, prefs).map { it.name }, prefs?.hidden.orEmpty() + row.name)
+
+    /** Nasconde la riga se è visibile, la rimostra se è nascosta. */
+    fun toggleHidden(layout: HomeLayout, prefs: RowPrefs?, row: RowType): RowPrefs {
+        val hidden = prefs?.hidden.orEmpty()
+        return RowPrefs(orderedRows(layout, prefs).map { it.name }, if (row.name in hidden) hidden - row.name else hidden + row.name)
+    }
 }

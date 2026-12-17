@@ -63,6 +63,7 @@ class SettingsActivity : Activity() {
         ADDONS(R.string.sec_addons, R.drawable.ic_add),
         PLUGINS(R.string.sec_plugins, R.drawable.ic_swap),
         PLAYER(R.string.sec_player, R.drawable.ic_tv),
+        MEDIA(R.string.sec_media, R.drawable.ic_trailer),
         IPTV(R.string.sec_iptv, R.drawable.ic_live_tv),
         WIDGETS(R.string.sec_widgets, R.drawable.ic_apps),
         SYSTEM(R.string.sec_system, R.drawable.ic_settings),
@@ -277,14 +278,17 @@ class SettingsActivity : Activity() {
             Section.ADDONS -> addonsSection()
             Section.PLUGINS -> pluginsSection()
             Section.PLAYER -> {
+                item("subSize", R.string.player_sub_size, "${s.subtitleSize}%") { settings.edit { it.copy(subtitleSize = if (it.subtitleSize >= 200) 50 else it.subtitleSize + 10) } }
                 item("autoSkip", R.string.set_auto_skip, getString(if (s.autoSkip) R.string.on else R.string.off)) { settings.edit { it.copy(autoSkip = !it.autoSkip) } }
                 item("autoNext", R.string.set_auto_next, getString(if (s.autoNext) R.string.on else R.string.off)) { settings.edit { it.copy(autoNext = !it.autoNext) } }
                 item("playerStyle", R.string.set_player_style, getString(if (s.playerStyle == PlayerStyle.NUVIO) R.string.player_style_nuvio else R.string.player_style_apple)) {
                     settings.edit { it.copy(playerStyle = if (it.playerStyle == PlayerStyle.NUVIO) PlayerStyle.APPLE else PlayerStyle.NUVIO) }
                 }
             }
+            Section.MEDIA -> media(s)
             Section.IPTV -> iptvSection()
             Section.WIDGETS -> {
+        item("widgetsAlways", R.string.set_widgets_always, getString(if (s.widgetsAlways) R.string.on else R.string.off)) { settings.edit { it.copy(widgetsAlways = !it.widgetsAlways) } }
                 item("city", R.string.set_city, s.weatherPlace?.name ?: getString(R.string.city_auto)) { chooseCity() }
                 item("teams", R.string.set_teams, s.footballTeams.joinToString(", ")) { editTeams() }
             }
@@ -335,6 +339,55 @@ class SettingsActivity : Activity() {
         }
     }
 
+    /** Trailer nello sfondo e salvaschermo. */
+    private fun media(s: Settings) {
+        item("trailerAuto", R.string.set_trailer_auto, getString(if (s.trailerAuto) R.string.on else R.string.off)) { settings.edit { it.copy(trailerAuto = !it.trailerAuto) } }
+        if (s.trailerAuto) {
+            item("trailerDelay", R.string.set_trailer_delay, "${s.trailerDelaySec} s") {
+                val opts = listOf(3, 5, 7, 10, 15)
+                settings.edit { it.copy(trailerDelaySec = opts[(opts.indexOf(it.trailerDelaySec).let { i -> if (i < 0) 2 else i } + 1) % opts.size]) }
+            }
+            item("trailerSound", R.string.set_trailer_sound, getString(if (s.trailerSound) R.string.on else R.string.off)) { settings.edit { it.copy(trailerSound = !it.trailerSound) } }
+        }
+        item("screensaver", R.string.set_screensaver, getString(if (s.screensaver) R.string.on else R.string.off)) { settings.edit { it.copy(screensaver = !it.screensaver) } }
+        if (s.screensaver) item("screensaverMin", R.string.set_screensaver_min, getString(R.string.minutes_n, s.screensaverMinutes)) {
+            val opts = listOf(1, 2, 5, 10, 15, 30)
+            settings.edit { it.copy(screensaverMinutes = opts[(opts.indexOf(it.screensaverMinutes).let { i -> if (i < 0) 2 else i } + 1) % opts.size]) }
+        }
+    }
+
+    /** Le righe della home come in Nuvio: si riordinano e si nascondono da qui (OK su una riga). */
+    private fun homeRows(s: Settings) {
+        val layout = HomeLayouts.byId(s.layout)
+        val prefs = s.rows[layout.id]
+        HomeLayouts.orderedRows(layout, prefs).forEach { row ->
+            val hidden = prefs?.hidden?.contains(row.name) == true
+            item("row:${row.name}", R.string.set_home_row, "${getString(rowTitle(row))} · ${getString(if (hidden) R.string.off else R.string.on)}") {
+                glassMenu(getString(rowTitle(row)), items = listOf(
+                    MenuItem(getString(R.string.move_up), R.drawable.ic_chevron_left) { settings.edit { st -> st.copy(rows = st.rows + (layout.id to HomeLayouts.move(layout, st.rows[layout.id], row, -1))) }; render() },
+                    MenuItem(getString(R.string.move_down), R.drawable.ic_chevron_right) { settings.edit { st -> st.copy(rows = st.rows + (layout.id to HomeLayouts.move(layout, st.rows[layout.id], row, 1))) }; render() },
+                    MenuItem(getString(if (hidden) R.string.show_row else R.string.menu_row_hide), R.drawable.ic_eye) { settings.edit { st -> st.copy(rows = st.rows + (layout.id to HomeLayouts.toggleHidden(layout, st.rows[layout.id], row))) }; render() },
+                ))
+            }
+        }
+    }
+
+    private fun rowTitle(row: it.ron1n.tvos.home.RowType) = when (row) {
+        it.ron1n.tvos.home.RowType.BANNER -> R.string.row_banner
+        it.ron1n.tvos.home.RowType.CLOCK -> R.string.row_clock
+        it.ron1n.tvos.home.RowType.CONTINUE -> R.string.row_continue
+        it.ron1n.tvos.home.RowType.APPS -> R.string.row_apps
+        it.ron1n.tvos.home.RowType.WIDGETS -> R.string.row_widgets
+        it.ron1n.tvos.home.RowType.SOURCES -> R.string.row_sources
+        it.ron1n.tvos.home.RowType.MOVIES -> R.string.row_movies
+        it.ron1n.tvos.home.RowType.SERIES -> R.string.row_series
+        it.ron1n.tvos.home.RowType.REC1, it.ron1n.tvos.home.RowType.REC2, it.ron1n.tvos.home.RowType.REC3, it.ron1n.tvos.home.RowType.REC4 -> R.string.row_recs
+        it.ron1n.tvos.home.RowType.LIBRARY -> R.string.row_library
+        it.ron1n.tvos.home.RowType.CHANNELS -> R.string.row_channels
+        it.ron1n.tvos.home.RowType.ON_AIR -> R.string.row_on_air
+        it.ron1n.tvos.home.RowType.UPCOMING -> R.string.row_upcoming
+    }
+
     private fun look(s: Settings) {
         item("layout", R.string.set_layout, getString(layoutName(s.layout))) { chooseLayout() }
         item("focusStyle", R.string.set_focus_style, getString(if (s.focusStyle == FocusStyle.WIDE) R.string.focus_style_wide else R.string.focus_style_apple)) {
@@ -363,24 +416,11 @@ class SettingsActivity : Activity() {
                 }
             }
         }
-        item("widgetsAlways", R.string.set_widgets_always, getString(if (s.widgetsAlways) R.string.on else R.string.off)) { settings.edit { it.copy(widgetsAlways = !it.widgetsAlways) } }
         item("cardDelay", R.string.set_card_delay, if (s.cardDelayMs == 0) getString(R.string.instant) else "${s.cardDelayMs / 1000f} s") {
             val opts = listOf(0, 300, 600, 1000, 1500)
             settings.edit { it.copy(cardDelayMs = opts[(opts.indexOf(it.cardDelayMs).let { i -> if (i < 0) 2 else i } + 1) % opts.size]) }
         }
-        item("trailerAuto", R.string.set_trailer_auto, getString(if (s.trailerAuto) R.string.on else R.string.off)) { settings.edit { it.copy(trailerAuto = !it.trailerAuto) } }
-        if (s.trailerAuto) {
-            item("trailerDelay", R.string.set_trailer_delay, "${s.trailerDelaySec} s") {
-                val opts = listOf(3, 5, 7, 10, 15)
-                settings.edit { it.copy(trailerDelaySec = opts[(opts.indexOf(it.trailerDelaySec).let { i -> if (i < 0) 2 else i } + 1) % opts.size]) }
-            }
-            item("trailerSound", R.string.set_trailer_sound, getString(if (s.trailerSound) R.string.on else R.string.off)) { settings.edit { it.copy(trailerSound = !it.trailerSound) } }
-        }
-        item("screensaver", R.string.set_screensaver, getString(if (s.screensaver) R.string.on else R.string.off)) { settings.edit { it.copy(screensaver = !it.screensaver) } }
-        if (s.screensaver) item("screensaverMin", R.string.set_screensaver_min, getString(R.string.minutes_n, s.screensaverMinutes)) {
-            val opts = listOf(1, 2, 5, 10, 15, 30)
-            settings.edit { it.copy(screensaverMinutes = opts[(opts.indexOf(it.screensaverMinutes).let { i -> if (i < 0) 2 else i } + 1) % opts.size]) }
-        }
+        homeRows(s)
         item("rows", R.string.set_rows_reset, "") {
             val id = HomeLayouts.byId(s.layout).id
             settings.edit { it.copy(rows = it.rows - id) }
