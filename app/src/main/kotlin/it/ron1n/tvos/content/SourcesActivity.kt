@@ -98,6 +98,20 @@ class SourcesActivity : Activity() {
         val logoView = ImageView(this).apply { scaleType = ImageView.ScaleType.FIT_START; adjustViewBounds = true; visibility = View.GONE }
         left.addView(logoView, LinearLayout.LayoutParams(dp(360), dp(120)))
         if (logoUrl.isNotEmpty()) { logoView.visibility = View.VISIBLE; logoView.load(logoUrl) }
+        // Dal dettaglio il logo già caricato «vola» dalla sua posizione a questa (niente vuoto tra una schermata e l'altra).
+        intent.getIntArrayExtra(EXTRA_LOGO_RECT)?.takeIf { it.size == 4 && logoUrl.isNotEmpty() }?.let { r ->
+            logoView.alpha = 0f
+            logoView.post {
+                val loc = IntArray(2).also { logoView.getLocationOnScreen(it) }
+                val w = logoView.width.coerceAtLeast(1)
+                val k = (r[2].toFloat() / w).coerceIn(0.4f, 2.5f)
+                logoView.pivotX = 0f; logoView.pivotY = 0f
+                logoView.scaleX = k; logoView.scaleY = k
+                logoView.translationX = (r[0] - loc[0]).toFloat(); logoView.translationY = (r[1] - loc[1]).toFloat()
+                logoView.alpha = 1f
+                logoView.animate().scaleX(1f).scaleY(1f).translationX(0f).translationY(0f).setDuration(420).setInterpolator(android.view.animation.DecelerateInterpolator()).start()
+            }
+        }
         // Il nome in grande resta finché non arriva il logo; da «Continua a guardare» il logo non viene con l'intent e si prende dal dettaglio.
         val logoName = label(intent.getStringExtra(EXTRA_SHOW) ?: title, 34f, bold = true).apply { maxLines = 3; visibility = if (logoUrl.isNotEmpty()) View.GONE else View.VISIBLE }
         left.addView(logoName)
@@ -114,11 +128,20 @@ class SourcesActivity : Activity() {
         // Sotto il titolo dell'episodio: la sua trama e il voto (come nella card dell'episodio), non il genere della serie.
         if (sn >= 0 && en >= 0) {
             val epDesc = label("", 16f, color = 0xD9F2F4F8.toInt()).apply { maxLines = 7; ellipsize = android.text.TextUtils.TruncateAt.END; visibility = View.GONE }
+            // Finché non arriva la trama dell'episodio, al suo posto luccicano dei segnaposto.
+            val descSkel = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                addView(it.ron1n.tvos.ui.SkeletonView(this@SourcesActivity, 6f), LinearLayout.LayoutParams(dp(110), dp(14)).apply { bottomMargin = dp(12) })
+                listOf(380, 380, 300).forEach { w -> addView(it.ron1n.tvos.ui.SkeletonView(this@SourcesActivity, 6f), LinearLayout.LayoutParams(dp(w), dp(14)).apply { bottomMargin = dp(8) }) }
+            }
+            left.addView(descSkel, LinearLayout.LayoutParams(WRAP, WRAP).apply { topMargin = dp(14) })
             val epRating = it.ron1n.tvos.ui.MetaRow(this, 16f).apply { visibility = View.GONE }
             left.addView(epRating, LinearLayout.LayoutParams(WRAP, WRAP).apply { topMargin = dp(14) })
             left.addView(epDesc, LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = dp(8) })
             scope.launch {
-                val ep = runCatching { content.episodes(intent.getIntExtra(EXTRA_TMDB_ID, 0), sn).firstOrNull { it.number == en } }.getOrNull() ?: return@launch
+                val ep = runCatching { content.episodes(intent.getIntExtra(EXTRA_TMDB_ID, 0), sn).firstOrNull { it.number == en } }.getOrNull()
+                descSkel.visibility = View.GONE
+                if (ep == null) return@launch
                 if (ep.rating > 0) { epRating.set(listOf(it.ron1n.tvos.ui.prettyDate(ep.airDate)).filter { d -> d.isNotEmpty() }, "", ep.rating); epRating.visibility = View.VISIBLE }
                 if (ep.overview.isNotEmpty()) { epDesc.text = ep.overview; epDesc.visibility = View.VISIBLE }
             }
@@ -384,6 +407,8 @@ class SourcesActivity : Activity() {
         const val EXTRA_BACKDROP = "backdrop"
         const val EXTRA_LOGO = "logo"
         const val EXTRA_EPISODE_TITLE = "episodeTitle"
+        /** Dove stava il logo nella schermata di prima (x, y, larghezza, altezza in pixel): il logo si sposta da lì. */
+        const val EXTRA_LOGO_RECT = "logoRect"
         /** Ignora la sorgente predefinita e mostra sempre la lista («Riproduci manualmente»). */
         const val EXTRA_MANUAL = "manual"
     }

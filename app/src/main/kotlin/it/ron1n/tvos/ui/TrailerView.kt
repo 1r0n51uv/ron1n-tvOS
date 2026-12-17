@@ -74,6 +74,36 @@ class TrailerView(context: Context) : FadedFrameLayout(context) {
         }
     }
 
+    /**
+     * Al posto del trailer, riprende lo streaming di «Continua a guardare» qualche secondo prima del punto in cui eri, senza audio
+     * (o con quello del trailer). Se non parte (indirizzo scaduto, formato non riconosciuto) chiama [onFail].
+     */
+    fun playStream(url: String, headers: Map<String, String>, startMs: Long, sound: Boolean, onFail: () -> Unit = {}, onPlaying: () -> Unit = {}) {
+        val id = "stream:$url"
+        if (id == videoId) return
+        stop(immediate = true)
+        videoId = id
+        android.util.Log.i("ron1n", "I/Trailer: anteprima dello streaming dal secondo ${startMs / 1000}")
+        val http = androidx.media3.datasource.DefaultHttpDataSource.Factory()
+            .setUserAgent(headers.entries.firstOrNull { it.key.equals("User-Agent", true) }?.value ?: "ron1n-tvOS")
+            .setDefaultRequestProperties(headers.filterKeys { !it.equals("User-Agent", true) })
+        val p = ExoPlayer.Builder(context).setMediaSourceFactory(DefaultMediaSourceFactory(http)).build()
+        val tv = TextureView(context)
+        addView(tv, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT))
+        p.setVideoTextureView(tv)
+        p.addListener(object : Player.Listener {
+            override fun onVideoSizeChanged(size: androidx.media3.common.VideoSize) { if (size.height > 0) cover(tv, size.width * size.pixelWidthHeightRatio / size.height) }
+            override fun onRenderedFirstFrame() { animate().alpha(1f).setDuration(700).start(); onPlaying() }
+            override fun onPlayerError(e: androidx.media3.common.PlaybackException) { android.util.Log.w("ron1n", "W/Trailer: anteprima: ${e.errorCodeName}"); stop(); onFail() }
+        })
+        p.volume = if (sound) 0.35f else 0f
+        val item = MediaItem.Builder().setUri(url).apply { if (url.contains(".m3u8")) setMimeType(androidx.media3.common.MimeTypes.APPLICATION_M3U8) }.build()
+        p.setMediaItem(item, startMs.coerceAtLeast(0))
+        p.prepare()
+        p.playWhenReady = true
+        player = p; texture = tv
+    }
+
     /** Copia l'immagine attuale del video (ridotta alla misura di [dst]); falso se il video non è ancora pronto. */
     fun grab(dst: android.graphics.Bitmap): Boolean = runCatching { texture?.takeIf { it.isAvailable }?.getBitmap(dst) != null }.getOrDefault(false)
 

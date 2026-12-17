@@ -169,11 +169,15 @@ class DetailActivity : Activity() {
             .putExtra(SourcesActivity.EXTRA_VIDEO_ID, videoId ?: d.imdbId).putExtra(SourcesActivity.EXTRA_TMDB_ID, d.title.id)
             .putExtra(SourcesActivity.EXTRA_SHOW, d.title.name).putExtra(SourcesActivity.EXTRA_YEAR, d.title.year).putExtra(SourcesActivity.EXTRA_BACKDROP, backdropUrl.ifEmpty { d.title.backdrop })
             .putExtra(SourcesActivity.EXTRA_LOGO, d.logo).putExtra(SourcesActivity.EXTRA_SEASON, season ?: -1).putExtra(SourcesActivity.EXTRA_EPISODE, episode ?: -1)
-            .putExtra(SourcesActivity.EXTRA_MANUAL, manual).putExtra(SourcesActivity.EXTRA_EPISODE_TITLE, episodeTitle))
+            .putExtra(SourcesActivity.EXTRA_MANUAL, manual).putExtra(SourcesActivity.EXTRA_EPISODE_TITLE, episodeTitle)
+            .apply { logoImage?.takeIf { it.isShown && it.width > 0 }?.let { v -> val l = IntArray(2).also { v.getLocationOnScreen(it) }; putExtra(SourcesActivity.EXTRA_LOGO_RECT, intArrayOf(l[0], l[1], v.width, v.height)) } })
     }
+
+    private var logoImage: ImageView? = null
 
     private fun show(d: TitleDetail) {
         detail = d
+        logoImage = null
         body.removeAllViews()
         body.alpha = 0f
         body.animate().alpha(1f).setDuration(280).start()
@@ -182,7 +186,7 @@ class DetailActivity : Activity() {
 
         // Logo del titolo (o il nome in grande se TMDB non ce l'ha).
         if (d.logo.isNotEmpty()) {
-            body.addView(ImageView(this).apply { scaleType = ImageView.ScaleType.FIT_START; adjustViewBounds = true; contentDescription = d.title.name; load(d.logo) },
+            body.addView(ImageView(this).apply { scaleType = ImageView.ScaleType.FIT_START; adjustViewBounds = true; contentDescription = d.title.name; load(d.logo); logoImage = this },
                 LinearLayout.LayoutParams(dp(440), dp(130)))
         } else {
             body.addView(label(d.title.name, 44f, bold = true).apply { maxLines = 2 }, LinearLayout.LayoutParams(dp(700), WRAP))

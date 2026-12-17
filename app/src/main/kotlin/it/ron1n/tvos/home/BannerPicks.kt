@@ -25,6 +25,8 @@ data class HeroInfo(
     val parts: List<String> = emptyList(),
     /** Una riga sotto il logo (es. «Stagione 1 · Episodio 3 · 19 min rimasti» per Continua a guardare). */
     val extra: String = "",
+    /** Per «Continua a guardare»: la voce da riprendere; al posto del trailer si vede lo streaming qualche secondo prima del punto in cui eri. */
+    val resume: it.ron1n.tvos.player.WatchEntry? = null,
 )
 
 object BannerPicks {

@@ -814,7 +814,7 @@ class HomeRowsAdapter(
                     val t = if (e.tmdbId > 0) Title(e.tmdbId, if (e.type == "SERIES") MediaType.SERIES else MediaType.MOVIE, e.show.ifEmpty { e.title }, backdrop = e.backdrop) else null
                     val left = if (e.positionMs > 0) c.getString(R.string.minutes_left, e.minutesLeft) else c.getString(R.string.next_episode)
                     val extra = if (e.isEpisode) listOf(c.getString(R.string.detail_season, e.season), c.getString(R.string.detail_episode_n, e.episode), left).joinToString("  ·  ") else left
-                    actions.onHero(HeroInfo(e.show.ifEmpty { e.title }, left, "", e.backdrop, title = t, extra = extra))
+                    actions.onHero(HeroInfo(e.show.ifEmpty { e.title }, left, "", e.backdrop, title = t, extra = extra, resume = e.takeIf { it.url.isNotEmpty() && it.positionMs > 1 }))
                 }
                 // Il nome sparisce dalla card quando ha il focus: lo dice già l'hero.
                 val prevFocus = card.onFocusChangeListener
