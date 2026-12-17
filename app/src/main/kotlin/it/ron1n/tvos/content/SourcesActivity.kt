@@ -44,6 +44,10 @@ import org.koin.android.ext.android.inject
  * riempie man mano e resta ordinata (italiano, poi qualità). OK avvia la fonte.
  */
 class SourcesActivity : Activity() {
+    private lateinit var sidebar: it.ron1n.tvos.ui.AppSidebar
+
+    override fun dispatchKeyEvent(event: android.view.KeyEvent) = sidebar.handleKey(event) || super.dispatchKeyEvent(event)
+
 
     private val addons: AddonRepository by inject()
     private val sources: SourcesRepository by inject()
@@ -121,6 +125,7 @@ class SourcesActivity : Activity() {
         inner.addView(box, LinearLayout.LayoutParams(MATCH, 0, 1f).apply { topMargin = dp(8) })
         panel.addView(inner, FrameLayout.LayoutParams(MATCH, MATCH))
         root.addView(panel, FrameLayout.LayoutParams((dm.widthPixels * 0.56f).toInt(), MATCH, Gravity.END).apply { setMargins(0, safeY, safeX, safeY) })
+        sidebar = it.ron1n.tvos.ui.AppSidebar(this, root, -1)
         setContentView(root)
         videoIdArg = videoId
         reload()

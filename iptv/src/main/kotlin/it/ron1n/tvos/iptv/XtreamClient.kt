@@ -72,7 +72,7 @@ class XtreamClient(private val http: OkHttpClient, private val json: Json, priva
         return ids.take(3).flatMap { (id, ext, name) ->
             if (!series) {
                 val info = runCatching { (json.parseToJsonElement(get(api(a, "get_vod_info", "&vod_id=$id"))) as? JsonObject)?.get("info") as? JsonObject }.getOrNull()
-                listOf(AddonStream("Xtream", "Xtream", describe(name, ext, info), url = "${a.base}/movie/${a.user}/${a.password}/$id.$ext"))
+                listOf(AddonStream("On Demand", "On Demand", describe(name, ext, info), url = "${a.base}/movie/${a.user}/${a.password}/$id.$ext"))
             }
             else episodeStreams(a, id, season, episode)
         }
@@ -84,7 +84,7 @@ class XtreamClient(private val http: OkHttpClient, private val json: Json, priva
         val list = (eps[season.toString()] as? JsonArray).orEmpty().map { it.jsonObject }
         return list.filter { it.str("episode_num") == episode.toString() }.map {
             val ext = it.str("container_extension").ifEmpty { "mkv" }
-            AddonStream("Xtream", "Xtream", describe(it.str("title"), ext, it["info"] as? JsonObject), url = "${a.base}/series/${a.user}/${a.password}/${it.str("id")}.$ext")
+            AddonStream("On Demand", "On Demand", describe(it.str("title"), ext, it["info"] as? JsonObject), url = "${a.base}/series/${a.user}/${a.password}/${it.str("id")}.$ext")
         }
     }
 
@@ -93,7 +93,8 @@ class XtreamClient(private val http: OkHttpClient, private val json: Json, priva
         val video = info?.get("video") as? JsonObject
         val audio = info?.get("audio") as? JsonObject
         val w = video?.str("width").orEmpty(); val h = video?.str("height").orEmpty()
-        val res = when { h.toIntOrNull() ?: 0 >= 2000 || (w.toIntOrNull() ?: 0) >= 3000 -> "4K"; (h.toIntOrNull() ?: 0) >= 1000 -> "1080p"; (h.toIntOrNull() ?: 0) >= 700 -> "720p"; else -> "" }
+        val fromName = Regex("(2160p|4k|1080p|720p|480p)", RegexOption.IGNORE_CASE).find(name)?.value?.let { if (it.equals("4k", true) || it == "2160p") "4K" else it.lowercase() }.orEmpty()
+        val res = when { h.toIntOrNull() ?: 0 >= 2000 || (w.toIntOrNull() ?: 0) >= 3000 -> "4K"; (h.toIntOrNull() ?: 0) >= 1000 -> "1080p"; (h.toIntOrNull() ?: 0) >= 700 -> "720p"; else -> fromName }
         val line2 = listOfNotNull(res.ifEmpty { null }, video?.str("codec_name")?.uppercase()?.ifEmpty { null }, ext.uppercase()).joinToString(" · ")
         val ch = audio?.str("channels").orEmpty()
         val line3 = listOfNotNull(audio?.str("codec_name")?.uppercase()?.ifEmpty { null }, ch.toIntOrNull()?.let { if (it > 2) "${it}ch" else null }, info?.str("duration")?.ifEmpty { null }).joinToString(" · ")

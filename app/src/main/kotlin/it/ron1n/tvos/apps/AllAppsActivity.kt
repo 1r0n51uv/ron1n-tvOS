@@ -33,6 +33,10 @@ import org.koin.android.ext.android.inject
 
 /** "Altre app": tutte le app installate. OK apre, OK tenuto premuto aggiunge o toglie dal dock. */
 class AllAppsActivity : Activity() {
+    private lateinit var sidebar: it.ron1n.tvos.ui.AppSidebar
+
+    override fun dispatchKeyEvent(event: android.view.KeyEvent) = sidebar.handleKey(event) || super.dispatchKeyEvent(event)
+
 
     private val repo: AppsRepository by inject()
     private val settings: AppSettings by inject()
@@ -71,6 +75,7 @@ class AllAppsActivity : Activity() {
             itemAnimator = null
         }
         root.addView(grid, LinearLayout.LayoutParams(MATCH, 0, 1f))
+        sidebar = it.ron1n.tvos.ui.AppSidebar(this, frame, 7)
         setContentView(frame)
         scope.launch { repo.apps.collect { adapter.items = it; adapter.notifyDataSetChanged() } }
         scope.launch { settings.state.collect { adapter.notifyDataSetChanged() } }

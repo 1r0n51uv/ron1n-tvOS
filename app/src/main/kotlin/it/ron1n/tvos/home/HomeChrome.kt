@@ -51,7 +51,7 @@ class HomeChrome(c: Context, private val actions: HomeActions, private val onHom
 
     companion object {
         /** Larghezza della colonna chiusa (solo icone) e aperta (icone e nomi), in dp. */
-        const val RAIL_W = 66
+        const val RAIL_W = 58
         const val RAIL_OPEN_W = 300
     }
 
@@ -95,7 +95,7 @@ class HomeChrome(c: Context, private val actions: HomeActions, private val onHom
             orientation = LinearLayout.VERTICAL
             clipChildren = false
             clipToPadding = false  // il focus ingrandisce la voce oltre il padding: non va tagliata
-            setPadding(dp(14), dp(14), dp(14), dp(14))
+            setPadding(dp(8), dp(14), dp(14), dp(14))
         }
         panel.clipChildren = false
         // Le voci stanno al centro in verticale, a tutta altezza la barra fa solo da sfondo.
@@ -224,11 +224,11 @@ class HomeChrome(c: Context, private val actions: HomeActions, private val onHom
         right.addView(LinearLayout(c).apply {
             orientation = LinearLayout.HORIZONTAL
             clipChildren = false
-            addView(weather, LinearLayout.LayoutParams(0, dp(100), 1f).apply { rightMargin = dp(8) })
-            addView(memory, LinearLayout.LayoutParams(0, dp(100), 1f))
+            addView(weather, LinearLayout.LayoutParams(0, dp(84), 1f).apply { rightMargin = dp(8) })
+            addView(memory, LinearLayout.LayoutParams(0, dp(84), 1f))
         }, LinearLayout.LayoutParams(MATCH, WRAP).apply { bottomMargin = dp(8) })
-        right.addView(football, LinearLayout.LayoutParams(MATCH, dp(122)))
-        box.addView(right, FrameLayout.LayoutParams(dp(290), WRAP, Gravity.TOP or Gravity.END))
+        right.addView(football, LinearLayout.LayoutParams(MATCH, dp(104)))
+        box.addView(right, FrameLayout.LayoutParams(dp(250), WRAP, Gravity.TOP or Gravity.END))
         widgetsBlock = right
         box.layoutParams = FrameLayout.LayoutParams(MATCH, WRAP, Gravity.TOP)
         return box

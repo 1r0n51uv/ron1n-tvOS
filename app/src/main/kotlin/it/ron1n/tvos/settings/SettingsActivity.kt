@@ -42,6 +42,7 @@ import it.ron1n.tvos.ui.dp
 import it.ron1n.tvos.ui.focusScale
 import it.ron1n.tvos.ui.label
 import it.ron1n.tvos.wallpaper.WallpaperRepository
+import it.ron1n.tvos.widgets.FootballRepository
 import it.ron1n.tvos.widgets.WeatherRepository
 import kotlinx.coroutines.MainScope
 import kotlinx.coroutines.cancel
@@ -73,6 +74,7 @@ class SettingsActivity : Activity() {
     private val settings: AppSettings by inject()
     private val wallpapers: WallpaperRepository by inject()
     private val weather: WeatherRepository by inject()
+    private val football: it.ron1n.tvos.widgets.FootballRepository by inject()
     private val profile: DeviceProfile by inject()
     private val addonRepo: AddonRepository by inject()
     private val sourcesRepo: SourcesRepository by inject()
@@ -290,7 +292,8 @@ class SettingsActivity : Activity() {
             Section.WIDGETS -> {
         item("widgetsAlways", R.string.set_widgets_always, getString(if (s.widgetsAlways) R.string.on else R.string.off)) { settings.edit { it.copy(widgetsAlways = !it.widgetsAlways) } }
                 item("city", R.string.set_city, s.weatherPlace?.name ?: getString(R.string.city_auto)) { chooseCity() }
-                item("teams", R.string.set_teams, s.footballTeams.joinToString(", ")) { editTeams() }
+                item("leagues", R.string.set_leagues, football.activeLeagues().joinToString(", ") { FootballRepository.LEAGUE_NAMES[it] ?: it }) { chooseLeagues() }
+                item("teams", R.string.set_teams, s.footballTeams.joinToString(", ")) { chooseTeams() }
             }
             Section.SYSTEM -> system(s)
             Section.ABOUT -> {
@@ -659,6 +662,11 @@ class SettingsActivity : Activity() {
     }
 
     private fun system(s: Settings) {
+        item("safeScale", R.string.set_safe_scale, "${s.safeScale}%") {
+            val opts = listOf(100, 96, 92, 88, 84)
+            settings.edit { it.copy(safeScale = opts[(opts.indexOf(it.safeScale).let { i -> if (i < 0) 2 else i } + 1) % opts.size]) }
+            Toast.makeText(this, R.string.safe_scale_hint, Toast.LENGTH_SHORT).show()
+        }
         backupRows()
         usbRows()
         if (profile.isFireTv) {
@@ -814,6 +822,36 @@ class SettingsActivity : Activity() {
                 .setTitle(R.string.set_city)
                 .setItems(found.map { it.name }.toTypedArray()) { _, which -> settings.edit { it.copy(weatherPlace = found[which]) } }
                 .show()
+        }
+    }
+
+    /** Campionati del widget sport: si accendono e si spengono (come nel tvOS-Launcher). */
+    private fun chooseLeagues() {
+        val all = FootballRepository.LEAGUES
+        val on = football.activeLeagues().toSet()
+        val checked = BooleanArray(all.size) { all[it] in on }
+        AlertDialog.Builder(this).setTitle(R.string.set_leagues)
+            .setMultiChoiceItems(all.map { FootballRepository.LEAGUE_NAMES[it] ?: it }.toTypedArray(), checked) { _, i, v -> checked[i] = v }
+            .setPositiveButton(android.R.string.ok) { _, _ ->
+                val sel = all.filterIndexed { i, _ -> checked[i] }.toSet()
+                settings.edit { it.copy(leagues = if (sel.size == all.size) emptySet() else sel) }
+                scope.launch { runCatching { football.refresh(force = true) }; render() }
+            }.setNegativeButton(android.R.string.cancel, null).show()
+    }
+
+    /** Squadre preferite scelte tra quelle dei campionati accesi (Napoli compreso). */
+    private fun chooseTeams() {
+        Toast.makeText(this, R.string.widget_refreshing, Toast.LENGTH_SHORT).show()
+        scope.launch {
+            val teams = (runCatching { football.teams() }.getOrDefault(emptyList()) + settings.current.footballTeams).distinct().sorted()
+            if (teams.isEmpty()) return@launch editTeams()
+            val fav = settings.current.footballTeams
+            val checked = BooleanArray(teams.size) { i -> fav.any { teams[i].contains(it, true) } }
+            AlertDialog.Builder(this@SettingsActivity).setTitle(R.string.set_teams)
+                .setMultiChoiceItems(teams.toTypedArray(), checked) { _, i, v -> checked[i] = v }
+                .setPositiveButton(android.R.string.ok) { _, _ -> settings.edit { it.copy(footballTeams = teams.filterIndexed { i, _ -> checked[i] }) }; render() }
+                .setNeutralButton(R.string.set_teams_type) { _, _ -> editTeams() }
+                .setNegativeButton(android.R.string.cancel, null).show()
         }
     }
 

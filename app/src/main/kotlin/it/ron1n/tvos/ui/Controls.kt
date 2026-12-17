@@ -41,6 +41,24 @@ open class GlassButton(context: Context, radiusDp: Float) : GlassFrame(context, 
     private val white = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Tv.FOCUS_FILL }
     private val box = RectF()
     private val r = radiusDp
+    /** 0..1: una barra sul bordo in basso che si riempie (pulsanti «Salta» del player, come in Nuvio); 0 = niente. */
+    var progress = 0f
+        set(v) { field = v; invalidate() }
+    private val bar = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0xFFFFFFFF.toInt() }
+
+    override fun dispatchDraw(canvas: Canvas) {
+        super.dispatchDraw(canvas)
+        if (progress > 0f) {
+            val h = dp(4).toFloat()
+            val rr = minOf(dp(r).toFloat(), height / 2f)
+            canvas.save()
+            // Ritaglia alla forma della pillola, poi riempie la fascia in basso da sinistra.
+            val clip = android.graphics.Path().apply { addRoundRect(0f, 0f, width.toFloat(), height.toFloat(), rr, rr, android.graphics.Path.Direction.CW) }
+            canvas.clipPath(clip)
+            canvas.drawRect(0f, height - h, width * progress.coerceIn(0f, 1f), height.toFloat(), bar)
+            canvas.restore()
+        }
+    }
 
     override fun onDraw(canvas: Canvas) {
         if (isFocused) {

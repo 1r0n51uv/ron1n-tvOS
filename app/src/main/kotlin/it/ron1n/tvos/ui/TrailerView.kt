@@ -33,7 +33,8 @@ class TrailerView(context: Context) : FrameLayout(context) {
         if (id == videoId && web != null) return
         stop(immediate = true)
         videoId = id
-        val w = runCatching { WebView(context) }.getOrNull() ?: return onFail()
+        android.util.Log.i("ron1n", "I/Trailer: avvio $id")
+        val w = runCatching { WebView(context) }.onFailure { android.util.Log.w("ron1n", "W/Trailer: WebView non disponibile: ${it.message}") }.getOrNull() ?: return onFail()
         web = w
         w.apply {
             setBackgroundColor(Color.BLACK)
@@ -47,9 +48,9 @@ class TrailerView(context: Context) : FrameLayout(context) {
             webChromeClient = WebChromeClient()
             webViewClient = WebViewClient()
             addJavascriptInterface(object {
-                @JavascriptInterface fun playing() { main.post { if (web === w) { animate().alpha(1f).setDuration(700).start(); onPlaying() } } }
+                @JavascriptInterface fun playing() { android.util.Log.i("ron1n", "I/Trailer: in riproduzione"); main.post { if (web === w) { animate().alpha(1f).setDuration(700).start(); onPlaying() } } }
                 @JavascriptInterface fun ended() { main.post { if (web === w) stop() } }
-                @JavascriptInterface fun error(code: Int) { main.post { if (web === w) { stop(); onFail() } } }
+                @JavascriptInterface fun error(code: Int) { android.util.Log.w("ron1n", "W/Trailer: errore YouTube $code"); main.post { if (web === w) { stop(); onFail() } } }
             }, "Android")
         }
         // Il video è 16:9 come lo schermo: la WebView riempie tutto e YouTube lo adatta.
