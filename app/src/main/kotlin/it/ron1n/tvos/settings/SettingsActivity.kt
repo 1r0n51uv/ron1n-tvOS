@@ -604,12 +604,17 @@ class SettingsActivity : Activity() {
                     items += MenuItem(getString(R.string.remove), R.drawable.ic_eye) { addonRepo.remove(m.baseUrl); render() }
                 }
                 if (items.isNotEmpty()) glassMenu(m.name, listOf(m.types.joinToString(", "), m.resources.joinToString(", ")).filter { it.isNotEmpty() }.joinToString(" · "), items)
-            }) { addonRepo.setEnabled(m.baseUrl, !on) }
+            }, deferred = nuvio.linked) {
+                if (nuvio.linked) scope.launch {
+                    nuvio.setAddonEnabled(m.baseUrl, !on).onFailure { Toast.makeText(this@SettingsActivity, R.string.nuvio_no_confirm, Toast.LENGTH_LONG).show() }
+                    render()
+                } else addonRepo.setEnabled(m.baseUrl, !on)
+            }
         }
     }
 
-    private fun itemTextLong(tag: String, title: String, on: Boolean, onLong: () -> Unit, onToggle: () -> Unit) {
-        itemText(tag, title, on, onToggle)
+    private fun itemTextLong(tag: String, title: String, on: Boolean, onLong: () -> Unit, deferred: Boolean = false, onToggle: () -> Unit) {
+        itemText(tag, title, on, deferred, onToggle)
         content.getChildAt(content.childCount - 1).setOnLongClickListener { onLong(); true }
     }
 
@@ -639,7 +644,14 @@ class SettingsActivity : Activity() {
         }
         pluginMgr.repos().forEach { repo ->
             val on = repo.scrapers.count { it.enabled }
-            group("repo:${repo.url}", repo.name, "$on/${repo.scrapers.size}") {
+            group("repo:${repo.url}", repo.name, (if (repo.enabled) "" else getString(R.string.repo_off) + " · ") + "$on/${repo.scrapers.size}") {
+                // Il repository intero acceso/spento: con Nuvio collegato si cambia su Nuvio e qui solo a conferma avvenuta.
+                itemText("rs:${repo.url}", getString(R.string.repo_active), repo.enabled, deferred = nuvio.linked) {
+                    if (nuvio.linked) scope.launch {
+                        nuvio.setRepoEnabled(repo.url, !repo.enabled).onFailure { Toast.makeText(this@SettingsActivity, R.string.nuvio_no_confirm, Toast.LENGTH_LONG).show() }
+                        render()
+                    } else { pluginMgr.setRepoEnabled(repo.url, !repo.enabled); render() }
+                }
                 glassRowActions(repo)
                 repo.scrapers.forEach { sc ->
                     val name = "${sc.name}${if (sc.version.isNotEmpty()) " ${sc.version}" else ""}  ·  ${sc.supportedTypes.joinToString("/")}"
@@ -658,7 +670,8 @@ class SettingsActivity : Activity() {
     }
 
     /** Come [item] ma con un titolo già pronto (non una risorsa): per nomi di plugin, addon, ecc. */
-    private fun itemText(tag: String, title: String, on: Boolean, onToggle: () -> Unit) {
+    /** [deferred]: l'interruttore non cambia al click ma solo a conferma avvenuta (con Nuvio: finché non risponde non si salva nulla). */
+    private fun itemText(tag: String, title: String, on: Boolean, deferred: Boolean = false, onToggle: () -> Unit) {
         val row = FrameLayout(this).apply { this.tag = tag; isFocusable = true }
         val name = label(title, 17f).apply { setShadowLayer(0f, 0f, 0f, 0) }
         val sw = it.ron1n.tvos.ui.SwitchView(this).apply { set(on) }
@@ -678,7 +691,13 @@ class SettingsActivity : Activity() {
         }
         paint(false)
         row.setOnFocusChangeListener { v, has -> if (has) paneTag = v.tag; paint(has) }
-        row.setOnClickListener { sw.checked = !sw.checked; onToggle() }
+        row.setOnClickListener {
+            if (deferred) {
+                // In attesa della conferma di Nuvio: la riga si attenua e non si può ripremere; la schermata si ridisegna con lo stato vero.
+                row.alpha = 0.5f; row.isEnabled = false; row.isClickable = false
+            } else sw.checked = !sw.checked
+            onToggle()
+        }
         content.addView(row, LinearLayout.LayoutParams(MATCH, WRAP).apply { bottomMargin = dp(2) })
     }
 

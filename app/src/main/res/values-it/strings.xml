@@ -417,4 +417,7 @@
     <string name="set_catalogs_group">Cataloghi degli addon</string>
     <string name="catalogs_none">Nessun catalogo: aggiungi un addon da Nuvio e sincronizza</string>
     <string name="catalogs_hint">Ogni catalogo è una riga della Home. Accendi quelle che vuoi; tieni premuto per spostarle.</string>
+    <string name="nuvio_no_confirm">Nuvio non ha confermato: nulla è stato cambiato</string>
+    <string name="repo_active">Repository attivo</string>
+    <string name="repo_off">spento</string>
 </resources>

@@ -419,4 +419,7 @@
     <string name="set_catalogs_group">Addon catalogs</string>
     <string name="catalogs_none">No catalogs: add an addon in Nuvio and sync</string>
     <string name="catalogs_hint">Each catalog is a Home row. Turn on the ones you want; hold to move them.</string>
+    <string name="nuvio_no_confirm">Nuvio did not confirm: nothing was changed</string>
+    <string name="repo_active">Repository enabled</string>
+    <string name="repo_off">off</string>
 </resources>

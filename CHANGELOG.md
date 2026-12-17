@@ -2,6 +2,12 @@
 
 Una sezione per versione, la più nuova in alto (ADR 0011).
 
+## [0.14.3] - 2026-12-17
+
+- Nuvio, tutto sincronizzato: con l'account collegato non ci sono più addon preinstallati (Cinemeta, OpenSubtitles, TMDB): la TV ha solo quelli che hai su Nuvio. L'ordine di addon e repository di plugin è quello di Nuvio e si rispecchia nelle Impostazioni; gli addon e i repository spenti su Nuvio restano installati ma spenti.
+- Interruttori degli addon e dei repository di plugin: con Nuvio collegato un click scrive su Nuvio (cambia solo quella voce) e lo switch si muove solo quando Nuvio conferma; nel frattempo la riga è attenuata e non si può ripremere. Se Nuvio non conferma, non cambia nulla e compare un avviso. Nel gruppo di ogni repository c'è un nuovo interruttore «Repository attivo»; quelli dei singoli plugin restano solo sulla TV (Nuvio non li ha).
+- Senza account Nuvio tutto resta come prima (preinstallati compresi).
+
 ## [0.14.2] - 2026-12-17
 
 - Nuvio: la TV è davvero lo specchio dell'account: gli addon e i repository di plugin che su Nuvio non ci sono più si tolgono anche se erano stati aggiunti qui a mano (prima si toglievano solo quelli arrivati da una sincronizzazione). Se Nuvio non ne ha nessuno non si tocca nulla; gli addon predefiniti restano. Il log (`Nuvio:`) dice quanti sono stati tolti.
