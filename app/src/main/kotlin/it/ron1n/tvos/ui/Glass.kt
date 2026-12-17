@@ -135,12 +135,15 @@ open class GlassFrame(context: Context, private val radiusDp: Float = 22f, priva
     private var lumX = Int.MIN_VALUE
     private var lumY = Int.MIN_VALUE
     private var tintArgb = 0x1F000000
+    /** Velatura scura in più per i pannelli grandi con testo (fonti, scelte del player). */
+    var shade = 0
 
     override fun onDraw(canvas: Canvas) {
         val r = dp(radiusDp).toFloat()
         val w = width.toFloat()
         val h = height.toFloat()
-        val focused = isFocused || hasFocus()
+        // Un pannello che contiene il focus (fonti, capsula del player) resta vetro: si schiarisce solo un comando focalizzato.
+        val focused = isFocused || (isFocusable && hasFocus())
         val backdrop = Surfaces.backdrop
         if (Surfaces.kind != SurfaceKind.GLASS || backdrop == null) {
             drawDark(canvas, r, focused)
@@ -182,6 +185,7 @@ open class GlassFrame(context: Context, private val radiusDp: Float = 22f, priva
         }
         fill.color = tint
         canvas.drawRoundRect(rect, r, r, fill)
+        if (shade != 0 && !focused) { fill.color = shade; canvas.drawRoundRect(rect, r, r, fill) }
         val key = "$w×$h·${Surfaces.rim}"
         if (key != shapeKey) {
             shapeKey = key
@@ -264,14 +268,14 @@ object Blur {
     private const val H = 108
 
     /** Copia 192×108 dello sfondo, più satura e un po' più chiara, sfocata con tre box blur. */
-    fun glass(src: Bitmap): Bitmap {
+    fun glass(src: Bitmap, saturation: Float = 1.6f, gain: Float = 1.05f, lift: Float = 14f): Bitmap {
         val out = Bitmap.createBitmap(W, H, Bitmap.Config.ARGB_8888)
         val cm = ColorMatrix().apply {
-            setSaturation(1.6f)
+            setSaturation(saturation)
             postConcat(ColorMatrix(floatArrayOf(
-                1.05f, 0f, 0f, 0f, 14f,
-                0f, 1.05f, 0f, 0f, 14f,
-                0f, 0f, 1.05f, 0f, 14f,
+                gain, 0f, 0f, 0f, lift,
+                0f, gain, 0f, 0f, lift,
+                0f, 0f, gain, 0f, lift,
                 0f, 0f, 0f, 1f, 0f,
             )))
         }

@@ -16,6 +16,36 @@ fun View.dp(v: Int): Int = context.dp(v.toFloat())
 val MATCH = ViewGroup.LayoutParams.MATCH_PARENT
 val WRAP = ViewGroup.LayoutParams.WRAP_CONTENT
 
+/**
+ * Il carattere scelto nelle impostazioni (ADR 0032): regolare e semibold, i due pesi che usa
+ * Apple. Tutte le etichette fatte con [label] lo prendono da qui.
+ */
+object Fonts {
+    var regular: Typeface = Typeface.DEFAULT
+        private set
+    var bold: Typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
+        private set
+    var choice: it.ron1n.tvos.settings.FontChoice? = null
+        private set
+
+    fun use(c: Context, f: it.ron1n.tvos.settings.FontChoice) {
+        if (choice == f) return
+        choice = f
+        fun font(id: Int) = runCatching { androidx.core.content.res.ResourcesCompat.getFont(c, id) }.getOrNull()
+        val (r, b) = when (f) {
+            it.ron1n.tvos.settings.FontChoice.INTER -> font(it.ron1n.tvos.R.font.inter_regular) to font(it.ron1n.tvos.R.font.inter_semibold)
+            it.ron1n.tvos.settings.FontChoice.MANROPE -> font(it.ron1n.tvos.R.font.manrope_regular) to font(it.ron1n.tvos.R.font.manrope_semibold)
+            it.ron1n.tvos.settings.FontChoice.OUTFIT -> font(it.ron1n.tvos.R.font.outfit_regular) to font(it.ron1n.tvos.R.font.outfit_semibold)
+            it.ron1n.tvos.settings.FontChoice.SYSTEM -> null to null
+        }
+        regular = r ?: Typeface.DEFAULT
+        bold = b ?: Typeface.create("sans-serif-medium", Typeface.NORMAL)
+    }
+}
+
+/** Mette il carattere scelto a una TextView fatta a mano (es. TextClock). */
+fun TextView.useFont(bold: Boolean = false): TextView { typeface = if (bold) Fonts.bold else Fonts.regular; return this }
+
 object Palette {
     const val TEXT = 0xFFF2F4F8.toInt()
     const val TEXT_DIM = 0x99F2F4F8.toInt()
@@ -28,7 +58,7 @@ fun Context.label(text: CharSequence = "", sizeSp: Float = 16f, bold: Boolean = 
         this.text = text
         setTextColor(color)
         setTextSize(TypedValue.COMPLEX_UNIT_SP, sizeSp)
-        if (bold) typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
+        typeface = if (bold) Fonts.bold else Fonts.regular
         includeFontPadding = false
         setShadowLayer(dp(4f).toFloat(), 0f, dp(1f).toFloat(), Color.argb(120, 0, 0, 0))
     }

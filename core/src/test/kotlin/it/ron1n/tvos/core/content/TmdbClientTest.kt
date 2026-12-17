@@ -35,6 +35,39 @@ class TmdbClientTest {
         assertEquals(listOf("Drammatico"), d.genres)
         assertEquals("Marlon Brando", d.cast.single().name)
         assertTrue(d.seasons.isEmpty())
+        assertEquals("", d.logo)
+    }
+
+    @Test fun `dettaglio legge data, paesi, regia, divieto italiano e trailer italiano`() {
+        val d = TmdbClient.parseDetail(obj("""{"id":550,"title":"Fight Club","release_date":"1999-10-15","poster_path":"/a.jpg",
+            "production_countries":[{"iso_3166_1":"US"},{"iso_3166_1":"DE"}],
+            "credits":{"cast":[],"crew":[{"job":"Producer","name":"X"},{"job":"Director","name":"David Fincher"}]},
+            "release_dates":{"results":[{"iso_3166_1":"US","release_dates":[{"certification":"R"}]},{"iso_3166_1":"IT","release_dates":[{"certification":""},{"certification":"VM14"}]}]},
+            "videos":{"results":[{"site":"YouTube","type":"Trailer","iso_639_1":"en","official":true,"key":"EN1"},
+                {"site":"YouTube","type":"Featurette","iso_639_1":"it","key":"F1"},{"site":"YouTube","type":"Trailer","iso_639_1":"it","official":true,"key":"IT1"}]}}"""), MediaType.MOVIE)
+        assertEquals("1999-10-15", d.releaseDate)
+        assertEquals(listOf("US", "DE"), d.countries)
+        assertEquals(listOf("David Fincher"), d.directors)
+        assertEquals("VM14", d.certification)
+        assertEquals("IT1", d.trailer)
+    }
+
+    @Test fun `serie con ideatori, paese d'origine e divieto USA se manca l'italiano`() {
+        val d = TmdbClient.parseDetail(obj("""{"id":1,"name":"Dark","first_air_date":"2017-12-01","poster_path":"/d.jpg","origin_country":["DE"],
+            "created_by":[{"name":"Baran bo Odar"},{"name":"Jantje Friese"}],
+            "content_ratings":{"results":[{"iso_3166_1":"US","rating":"TV-MA"}]}}"""), MediaType.SERIES)
+        assertEquals(listOf("DE"), d.countries)
+        assertEquals(listOf("Baran bo Odar", "Jantje Friese"), d.directors)
+        assertEquals("TV-MA", d.certification)
+        assertEquals("", d.trailer)
+    }
+
+    @Test fun `il logo preferisce l'italiano, poi l'inglese, e ignora le altre lingue`() {
+        val d = TmdbClient.parseDetail(obj("""{"id":1,"title":"Dune","poster_path":"/a.jpg","images":{"logos":[
+            {"iso_639_1":"fr","file_path":"/fr.png"},{"iso_639_1":"en","file_path":"/en.png"},{"iso_639_1":"it","file_path":"/it.png"}]}}"""), MediaType.MOVIE)
+        assertEquals("https://image.tmdb.org/t/p/w500/it.png", d.logo)
+        val e = TmdbClient.parseDetail(obj("""{"id":1,"title":"Dune","poster_path":"/a.jpg","images":{"logos":[{"iso_639_1":"fr","file_path":"/fr.png"}]}}"""), MediaType.MOVIE)
+        assertEquals("", e.logo)
     }
 
     @Test fun `dettaglio di una serie salta le stagioni zero e legge gli episodi`() {

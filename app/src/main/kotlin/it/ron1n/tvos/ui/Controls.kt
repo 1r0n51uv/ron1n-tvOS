@@ -1,0 +1,234 @@
+package it.ron1n.tvos.ui
+
+import android.animation.ValueAnimator
+import android.content.Context
+import android.content.res.ColorStateList
+import android.graphics.Canvas
+import android.graphics.Outline
+import android.graphics.Paint
+import android.graphics.RectF
+import android.graphics.drawable.GradientDrawable
+import android.view.Gravity
+import android.view.View
+import android.view.ViewGroup
+import android.view.ViewOutlineProvider
+import android.view.animation.DecelerateInterpolator
+import android.widget.FrameLayout
+import android.widget.ImageView
+import android.widget.LinearLayout
+import android.widget.TextView
+import it.ron1n.tvos.settings.FocusStyle
+import kotlinx.coroutines.launch
+import coil3.load
+import coil3.request.allowHardware
+import coil3.request.crossfade
+
+/**
+ * I comandi in stile Apple (ADR 0032). Il vetro sta solo sui comandi che galleggiano sopra i
+ * contenuti: pulsanti a pillola, pulsanti rotondi, pannelli. Col focus il comando diventa bianco
+ * pieno con testo e icona scuri, si ingrandisce e si alza.
+ */
+object Tv {
+    const val DARK = 0xFF101218.toInt()
+    const val FOCUS_FILL = 0xFFF5F5F7.toInt()
+
+    /** Colori del testo nei comandi: chiaro di solito, scuro col focus. */
+    fun ink(focused: Boolean) = if (focused) DARK else Palette.TEXT
+}
+
+/** Un [GlassFrame] che col focus diventa un riquadro bianco pieno, come i pulsanti di tvOS. */
+open class GlassButton(context: Context, radiusDp: Float) : GlassFrame(context, radiusDp, lensDp = 6f) {
+    private val white = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Tv.FOCUS_FILL }
+    private val box = RectF()
+    private val r = radiusDp
+
+    override fun onDraw(canvas: Canvas) {
+        if (isFocused) {
+            box.set(0f, 0f, width.toFloat(), height.toFloat())
+            val rr = minOf(dp(r).toFloat(), height / 2f)
+            canvas.drawRoundRect(box, rr, rr, white)
+        } else super.onDraw(canvas)
+    }
+}
+
+/** Pulsante a pillola in vetro, con icona facoltativa. */
+fun Context.glassPill(text: String, icon: Int = 0, heightDp: Int = 48, onClick: () -> Unit): GlassButton {
+    val b = GlassButton(this, heightDp / 2f)
+    val name = label(text, 17f, bold = true).apply { setSingleLine(); setShadowLayer(0f, 0f, 0f, 0) }
+    val glyph = ImageView(this).apply { if (icon != 0) setImageResource(icon) else visibility = View.GONE }
+    b.addView(LinearLayout(this).apply {
+        orientation = LinearLayout.HORIZONTAL
+        gravity = Gravity.CENTER
+        setPadding(dp(if (icon != 0) 22 else 28), 0, dp(28), 0)
+        addView(glyph, LinearLayout.LayoutParams(dp(24), dp(24)).apply { rightMargin = dp(10) })
+        addView(name)
+    }, FrameLayout.LayoutParams(WRAP, MATCH, Gravity.CENTER))
+    b.contentDescription = text
+    b.focusScale(1.08f)
+    val prev = b.onFocusChangeListener
+    b.setOnFocusChangeListener { v, has ->
+        prev?.onFocusChange(v, has)
+        name.setTextColor(Tv.ink(has))
+        glyph.imageTintList = ColorStateList.valueOf(Tv.ink(has))
+        v.invalidate()
+    }
+    b.setOnClickListener { onClick() }
+    b.layoutParams = LinearLayout.LayoutParams(WRAP, dp(heightDp))
+    return b
+}
+
+/** Il testo di una pillola fatta da [glassPill], per cambiarlo dopo (es. «Aggiungi»/«Togli»). */
+fun GlassButton.setPillText(text: String) {
+    ((getChildAt(0) as? LinearLayout)?.getChildAt(1) as? TextView)?.text = text
+    contentDescription = text
+}
+
+/** Pulsante rotondo in vetro con sola icona (player, dettaglio). */
+fun Context.glassRound(icon: Int, description: String, sizeDp: Int = 52, onClick: () -> Unit): GlassButton {
+    val b = GlassButton(this, sizeDp / 2f)
+    val glyph = ImageView(this).apply { setImageResource(icon) }
+    b.addView(glyph, FrameLayout.LayoutParams(dp(sizeDp * 0.48f), dp(sizeDp * 0.48f), Gravity.CENTER))
+    b.contentDescription = description
+    b.focusScale(1.12f)
+    val prev = b.onFocusChangeListener
+    b.setOnFocusChangeListener { v, has ->
+        prev?.onFocusChange(v, has)
+        glyph.imageTintList = ColorStateList.valueOf(Tv.ink(has))
+        v.invalidate()
+    }
+    b.setOnClickListener { onClick() }
+    b.layoutParams = LinearLayout.LayoutParams(dp(sizeDp), dp(sizeDp))
+    return b
+}
+
+/** Cambia l'icona di un pulsante fatto da [glassRound]. */
+fun GlassButton.setRoundIcon(icon: Int) { (getChildAt(0) as? ImageView)?.setImageResource(icon) }
+
+/** Ritaglia la view con angoli arrotondati (o a cerchio con [oval]). */
+fun View.rounded(radiusDp: Float, oval: Boolean = false) {
+    clipToOutline = true
+    outlineProvider = object : ViewOutlineProvider() {
+        override fun getOutline(v: View, o: Outline) =
+            if (oval) o.setOval(0, 0, v.width, v.height) else o.setRoundRect(0, 0, v.width, v.height, v.dp(radiusDp).toFloat())
+    }
+}
+
+/**
+ * Il focus delle locandine (ADR 0032), senza cornici di vetro:
+ * - [FocusStyle.APPLE]: si ingrandisce e si alza con l'ombra, come le locandine di Apple TV;
+ * - [FocusStyle.WIDE]: si allarga in orizzontale fino a [wideWidthPx] (come Nuvio) e [onWide]
+ *   cambia l'immagine con lo sfondo. Un filo bianco segna il focus in entrambi i casi.
+ */
+fun View.posterFocus(style: () -> FocusStyle, normalWidthPx: Int, wideWidthPx: Int, onWide: (Boolean) -> Unit = {}) {
+    isFocusable = true
+    isFocusableInTouchMode = false
+    var anim: ValueAnimator? = null
+    val ring = GradientDrawable().apply { cornerRadius = dp(14f).toFloat(); setStroke(dp(3), 0xFFFFFFFF.toInt()); setColor(0) }
+    val previous = onFocusChangeListener
+    setOnFocusChangeListener { v, has ->
+        previous?.onFocusChange(v, has)
+        v.foreground = if (has) ring else null
+        if (style() == FocusStyle.APPLE) {
+            v.animate().scaleX(if (has) 1.1f else 1f).scaleY(if (has) 1.1f else 1f)
+                .translationZ(if (has) v.dp(18f).toFloat() else 0f).setDuration(160).start()
+            return@setOnFocusChangeListener
+        }
+        v.scaleX = 1f; v.scaleY = 1f
+        v.animate().translationZ(if (has) v.dp(12f).toFloat() else 0f).setDuration(160).start()
+        anim?.cancel()
+        val lp = v.layoutParams ?: return@setOnFocusChangeListener
+        val from = lp.width.takeIf { it > 0 } ?: normalWidthPx
+        val to = if (has) wideWidthPx else normalWidthPx
+        if (has) onWide(true)
+        anim = ValueAnimator.ofInt(from, to).apply {
+            duration = 180
+            interpolator = DecelerateInterpolator()
+            addUpdateListener { a -> lp.width = a.animatedValue as Int; v.layoutParams = lp }
+            if (!has) addListener(object : android.animation.AnimatorListenerAdapter() {
+                override fun onAnimationEnd(animation: android.animation.Animator) { if (!v.hasFocus()) onWide(false) }
+            })
+            start()
+        }
+    }
+}
+
+/** Larghezza di partenza di una locandina riciclata: senza focus torna sempre stretta. */
+fun View.resetPosterWidth(normalWidthPx: Int) {
+    val lp = layoutParams ?: return
+    if (!hasFocus() && lp.width != normalWidthPx) { lp.width = normalWidthPx; layoutParams = lp }
+    if (!hasFocus()) { foreground = null; scaleX = 1f; scaleY = 1f; translationZ = 0f }
+}
+
+/** Un'etichetta piccola su fondo semitrasparente (es. «Nuovo», qualità delle fonti). */
+fun Context.chip(text: String, color: Int = Palette.TEXT, fill: Int = 0x33FFFFFF): TextView = label(text, 12f, bold = true, color = color).apply {
+    setShadowLayer(0f, 0f, 0f, 0)
+    setPadding(dp(8), dp(3), dp(8), dp(3))
+    background = GradientDrawable().apply { cornerRadius = dp(6f).toFloat(); setColor(fill) }
+}
+
+/** Toglie tutte le view figlie in modo sicuro per il focus (prima lo sposta al genitore). */
+fun ViewGroup.clearKeepingFocus() {
+    if (hasFocus()) (parent as? View)?.requestFocus()
+    removeAllViews()
+}
+
+/**
+ * Carica [url] in questa immagine di sfondo e ne fa la base del vetro (Surfaces.backdrop): così i
+ * pannelli Liquid Glass della schermata prendono i colori dello sfondo che hanno dietro.
+ */
+fun ImageView.loadBackdrop(url: String, scope: kotlinx.coroutines.CoroutineScope, gain: Float = 0.6f, onBlur: (android.graphics.Bitmap) -> Unit = { Surfaces.setBackdrop(it) }) {
+    if (url.isEmpty()) return
+    load(url) {
+        crossfade(300)
+        allowHardware(false)
+        listener(onSuccess = { _, r ->
+            val bmp = (r.image as? coil3.BitmapImage)?.bitmap ?: return@listener
+            scope.launch {
+                val blurred = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) { Blur.glass(bmp, saturation = 0.9f, gain = gain, lift = 4f) }
+                onBlur(blurred)
+            }
+        })
+    }
+}
+
+/**
+ * La riga dei dati sotto un titolo, come in Nuvio (ADR 0032): «Film · Dramma · 2 h 19 min ·
+ * 15 ottobre 1999» seguita dai badge IMDb e TMDB col voto. Si riempie con [set].
+ */
+class MetaRow(c: Context, private val sizeSp: Float = 16f) : LinearLayout(c) {
+    init { orientation = HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
+
+    fun set(parts: List<String>, imdb: String = "", tmdb: Double = 0.0, certification: String = "") {
+        removeAllViews()
+        val text = parts.filter { it.isNotEmpty() }.joinToString("  ·  ")
+        if (text.isNotEmpty()) addView(context.label(text, sizeSp, color = Palette.TEXT_DIM).apply { setSingleLine(); ellipsize = android.text.TextUtils.TruncateAt.END },
+            LayoutParams(WRAP, WRAP, 1f).apply { weight = 0f })
+        if (certification.isNotEmpty()) badge(certification, 0x00000000, Palette.TEXT, stroke = true)
+        if (imdb.isNotEmpty()) { badge("IMDb", 0xFFF5C518.toInt(), 0xFF000000.toInt()); value(imdb) }
+        if (tmdb > 0) { badge("TMDB", 0xFF01B4E4.toInt(), 0xFF0D253F.toInt()); value("%.1f".format(tmdb)) }
+        visibility = if (childCount == 0) GONE else VISIBLE
+    }
+
+    private fun badge(text: String, fill: Int, ink: Int, stroke: Boolean = false) {
+        addView(context.label(text, sizeSp - 4f, bold = true, color = ink).apply {
+            setShadowLayer(0f, 0f, 0f, 0)
+            setPadding(dp(6), dp(1), dp(6), dp(1))
+            background = GradientDrawable().apply { cornerRadius = dp(4f).toFloat(); setColor(fill); if (stroke) setStroke(dp(1), 0xB3FFFFFF.toInt()) }
+        }, LayoutParams(WRAP, WRAP).apply { leftMargin = dp(if (childCount == 0) 0 else 14) })
+    }
+
+    private fun value(text: String) {
+        addView(context.label(text, sizeSp, bold = true), LayoutParams(WRAP, WRAP).apply { leftMargin = dp(6) })
+    }
+}
+
+/** «15 ottobre 1999» da «1999-10-15»; vuoto se la data non si legge. */
+fun prettyDate(iso: String): String = runCatching {
+    java.text.SimpleDateFormat("d MMMM yyyy", java.util.Locale.ITALIAN).format(java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.US).parse(iso)!!)
+}.getOrDefault("")
+
+/** «2 h 19 min» o «45 min». */
+fun prettyRuntime(min: Int): String = if (min <= 0) "" else if (min >= 60) "${min / 60} h ${min % 60} min" else "$min min"
+
+/** I nomi dei paesi in italiano (US → Stati Uniti). */
+fun countryNames(codes: List<String>): String = codes.take(2).joinToString(", ") { java.util.Locale("", it).getDisplayCountry(java.util.Locale.ITALIAN) }

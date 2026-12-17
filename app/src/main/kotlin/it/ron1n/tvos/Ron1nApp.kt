@@ -33,6 +33,7 @@ class Ron1nApp : Application() {
             androidContext(this@Ron1nApp)
             modules(allModules)
         }
+        it.ron1n.tvos.ui.Fonts.use(this, get<it.ron1n.tvos.settings.AppSettings>().current.font)
         val log = get<RotatingLog>()
         val profile = get<DeviceProfile>()
         log.start(listOf("ron1n-tvOS ${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})") + profile.describe())

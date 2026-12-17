@@ -54,7 +54,7 @@ class TmdbClient(
     }
 
     suspend fun detail(type: MediaType, id: Int): TitleDetail {
-        val d = parseDetail(getJson("/${type.tmdb}/$id", "append_to_response" to "credits,external_ids"), type)
+        val d = parseDetail(getJson("/${type.tmdb}/$id", "append_to_response" to "credits,external_ids,images,videos,release_dates,content_ratings", "include_image_language" to "it,en,null", "include_video_language" to "it,en"), type)
         if (d.title.overview.isNotEmpty()) return d
         val en = runCatching { getJson("/${type.tmdb}/$id", "language" to "en-US")["overview"]?.jsonPrimitive?.contentOrNull.orEmpty() }.getOrDefault("")
         return d.copy(title = d.title.copy(overview = en))
@@ -83,6 +83,32 @@ class TmdbClient(
         fun backdrop(path: String?) = if (path.isNullOrEmpty()) "" else "$IMAGES/w1280$path"
         fun still(path: String?) = if (path.isNullOrEmpty()) "" else "$IMAGES/w300$path"
         fun photo(path: String?) = if (path.isNullOrEmpty()) "" else "$IMAGES/w185$path"
+        fun logo(path: String?) = if (path.isNullOrEmpty()) "" else "$IMAGES/w500$path"
+
+        /** La classificazione per età: prima quella italiana, poi quella USA. */
+        fun pickCertification(o: JsonObject, type: MediaType): String {
+            val byCountry = if (type == MediaType.MOVIE) ((o["release_dates"] as? JsonObject)?.arr("results") ?: JsonArray(emptyList())).map { it.jsonObject }
+                .associate { r -> r.str("iso_3166_1") to r.arr("release_dates").map { it.jsonObject.str("certification") }.firstOrNull { it.isNotEmpty() }.orEmpty() }
+            else ((o["content_ratings"] as? JsonObject)?.arr("results") ?: JsonArray(emptyList())).map { it.jsonObject }
+                .associate { it.str("iso_3166_1") to it.str("rating") }
+            return byCountry["IT"].orEmpty().ifEmpty { byCountry["US"].orEmpty() }
+        }
+
+        /** Il trailer su YouTube: prima un «Trailer» ufficiale in italiano, poi in inglese, poi un teaser. */
+        fun pickTrailer(o: JsonObject): String {
+            val vids = ((o["videos"] as? JsonObject)?.arr("results") ?: JsonArray(emptyList())).map { it.jsonObject }.filter { it.str("site") == "YouTube" }
+            val score = { v: JsonObject ->
+                (if (v.str("type") == "Trailer") 0 else 10) + (if (v.str("iso_639_1") == "it") 0 else 2) + (if (v["official"]?.jsonPrimitive?.contentOrNull == "true") 0 else 1)
+            }
+            return vids.filter { it.str("type") in setOf("Trailer", "Teaser") }.minByOrNull(score)?.str("key").orEmpty()
+        }
+
+        /** Il logo del titolo: prima quello italiano, poi inglese, poi senza lingua. */
+        fun pickLogo(o: JsonObject): String {
+            val logos = ((o["images"] as? JsonObject)?.arr("logos") ?: JsonArray(emptyList())).map { it.jsonObject }
+            val rank = { l: JsonObject -> when (l["iso_639_1"]?.jsonPrimitive?.contentOrNull) { "it" -> 0; "en" -> 1; null -> 2; else -> 3 } }
+            return logo(logos.filter { rank(it) < 3 }.minByOrNull(rank)?.str("file_path"))
+        }
 
         private fun JsonObject.str(k: String) = this[k]?.jsonPrimitive?.contentOrNull.orEmpty()
         private fun JsonObject.int(k: String) = this[k]?.jsonPrimitive?.intOrNull ?: 0
@@ -115,7 +141,15 @@ class TmdbClient(
             return TitleDetail(
                 title = title, imdbId = imdb, tagline = o.str("tagline"),
                 genres = o.arr("genres").map { it.jsonObject.str("name") }.filter { it.isNotEmpty() },
-                runtimeMin = runtime, cast = cast, seasons = seasons,
+                runtimeMin = runtime, cast = cast, seasons = seasons, logo = pickLogo(o),
+                releaseDate = o.str(if (type == MediaType.MOVIE) "release_date" else "first_air_date"),
+                countries = o.arr("production_countries").map { it.jsonObject.str("iso_3166_1") }.filter { it.isNotEmpty() }
+                    .ifEmpty { o.arr("origin_country").mapNotNull { it.jsonPrimitive.contentOrNull } },
+                directors = if (type == MediaType.MOVIE) ((o["credits"] as? JsonObject)?.arr("crew") ?: JsonArray(emptyList())).map { it.jsonObject }
+                    .filter { it.str("job") == "Director" }.map { it.str("name") }.distinct().take(2)
+                else o.arr("created_by").map { it.jsonObject.str("name") }.filter { it.isNotEmpty() }.take(2),
+                certification = pickCertification(o, type),
+                trailer = pickTrailer(o),
             )
         }
 

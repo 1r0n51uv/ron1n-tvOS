@@ -42,7 +42,17 @@ class ContentRepository(private val context: Context, val tmdb: TmdbClient, priv
         return m.zip(s).flatMap { listOf(it.first, it.second) }.take(BANNER_SIZE)
     }
 
-    suspend fun detail(type: MediaType, id: Int): TitleDetail = timed("dettaglio $type $id") { tmdb.detail(type, id) }
+    /** Gli ultimi dettagli letti: lo sfondo della home li chiede a ogni spostamento del focus. */
+    private val details = object : LinkedHashMap<String, TitleDetail>(64, 0.75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, TitleDetail>?) = size > 80
+    }
+
+    fun cachedDetail(type: MediaType, id: Int): TitleDetail? = synchronized(details) { details["$type:$id"] }
+
+    suspend fun detail(type: MediaType, id: Int): TitleDetail {
+        cachedDetail(type, id)?.let { return it }
+        return timed("dettaglio $type $id") { tmdb.detail(type, id) }.also { synchronized(details) { details["$type:$id"] = it } }
+    }
     suspend fun episodes(tvId: Int, season: Int): List<Episode> = timed("episodi $tvId S$season") { tmdb.episodes(tvId, season) }
 
     /** Tempi di rete nel log: sulla TV le richieste a TMDB possono essere lente (DNS, IPv6). */

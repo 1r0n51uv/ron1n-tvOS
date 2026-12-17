@@ -11,6 +11,7 @@ import it.ron1n.tvos.content.RecommendationsRepository
 import it.ron1n.tvos.content.SourcesRepository
 import it.ron1n.tvos.content.UpcomingRepository
 import it.ron1n.tvos.core.content.AniSkipClient
+import it.ron1n.tvos.core.content.Cinemeta
 import it.ron1n.tvos.core.content.IntroDbClient
 import it.ron1n.tvos.core.content.StremioAddonClient
 import it.ron1n.tvos.core.content.TmdbClient
@@ -41,6 +42,7 @@ val appModule = module {
     single { StremioAddonClient(get(), get()) }
     single { IntroDbClient(get(), get(), BuildConfig.INTRODB_API_URL) }
     single { AniSkipClient(get(), get(), BuildConfig.TMDB_API_KEY) }
+    single { Cinemeta(get(), get()) }
     single { AddonRepository(androidContext(), get(), get(), get(), get()) }
     single { XtreamClient(get(), get(), java.io.File(androidContext().filesDir, "iptv")) }
     single { EpgStore(androidContext()) }

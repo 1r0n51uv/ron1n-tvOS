@@ -93,7 +93,7 @@ class SettingsActivity : Activity() {
         // Lo sfondo della home, sfocato, dietro al vetro.
         Surfaces.backdrop?.let { bmp ->
             root.addView(ImageView(this).apply { scaleType = ImageView.ScaleType.CENTER_CROP; setImageBitmap(bmp) }, FrameLayout.LayoutParams(MATCH, MATCH))
-            root.addView(View(this).apply { setBackgroundColor(0x99000000.toInt()) }, FrameLayout.LayoutParams(MATCH, MATCH))
+            root.addView(View(this).apply { setBackgroundColor(0xCC000000.toInt()) }, FrameLayout.LayoutParams(MATCH, MATCH))
         }
         val dm = resources.displayMetrics
         val columns = LinearLayout(this).apply {
@@ -261,6 +261,9 @@ class SettingsActivity : Activity() {
             Section.PLAYER -> {
                 item("autoSkip", R.string.set_auto_skip, getString(if (s.autoSkip) R.string.on else R.string.off)) { settings.edit { it.copy(autoSkip = !it.autoSkip) } }
                 item("autoNext", R.string.set_auto_next, getString(if (s.autoNext) R.string.on else R.string.off)) { settings.edit { it.copy(autoNext = !it.autoNext) } }
+                item("playerStyle", R.string.set_player_style, getString(if (s.playerStyle == PlayerStyle.NUVIO) R.string.player_style_nuvio else R.string.player_style_apple)) {
+                    settings.edit { it.copy(playerStyle = if (it.playerStyle == PlayerStyle.NUVIO) PlayerStyle.APPLE else PlayerStyle.NUVIO) }
+                }
             }
             Section.IPTV -> iptvSection()
             Section.WIDGETS -> {
@@ -273,8 +276,28 @@ class SettingsActivity : Activity() {
         focusedTag?.let { content.findViewWithTag<View>(it)?.requestFocus() }
     }
 
+    private fun fontName(f: FontChoice) = when (f) {
+        FontChoice.INTER -> R.string.font_inter
+        FontChoice.MANROPE -> R.string.font_manrope
+        FontChoice.OUTFIT -> R.string.font_outfit
+        FontChoice.SYSTEM -> R.string.font_system
+    }
+
     private fun look(s: Settings) {
         item("layout", R.string.set_layout, getString(layoutName(s.layout))) { chooseLayout() }
+        item("focusStyle", R.string.set_focus_style, getString(if (s.focusStyle == FocusStyle.WIDE) R.string.focus_style_wide else R.string.focus_style_apple)) {
+            settings.edit { it.copy(focusStyle = if (it.focusStyle == FocusStyle.WIDE) FocusStyle.APPLE else FocusStyle.WIDE) }
+        }
+        item("font", R.string.set_font, getString(fontName(s.font))) {
+            val all = FontChoice.entries
+            AlertDialog.Builder(this).setTitle(R.string.set_font)
+                .setSingleChoiceItems(all.map { getString(fontName(it)) }.toTypedArray(), all.indexOf(s.font)) { d, i ->
+                    d.dismiss()
+                    settings.edit { it.copy(font = all[i]) }
+                    // Il carattere nuovo si vede ridisegnando la schermata.
+                    it.ron1n.tvos.ui.Fonts.use(this, all[i]); recreate()
+                }.show()
+        }
         item("wallpaper", R.string.set_wallpaper, wallpaperSummary(s.wallpaper)) { chooseWallpaper() }
         if (s.wallpaper.mode == WallpaperMode.REDDIT) {
             item("subs", R.string.set_subreddits, s.wallpaper.subreddits.joinToString(", ") { "r/$it" }) { editSubreddits() }
@@ -420,21 +443,29 @@ class SettingsActivity : Activity() {
 
     /** Riga di opzione: titolo a sinistra (anche su più righe) e valore a destra, mai tagliati. */
     private fun item(tag: String, title: Int, value: String, onClick: () -> Unit) {
-        val row = GlassFrame(this, 14f)
+        // Come i pulsanti di tvOS (ADR 0032): vetro, col focus bianco pieno con testo scuro.
+        val row = it.ron1n.tvos.ui.GlassButton(this, 16f)
         row.tag = tag
+        val name = label(getString(title), 17f).apply { setShadowLayer(0f, 0f, 0f, 0) }
+        val valueView = label(value, 16f, color = Palette.TEXT_DIM).apply { maxLines = 2; gravity = Gravity.END; setShadowLayer(0f, 0f, 0f, 0) }
         val line = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
             setPadding(dp(22), dp(14), dp(22), dp(14))
-            addView(label(getString(title), 17f), LinearLayout.LayoutParams(0, WRAP, 1f))
-            if (value.isNotEmpty()) addView(label(value, 16f, color = Palette.TEXT_DIM).apply { maxLines = 2; gravity = Gravity.END },
-                LinearLayout.LayoutParams(0, WRAP, 1f).apply { leftMargin = dp(16) })
+            addView(name, LinearLayout.LayoutParams(0, WRAP, 1f))
+            if (value.isNotEmpty()) addView(valueView, LinearLayout.LayoutParams(0, WRAP, 1f).apply { leftMargin = dp(16) })
         }
         row.addView(line)
         row.contentDescription = if (value.isEmpty()) getString(title) else "${getString(title)}: $value"
         row.focusScale(1.02f)
         val prev = row.onFocusChangeListener
-        row.setOnFocusChangeListener { v, has -> prev?.onFocusChange(v, has); if (has) paneTag = v.tag }
+        row.setOnFocusChangeListener { v, has ->
+            prev?.onFocusChange(v, has)
+            if (has) paneTag = v.tag
+            name.setTextColor(it.ron1n.tvos.ui.Tv.ink(has))
+            valueView.setTextColor(if (has) 0xB3101218.toInt() else Palette.TEXT_DIM)
+            v.invalidate()
+        }
         row.setOnClickListener { onClick() }
         content.addView(row, LinearLayout.LayoutParams(MATCH, WRAP).apply { bottomMargin = dp(8) })
     }

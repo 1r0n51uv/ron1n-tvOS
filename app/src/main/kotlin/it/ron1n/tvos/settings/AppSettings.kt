@@ -38,9 +38,21 @@ data class WallpaperPrefs(
 @Serializable
 data class RowPrefs(val order: List<String> = emptyList(), val hidden: Set<String> = emptySet())
 
-/** Liquid Glass (ADR 0029): rifrazione 0-3, luce sul bordo 0-2, tinta 0-2. I valori sono quelli "Normale". */
+/** Liquid Glass (ADR 0029): rifrazione 0-3, luce sul bordo 0-2, tinta 0-2. Di default marcato (ADR 0032). */
 @Serializable
-data class GlassPrefs(val refraction: Int = 2, val rim: Int = 1, val tint: Int = 1)
+data class GlassPrefs(val refraction: Int = 3, val rim: Int = 2, val tint: Int = 1)
+
+/** Come reagisce una locandina al focus (ADR 0032): si allarga mostrando lo sfondo (Nuvio) o si ingrandisce (Apple TV). */
+@Serializable
+enum class FocusStyle { WIDE, APPLE }
+
+/** Il carattere dell'interfaccia (ADR 0032). SF Pro di Apple non si può includere: Inter è il più vicino. */
+@Serializable
+enum class FontChoice { INTER, MANROPE, OUTFIT, SYSTEM }
+
+/** Controlli del player (ADR 0032): barra e pulsanti rotondi in capsula di vetro (Nuvio) o pannello di vetro in basso (Apple TV). */
+@Serializable
+enum class PlayerStyle { NUVIO, APPLE }
 
 @Serializable
 data class Place(val name: String, val lat: Double, val lon: Double)
@@ -59,6 +71,9 @@ data class Settings(
     val autoSkip: Boolean = false,
     /** Passa da solo al prossimo episodio con il conto alla rovescia (ADR 0020). */
     val autoNext: Boolean = true,
+    val focusStyle: FocusStyle = FocusStyle.WIDE,
+    val playerStyle: PlayerStyle = PlayerStyle.NUVIO,
+    val font: FontChoice = FontChoice.INTER,
     val rows: Map<String, RowPrefs> = emptyMap(),
     /** Pacchetti nel dock, in ordine. `null` finché non lo si riempie la prima volta. */
     val dock: List<String>? = null,
