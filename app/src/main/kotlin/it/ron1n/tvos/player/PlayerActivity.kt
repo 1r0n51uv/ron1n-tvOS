@@ -218,7 +218,7 @@ class PlayerActivity : Activity(), PlayerControls {
         val sideX = (dm.widthPixels * 130 / 1920f).toInt()
         val above = (dm.heightPixels * 72 / 1080f).toInt() + dp(40)
         // «Salta»: compare sopra i comandi quando si è dentro un'intro o nei titoli; OK lo preme.
-        skipButton = playerPill(getString(R.string.player_skip)) { skipTarget?.let { player?.seekTo((it.end * 1000).toLong()) } }  .apply { visibility = View.GONE; isFocusable = true; fullFill = true; whiteOnFocus = false; holdFilledOnFocus = true }
+        skipButton = playerPill(getString(R.string.player_skip)) { skipTarget?.let { skipTo(it) } }  .apply { visibility = View.GONE; isFocusable = true; fullFill = true; whiteOnFocus = false; holdFilledOnFocus = true }
         // A sinistra, come in Nuvio: lo sfondo si riempie di bianco in pochi secondi (il testo si scurisce sopra la parte coperta); il pulsante resta per tutto il tratto.
         root.addView(skipButton, FrameLayout.LayoutParams(WRAP, dp(48), Gravity.BOTTOM or Gravity.START).apply { setMargins(sideX, 0, 0, above) })
         // Prossimo episodio: un pulsante come «Salta» (stesso stile e stessa quota sopra i comandi), a destra; si riempie in 10 s e parte, OK lo avvia subito, Indietro annulla.
@@ -323,6 +323,17 @@ class PlayerActivity : Activity(), PlayerControls {
     override fun subtitles() = subtitlePanel()
     /** Torna all'elenco delle fonti da cui si è partiti. */
     override fun sources() { savePosition(); finish() }
+    /**
+     * Salta alla fine del tratto. Il seek normale può cadere sul fotogramma chiave PRIMA del punto (es. 123,5 s invece di 125): si restava dentro
+     * l'intro e il riassunto che segue (che parte proprio a 125 s) non compariva mai. Si va al primo fotogramma chiave dopo, qualche decimo oltre la fine.
+     */
+    private fun skipTo(seg: it.ron1n.tvos.core.content.SkipSegment) {
+        val p = player ?: return
+        p.setSeekParameters(androidx.media3.exoplayer.SeekParameters.NEXT_SYNC)
+        p.seekTo(((seg.end + 0.3) * 1000).toLong())
+        skipButton.postDelayed({ player?.setSeekParameters(androidx.media3.exoplayer.SeekParameters.DEFAULT) }, 2000)
+    }
+
     override fun nextEpisode() { if (next != null) startNext() }
 
     /** Gli episodi della stagione in un pannello: sceglierne uno apre le sue fonti (come Nuvio). */
@@ -348,6 +359,8 @@ class PlayerActivity : Activity(), PlayerControls {
         val show = intent.getStringExtra(EXTRA_SHOW).orEmpty()
         val imdb = intent.getStringExtra(EXTRA_VIDEO_ID).orEmpty().substringBefore(':')
         val S = it.ron1n.tvos.content.SourcesActivity
+        // Subito lo sfondo con il logo che pulsa: niente dissolvenza tra le due schermate.
+        overridePendingTransition(0, 0)
         startActivity(Intent(this, S::class.java)
             .putExtra(S.EXTRA_TYPE, mediaType.name)
             .putExtra(S.EXTRA_TITLE, "$show · S${ns}E$ne")
@@ -366,6 +379,8 @@ class PlayerActivity : Activity(), PlayerControls {
                     putStringArrayListExtra(S.EXTRA_PRE_SUBS, ArrayList(pre.subtitleUrls)); putStringArrayListExtra(S.EXTRA_PRE_SUBLANGS, ArrayList(pre.subtitleLangs)); putExtra(S.EXTRA_PRE_DELAY, pre.audioDelayMs)
                 }
             })
+        // Subito lo sfondo con il logo che pulsa: niente dissolvenza tra le due schermate.
+        overridePendingTransition(0, 0)
         finish()
     }
 
@@ -802,10 +817,10 @@ class PlayerActivity : Activity(), PlayerControls {
         overlay.setNextVisible(next != null)
         val posS = pos / 1000.0
         // Se due tratti si sovrappongono (es. l'intro di una fonte che comprende il riassunto di un'altra) vale quello iniziato dopo, il più preciso: il riassunto non resta nascosto sotto l'intro.
-        val seg = segments.filter { posS >= it.start && posS < it.end - 1 }.maxByOrNull { it.start }
+        val seg = segments.filter { posS >= it.start - 0.4 && posS < it.end - 1 }.maxByOrNull { it.start }
         skipTarget = seg
         // Salto automatico (Impostazioni → Player): entra nel tratto e salta da solo.
-        if (seg != null && prefs.current.autoSkip && seg.kind != "post-credits") { p.seekTo((seg.end * 1000).toLong()); skipTarget = null; return }
+        if (seg != null && prefs.current.autoSkip && seg.kind != "post-credits") { skipTo(seg); skipTarget = null; return }
         skipButton.setPillText(getString(when { seg?.isCredits == true || seg?.kind == "post-credits" -> R.string.player_skip_credits; seg?.kind == "recap" -> R.string.player_skip_recap; else -> R.string.player_skip }))
         // Il bordo si riempie in modo continuo in 8 secondi (animatore a 60 fps), poi il pulsante sparisce fino al prossimo tratto.
         if (seg !== skipSeg) {
@@ -883,7 +898,7 @@ class PlayerActivity : Activity(), PlayerControls {
                     // «Prossimo episodio» in focus: ci pensa il pulsante (click = avanti, tenuto premuto = selezione fonte).
                     if (nextCard.isFocused && nextCard.visibility == View.VISIBLE) return super.dispatchKeyEvent(e)
                     if (nextCountdown) { startNext(); return true }
-                    skipTarget?.let { p.seekTo((it.end * 1000).toLong()); skipButton.visibility = View.GONE; return true }
+                    skipTarget?.let { skipTo(it); skipButton.visibility = View.GONE; return true }
                     playPause(); extend(focus = true); return true
                 }
                 KeyEvent.KEYCODE_MEDIA_PLAY -> { p.playWhenReady = true; return true }

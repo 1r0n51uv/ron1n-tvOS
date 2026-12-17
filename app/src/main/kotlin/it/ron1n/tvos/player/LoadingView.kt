@@ -37,8 +37,16 @@ class LoadingView(c: Context) : FrameLayout(c) {
 
     /** Il logo nella posizione e misura date (x, y, larghezza, altezza in px) invece che al centro: continuità con la schermata di prima. */
     fun anchorLogo(rect: IntArray) {
-        logo.scaleType = ImageView.ScaleType.FIT_START
-        logo.layoutParams = LayoutParams(rect[2], rect[3], Gravity.TOP or Gravity.START).apply { leftMargin = rect[0]; topMargin = rect[1] }
+        // Il logo parte dalla posizione e misura di prima e va al centro, poi pulsa (caricamento).
+        logo.post {
+            val loc = IntArray(2).also { logo.getLocationOnScreen(it) }
+            val w = logo.width.coerceAtLeast(1)
+            val k = (rect[2].toFloat() / w).coerceIn(0.3f, 3f)
+            logo.pivotX = 0f; logo.pivotY = 0f
+            logo.scaleX = k; logo.scaleY = k
+            logo.translationX = (rect[0] - loc[0]).toFloat(); logo.translationY = (rect[1] - loc[1]).toFloat()
+            logo.animate().scaleX(1f).scaleY(1f).translationX(0f).translationY(0f).setDuration(450).setInterpolator(android.view.animation.DecelerateInterpolator()).start()
+        }
     }
 
     fun setArt(backdrop: String, logoUrl: String, title: String) {

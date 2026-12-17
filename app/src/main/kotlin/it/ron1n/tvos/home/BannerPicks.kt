@@ -27,6 +27,8 @@ data class HeroInfo(
     val extra: String = "",
     /** Per «Continua a guardare»: la voce da riprendere; al posto del trailer si vede lo streaming qualche secondo prima del punto in cui eri. */
     val resume: it.ron1n.tvos.player.WatchEntry? = null,
+    /** Stagione ed episodio di «Continua a guardare»: lo sfondo dell'hero è l'immagine di quell'episodio, non quella della serie. */
+    val episode: Pair<Int, Int>? = null,
 )
 
 object BannerPicks {

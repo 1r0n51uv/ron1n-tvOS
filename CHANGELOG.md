@@ -2,6 +2,12 @@
 
 Una sezione per versione, la più nuova in alto (ADR 0011).
 
+## [0.15.4] - 2026-12-17
+
+- Player, «Salta intro» → «Salta riassunto»: il salto cadeva sul fotogramma chiave prima del punto (es. 123,5 s invece di 125 s): si restava nell'intro e il riassunto, che parte proprio a 125 s, non compariva mai. Ora il salto va al primo fotogramma chiave dopo la fine del tratto, e due tratti consecutivi non lasciano più un vuoto.
+- Caricamento (da «Continua a guardare», dalla scheda dell'episodio con fonte predefinita e passando al prossimo episodio): il logo parte da dov'era e va al centro, poi pulsa sullo sfondo; nel passaggio dal player non c'è dissolvenza, lo sfondo con il logo c'è subito.
+- Home, «Continua a guardare»: lo sfondo dell'hero è l'immagine dell'episodio, non quella della serie.
+
 ## [0.15.3] - 2026-12-17
 
 - Player, flusso dei pulsanti: il contenuto parte con il player nascosto e senza focus; quando compare «Salta intro» (liquid glass che si riempie di bianco) il focus si sposta su di lui e resta fino alla fine del tratto; a seguire «Salta riassunto», poi titoli di coda e scena post-credit, tutti con lo stesso stile e funzione. Aprendo il player mentre il pulsante è in focus, il focus resta sul pulsante; da lì ↑/↓ portano nel player e di nuovo sul pulsante (niente più lampi bianchi).
