@@ -2,6 +2,13 @@
 
 Una sezione per versione, la più nuova in alto (ADR 0011).
 
+## [0.11.5] - 2026-12-17
+
+- Sfondo del carosello della home come in Nuvio (a destra, sfumato a sinistra e in basso); il trailer ha la stessa sfumatura, niente più bordo.
+- Player: le proporzioni funzionano davvero (Adatta, Riempi, Ritaglia, Larghezza, Altezza); il riempimento dei pulsanti «Salta» è continuo.
+- Popup delle card come in Nuvio: dettagli, libreria, visto / non visto; in «Continua a guardare» anche ricomincia dall'inizio. Popup degli episodi (tenendo premuto): riproduci, ricomincia, episodio visto, stagione vista, precedenti visti.
+- Pulsanti dell'hero di Film e Serie non più tagliati; widget calcio con i nomi delle squadre leggibili.
+
 ## [0.11.4] - 2026-12-17
 
 - Player: proporzioni del video come in Nuvio (Adatta, Riempi, Ritaglia, Larghezza, Altezza) con l'icona per cambiarle; prima il video riempiva lo schermo deformato.

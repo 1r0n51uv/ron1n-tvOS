@@ -367,4 +367,11 @@
     <string name="player_aspect_crop">Ritaglia</string>
     <string name="player_aspect_fit_width">Adatta alla larghezza</string>
     <string name="player_aspect_fit_height">Adatta all\'altezza</string>
+    <string name="episodes_play">Riproduci</string>
+    <string name="cw_start_over">Ricomincia dall\'inizio</string>
+    <string name="episodes_mark_unwatched">Segna l\'episodio come non visto</string>
+    <string name="episodes_mark_watched">Segna l\'episodio come visto</string>
+    <string name="episodes_mark_season_unwatched">Segna la stagione come non vista</string>
+    <string name="episodes_mark_season_watched">Segna la stagione come vista</string>
+    <string name="episodes_mark_previous_watched">Segna i precedenti come visti</string>
 </resources>

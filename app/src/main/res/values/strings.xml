@@ -369,4 +369,11 @@
     <string name="player_aspect_crop">Crop</string>
     <string name="player_aspect_fit_width">Fit width</string>
     <string name="player_aspect_fit_height">Fit height</string>
+    <string name="episodes_play">Play</string>
+    <string name="cw_start_over">Start over</string>
+    <string name="episodes_mark_unwatched">Mark episode unwatched</string>
+    <string name="episodes_mark_watched">Mark episode watched</string>
+    <string name="episodes_mark_season_unwatched">Mark season unwatched</string>
+    <string name="episodes_mark_season_watched">Mark season watched</string>
+    <string name="episodes_mark_previous_watched">Mark previous as watched</string>
 </resources>

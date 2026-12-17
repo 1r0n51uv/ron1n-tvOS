@@ -51,6 +51,13 @@ class PlaybackPositions(context: Context, private val json: Json = Json { ignore
     fun saveRaw(e: WatchEntry) { if (e.key.isNotEmpty()) write(read().filterNot { it.key == e.key } + e) }
 
     fun get(key: String): WatchEntry? = read().firstOrNull { it.key == key }
+
+    fun isWatched(key: String) = get(key)?.let { it.durationMs > 0 && it.fraction >= 0.9f } == true
+
+    /** Segna visto (come l'occhio di Nuvio): una voce finita, senza fonte. */
+    fun markWatched(key: String, title: String, type: String, tmdbId: Int, show: String = "", season: Int = -1, episode: Int = -1, backdrop: String = "") {
+        save(WatchEntry(key = key, title = title, type = type, tmdbId = tmdbId, show = show, season = season, episode = episode, positionMs = 1, durationMs = 1, backdrop = backdrop))
+    }
     fun all(): List<WatchEntry> = read().sortedByDescending { it.savedAt }
     fun forget(key: String) = write(read().filterNot { it.key == key })
     fun export(): String = json.encodeToString(serializer, read())

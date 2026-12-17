@@ -27,14 +27,14 @@ import kotlinx.coroutines.launch
  * rilascia appena finisce; parte muto (salvo impostazione) e compare in dissolvenza solo al primo fotogramma.
  */
 @UnstableApi
-class TrailerView(context: Context) : FrameLayout(context) {
+class TrailerView(context: Context) : FadedFrameLayout(context) {
     private var player: ExoPlayer? = null
     private var texture: TextureView? = null
     private var scope: CoroutineScope? = null
     private var job: Job? = null
     private var videoId = ""
 
-    init { alpha = 0f; setBackgroundColor(Color.BLACK); isClickable = false; isFocusable = false; descendantFocusability = FOCUS_BLOCK_DESCENDANTS }
+    init { alpha = 0f; isClickable = false; isFocusable = false; descendantFocusability = FOCUS_BLOCK_DESCENDANTS }
 
     val active get() = videoId.isNotEmpty()
 

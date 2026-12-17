@@ -168,20 +168,22 @@ class CatalogActivity : Activity() {
         heroOverview = label(sizeSp = 16f).apply { maxLines = 3; ellipsize = android.text.TextUtils.TruncateAt.END; setLineSpacing(0f, 1.15f) }
         val hero = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
+            clipChildren = false
+            clipToPadding = false
             addView(heroLogo, LinearLayout.LayoutParams(dp(400), dp(120)))
             addView(heroName, LinearLayout.LayoutParams(dp(760), WRAP).apply { topMargin = dp(6) })
             addView(heroMeta, LinearLayout.LayoutParams(dp(900), WRAP).apply { topMargin = dp(14) })
             addView(heroOverview, LinearLayout.LayoutParams(dp(720), WRAP).apply { topMargin = dp(10) })
             // Come nella home: Riproduci e Altre info sul titolo mostrato.
             addView(LinearLayout(context).apply {
-                orientation = LinearLayout.HORIZONTAL; clipChildren = false; clipToPadding = false; setPadding(0, dp(8), 0, dp(4))
+                orientation = LinearLayout.HORIZONTAL; clipChildren = false; clipToPadding = false; setPadding(dp(10), dp(10), dp(10), dp(8))
                 addView(glassPill(getString(R.string.detail_play), R.drawable.ic_play, 46) { heroTitle?.let(::openTitle) })
                 addView(glassRound(R.drawable.ic_info, getString(R.string.more_info), 46) { heroTitle?.let(::openTitle) }, LinearLayout.LayoutParams(dp(46), dp(46)).apply { leftMargin = dp(16) })
             })
         }
         // Stessa posizione della home: a sinistra dopo la barra, appoggiato sopra le righe.
         val inset = dp(84) + dp(28)
-        root.addView(hero, FrameLayout.LayoutParams(WRAP, WRAP, Gravity.BOTTOM or Gravity.START).apply { setMargins(inset, 0, 0, (dm.heightPixels * 0.5f).toInt() + dp(6)) })
+        root.addView(hero, FrameLayout.LayoutParams(WRAP, WRAP, Gravity.BOTTOM or Gravity.START).apply { setMargins(inset - dp(10), 0, 0, (dm.heightPixels * 0.5f).toInt() + dp(6)) })
         page = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; clipChildren = false; clipToPadding = false; setPadding(dp(84) + dp(20), 0, 0, dp(80)) }
         scroll = android.widget.ScrollView(this).apply { clipChildren = false; clipToPadding = false; isVerticalScrollBarEnabled = false; isSmoothScrollingEnabled = true; addView(page) }
         root.addView(scroll, FrameLayout.LayoutParams(MATCH, (dm.heightPixels * 0.50f).toInt(), Gravity.BOTTOM))
