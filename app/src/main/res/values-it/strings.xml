@@ -303,6 +303,7 @@
     <string name="sec_top_rated">I più votati</string>
     <string name="sec_upcoming">Prossimamente</string>
     <string name="sec_on_air">In onda</string>
+    <string name="catalogs_none_type">Nessun catalogo di questo tipo negli addon: aggiungine uno (Impostazioni → Addon).</string>
     <string name="see_all">Vedi tutto</string>
     <string name="genre_action">Azione</string>
     <string name="genre_comedy">Commedia</string>

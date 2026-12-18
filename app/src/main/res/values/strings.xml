@@ -305,6 +305,7 @@
     <string name="sec_top_rated">Top rated</string>
     <string name="sec_upcoming">Coming soon</string>
     <string name="sec_on_air">On the air</string>
+    <string name="catalogs_none_type">No addon catalogs of this type: add an addon (Settings → Addon).</string>
     <string name="see_all">See all</string>
     <string name="genre_action">Action</string>
     <string name="genre_comedy">Comedy</string>

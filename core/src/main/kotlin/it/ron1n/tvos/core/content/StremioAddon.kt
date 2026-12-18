@@ -16,9 +16,16 @@ import okhttp3.OkHttpClient
 import okhttp3.Request
 import java.io.IOException
 
-/** Un catalogo di un addon; [needsExtra] se serve un parametro (es. la ricerca): non può essere una riga della home. */
+/**
+ * Un catalogo di un addon; [needsExtra] se serve un parametro (es. la ricerca): non può essere una riga.
+ * [showInHome] falso solo se il manifest lo dice esplicitamente (`showInHome: false`), come in Nuvio.
+ */
 @Serializable
-data class AddonCatalog(val type: String, val id: String, val name: String = "", val needsExtra: Boolean = false)
+data class AddonCatalog(
+    val type: String, val id: String, val name: String = "", val needsExtra: Boolean = false, val showInHome: Boolean = true,
+    /** Parametri obbligatori con un valore scelto da noi, come fa Nuvio: la prima opzione (es. «New» di Cinemeta → `genre=2026`). */
+    val defaultExtra: String = "",
+)
 
 /** Il `manifest.json` di un addon. [baseUrl] è l'indirizzo dell'addon senza `/manifest.json`. */
 @Serializable
@@ -30,8 +37,16 @@ data class AddonManifest(
     val types: List<String> = emptyList(),
     val resources: List<String> = emptyList(),
     val catalogs: List<AddonCatalog> = emptyList(),
+    /** Quando è stato scaricato e con quale versione della lettura ([SCHEMA]): i manifest vecchi si riscaricano. */
+    val fetchedAt: Long = 0,
+    val schema: Int = 0,
 ) {
     fun provides(resource: String) = resource in resources
+
+    companion object {
+        /** Sale quando cambia il modo di leggere i manifest (es. parametri dei cataloghi): quelli salvati prima si riscaricano. */
+        const val SCHEMA = 2
+    }
 }
 
 /** Un elemento di catalogo di un addon (id di solito IMDb, es. `tt0068646`). */
@@ -72,8 +87,12 @@ class StremioAddonClient(private val http: OkHttpClient, private val json: Json)
         return parseManifest(get("$base/manifest.json"), base)
     }
 
-    suspend fun catalog(addon: AddonManifest, type: String, id: String, extra: String = ""): List<AddonItem> =
-        parseCatalog(get("${addon.baseUrl}/catalog/$type/$id${if (extra.isEmpty()) "" else "/$extra"}.json"))
+    /** Gli elementi di un catalogo; [extra] si aggiunge ai parametri obbligatori scelti da noi (es. `skip=100`). */
+    suspend fun catalog(addon: AddonManifest, type: String, id: String, extra: String = ""): List<AddonItem> {
+        val def = addon.catalogs.firstOrNull { it.type == type && it.id == id }?.defaultExtra.orEmpty()
+        val all = listOf(def, extra).filter { it.isNotEmpty() }.joinToString("&")
+        return parseCatalog(get("${addon.baseUrl}/catalog/$type/$id${if (all.isEmpty()) "" else "/$all"}.json"))
+    }
 
     /** Le fonti di un titolo; [videoId] è `tt123` per un film e `tt123:1:2` per un episodio. */
     suspend fun streams(addon: AddonManifest, type: MediaType, videoId: String): List<AddonStream> =
@@ -101,6 +120,7 @@ class StremioAddonClient(private val http: OkHttpClient, private val json: Json)
 
         private fun JsonObject.str(k: String) = this[k]?.jsonPrimitive?.contentOrNull.orEmpty()
         private fun JsonObject.arr(k: String): JsonArray = (this[k] as? JsonArray) ?: JsonArray(emptyList())
+        private fun JsonArray?.orEmptyArr(): JsonArray = this ?: JsonArray(emptyList())
 
         /** `resources` può essere una lista di nomi o di oggetti `{name, types}`. */
         private fun resourceName(e: JsonElement) = if (e is JsonPrimitive) e.content else e.jsonObject.str("name")
@@ -113,9 +133,16 @@ class StremioAddonClient(private val http: OkHttpClient, private val json: Json)
             types = o.arr("types").map { it.jsonPrimitive.content },
             resources = o.arr("resources").map(::resourceName),
             catalogs = o.arr("catalogs").map { it.jsonObject }.map { cj ->
-                val required = (cj["extra"] as? JsonArray)?.any { e -> ((e as? JsonObject)?.get("isRequired") as? JsonPrimitive)?.contentOrNull == "true" } == true ||
-                    (cj["extraRequired"] as? JsonArray)?.isNotEmpty() == true
-                AddonCatalog(cj.str("type"), cj.str("id"), cj.str("name"), required)
+                // Parametri obbligatori: con opzioni (o un valore predefinito) si usa la prima, come Nuvio; senza (ricerca, id da passare)
+                // il catalogo non può essere una riga.
+                val extras = (cj["extra"] as? JsonArray).orEmptyArr().mapNotNull { it as? JsonObject }
+                val requiredNames = (cj["extraRequired"] as? JsonArray).orEmptyArr().mapNotNull { (it as? JsonPrimitive)?.contentOrNull }.toSet()
+                val required = extras.filter { it.str("name") in requiredNames || (it["isRequired"] as? JsonPrimitive)?.contentOrNull == "true" }.map { it.str("name") to it } +
+                    (requiredNames - extras.map { it.str("name") }.toSet()).map { it to JsonObject(emptyMap()) }
+                val values = required.map { (n, e) -> n to (e.str("default").ifEmpty { (e["options"] as? JsonArray)?.firstOrNull()?.let { o -> (o as? JsonPrimitive)?.contentOrNull }.orEmpty() }) }
+                val needs = values.any { (n, v) -> v.isEmpty() || n.equals("search", true) }
+                val def = if (needs) "" else values.joinToString("&") { (n, v) -> n + "=" + java.net.URLEncoder.encode(v, "UTF-8").replace("+", "%20") }
+                AddonCatalog(cj.str("type"), cj.str("id"), cj.str("name"), needs, (cj["showInHome"] as? JsonPrimitive)?.contentOrNull != "false", def)
             },
         )
 
