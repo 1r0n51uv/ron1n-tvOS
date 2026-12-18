@@ -28,7 +28,7 @@ stateDiagram-v2
     Home --> Salvaschermo: inattività
     Salvaschermo --> Home: un tasto
 
-    Film --> Griglia: «Vedi tutto» di una riga
+    Film --> Griglia: «Vedi tutto» di un catalogo (a pagine)
     Serie --> Griglia
     Film --> Dettaglio
     Serie --> Dettaglio
@@ -52,7 +52,7 @@ stateDiagram-v2
     Impostazioni --> ImpostazioniTV: Sistema → Impostazioni della TV
 ```
 
-Indietro torna alla schermata di prima; dalla barra laterale si parte sempre dalla Home (la pila resta Home → pagina).
+Film e Serie sono hero più i cataloghi degli addon di quel tipo (ADR 0035). Indietro torna alla schermata di prima; dalla barra laterale si parte sempre dalla Home (la pila resta Home → pagina).
 Dopo il passaggio al prossimo episodio la selezione fonti dell'episodio di prima si chiude da sola.
 
 ## Player
