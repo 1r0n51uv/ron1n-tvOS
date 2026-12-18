@@ -21,7 +21,7 @@ data class RecSlot(val title: String, val items: List<AddonItem>)
  * (fino a [SLOTS]), con copia su disco. Le righe si chiamano ancora «consigli» per le posizioni (REC1…) nella home.
  */
 class RecommendationsRepository(
-    context: Context,
+    private val context: Context,
     private val addons: AddonRepository,
     private val client: StremioAddonClient,
     private val log: RotatingLog,
@@ -51,14 +51,25 @@ class RecommendationsRepository(
             val addon = manifests[ref.addonBase] ?: continue
             // Cambiato il catalogo di questa riga: si ricarica subito.
             val moved = sig.getString("slot$i", null) != ref.key
-            val dup = chosen.count { it.name == ref.name } > 1
             changed = runCatching {
                 slots[i].refreshIfOlder(if (force || moved) 0 else REFRESH_MS) {
-                    RecSlot(if (dup) "${ref.name.ifEmpty { ref.id }} · ${ref.addonName}" else ref.name.ifEmpty { ref.id }, client.catalog(addon, ref.type, ref.id))
+                    RecSlot(rowTitle(ref, chosen), client.catalog(addon, ref.type, ref.id))
                 }.also { if (it) sig.edit().putString("slot$i", ref.key).apply() }
             }.onFailure { log.w("Cataloghi", "${ref.key}: ${it.message}") }.getOrDefault(false) || changed
         }
         changed
+    }
+
+    /**
+     * Il titolo di una riga. Due cataloghi con lo stesso nome si distinguono con l'addon o, se l'addon è lo stesso (es. «New» di
+     * Cinemeta per film e per serie), col tipo: prima comparivano due righe «New · Cinemeta» uguali.
+     */
+    private fun rowTitle(ref: CatalogRef, chosen: List<CatalogRef>): String {
+        val name = ref.name.ifEmpty { ref.id }
+        val same = chosen.filter { it.name == ref.name && it.key != ref.key }
+        if (same.isEmpty()) return name
+        val kind = when (ref.type) { "movie" -> context.getString(it.ron1n.tvos.R.string.kind_movie); "series" -> context.getString(it.ron1n.tvos.R.string.kind_series); else -> ref.type }
+        return if (same.any { it.addonName == ref.addonName }) "$name · $kind" else "$name · ${ref.addonName}"
     }
 
     /** Gli elementi di una riga come titoli; la locandina viene dall'addon, il dettaglio da TMDB. */

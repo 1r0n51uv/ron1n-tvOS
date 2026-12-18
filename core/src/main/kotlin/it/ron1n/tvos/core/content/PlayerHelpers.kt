@@ -67,6 +67,18 @@ object NextEpisode {
         return next.number to 1
     }
 
+    /**
+     * Il finale dell'episodio, quando compare «Prossimo episodio» (come in ron1n-tv): dall'inizio dei titoli di coda, se si
+     * conoscono e cadono nella seconda metà del file (i tempi di un'altra versione possono stare oltre la fine, e un capitolo
+     * «finale» all'inizio non è la fine); altrimenti negli ultimi 90 s o nell'ultimo 6% della durata, il maggiore.
+     */
+    fun inEndWindow(segments: List<SkipSegment>, posMs: Long, durMs: Long): Boolean {
+        if (durMs <= 0) return false
+        val credits = segments.filter { it.isCredits && it.start * 1000 < durMs && it.start * 1000 >= durMs / 2.0 }.minByOrNull { it.start }
+        if (credits != null) return posMs / 1000.0 >= credits.start - 0.5 || durMs - posMs < 25_000
+        return durMs - posMs < maxOf(90_000L, (durMs * 0.06).toLong())
+    }
+
     /** Tra le fonti del prossimo episodio sceglie quella dello stesso addon e qualità; altrimenti la migliore. */
     fun pick(streams: List<AddonStream>, sameAddon: String, quality: StreamRank.Quality): AddonStream? {
         val playable = streams.filter { StreamRank.playable(it) }

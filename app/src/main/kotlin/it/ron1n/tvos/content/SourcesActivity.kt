@@ -148,7 +148,9 @@ class SourcesActivity : Activity() {
         }
         status = label(getString(R.string.sources_searching), 16f, color = Palette.TEXT_DIM)
         left.addView(status, LinearLayout.LayoutParams(WRAP, WRAP).apply { topMargin = dp(10) })
-        root.addView(left, FrameLayout.LayoutParams((dm.widthPixels * 0.34f).toInt(), MATCH, Gravity.START).apply { leftMargin = safeX })
+        // La colonna a sinistra finisce prima del pannello delle fonti (prima era larga il 34% e la trama finiva sotto il vetro).
+        val panelW = (dm.widthPixels * 0.56f).toInt()
+        root.addView(left, FrameLayout.LayoutParams(dm.widthPixels - 2 * safeX - panelW - dp(40), MATCH, Gravity.START).apply { leftMargin = safeX })
 
         val panel = GlassFrame(this, 28f, lensDp = 12f).apply { shade = 0xB3000000.toInt() }
         val inner = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; clipChildren = false; clipToPadding = false; setPadding(dp(18), dp(16), dp(18), dp(8)) }
@@ -158,13 +160,13 @@ class SourcesActivity : Activity() {
         spinner = it.ron1n.tvos.player.SpinnerView(this).apply { visibility = View.GONE }
         val top = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; clipChildren = false; clipToPadding = false }
         top.addView(FrameLayout(this).apply { clipChildren = false; addView(refreshBtn); addView(spinner, FrameLayout.LayoutParams(dp(22), dp(22), Gravity.CENTER)); setPadding(dp(14), dp(12), dp(14), dp(12)) }, LinearLayout.LayoutParams(dp(78), dp(68)))
-        top.addView(android.widget.HorizontalScrollView(this).apply { isHorizontalScrollBarEnabled = false; clipChildren = false; clipToPadding = false; addView(chips) }, LinearLayout.LayoutParams(0, WRAP, 1f))
+        top.addView(android.widget.HorizontalScrollView(this).apply { isFocusable = false; isHorizontalScrollBarEnabled = false; clipChildren = false; clipToPadding = false; addView(chips) }, LinearLayout.LayoutParams(0, WRAP, 1f))
         inner.addView(top)
         list = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(18), dp(16), dp(18), dp(28)) }
         val box = FrameLayout(this).apply {
             clipChildren = true
             background = GradientDrawable().apply { cornerRadius = dp(20f).toFloat(); setColor(0x33000000) }
-            addView(ScrollView(this@SourcesActivity).also { scroll = it }.apply {
+            addView(ScrollView(this@SourcesActivity).also { scroll = it }.apply { isFocusable = false
                 isVerticalScrollBarEnabled = false
                 isSmoothScrollingEnabled = true
                 addView(list)
@@ -172,7 +174,7 @@ class SourcesActivity : Activity() {
         }
         inner.addView(box, LinearLayout.LayoutParams(MATCH, 0, 1f).apply { topMargin = dp(8) })
         panel.addView(inner, FrameLayout.LayoutParams(MATCH, MATCH))
-        root.addView(panel, FrameLayout.LayoutParams((dm.widthPixels * 0.56f).toInt(), MATCH, Gravity.END).apply { setMargins(0, safeY, safeX, safeY) })
+        root.addView(panel, FrameLayout.LayoutParams(panelW, MATCH, Gravity.END).apply { setMargins(0, safeY, safeX, safeY) })
         setContentView(root)
         videoIdArg = videoId
         // Fonte pronta (dal player) o fonte predefinita: la selezione si salta del tutto. Si passa subito al player, che mostra il suo caricamento
@@ -260,6 +262,8 @@ class SourcesActivity : Activity() {
 
     override fun onResume() {
         super.onResume()
+        // Il player è passato al prossimo episodio: questa selezione è di quello di prima, Indietro non deve tornarci.
+        if (playerLaunched && PlayerActivity.lastVideoId.let { it != null && it != videoIdArg }) { finish(); overridePendingTransition(0, 0); return }
         // Tornando dal player (errore o Indietro) si vede la selezione, non il caricamento.
         if (playerLaunched) loader?.visibility = View.GONE
     }
@@ -324,7 +328,8 @@ class SourcesActivity : Activity() {
         // Il focus si assegna una volta sola (alla prima riga vera): niente ritorni al via a ogni aggiornamento.
         if (!chipFocused && list.childCount > 0 && list.getChildAt(0).isFocusable) {
             if (focusedIndex >= 0) list.getChildAt(focusedIndex.coerceAtMost(list.childCount - 1))?.takeIf { it.isFocusable }?.requestFocus()
-            else if (!focusedOnce && loadingDone) { focusedOnce = true; list.getChildAt(0)?.requestFocus() }
+            // Appena c'è la prima fonte vera prende il focus (prima solo a ricerca finita: per 20-30 s la schermata restava senza focus).
+            else if (!focusedOnce && (loadingDone || currentFocus == null)) { focusedOnce = true; list.getChildAt(0)?.requestFocus() }
         }
     }
 

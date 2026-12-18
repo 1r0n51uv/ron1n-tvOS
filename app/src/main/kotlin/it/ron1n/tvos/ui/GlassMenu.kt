@@ -61,7 +61,7 @@ fun Activity.glassMenu(title: String, subtitle: String = "", items: List<MenuIte
         list.addView(row, LinearLayout.LayoutParams(MATCH, WRAP).apply { bottomMargin = dp(4) })
         if (first == null) first = row
     }
-    col.addView(ScrollView(this).apply { isVerticalScrollBarEnabled = false; addView(list) }, LinearLayout.LayoutParams(MATCH, WRAP))
+    col.addView(ScrollView(this).apply { isFocusable = false; isVerticalScrollBarEnabled = false; addView(list) }, LinearLayout.LayoutParams(MATCH, WRAP))
     panel.addView(col, FrameLayout.LayoutParams(MATCH, WRAP))
     root.addView(panel, FrameLayout.LayoutParams(dp(460), WRAP, Gravity.CENTER))
     dialog.setContentView(root)

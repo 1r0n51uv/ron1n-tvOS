@@ -2,6 +2,20 @@
 
 Una sezione per versione, la più nuova in alto (ADR 0011).
 
+## [0.15.6] - 2026-12-18
+
+- Prossimo episodio: premendo il pulsante (o a fine conto alla rovescia) il prossimo episodio parte davvero, nella stessa schermata del player. Prima il player (`singleTop`) riceveva solo un onNewIntent e si chiudeva: si tornava alla Home. Indietro, dopo il passaggio, non riporta più alla selezione fonti dell'episodio di prima.
+- Prossimo episodio: il pulsante compare all'inizio dei titoli di coda (o negli ultimi 90 s / 6% se non si conoscono), anche a comandi chiusi e anche senza fonte già pronta, e prende il focus; con il focus il riempimento finito non resta più bianco senza partire. Il conto alla rovescia parte se c'è una fonte pronta o una predefinita; altrimenti OK apre la selezione fonti. Indietro lo nasconde, i comandi lo rimostrano.
+- Salta riassunto: AniSkip ora riempie anche il riassunto (e i titoli) che IntroDB non ha, non solo quando manca l'intro; se il riassunto parte subito dopo l'intro il salto è preciso e non lo scavalca. Il salto automatico non salta più i titoli quando c'è un episodio dopo.
+- Player: «Salta» e «Prossimo» si ingrandiscono verso l'interno (non escono più dai margini); ←/→ passano dall'uno all'altro anche a comandi chiusi. Aprendo i comandi il focus va su Play e non sulla barra (prima ←/→ spostavano il video). Il titolo degli episodi è la serie con «S1 E2» sotto (prima ripetuto). Pannelli audio/sottotitoli: righe col focus non più tagliate.
+- Fonti: la trama a sinistra non finisce più sotto il pannello; il focus va sulla prima fonte appena arriva (prima la schermata restava senza focus fino a fine ricerca).
+- Focus: gli elenchi a scorrimento (righe della Home, filtri delle fonti, pannelli, menu) non prendono più il focus da vuoti, quando il focus spariva.
+- Layout: tutte le schermate con la barra laterale partono alla stessa distanza dalle icone (Film/Serie, Cerca, Dettaglio, Calendario, Applicazioni, TV); nell'hero di Film e Serie titolo, dati e pulsanti sono allineati. Calendario: giorni e card allineati al titolo, spunta sulla vista attiva (Elenco/Mese). Applicazioni: la griglia parte sotto il titolo e l'icona col focus non è più tagliata.
+- Home: due righe con lo stesso nome (es. «New» di Cinemeta per film e serie) si distinguono con «Film»/«Serie».
+- Barra degli aggiornamenti: raggiungibile con ↑ dalle Impostazioni; ← e → non escono più dalla barra verso le card. La barra è un rettangolo senza bordi né angoli tondi; durante il download si riempie di bianco da sinistra (testo scuro sopra la parte piena), al posto della barretta tonda.
+- Cerca: la griglia dei risultati parte alla x del campo di ricerca.
+- Player, scena dopo i titoli: nei titoli seguiti da una scena (IntroDB) il pulsante è «Vai alla scena dopo i titoli» e porta all'inizio della scena, preciso; durante la scena non compare più «Salta i titoli» (la saltava) e il conto alla rovescia del prossimo episodio non parte prima della scena (a fine file si passa da soli).
+
 ## [0.15.5] - 2026-12-17
 
 - Una sola schermata di caricamento: da «Continua a guardare», dalla scheda dell'episodio e passando al prossimo episodio, se c'è una fonte predefinita (o già pronta) la selezione fonti non compare più: si apre subito il player con il suo caricamento (sfondo e logo che pulsa, al centro, senza spostamenti) che cerca solo nella fonte predefinita e parte. Se non c'è o non parte, si apre la lista delle fonti. Il pulsante «Fonti» del player riapre la selezione dell'episodio che sta andando.

@@ -298,10 +298,14 @@ class PlayerOverlay(private val c: Context, private val style: PlayerStyle, priv
 
     fun show(focus: Boolean) {
         hidePause()
+        val wasVisible = visible
         if (controls.visibility != View.VISIBLE) { controls.visibility = View.VISIBLE; onShown?.invoke(true) }
         clock.visibility = View.VISIBLE
-        // Dopo il layout: appena resa visibile, la barra prenderebbe il focus al posto di Play.
-        if (focus && !controls.hasFocus()) controls.post { (if (playButton.isFocusable) playButton else buttons.getChildAt(0))?.requestFocus() }
+        // Dopo il layout: appena resa visibile, la barra prende da sola il focus (se nella finestra non c'era) al posto di Play,
+        // e ←/→ spostavano il video invece di muoversi tra i comandi. Se è stato Android a darlo alla barra, va su Play.
+        if (focus) controls.post {
+            if (!controls.hasFocus() || (!wasVisible && bar.isFocused && playButton !== bar)) (if (playButton.isFocusable) playButton else buttons.getChildAt(0))?.requestFocus()
+        }
     }
 
     fun hide() {
@@ -341,7 +345,8 @@ class PlayerOverlay(private val c: Context, private val style: PlayerStyle, priv
         val glass = GlassFrame(c, 28f, lensDp = 12f).apply { shade = 0x8C000000.toInt() }
         val col = LinearLayout(c).apply { orientation = LinearLayout.VERTICAL; clipChildren = false; clipToPadding = false; setPadding(c.dp(18), c.dp(22), c.dp(18), c.dp(22)) }
         col.addView(c.label(titleText, 24f, bold = true).apply { setPadding(c.dp(10), 0, 0, c.dp(14)); setShadowLayer(0f, 0f, 0f, 0) })
-        val list = LinearLayout(c).apply { orientation = LinearLayout.VERTICAL; clipChildren = false; clipToPadding = false; setPadding(c.dp(4), c.dp(4), c.dp(4), c.dp(4)) }
+        // Margine di 10 dp: la riga col focus si ingrandisce del 3% e con 4 dp i bordi finivano tagliati dallo ScrollView.
+        val list = LinearLayout(c).apply { orientation = LinearLayout.VERTICAL; clipChildren = false; clipToPadding = false; setPadding(c.dp(10), c.dp(6), c.dp(10), c.dp(6)) }
         items.forEachIndexed { i, text ->
             val name = c.label(text, 17f).apply { maxLines = 3; setShadowLayer(0f, 0f, 0f, 0) }
             val check = ImageView(c).apply { setImageResource(R.drawable.ic_check); visibility = if (i == selected) View.VISIBLE else View.INVISIBLE }
@@ -364,7 +369,7 @@ class PlayerOverlay(private val c: Context, private val style: PlayerStyle, priv
             row.setOnClickListener { closePanel(); onPick(i) }
             list.addView(row, LinearLayout.LayoutParams(MATCH, WRAP).apply { bottomMargin = c.dp(4) })
         }
-        col.addView(ScrollView(c).apply { isVerticalScrollBarEnabled = false; isSmoothScrollingEnabled = true; addView(list) },
+        col.addView(ScrollView(c).apply { isFocusable = false; isVerticalScrollBarEnabled = false; isSmoothScrollingEnabled = true; addView(list) },
             LinearLayout.LayoutParams(MATCH, 0, 1f))
         adjusters.forEach { a -> col.addView(adjustRow(a), LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = c.dp(6) }) }
         glass.addView(col, FrameLayout.LayoutParams(MATCH, MATCH))
