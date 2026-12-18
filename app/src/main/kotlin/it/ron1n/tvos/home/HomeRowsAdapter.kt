@@ -56,6 +56,10 @@ class HomeState {
     var inputs: List<Input> = emptyList()
     var weather: WeatherData? = null
     var matches: List<Match> = emptyList()
+    /** Widget calcio: stile, squadre preferite e la loro riga di classifica (per nome, minuscolo). */
+    var footballStyle: String = SportWidget.STYLE_HERO
+    var footballTeams: List<String> = emptyList()
+    var footballTable: Map<String, it.ron1n.tvos.widgets.FootballRepository.Standing> = emptyMap()
     var moving: RowType? = null
     /** Titoli veri da TMDB (Fase 2). Vuoti = righe nascoste e banner di prova. */
     var banner: List<BannerPick> = emptyList()

@@ -2,6 +2,18 @@
 
 Una sezione per versione, la più nuova in alto (ADR 0011).
 
+## [0.18.1] - 2026-12-18
+
+Widget calcio della Home ripensato (ADR 0038): più informazioni e i colori delle squadre, soprattutto per le preferite.
+
+- Cinque stili, da Impostazioni → Widget → Stile del widget calcio:
+  - «Squadra del cuore» (predefinito): la partita della preferita sui colori delle due squadre, loghi grandi, ora o risultato e minuto; sotto posizione e punti in classifica e la partita successiva.
+  - «Fasce»: come le card della pagina Sport (squadre su fasce colorate, data e stadio), poi due partite compatte; le preferite in oro.
+  - «Tabellone a colori»: tre partite su pillole con i colori delle squadre; bordo oro per le preferite, rosso con il minuto per le dirette.
+  - «Locandina»: logo grande della preferita sul suo colore, conto alla rovescia o risultato, avversario, posizione, punti e V/N/P.
+  - «Classico»: l'elenco di prima.
+- Negli stili nuovi OK apre la pagina Sport e OK tenuto premuto aggiorna le partite.
+
 ## [0.18.0] - 2026-12-18
 
 Home senza carosello, Film e Serie come la Home (ADR 0036), pagina Sport (ADR 0037), zoom dell'interfaccia, correzioni di hero, dettaglio e fonti.

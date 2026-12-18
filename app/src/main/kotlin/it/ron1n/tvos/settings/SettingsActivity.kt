@@ -307,6 +307,13 @@ class SettingsActivity : Activity() {
                 item("city", R.string.set_city, s.weatherPlace?.name ?: getString(R.string.city_auto)) { chooseCity() }
                 item("leagues", R.string.set_leagues, football.activeLeagues().joinToString(", ") { FootballRepository.LEAGUE_NAMES[it] ?: it }) { chooseLeagues() }
                 item("teams", R.string.set_teams, s.footballTeams.joinToString(", ")) { chooseTeams() }
+                item("footballStyle", R.string.set_football_style, getString(footballStyleName(s.footballStyle))) {
+                    val all = it.ron1n.tvos.home.SportWidget.STYLES
+                    GlassDialog.Builder(this).setTitle(R.string.set_football_style)
+                        .setSingleChoiceItems(all.map { getString(footballStyleName(it)) }.toTypedArray(), all.indexOf(settings.current.footballStyle).coerceAtLeast(0)) { d, i ->
+                            d.dismiss(); settings.edit { it.copy(footballStyle = all[i]) }
+                        }.show()
+                }
             }
             Section.SYSTEM -> {
                 system(s)
@@ -407,6 +414,14 @@ class SettingsActivity : Activity() {
     private fun indentLast(dpLeft: Int) {
         val v = content.getChildAt(content.childCount - 1) ?: return
         (v.layoutParams as? LinearLayout.LayoutParams)?.let { it.leftMargin = dp(dpLeft); v.layoutParams = it }
+    }
+
+    private fun footballStyleName(id: String) = when (id) {
+        it.ron1n.tvos.home.SportWidget.STYLE_BANDS -> R.string.fw_bands
+        it.ron1n.tvos.home.SportWidget.STYLE_BOARD -> R.string.fw_board
+        it.ron1n.tvos.home.SportWidget.STYLE_POSTER -> R.string.fw_poster
+        it.ron1n.tvos.home.SportWidget.STYLE_CLASSIC -> R.string.fw_classic
+        else -> R.string.fw_hero
     }
 
     private fun rowTitle(row: it.ron1n.tvos.home.RowType) = when (row) {

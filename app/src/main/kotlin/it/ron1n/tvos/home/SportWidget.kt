@@ -1,0 +1,259 @@
+package it.ron1n.tvos.home
+
+import android.content.Context
+import android.graphics.Color
+import android.graphics.drawable.GradientDrawable
+import android.text.TextUtils
+import android.view.Gravity
+import android.view.View
+import android.widget.FrameLayout
+import android.widget.ImageView
+import android.widget.LinearLayout
+import android.widget.TextView
+import coil3.load
+import it.ron1n.tvos.R
+import it.ron1n.tvos.ui.GlassFrame
+import it.ron1n.tvos.ui.MATCH
+import it.ron1n.tvos.ui.Palette
+import it.ron1n.tvos.ui.WRAP
+import it.ron1n.tvos.ui.dp
+import it.ron1n.tvos.ui.focusScale
+import it.ron1n.tvos.ui.label
+import it.ron1n.tvos.widgets.FootballRepository
+import it.ron1n.tvos.widgets.Match
+import java.text.SimpleDateFormat
+import java.util.Calendar
+import java.util.Date
+import java.util.Locale
+
+/**
+ * Il widget calcio della Home con più informazioni e i colori delle squadre (ADR 0038). Lo stile si sceglie in Impostazioni → Widget:
+ * - [STYLE_HERO] «Squadra del cuore»: la partita della preferita sui colori delle due squadre, loghi grandi, classifica; sotto la successiva.
+ * - [STYLE_BANDS] «Fasce»: come le card della pagina Sport (squadre su fasce colorate, stadio e ora), poi due righe.
+ * - [STYLE_BOARD] «Tabellone»: tre righe con la striscia dei colori delle squadre; la preferita in oro, le dirette in rosso.
+ * - [STYLE_POSTER] «Locandina»: il logo della preferita sul suo colore, conto alla rovescia o risultato, posizione e punti.
+ * La prima partita di [bind] è sempre quella della squadra preferita (se c'è), come nel widget di prima.
+ */
+class SportWidget(c: Context, onClick: () -> Unit, onLongClick: () -> Unit) : GlassFrame(c, 26f, lensDp = 12f) {
+    private val box = FrameLayout(c)
+    var style = STYLE_HERO
+        private set
+
+    init {
+        clipToOutline = true
+        addView(box, LayoutParams(MATCH, MATCH))
+        focusScale(1.04f)
+        setOnClickListener { onClick() }
+        setOnLongClickListener { onLongClick(); true }
+    }
+
+    fun setStyle(s: String) { style = s }
+
+    /** [teams] le squadre preferite; [table] la loro riga di classifica (per nome, minuscolo), quando c'è. */
+    fun bind(list: List<Match>, teams: List<String>, table: Map<String, FootballRepository.Standing>) {
+        box.removeAllViews()
+        val c = context
+        if (list.isEmpty()) {
+            box.addView(c.label(c.getString(R.string.widget_football_empty), 13f, color = Palette.TEXT_DIM), LayoutParams(WRAP, WRAP, Gravity.CENTER))
+            return
+        }
+        val first = list.first()
+        val fav = teams.firstOrNull { FootballRepository.isFavorite(first, listOf(it)) }
+        val standing = fav?.let { f -> table.entries.firstOrNull { it.key.contains(f, true) || f.contains(it.key, true) }?.value }
+        box.addView(when (style) {
+            STYLE_BANDS -> bands(first, list.drop(1).take(2), teams)
+            STYLE_BOARD -> board(list.take(3), teams)
+            STYLE_POSTER -> poster(first, fav, standing)
+            else -> hero(first, list.getOrNull(1), fav, standing)
+        }, LayoutParams(MATCH, MATCH))
+    }
+
+    // ------------------------------------------------------------------ 1. Squadra del cuore
+
+    private fun hero(m: Match, next: Match?, fav: String?, st: FootballRepository.Standing?): View {
+        val c = context
+        val col = LinearLayout(c).apply { orientation = LinearLayout.VERTICAL }
+        // Il fondo: a sinistra il colore della squadra di casa, a destra quello degli ospiti.
+        val top = FrameLayout(c).apply { background = GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT, intArrayOf(shade(m.homeColor, 0xE6), shade(m.homeColor, 0x80), shade(m.awayColor, 0x80), shade(m.awayColor, 0xE6))) }
+        val head = LinearLayout(c).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; setPadding(dp(14), dp(8), dp(12), 0) }
+        head.addView(c.label(m.league, 11f, bold = true, color = 0xCCFFFFFF.toInt()).apply { setSingleLine(); ellipsize = TextUtils.TruncateAt.END }, LinearLayout.LayoutParams(0, WRAP, 1f))
+        head.addView(badge(m))
+        top.addView(head, FrameLayout.LayoutParams(MATCH, WRAP, Gravity.TOP))
+        val mid = LinearLayout(c).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; setPadding(dp(10), dp(16), dp(10), 0) }
+        mid.addView(side(m.home, m.homeLogo, 30), LinearLayout.LayoutParams(0, WRAP, 1f))
+        mid.addView(c.label(centerText(m), if (m.live || m.finished) 24f else 17f, bold = true).apply { gravity = Gravity.CENTER; setSingleLine() }, LinearLayout.LayoutParams(dp(70), WRAP))
+        mid.addView(side(m.away, m.awayLogo, 30), LinearLayout.LayoutParams(0, WRAP, 1f))
+        top.addView(mid, FrameLayout.LayoutParams(MATCH, WRAP, Gravity.CENTER_VERTICAL))
+        col.addView(top, LinearLayout.LayoutParams(MATCH, 0, 1f))
+        // Sotto: classifica della preferita e la partita successiva.
+        val info = listOfNotNull(st?.let { c.getString(R.string.sw_rank, it.rank, it.points) } ?: fav, next?.let { "${c.getString(R.string.sw_then)} ${it.home} – ${it.away} · ${whenShort(it)}" })
+        col.addView(c.label(info.joinToString("  ·  "), 11f, color = Palette.TEXT_DIM).apply { setSingleLine(); ellipsize = TextUtils.TruncateAt.END; setPadding(dp(14), 0, dp(14), 0); gravity = Gravity.CENTER_VERTICAL },
+            LinearLayout.LayoutParams(MATCH, dp(26)))
+        return col
+    }
+
+    private fun side(name: String, logo: String, sizeDp: Int): View = LinearLayout(context).apply {
+        orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER_HORIZONTAL
+        addView(logoView(logo, sizeDp))
+        addView(context.label(name, 12f, bold = true).apply { setSingleLine(); ellipsize = TextUtils.TruncateAt.END; gravity = Gravity.CENTER }, LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = dp(4) })
+    }
+
+    // ------------------------------------------------------------------ 2. Fasce
+
+    private fun bands(m: Match, others: List<Match>, teams: List<String>): View {
+        val c = context
+        val col = LinearLayout(c).apply { orientation = LinearLayout.VERTICAL }
+        val head = LinearLayout(c).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; setPadding(dp(14), 0, dp(10), 0) }
+        head.addView(c.label(m.league, 11f, color = Palette.TEXT_DIM).apply { setSingleLine() }, LinearLayout.LayoutParams(0, WRAP, 1f))
+        head.addView(badge(m))
+        col.addView(head, LinearLayout.LayoutParams(MATCH, dp(24)))
+        col.addView(band(m.home, m.homeLogo, m.homeScore, m.homeColor, m, teams), LinearLayout.LayoutParams(MATCH, dp(30)))
+        col.addView(band(m.away, m.awayLogo, m.awayScore, m.awayColor, m, teams), LinearLayout.LayoutParams(MATCH, dp(30)))
+        col.addView(c.label(listOf(whenShort(m), m.venue).filter { it.isNotEmpty() }.joinToString(" · "), 11f, color = 0xCCF2F4F8.toInt()).apply { setSingleLine(); ellipsize = TextUtils.TruncateAt.END; setPadding(dp(14), 0, dp(14), 0); gravity = Gravity.CENTER_VERTICAL },
+            LinearLayout.LayoutParams(MATCH, dp(22)))
+        others.forEach { o -> col.addView(mini(o, teams), LinearLayout.LayoutParams(MATCH, dp(22))) }
+        return col
+    }
+
+    private fun band(name: String, logo: String, score: String, color: String, m: Match, teams: List<String>): View = LinearLayout(context).apply {
+        orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; setPadding(dp(12), 0, dp(14), 0)
+        background = GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT, intArrayOf(shade(color, 0xE6), shade(color, 0x40)))
+        addView(logoView(logo, 20), LinearLayout.LayoutParams(dp(20), dp(20)).apply { rightMargin = dp(10) })
+        val star = if (teams.any { name.contains(it, true) }) " ★" else ""
+        addView(context.label(name + star, 14f, bold = true).apply { setSingleLine(); ellipsize = TextUtils.TruncateAt.END }, LinearLayout.LayoutParams(0, WRAP, 1f))
+        if (m.state != "pre" && score.isNotEmpty()) addView(context.label(score, 15f, bold = true))
+    }
+
+    private fun mini(m: Match, teams: List<String>): View = LinearLayout(context).apply {
+        orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; setPadding(dp(14), 0, dp(14), 0)
+        addView(context.label(if (m.live) m.detail else whenShort(m), 10f, bold = m.live, color = if (m.live) Palette.LIVE else Palette.TEXT_DIM).apply { setSingleLine() }, LinearLayout.LayoutParams(dp(62), WRAP))
+        addView(logoView(m.homeLogo, 14), LinearLayout.LayoutParams(dp(14), dp(14)).apply { rightMargin = dp(4) })
+        val fav = FootballRepository.isFavorite(m, teams)
+        addView(context.label("${m.home} – ${m.away}", 11f, bold = fav, color = if (fav) GOLD else Palette.TEXT).apply { setSingleLine(); ellipsize = TextUtils.TruncateAt.END }, LinearLayout.LayoutParams(0, WRAP, 1f))
+        addView(logoView(m.awayLogo, 14), LinearLayout.LayoutParams(dp(14), dp(14)).apply { leftMargin = dp(4) })
+    }
+
+    // ------------------------------------------------------------------ 3. Tabellone a colori
+
+    private fun board(list: List<Match>, teams: List<String>): View {
+        val c = context
+        val col = LinearLayout(c).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(10), dp(8), dp(10), dp(8)) }
+        col.addView(c.label(c.getString(R.string.widget_football), 11f, bold = true, color = Palette.TEXT_DIM), LinearLayout.LayoutParams(WRAP, WRAP).apply { leftMargin = dp(4); bottomMargin = dp(4) })
+        list.forEach { m ->
+            val fav = FootballRepository.isFavorite(m, teams)
+            val row = LinearLayout(c).apply {
+                orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; setPadding(dp(8), 0, dp(8), 0)
+                background = GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT, intArrayOf(shade(m.homeColor, 0x99), 0x14FFFFFF, shade(m.awayColor, 0x99))).apply {
+                    cornerRadius = dp(10f).toFloat()
+                    if (m.live) setStroke(dp(2), Palette.LIVE) else if (fav) setStroke(dp(2), GOLD)
+                }
+            }
+            row.addView(logoView(m.homeLogo, 18), LinearLayout.LayoutParams(dp(18), dp(18)))
+            row.addView(c.label(m.home, 12f, bold = true).apply { setSingleLine(); ellipsize = TextUtils.TruncateAt.END; gravity = Gravity.END }, LinearLayout.LayoutParams(0, WRAP, 1f).apply { leftMargin = dp(5) })
+            row.addView(c.label(centerText(m), 12f, bold = true, color = if (m.live) Palette.LIVE else Palette.TEXT).apply { gravity = Gravity.CENTER; setSingleLine() }, LinearLayout.LayoutParams(dp(50), WRAP))
+            row.addView(c.label(m.away, 12f, bold = true).apply { setSingleLine(); ellipsize = TextUtils.TruncateAt.END }, LinearLayout.LayoutParams(0, WRAP, 1f).apply { rightMargin = dp(5) })
+            row.addView(logoView(m.awayLogo, 18), LinearLayout.LayoutParams(dp(18), dp(18)))
+            col.addView(row, LinearLayout.LayoutParams(MATCH, dp(30)).apply { bottomMargin = dp(5) })
+        }
+        return col
+    }
+
+    // ------------------------------------------------------------------ 4. Locandina
+
+    private fun poster(m: Match, fav: String?, st: FootballRepository.Standing?): View {
+        val c = context
+        val homeFav = fav != null && m.home.contains(fav, true)
+        val mine = if (homeFav || fav == null) Triple(m.home, m.homeLogo, m.homeColor) else Triple(m.away, m.awayLogo, m.awayColor)
+        val other = if (homeFav || fav == null) Triple(m.away, m.awayLogo, m.awayColor) else Triple(m.home, m.homeLogo, m.homeColor)
+        val root = FrameLayout(c).apply { background = GradientDrawable(GradientDrawable.Orientation.TL_BR, intArrayOf(shade(mine.third, 0xF2), shade(mine.third, 0x66), 0x33000000)) }
+        // Il logo grande della preferita, tutto dentro il riquadro (niente tagliato).
+        root.addView(logoView(mine.second, 72), FrameLayout.LayoutParams(dp(72), dp(72), Gravity.START or Gravity.CENTER_VERTICAL).apply { leftMargin = dp(12) })
+        val right = LinearLayout(c).apply { orientation = LinearLayout.VERTICAL; gravity = Gravity.END; setPadding(0, dp(10), dp(14), dp(10)) }
+        right.addView(badge(m))
+        right.addView(c.label(if (m.live || m.finished) "${m.homeScore} – ${m.awayScore}" else countdown(m.startMs), 22f, bold = true).apply { setSingleLine(); gravity = Gravity.END }, LinearLayout.LayoutParams(WRAP, WRAP).apply { topMargin = dp(4) })
+        right.addView(LinearLayout(c).apply {
+            orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
+            addView(c.label(if (homeFav) "vs" else "@", 11f, color = 0xCCFFFFFF.toInt()))
+            addView(logoView(other.second, 18), LinearLayout.LayoutParams(dp(18), dp(18)).apply { leftMargin = dp(6); rightMargin = dp(6) })
+            addView(c.label(other.first, 13f, bold = true).apply { setSingleLine(); ellipsize = TextUtils.TruncateAt.END })
+        }, LinearLayout.LayoutParams(WRAP, WRAP).apply { topMargin = dp(2) })
+        right.addView(c.label(listOf(whenShort(m), m.league).joinToString(" · "), 11f, color = 0xCCFFFFFF.toInt()).apply { setSingleLine(); ellipsize = TextUtils.TruncateAt.END; gravity = Gravity.END }, LinearLayout.LayoutParams(WRAP, WRAP).apply { topMargin = dp(4) })
+        st?.let { right.addView(c.label(c.getString(R.string.sw_rank_full, it.rank, it.points, it.wins, it.draws, it.losses), 11f, bold = true, color = GOLD).apply { setSingleLine(); gravity = Gravity.END }, LinearLayout.LayoutParams(WRAP, WRAP).apply { topMargin = dp(4) }) }
+        root.addView(right, FrameLayout.LayoutParams(dp(170), MATCH, Gravity.END))
+        return root
+    }
+
+    // ------------------------------------------------------------------ comuni
+
+    private fun badge(m: Match): TextView {
+        val c = context
+        val (text, fill) = when {
+            m.live -> (m.detail.ifEmpty { "LIVE" }) to Palette.LIVE
+            m.finished -> c.getString(R.string.sport_final) to 0x66000000
+            sameDay(m.startMs, 0) -> c.getString(R.string.sport_today) to 0x66000000
+            sameDay(m.startMs, 1) -> c.getString(R.string.sport_tomorrow) to 0x66000000
+            else -> SimpleDateFormat("EEE d", Locale.getDefault()).format(Date(m.startMs)).uppercase() to 0x66000000
+        }
+        return c.label(text, 10f, bold = true).apply {
+            setShadowLayer(0f, 0f, 0f, 0); setSingleLine(); setPadding(dp(7), dp(1), dp(7), dp(1))
+            background = GradientDrawable().apply { cornerRadius = dp(8f).toFloat(); setColor(fill); setStroke(dp(1), 0x55FFFFFF) }
+        }
+    }
+
+    private fun logoView(url: String, sizeDp: Int) = ImageView(context).apply {
+        scaleType = ImageView.ScaleType.FIT_CENTER
+        layoutParams = LinearLayout.LayoutParams(dp(sizeDp), dp(sizeDp))
+        if (url.isNotEmpty()) load(url)
+    }
+
+    /** In mezzo: il risultato (in corso o finale) o l'ora d'inizio. */
+    private fun centerText(m: Match) = if (m.live || m.finished) "${m.homeScore} - ${m.awayScore}" else SimpleDateFormat("HH:mm", Locale.getDefault()).format(Date(m.startMs))
+
+    private fun whenShort(m: Match): String = when {
+        m.live -> m.detail
+        sameDay(m.startMs, 0) -> context.getString(R.string.sport_today_at, hm(m.startMs))
+        sameDay(m.startMs, 1) -> context.getString(R.string.sport_tomorrow_at, hm(m.startMs))
+        else -> SimpleDateFormat("EEE d MMM HH:mm", Locale.getDefault()).format(Date(m.startMs))
+    }
+
+    private fun hm(ms: Long) = SimpleDateFormat("HH:mm", Locale.getDefault()).format(Date(ms))
+
+    /** «tra 2 g 4 h», «tra 3 h», «tra 25 min». */
+    private fun countdown(ms: Long): String {
+        val mins = ((ms - System.currentTimeMillis()) / 60_000).coerceAtLeast(0)
+        val d = mins / 1440; val h = (mins % 1440) / 60
+        return when {
+            d > 0 -> context.getString(R.string.sw_in_days, d, h)
+            h > 0 -> context.getString(R.string.sw_in_hours, h)
+            else -> context.getString(R.string.sw_in_minutes, mins)
+        }
+    }
+
+    private fun sameDay(ms: Long, plusDays: Int): Boolean {
+        val a = Calendar.getInstance().apply { add(Calendar.DAY_OF_YEAR, plusDays) }
+        val b = Calendar.getInstance().apply { timeInMillis = ms }
+        return a.get(Calendar.YEAR) == b.get(Calendar.YEAR) && a.get(Calendar.DAY_OF_YEAR) == b.get(Calendar.DAY_OF_YEAR)
+    }
+
+    companion object {
+        const val STYLE_CLASSIC = "classic"
+        const val STYLE_HERO = "hero"
+        const val STYLE_BANDS = "bands"
+        const val STYLE_BOARD = "board"
+        const val STYLE_POSTER = "poster"
+        val STYLES = listOf(STYLE_HERO, STYLE_BANDS, STYLE_BOARD, STYLE_POSTER, STYLE_CLASSIC)
+        private const val GOLD = 0xFFFFD54F.toInt()
+
+        /** Altezza del widget per stile, in dp (il classico resta com'era). */
+        fun heightDp(style: String) = when (style) { STYLE_CLASSIC -> 104; STYLE_BOARD -> 132; else -> 150 }
+
+        /** Il colore di una squadra (esadecimale ESPN) con l'opacità data; quasi bianchi diventano grigi e i troppo chiari si scuriscono, per leggere il testo bianco. */
+        fun shade(hex: String, alpha: Int): Int {
+            val c = runCatching { Color.parseColor("#$hex") }.getOrDefault(0xFF2A2D35.toInt())
+            val hsv = FloatArray(3).also { Color.colorToHSV(c, it) }
+            if (hsv[2] > 0.75f && hsv[1] < 0.25f) hsv[2] = 0.45f
+            hsv[2] = hsv[2].coerceAtMost(0.7f)
+            return (Color.HSVToColor(hsv) and 0x00FFFFFF) or (alpha shl 24)
+        }
+    }
+}

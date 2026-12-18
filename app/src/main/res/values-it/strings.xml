@@ -441,4 +441,16 @@
         <item quantity="one">una prossima partita</item>
         <item quantity="other">%d prossime partite</item>
     </plurals>
+    <string name="set_football_style">Stile del widget calcio</string>
+    <string name="fw_hero">Squadra del cuore</string>
+    <string name="fw_bands">Fasce</string>
+    <string name="fw_board">Tabellone a colori</string>
+    <string name="fw_poster">Locandina</string>
+    <string name="fw_classic">Classico (elenco)</string>
+    <string name="sw_rank">%1$d° in classifica · %2$d pt</string>
+    <string name="sw_rank_full">%1$d° · %2$d pt · %3$dV %4$dN %5$dP</string>
+    <string name="sw_then">Poi</string>
+    <string name="sw_in_days">tra %1$d g %2$d h</string>
+    <string name="sw_in_hours">tra %1$d h</string>
+    <string name="sw_in_minutes">tra %1$d min</string>
 </resources>

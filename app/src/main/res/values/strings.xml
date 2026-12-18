@@ -443,4 +443,16 @@
         <item quantity="one">one upcoming match</item>
         <item quantity="other">%d upcoming matches</item>
     </plurals>
+    <string name="set_football_style">Football widget style</string>
+    <string name="fw_hero">Favourite team</string>
+    <string name="fw_bands">Bands</string>
+    <string name="fw_board">Colour board</string>
+    <string name="fw_poster">Poster</string>
+    <string name="fw_classic">Classic (list)</string>
+    <string name="sw_rank">%1$d° in the table · %2$d pts</string>
+    <string name="sw_rank_full">%1$d° · %2$d pts · %3$dW %4$dD %5$dL</string>
+    <string name="sw_then">Then</string>
+    <string name="sw_in_days">in %1$d d %2$d h</string>
+    <string name="sw_in_hours">in %1$d h</string>
+    <string name="sw_in_minutes">in %1$d min</string>
 </resources>
