@@ -27,4 +27,25 @@ class AniSkipTest {
         assertEquals(listOf("intro", "outro"), m.map { it.kind })
         assertEquals(90.0, m[0].end, 0.0)
     }
+
+    @Test fun `tempi riportati a una versione più corta (One Piece 228)`() {
+        val t = AniSkipClient.Times(listOf(SkipSegment(26.5, 116.5, "intro"), SkipSegment(125.0, 204.0, "recap"), SkipSegment(1300.0, 1390.0, "outro")), 1440.0)
+        // Con la sigla di IntroDB su questo video: l'inizio si sposta della differenza tra le due sigle.
+        val a = AniSkipClient.align(t, listOf(SkipSegment(1.0, 104.0, "intro")), 1415.0)
+        assertEquals(99.5, a.first { it.kind == "recap" }.start, 0.01)
+        assertEquals(178.5, a.first { it.kind == "recap" }.end, 0.01)
+        assertEquals(1275.0, a.first { it.kind == "outro" }.start, 0.01)
+        // Senza IntroDB: la differenza di durata.
+        assertEquals(100.0, AniSkipClient.align(t, emptyList(), 1415.0).first { it.kind == "recap" }.start, 0.01)
+    }
+
+    @Test fun `stessa durata o durata sconosciuta non spostano nulla`() {
+        val t = AniSkipClient.Times(listOf(SkipSegment(125.0, 204.0, "recap")), 1440.0)
+        assertEquals(125.0, AniSkipClient.align(t, emptyList(), 1440.6).single().start, 0.0)
+        assertEquals(125.0, AniSkipClient.align(t.copy(length = 0.0), emptyList(), 1415.0).single().start, 0.0)
+        assertEquals(125.0, AniSkipClient.align(t, emptyList(), 2900.0).single().start, 0.0)
+    }
+
+    @Test fun `durata mediana delle segnalazioni`() = assertEquals(1440.1, AniSkipClient.length(Json.parseToJsonElement(
+        """{"found":true,"results":[{"episodeLength":1440.1},{"episodeLength":1420},{"episodeLength":1441}]}""")), 0.0)
 }
