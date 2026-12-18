@@ -2,6 +2,11 @@
 
 Una sezione per versione, la più nuova in alto (ADR 0011).
 
+## [0.18.7] - 2026-12-18
+
+- Fonti: ogni plugin ha fino a 60 s per rispondere (prima 20 s). Le fonti compaiono man mano, quindi gli altri non aspettano; DualSync per Avengers: Infinity War risponde dopo circa 43 s e prima veniva scartato.
+- Player: il tasto ⏮ «Episodio precedente» sta a sinistra di Play, speculare a ⏭.
+
 ## [0.18.6] - 2026-12-18
 
 - Fonti: con una sorgente predefinita la prima ricerca interroga solo quel plugin (una parentesi mancante li faceva partire tutti, e la ricerca completa subito dopo li rilanciava: con il motore dei plugin carico il doppio, i più lenti scadevano dopo 20 s senza fonti). Un plugin che non risponde in tempo ora lo dice nel registro.
