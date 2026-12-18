@@ -151,7 +151,7 @@ class SettingsActivity : Activity() {
         bar.bind(scope)
         // La barra degli aggiornamenti si prende il suo spazio in alto e spinge giù il resto.
         val outer = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setBackgroundColor(0xFF000000.toInt()) }
-        outer.addView(bar, LinearLayout.LayoutParams(MATCH, WRAP).apply { setMargins(dm.widthPixels * 130 / 1920, dm.heightPixels * 30 / 1080, dm.widthPixels * 130 / 1920, dp(8)) })
+        outer.addView(bar, LinearLayout.LayoutParams(MATCH, WRAP))
         outer.addView(root, LinearLayout.LayoutParams(MATCH, 0, 1f))
         setContentView(outer)
         scope.launch { settings.state.collect { applyStyle(it); render() } }

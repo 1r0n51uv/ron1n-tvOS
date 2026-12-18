@@ -310,7 +310,7 @@ open class HomeActivity : Activity(), HomeActions {
         bar.bind(scope)
         // Come Nuvio: la barra degli aggiornamenti si prende il suo spazio in alto e spinge giù il resto (non sta sopra i contenuti).
         val outer = android.widget.LinearLayout(this).apply { orientation = android.widget.LinearLayout.VERTICAL; setBackgroundColor(0xFF000000.toInt()) }
-        outer.addView(bar, android.widget.LinearLayout.LayoutParams(MATCH, WRAP).apply { setMargins(safeX, safeY / 2, safeX, dp(8)) })
+        outer.addView(bar, android.widget.LinearLayout.LayoutParams(MATCH, WRAP))
         outer.addView(root, android.widget.LinearLayout.LayoutParams(MATCH, 0, 1f))
         setContentView(outer)
     }
@@ -633,7 +633,8 @@ open class HomeActivity : Activity(), HomeActions {
         autoPlay?.let(list::removeCallbacks)
         autoPlay = Runnable {
             autoPlay = null
-            if (heroKey == key && heroOn && foreground && !sidebarOpen && trailer.active) { log.i(TAG, "anteprima → player: ${e.title}"); openContinue(e); overridePendingTransition(0, 0) }
+            // Solo se il focus è ancora sulle righe (non, ad esempio, sulla barra degli aggiornamenti comparsa nel frattempo).
+            if (heroKey == key && heroOn && foreground && !sidebarOpen && trailer.active && list.hasFocus()) { log.i(TAG, "anteprima → player: ${e.title}"); openContinue(e); overridePendingTransition(0, 0) }
         }.also { list.postDelayed(it, AUTO_PLAY_MS) }
     }
 
