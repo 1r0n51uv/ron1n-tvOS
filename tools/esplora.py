@@ -124,11 +124,13 @@ SCREENS = {
     "film": side(2),
     "serie": side(3),
     "tv": side(4),
+    "sport": side(5),
     "calendario": side(6),
     "app": side(7),
     "impostazioni": side(8),
-    "dettaglio-film": "RC",            # hero della Home: → su «Altre info», OK
-    "dettaglio-serie": side(3) + "C",  # Serie: OK sulla prima locandina
+    # Film e Serie: dal carosello ↓ sui pallini, ↓ sulla prima locandina, OK (la Home non ha più il carosello, ADR 0036).
+    "dettaglio-film": side(2) + "DDC",
+    "dettaglio-serie": side(3) + "DDC",
 }
 
 problems, results = [], {}

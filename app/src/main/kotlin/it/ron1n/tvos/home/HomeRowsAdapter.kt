@@ -40,6 +40,7 @@ import it.ron1n.tvos.ui.chip
 import it.ron1n.tvos.ui.posterFocus
 import it.ron1n.tvos.ui.resetPosterWidth
 import it.ron1n.tvos.ui.rounded
+import it.ron1n.tvos.ui.skeletonLines
 import it.ron1n.tvos.widgets.Match
 import it.ron1n.tvos.widgets.WeatherData
 import it.ron1n.tvos.widgets.WeatherIcons
@@ -81,6 +82,8 @@ class HomeState {
     var trailerAuto: Boolean = true
     /** Il trailer sta girando: il carosello non cambia titolo. */
     var trailerPlaying: Boolean = false
+    /** Film e Serie: «Vedi tutto» in fondo alle righe dei cataloghi apre la griglia del catalogo [i]. Nella Home è null. */
+    var seeAll: ((Int) -> Unit)? = null
 }
 
 /** Le azioni della home che le righe chiedono all'Activity. */
@@ -100,6 +103,7 @@ interface HomeActions {
     /** Per le cose che arrivano nelle fasi dopo (riprendi, dettaglio, ricerca). */
     fun comingSoon()
     fun openCalendar()
+    fun openSport()
     /** OK tenuto premuto su una riga; [app] se era su un'app del dock. */
     fun rowMenu(row: RowType, app: AppEntry?, title: Title? = null, entry: it.ron1n.tvos.player.WatchEntry? = null)
     /** L'elemento col focus cambia: lo sfondo della home lo mostra; `null` = si è tornati al carosello. */
@@ -142,8 +146,16 @@ class HomeRowsAdapter(
                 (it != RowType.ON_AIR || state.onAir.isNotEmpty()) && (it != RowType.UPCOMING || state.upcoming.isNotEmpty()) && (it != RowType.CONTINUE || state.continueItems.isNotEmpty() || state.continueLoading)
         }
         if (filtered == rows) return false
+        // Solo le righe aggiunte o tolte (prima notifyDataSetChanged ricostruiva tutte le righe, anche quella col focus: la card
+        // staccata non perdeva mai il focus e restava col bordo bianco; nelle pagine succedeva a ogni catalogo arrivato).
+        val old = rows
         rows = filtered
-        notifyDataSetChanged()
+        androidx.recyclerview.widget.DiffUtil.calculateDiff(object : androidx.recyclerview.widget.DiffUtil.Callback() {
+            override fun getOldListSize() = old.size
+            override fun getNewListSize() = filtered.size
+            override fun areItemsTheSame(o: Int, n: Int) = old[o] == filtered[n]
+            override fun areContentsTheSame(o: Int, n: Int) = true
+        }, false).dispatchUpdatesTo(this)
         return true
     }
 
@@ -220,11 +232,12 @@ class HomeRowsAdapter(
         orientation = LinearLayout.VERTICAL
         clipChildren = false
         clipToPadding = false
-        setPadding(0, dp(6), 0, dp(10))
+        // Aria sopra il titolo della riga (dalla riga prima) e tra il titolo e le card.
+        setPadding(0, dp(18), 0, dp(10))
         layoutParams = RecyclerView.LayoutParams(MATCH, WRAP)
         addView(c.label(text ?: c.getString(title), 19f, bold = true, color = Palette.TEXT).also { titleViews[root] = it }, LinearLayout.LayoutParams(WRAP, WRAP).apply {
             leftMargin = state.inset
-            bottomMargin = dp(2)
+            bottomMargin = dp(8)
         })
         addView(content)
     }
@@ -237,36 +250,56 @@ class HomeRowsAdapter(
         private val frame = itemView as FadeFrame
         private val card = GlassFrame(c, 22f)
         private val image = it.ron1n.tvos.ui.FadedImageView(c).apply { scaleType = ImageView.ScaleType.CENTER_CROP }
-        private val kicker = c.label(c.getString(R.string.now_playing), 15f, bold = true, color = Palette.TEXT_DIM)
-        private val title = c.label(sizeSp = 34f, bold = true)
+        private val title = c.label(sizeSp = 44f, bold = true).apply { maxLines = 2; ellipsize = android.text.TextUtils.TruncateAt.END }
         private val logo = ImageView(c).apply { scaleType = ImageView.ScaleType.FIT_START; adjustViewBounds = true; visibility = View.GONE }
         private val buttons = LinearLayout(c).apply { orientation = LinearLayout.HORIZONTAL; clipChildren = false; clipToPadding = false }
-        private val subtitle = it.ron1n.tvos.ui.AutoScrollText(c, 3, 18f)
+        // Più lenta che nell'hero delle righe: qui c'è solo la trama da leggere.
+        private val subtitle = it.ron1n.tvos.ui.AutoScrollText(c, 3, 18f, pxPerSec = 14)
         private val meta = it.ron1n.tvos.ui.MetaRow(c)
         private val meta2 = it.ron1n.tvos.ui.MetaRow(c)
-        private val dots = LinearLayout(c).apply { orientation = LinearLayout.HORIZONTAL }
+        /** I pallini del carosello: col focus ← e → passano al titolo prima e dopo (i pulsanti non scorrono più il carosello). */
+        private val dots = LinearLayout(c).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            isFocusable = true
+            setPadding(c.dp(10), c.dp(8), c.dp(4), c.dp(8))
+            contentDescription = c.getString(R.string.carousel_dots)
+        }
         private val playPill = c.glassPill(c.getString(R.string.resume), R.drawable.ic_play, 46) {
-            val t = picks()[index].source
+            val t = picks().getOrNull(index)?.source
             val e = t?.let { tt -> state.continueItems.firstOrNull { it.tmdbId == tt.id } }
-            if (e != null) actions.openContinue(e) else if (t != null) actions.openTitle(t) else actions.comingSoon()
+            if (e != null) actions.openContinue(e) else if (t != null) actions.openTitle(t)
         }
         private val fade = View(c).apply {
             background = GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM, intArrayOf(Color.TRANSPARENT, 0x40000000, 0x99000000.toInt()))
         }
+        /** Finché i titoli del carosello non ci sono, al posto di logo, dati, trama e pulsanti luccicano i segnaposto (niente «Riproduci» sul nero). */
+        private val skeleton = LinearLayout(c).apply {
+            orientation = LinearLayout.VERTICAL
+            visibility = View.GONE
+            addView(SkeletonView(c, 12f), LinearLayout.LayoutParams(c.dp(380), c.dp(100)))
+            addView(c.skeletonLines(listOf(420), 16, 12), LinearLayout.LayoutParams(WRAP, WRAP).apply { topMargin = c.dp(18) })
+            addView(c.skeletonLines(listOf(700, 700, 460), 14, 10), LinearLayout.LayoutParams(WRAP, WRAP).apply { topMargin = c.dp(8) })
+            addView(LinearLayout(c).apply {
+                orientation = LinearLayout.HORIZONTAL
+                addView(SkeletonView(c, 23f), LinearLayout.LayoutParams(c.dp(190), c.dp(46)))
+                addView(SkeletonView(c, 23f), LinearLayout.LayoutParams(c.dp(46), c.dp(46)).apply { leftMargin = c.dp(16) })
+            }, LinearLayout.LayoutParams(WRAP, WRAP).apply { topMargin = c.dp(16) })
+        }
+        private lateinit var text: LinearLayout
         private val textParams = FrameLayout.LayoutParams(WRAP, WRAP, Gravity.BOTTOM or Gravity.START)
-        private var radius = 22f
         private var index = 0
+        /** L'ultimo titolo passato a [HomeActions.onBannerPick]: ridisegnare il carosello (dati aggiornati) non deve fermare né rifar partire il trailer. */
+        private var notified: String? = null
         val bannerImage get() = image
         /** Il logo del titolo del carosello (se si vede) e il suo indirizzo: il dettaglio lo fa «volare» al suo posto. */
         val logoView get() = logo
         var logoUrl = ""
         /** Lo sfondo del titolo del carosello: il dettaglio lo tiene uguale. */
         var backdropUrl = ""
-        /** Sul primo pulsante, se non è il primo titolo, «sinistra» torna al titolo prima invece di aprire la barra laterale. */
-        fun canGoBack(focus: View?) = focus === playPill && index > 0
         private val advance = object : Runnable {
             override fun run() {
-                if (state.trailerPlaying) { frame.postDelayed(this, 3_000); return }
+                if (state.trailerPlaying || dots.hasFocus()) { frame.postDelayed(this, 3_000); return }
                 show(index + 1)
                 frame.postDelayed(this, carouselMs())
             }
@@ -276,8 +309,7 @@ class HomeRowsAdapter(
             frame.clipChildren = false
             card.clipToOutline = true
             card.outlineProvider = object : android.view.ViewOutlineProvider() {
-                override fun getOutline(view: View, outline: android.graphics.Outline) =
-                    outline.setRoundRect(0, 0, view.width, view.height, view.dp(radius).toFloat())
+                override fun getOutline(view: View, outline: android.graphics.Outline) = outline.setRect(0, 0, view.width, view.height)
             }
             // Come in Nuvio: l'immagine sta a destra e sfuma a sinistra e in basso, non riempie tutto lo schermo.
             card.addView(image, FrameLayout.LayoutParams((c.resources.displayMetrics.widthPixels * 0.62f).toInt(), MATCH, Gravity.END))
@@ -286,32 +318,31 @@ class HomeRowsAdapter(
                     GradientDrawable.Orientation.LEFT_RIGHT, intArrayOf(0xE6000000.toInt(), 0x66000000, Color.TRANSPARENT),
                 )
             }, FrameLayout.LayoutParams(MATCH, MATCH))
-            val text = LinearLayout(c).apply {
+            text = LinearLayout(c).apply {
                 orientation = LinearLayout.VERTICAL
                 clipChildren = false
                 clipToPadding = false
                 setPadding(dp(8), dp(8), dp(8), dp(8))  // margine per il focus ingrandito dei pulsanti
-                addView(kicker)
-                addView(title, LinearLayout.LayoutParams(WRAP, WRAP).apply { topMargin = dp(4) })
+                addView(title, LinearLayout.LayoutParams(dp(760), WRAP).apply { topMargin = dp(4) })
                 addView(logo, LinearLayout.LayoutParams(dp(420), dp(120)).apply { topMargin = dp(6) })
                 addView(meta, LinearLayout.LayoutParams(WRAP, WRAP).apply { topMargin = dp(12) })
                 addView(meta2, LinearLayout.LayoutParams(WRAP, WRAP).apply { topMargin = dp(6) })
                 addView(subtitle, LinearLayout.LayoutParams(dp(760), subtitle.boxHeight()).apply { topMargin = dp(8) })
                 addView(buttons, LinearLayout.LayoutParams(WRAP, WRAP).apply { topMargin = dp(16) })
-                addView(dots, LinearLayout.LayoutParams(WRAP, WRAP).apply { topMargin = dp(16) })
+                addView(dots, LinearLayout.LayoutParams(WRAP, WRAP).apply { topMargin = dp(8); leftMargin = -dp(10) })
             }
-            // Nel template il banner va da bordo a bordo e sfuma in basso nello sfondo, come la Top Shelf.
             card.addView(fade, FrameLayout.LayoutParams(MATCH, MATCH))
             card.addView(text, textParams)
-            // «Riprendi» se il titolo è tra quelli in sospeso, altrimenti «Riproduci»: apre la ripresa o le fonti del dettaglio.
-            buttons.addView(playPill.also { it.bannerKeys(first = true, last = false) })
-            // «Altre info» è solo l'icona, in un pulsante rotondo di vetro.
-            buttons.addView(c.glassRound(R.drawable.ic_info, c.getString(R.string.more_info), 46) { picks()[index].source?.let(actions::openTitle) ?: actions.comingSoon() }.also {
-                it.bannerKeys(first = false, last = true); (it.layoutParams as LinearLayout.LayoutParams).leftMargin = dp(16)
-            })
-            card.focusScale(1.02f)
-            card.rowLongPress()
-            card.setOnKeyListener { _, keyCode, event ->
+            card.addView(skeleton, FrameLayout.LayoutParams(WRAP, WRAP, Gravity.BOTTOM or Gravity.START))
+            // «Riprendi» se il titolo è tra quelli in sospeso, altrimenti «Riproduci»: apre la ripresa o il dettaglio.
+            buttons.addView(playPill.also { it.bannerKeys() })
+            // I tre puntini: il menu del titolo (dettagli, libreria, visto).
+            buttons.addView(c.glassRound(R.drawable.ic_more_vert, c.getString(R.string.more_options), 46) {
+                picks().getOrNull(index)?.source?.let { actions.rowMenu(RowType.BANNER, null, title = it) }
+            }.also { it.bannerKeys(); (it.layoutParams as LinearLayout.LayoutParams).leftMargin = dp(16) })
+            val ring = GradientDrawable().apply { cornerRadius = c.dp(16f).toFloat(); setStroke(c.dp(2), Color.WHITE); setColor(0x26FFFFFF) }
+            dots.setOnFocusChangeListener { v, has -> v.background = if (has) ring else null; if (has) actions.onHero(null); drawDots() }
+            dots.setOnKeyListener { _, keyCode, event ->
                 if (event.action != KeyEvent.ACTION_DOWN) return@setOnKeyListener false
                 when (keyCode) {
                     KeyEvent.KEYCODE_DPAD_RIGHT -> { restart(); show(index + 1); true }
@@ -319,54 +350,36 @@ class HomeRowsAdapter(
                     else -> false
                 }
             }
+            card.isFocusable = false
+            card.flat = true
             frame.addView(card)
             frame.layoutParams = RecyclerView.LayoutParams(MATCH, WRAP).apply { bottomMargin = c.dp(12) }
         }
 
-        /** Pulsante a pillola: pieno (Riprendi) o trasparente con bordo (Altre info). */
-        private fun picks() = state.banner.ifEmpty { BannerPicks.DEMO }
+        private fun picks() = state.banner
 
         /** OK tenuto premuto apre il menu della riga; il focus sul carosello toglie lo sfondo dinamico. */
-        private fun View.bannerKeys(first: Boolean, last: Boolean) {
-            setOnLongClickListener { actions.rowMenu(RowType.BANNER, null); true }
-            // Avanti e indietro nel carosello: destra sull'ultimo pulsante porta al titolo dopo; sinistra sul primo a quello prima (dal primo titolo la sinistra apre la barra laterale).
-            setOnKeyListener { _, keyCode, event ->
-                if (event.action != KeyEvent.ACTION_DOWN) return@setOnKeyListener false
-                when {
-                    keyCode == KeyEvent.KEYCODE_DPAD_RIGHT && last -> { restart(); show(index + 1); true }
-                    keyCode == KeyEvent.KEYCODE_DPAD_LEFT && first && index > 0 -> { restart(); show(index - 1); true }
-                    else -> false
-                }
-            }
+        private fun View.bannerKeys() {
+            setOnLongClickListener { picks().getOrNull(index)?.source?.let { actions.rowMenu(RowType.BANNER, null, title = it) }; true }
             val prev = onFocusChangeListener
             setOnFocusChangeListener { v, has -> prev?.onFocusChange(v, has); if (has) actions.onHero(null) }
         }
 
         override fun bind() {
-            val chrome = true
-            // Nel template il saluto in alto basta: niente «In riproduzione» che si sovrappone alla data.
-            kicker.visibility = View.GONE
-            buttons.visibility = if (chrome) View.VISIBLE else View.GONE
-            title.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, if (chrome) 44f else 34f)
-            card.isFocusable = !chrome
-            // Nel template il banner non ha vetro: altrimenti il blur coprirebbe il trailer che gli gira dietro.
-            card.flat = chrome
-            fade.visibility = if (chrome) View.VISIBLE else View.GONE
-            // Nel template lo sfondo del carosello è alto quanto il trailer (82% dello schermo): la riga resta alta come prima (margine negativo) e la sfumatura è la stessa.
-            frame.fadeFraction = if (chrome) 0.17f else 0.22f
-            frame.fadeBottom = chrome
-            radius = if (chrome) 0f else 22f
-            card.invalidateOutline()
+            fade.visibility = View.VISIBLE
+            // Lo sfondo del carosello è alto quanto il trailer (82% dello schermo) e sfuma in basso nelle righe; la riga resta alta come il banner (margine negativo).
+            frame.fadeFraction = 0.2f
+            frame.fadeBottom = true
             val screenH = itemView.resources.displayMetrics.heightPixels
             val h = (screenH * state.layout.bannerHeight).toInt()
-            val full = if (chrome) maxOf(h, (screenH * 0.82f).toInt()) else h
+            val full = maxOf(h, (screenH * 0.82f).toInt())
             val extra = full - h
-            val side = if (chrome) 0 else state.inset
-            card.layoutParams = FrameLayout.LayoutParams(MATCH, full).apply { setMargins(side, 0, side, 0) }
+            card.layoutParams = FrameLayout.LayoutParams(MATCH, full)
             (frame.layoutParams as? RecyclerView.LayoutParams)?.let { lp -> val m = c0.dp(12) - extra; if (lp.bottomMargin != m) { lp.bottomMargin = m; frame.requestLayout() } }
             // Il testo resta sopra la parte che sfuma.
-            textParams.setMargins(if (chrome) state.inset - dp(8) else dp(28), 0, 0, if (chrome) (h * 0.04f).toInt() + extra else dp(30))
-            card.updateViewLayout(card.getChildAt(card.childCount - 1), textParams)
+            textParams.setMargins(state.inset - dp(8), 0, 0, (h * 0.03f).toInt() + extra)
+            card.updateViewLayout(text, textParams)
+            (skeleton.layoutParams as FrameLayout.LayoutParams).let { it.setMargins(state.inset, 0, 0, (h * 0.03f).toInt() + extra + dp(40)); skeleton.layoutParams = it }
             show(index)
             restart()
         }
@@ -380,17 +393,27 @@ class HomeRowsAdapter(
 
         private fun show(i: Int) {
             val picks = picks()
+            val empty = picks.isEmpty()
+            skeleton.visibility = if (empty) View.VISIBLE else View.GONE
+            text.visibility = if (empty) View.INVISIBLE else View.VISIBLE
+            if (empty) { backdropUrl = ""; logoUrl = ""; return }
             index = (i + picks.size) % picks.size
             val pick = picks[index]
             backdropUrl = pick.backdrop
             title.text = pick.title
-            actions.onBannerPick(pick.source)
-            // Il logo del titolo, quando c'è (come Nuvio); altrimenti il nome in grande.
+            val key = pick.source?.let { "${it.type}:${it.id}:${it.imdbId}" } ?: pick.title
+            if (key != notified) { notified = key; actions.onBannerPick(pick.source) }
+            // Il logo del titolo, quando c'è (come Nuvio); altrimenti, o se non si carica, il nome in grande.
             if (pick.logo.isNotEmpty()) {
-                logo.visibility = View.VISIBLE
-                title.visibility = View.GONE
-                logo.load(pick.logo) { crossfade(true) }
-                logoUrl = pick.logo
+                if (logoUrl != pick.logo) {
+                    logoUrl = pick.logo
+                    logo.visibility = View.VISIBLE
+                    title.visibility = View.GONE
+                    logo.load(pick.logo) {
+                        crossfade(true)
+                        listener(onError = { _, _ -> if (logoUrl == pick.logo) { logoUrl = ""; logo.visibility = View.GONE; title.visibility = View.VISIBLE } })
+                    }
+                }
             } else {
                 logoUrl = ""
                 logo.visibility = View.GONE
@@ -400,19 +423,28 @@ class HomeRowsAdapter(
             val resumable = pick.source?.let { tt -> state.continueItems.any { it.tmdbId == tt.id } } == true
             playPill.setPillText(itemView.context.getString(if (resumable) R.string.resume else R.string.detail_play))
             if (pick.meta.size >= 4) { meta.set(pick.meta.take(3)); meta2.set(listOf(pick.meta[3]), pick.imdb, pick.tmdb, pick.certification) } else { meta.set(pick.meta, pick.imdb, pick.tmdb, pick.certification); meta2.set(emptyList()) }
-            image.load(pick.backdrop) {
-                crossfade(true)
-                allowHardware(false)
-                listener(onSuccess = { _, r -> (r.image as? coil3.BitmapImage)?.bitmap?.let(actions::onBannerImage) })
+            if (image.tag != pick.backdrop) {
+                image.tag = pick.backdrop
+                image.load(pick.backdrop) {
+                    crossfade(true)
+                    allowHardware(false)
+                    listener(onSuccess = { _, r -> (r.image as? coil3.BitmapImage)?.bitmap?.let(actions::onBannerImage) })
+                }
             }
-            dots.removeAllViews()
-            picks.indices.forEach { d ->
-                dots.addView(View(itemView.context).apply {
-                    background = GradientDrawable().apply {
-                        cornerRadius = dp(4f).toFloat()
-                        setColor(if (d == index) Color.WHITE else 0x66FFFFFF)
-                    }
-                }, LinearLayout.LayoutParams(dp(if (d == index) 22 else 8), dp(8)).apply { rightMargin = dp(6) })
+            drawDots()
+        }
+
+        private fun drawDots() {
+            val n = picks().size
+            val focused = dots.hasFocus() || dots.isFocused
+            if (dots.childCount != n) {
+                dots.removeAllViews()
+                repeat(n) { dots.addView(View(itemView.context), LinearLayout.LayoutParams(dp(8), dp(8)).apply { rightMargin = dp(6) }) }
+            }
+            for (d in 0 until n) {
+                val v = dots.getChildAt(d)
+                v.background = GradientDrawable().apply { cornerRadius = dp(4f).toFloat(); setColor(if (d == index) Color.WHITE else if (focused) 0x99FFFFFF.toInt() else 0x66FFFFFF) }
+                (v.layoutParams as LinearLayout.LayoutParams).let { lp -> val w = dp(if (d == index) 22 else 8); if (lp.width != w) { lp.width = w; v.layoutParams = lp } }
             }
         }
     }
@@ -445,16 +477,44 @@ class HomeRowsAdapter(
             posters.items = items()
         }
 
-        inner class PostersAdapter : RecyclerView.Adapter<PosterCard>() {
+        /** In Film e Serie l'ultima card della riga è «Vedi tutto» (il catalogo completo). */
+        private val seeAll get() = state.seeAll?.takeIf { HomeLayouts.RECS.indexOf(type) >= 0 }
+
+        inner class PostersAdapter : RecyclerView.Adapter<RecyclerView.ViewHolder>() {
             var items: List<Title> = emptyList()
                 set(v) {
                     if (v == field) return
                     field = v
                     notifyDataSetChanged()
                 }
-            override fun getItemCount() = items.size
-            override fun onCreateViewHolder(parent: ViewGroup, viewType: Int) = PosterCard(parent.context)
-            override fun onBindViewHolder(holder: PosterCard, position: Int) = holder.bind(items[position])
+            override fun getItemCount() = items.size + if (seeAll != null && items.isNotEmpty()) 1 else 0
+            override fun getItemViewType(position: Int) = if (position >= items.size) 1 else 0
+            override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): RecyclerView.ViewHolder =
+                if (viewType == 1) SeeAllCard(parent.context) else PosterCard(parent.context)
+            override fun onBindViewHolder(holder: RecyclerView.ViewHolder, position: Int) { if (holder is PosterCard) holder.bind(items[position]) }
+        }
+
+        inner class SeeAllCard(c: Context) : RecyclerView.ViewHolder(it.ron1n.tvos.ui.GlassButton(c, 12f)) {
+            init {
+                val frame = itemView as it.ron1n.tvos.ui.GlassButton
+                val txt = c.label(c.getString(R.string.see_all), 16f, bold = true).apply { gravity = Gravity.CENTER; setShadowLayer(0f, 0f, 0f, 0) }
+                val icon = ImageView(c).apply { setImageResource(R.drawable.ic_chevron_right) }
+                frame.addView(LinearLayout(c).apply {
+                    orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER
+                    addView(icon, LinearLayout.LayoutParams(c.dp(30), c.dp(30)))
+                    addView(txt, LinearLayout.LayoutParams(WRAP, WRAP).apply { topMargin = c.dp(6) })
+                }, FrameLayout.LayoutParams(MATCH, MATCH))
+                frame.focusScale(1.06f)
+                val prev = frame.onFocusChangeListener
+                frame.setOnFocusChangeListener { v, has ->
+                    prev?.onFocusChange(v, has)
+                    txt.setTextColor(it.ron1n.tvos.ui.Tv.ink(has)); icon.imageTintList = android.content.res.ColorStateList.valueOf(it.ron1n.tvos.ui.Tv.ink(has)); v.invalidate()
+                    if (has) actions.onHero(HeroInfo(c.getString(R.string.see_all)))
+                }
+                frame.contentDescription = c.getString(R.string.see_all)
+                frame.layoutParams = RecyclerView.LayoutParams(c.dp(POSTER_W), c.dp(POSTER_H)).apply { rightMargin = c.dp(16) }
+                frame.setOnClickListener { seeAll?.invoke(HomeLayouts.RECS.indexOf(type)) }
+            }
         }
 
         /** Locandina senza cornice (ADR 0032); col focus si allarga o si ingrandisce, e aggiorna lo sfondo. */
@@ -528,7 +588,7 @@ class HomeRowsAdapter(
         private val box = LinearLayout(c).apply { orientation = LinearLayout.HORIZONTAL; clipChildren = false; clipToPadding = false; setPadding(state.inset, dp(10), state.inset, dp(14)) }
 
         init {
-            val scroll = android.widget.HorizontalScrollView(c).apply { isFocusable = false; isHorizontalScrollBarEnabled = false; clipChildren = false; clipToPadding = false; addView(box) }
+            val scroll = it.ron1n.tvos.ui.InsetHorizontalScrollView(c, state.inset).apply { addView(box) }
             titled(itemView as LinearLayout, if (onAir) R.string.row_on_air else R.string.row_channels, scroll)
         }
 
@@ -582,7 +642,7 @@ class HomeRowsAdapter(
         private val box = LinearLayout(c).apply { orientation = LinearLayout.HORIZONTAL; clipChildren = false; clipToPadding = false; setPadding(state.inset, dp(10), state.inset, dp(14)) }
 
         init {
-            val scroll = android.widget.HorizontalScrollView(c).apply { isFocusable = false; isHorizontalScrollBarEnabled = false; clipChildren = false; clipToPadding = false; addView(box) }
+            val scroll = it.ron1n.tvos.ui.InsetHorizontalScrollView(c, state.inset).apply { addView(box) }
             titled(itemView as LinearLayout, R.string.row_upcoming, scroll)
         }
 
@@ -595,14 +655,19 @@ class HomeRowsAdapter(
                 val card = FrameLayout(c).apply { setBackgroundColor(0x1FFFFFFF); rounded(12f) }
                 card.addView(ImageView(c).apply { scaleType = ImageView.ScaleType.CENTER_CROP; load(u.title.backdrop.ifEmpty { u.title.poster }) }, FrameLayout.LayoutParams(MATCH, MATCH))
                 card.addView(View(c).apply { background = GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM, intArrayOf(Color.TRANSPARENT, 0xE6000000.toInt())) }, FrameLayout.LayoutParams(MATCH, c.dp(70), Gravity.BOTTOM))
-                val when_ = if (u.aired) c.getString(R.string.upcoming_new) else runCatching { show.format(parse.parse(u.date)!!) }.getOrDefault(u.date)
+                // In basso sempre stagione, episodio e data; «Nuovo» è un'etichetta in alto a destra (prima stava al posto della data).
+                val date = runCatching { show.format(parse.parse(u.date)!!) }.getOrDefault(u.date)
+                val when_ = listOf(if (u.season < 0) c.getString(R.string.cal_film) else "S${u.season} E${u.episode}", date).filter { it.isNotEmpty() }.joinToString(" · ")
                 card.addView(LinearLayout(c).apply {
                     orientation = LinearLayout.VERTICAL
                     addView(c.label(u.title.name, 15f, bold = true).apply { maxLines = 1 })
-                    addView(c.label((if (u.season < 0) c.getString(R.string.cal_film) else "S${u.season} E${u.episode}") + " · $when_", 12f, color = if (u.aired) 0xFF6EE7A8.toInt() else Palette.TEXT_DIM))
+                    addView(c.label(when_, 12f, color = Palette.TEXT_DIM))
                 }, FrameLayout.LayoutParams(MATCH, WRAP, Gravity.BOTTOM).apply { setMargins(c.dp(12), 0, c.dp(12), c.dp(10)) })
+                // Ogni episodio nuovo (uscito o in uscita) ha l'etichetta «Nuovo»; i film in uscita no.
+                if (u.season >= 0) card.addView(c.chip(c.getString(R.string.upcoming_new).uppercase(), color = 0xFF0B2A1A.toInt(), fill = 0xFF6EE7A8.toInt()),
+                    FrameLayout.LayoutParams(WRAP, WRAP, Gravity.TOP or Gravity.END).apply { setMargins(0, c.dp(10), c.dp(10), 0) })
                 card.contentDescription = if (u.season < 0) u.title.name else "${u.title.name} S${u.season}E${u.episode}"
-                card.cardFocus { actions.onHero(hero(u.title).copy(meta = (if (u.season < 0) c.getString(R.string.cal_film) else "S${u.season} E${u.episode}") + " · $when_")) }
+                card.cardFocus { actions.onHero(hero(u.title)) }
                 card.setOnClickListener { actions.openTitle(u.title) }
                 card.rowLongPress()
                 box.addView(card, LinearLayout.LayoutParams(c.dp(CONTINUE_W), c.dp(CONTINUE_H)).apply { rightMargin = c.dp(14) })
@@ -727,7 +792,7 @@ class HomeRowsAdapter(
         }
 
         init {
-            val scroll = android.widget.HorizontalScrollView(c).apply {
+            val scroll = it.ron1n.tvos.ui.InsetHorizontalScrollView(c, state.inset).apply {
                 isFocusable = false
                 isHorizontalScrollBarEnabled = false
                 clipChildren = false
@@ -757,11 +822,22 @@ class HomeRowsAdapter(
                 card.addView(View(c).apply {
                     background = GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM, intArrayOf(Color.TRANSPARENT, 0xE6000000.toInt()))
                 }, FrameLayout.LayoutParams(MATCH, c.dp(64), Gravity.BOTTOM))
+                // Il nome della serie (o del film) e, per gli episodi, stagione ed episodio: questi restano anche col focus.
+                val name = c.label(e.show.ifEmpty { e.title }, 15f, bold = true).apply { maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.END }
                 val nameBox = LinearLayout(c).apply {
                     orientation = LinearLayout.VERTICAL
-                    addView(c.label(e.title, 15f, bold = true).apply { maxLines = 1 })
+                    addView(name)
+                    if (e.isEpisode) addView(c.label(c.getString(R.string.detail_season, e.season) + " · " + c.getString(R.string.detail_episode_n, e.episode), 12f, bold = true, color = Palette.TEXT_DIM).apply { maxLines = 1 })
                 }
-                card.addView(nameBox, FrameLayout.LayoutParams(MATCH, WRAP, Gravity.BOTTOM).apply { setMargins(c.dp(14), 0, c.dp(14), c.dp(26)) })
+                card.addView(nameBox, FrameLayout.LayoutParams(MATCH, WRAP, Gravity.BOTTOM).apply { setMargins(c.dp(14), 0, c.dp(14), c.dp(24)) })
+                // In alto a sinistra la fonte salvata: l'emoji del fornitore (🏮 AnimeUnity) o, senza, le sue iniziali.
+                providerMark(e.addon)?.let { mark ->
+                    card.addView(c.label(mark, if (mark.any { ch -> ch.isLetterOrDigit() }) 12f else 15f, bold = true).apply {
+                        gravity = Gravity.CENTER; setShadowLayer(0f, 0f, 0f, 0)
+                        background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(0xB3000000.toInt()) }
+                        contentDescription = e.addon
+                    }, FrameLayout.LayoutParams(c.dp(30), c.dp(30), Gravity.TOP or Gravity.START).apply { setMargins(c.dp(10), c.dp(10), 0, 0) })
+                }
                 // Come Nuvio: quanto manca in un'etichetta in alto a destra.
                 card.addView(c.chip(if (e.positionMs > 0) c.getString(R.string.minutes_left, e.minutesLeft) else c.getString(R.string.next_episode), fill = 0xB3000000.toInt()),
                     FrameLayout.LayoutParams(WRAP, WRAP, Gravity.TOP or Gravity.END).apply { setMargins(0, c.dp(10), c.dp(10), 0) })
@@ -775,14 +851,13 @@ class HomeRowsAdapter(
                         FrameLayout.LayoutParams((trackW * e.fraction).toInt().coerceAtLeast(c.dp(8)), c.dp(6), Gravity.BOTTOM or Gravity.START).apply { setMargins(inset, 0, 0, c.dp(12)) })
                 }
                 card.cardFocus {
-                    val t = if (e.tmdbId > 0) Title(e.tmdbId, if (e.type == "SERIES") MediaType.SERIES else MediaType.MOVIE, e.show.ifEmpty { e.title }, backdrop = e.backdrop) else null
-                    val left = if (e.positionMs > 0) c.getString(R.string.minutes_left, e.minutesLeft) else c.getString(R.string.next_episode)
-                    val extra = if (e.isEpisode) listOf(c.getString(R.string.detail_season, e.season), c.getString(R.string.detail_episode_n, e.episode), left).joinToString("  ·  ") else left
-                    actions.onHero(HeroInfo(e.show.ifEmpty { e.title }, left, "", e.backdrop, title = t, extra = extra, resume = e.takeIf { it.url.isNotEmpty() && it.positionMs > 1 }, episode = if (e.isEpisode) e.season to e.episode else null))
+                    // Lo sfondo è quello della serie (o del film), non l'immagine dell'episodio: arriva dal dettaglio.
+                    val t = if (e.tmdbId > 0) Title(e.tmdbId, if (e.type == "SERIES") MediaType.SERIES else MediaType.MOVIE, e.show.ifEmpty { e.title }) else null
+                    actions.onHero(HeroInfo(e.show.ifEmpty { e.title }, "", "", if (t != null) "" else e.backdrop, title = t, resume = e.takeIf { it.url.isNotEmpty() && it.positionMs > 1 }, episode = if (e.isEpisode) e.season to e.episode else null))
                 }
-                // Il nome sparisce dalla card quando ha il focus: lo dice già l'hero.
+                // Il nome sparisce dalla card quando ha il focus (lo dice già l'hero); stagione ed episodio restano.
                 val prevFocus = card.onFocusChangeListener
-                card.setOnFocusChangeListener { v, has -> prevFocus?.onFocusChange(v, has); nameBox.animate().alpha(if (has) 0f else 1f).setDuration(120).start() }
+                card.setOnFocusChangeListener { v, has -> prevFocus?.onFocusChange(v, has); name.animate().alpha(if (has) 0f else 1f).setDuration(120).start() }
                 card.contentDescription = e.title
                 card.setOnClickListener { actions.openContinue(e) }
                 card.rowLongPress(entry = e)
@@ -802,7 +877,7 @@ class HomeRowsAdapter(
         }
 
         init {
-            val scroll = android.widget.HorizontalScrollView(c).apply {
+            val scroll = it.ron1n.tvos.ui.InsetHorizontalScrollView(c, state.inset).apply {
                 isFocusable = false
                 isHorizontalScrollBarEnabled = false
                 clipChildren = false
@@ -834,6 +909,17 @@ class HomeRowsAdapter(
     }
 
     companion object {
+        /** Il segno del fornitore: l'emoji con cui inizia il nome (es. «🏮 AnimeUnity»), altrimenti le iniziali (al più due); null senza nome. */
+        fun providerMark(name: String): String? {
+            val n = name.trim()
+            if (n.isEmpty()) return null
+            val bi = java.text.BreakIterator.getCharacterInstance().apply { setText(n) }
+            val first = n.substring(0, bi.next().coerceAtLeast(1))
+            if (!Character.isLetterOrDigit(first.codePointAt(0))) return first
+            val words = n.split(' ', '-', '_', '.').filter { w -> w.isNotEmpty() && w[0].isLetterOrDigit() }
+            return (if (words.size >= 2) "${words[0][0]}${words[1][0]}" else words.firstOrNull()?.take(2).orEmpty()).uppercase().ifEmpty { null }
+        }
+
         const val TILE_W = 176
         const val TILE_H = 99
         const val WIDGET_H = 150

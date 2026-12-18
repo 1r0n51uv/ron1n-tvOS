@@ -122,10 +122,12 @@ class DetailActivity : Activity() {
         val flyRect = intent.getIntArrayExtra(EXTRA_LOGO_RECT)?.takeIf { it.size == 4 }
         val flyUrl = intent.getStringExtra(EXTRA_LOGO_URL).orEmpty()
         if (flyRect != null && flyUrl.isNotEmpty()) {
-            val fly = ImageView(this).apply { scaleType = ImageView.ScaleType.FIT_START; load(flyUrl) }
+            // Un'unica ImageView, già nel punto del dettaglio dove resterà (prima un logo «in volo» sopra e poi quello vero: si vedeva uno scatto a sinistra e a destra).
+            // Senza dissolvenza: con la dissolvenza di Coil l'immagine è centrata e non allineata a sinistra finché la transizione non finisce.
+            val fly = ImageView(this).apply { scaleType = ImageView.ScaleType.FIT_START; adjustViewBounds = true; load(flyUrl) { crossfade(false) } }
             flyLogo = fly
-            root.addView(fly, FrameLayout.LayoutParams(flyRect[2], flyRect[3], Gravity.TOP or Gravity.START).apply { leftMargin = flyRect[0]; topMargin = flyRect[1] })
-            (skeleton as? ViewGroup)?.getChildAt(0)?.visibility = View.INVISIBLE
+            body.addView(fly, 0, LinearLayout.LayoutParams(flyRect[2], flyRect[3]))
+            (skeleton as? ViewGroup)?.getChildAt(0)?.visibility = View.GONE
         }
         scope.launch {
             runCatching {
@@ -193,15 +195,18 @@ class DetailActivity : Activity() {
     private fun show(d: TitleDetail) {
         detail = d
         logoImage = null
-        flyLogo?.let { f -> f.animate().alpha(0f).setStartDelay(200).setDuration(200).withEndAction { (f.parent as? ViewGroup)?.removeView(f) }.start(); flyLogo = null }
+        // Il logo arrivato dalla Home resta dov'è (stesso URL): sparisce solo il resto e compare il dettaglio.
+        val keep = flyLogo?.takeIf { d.logo.isNotEmpty() && d.logo == intent.getStringExtra(EXTRA_LOGO_URL) }
+        flyLogo = null
         body.removeAllViews()
-        body.alpha = 0f
-        body.animate().alpha(1f).setDuration(280).start()
+        val fadeFrom = if (keep != null) 1 else 0
         // Lo sfondo del titolo fa anche da base al vetro dei pulsanti.
         showBackdrop(heroBackdrop.ifEmpty { d.title.backdrop.ifEmpty { d.title.poster } })
 
         // Logo del titolo (o il nome in grande se TMDB non ce l'ha).
-        if (d.logo.isNotEmpty()) {
+        if (keep != null) {
+            body.addView(keep.apply { contentDescription = d.title.name; logoImage = this })
+        } else if (d.logo.isNotEmpty()) {
             body.addView(ImageView(this).apply { scaleType = ImageView.ScaleType.FIT_START; adjustViewBounds = true; contentDescription = d.title.name; load(d.logo); logoImage = this },
                 intent.getIntArrayExtra(EXTRA_LOGO_RECT)?.takeIf { it.size == 4 && !intent.getStringExtra(EXTRA_LOGO_URL).isNullOrEmpty() }?.let { LinearLayout.LayoutParams(it[2], it[3]) } ?: LinearLayout.LayoutParams(dp(440), dp(130)))
         } else {
@@ -295,6 +300,7 @@ class DetailActivity : Activity() {
             section(R.string.detail_cast)
             body.addView(strip(d.cast.map { castCard(it) }, gap = 22))
         }
+        for (i in fadeFrom until body.childCount) body.getChildAt(i).let { v -> v.alpha = 0f; v.animate().alpha(1f).setDuration(280).start() }
         play.requestFocus()
     }
 

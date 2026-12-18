@@ -30,8 +30,9 @@ class HomeLayoutsTest {
         assertEquals(layout.rows, HomeLayouts.visibleRows(layout, moved))
     }
 
-    @Test fun `la home ha il banner in cima e il blocco dei cataloghi`() {
-        assertEquals(RowType.BANNER, HomeLayouts.DEFAULT.rows.first())
+    @Test fun `la home parte da Continua a guardare, senza carosello, e ha il blocco dei cataloghi`() {
+        assertEquals(RowType.CONTINUE, HomeLayouts.DEFAULT.rows.first())
+        assertTrue(RowType.BANNER !in HomeLayouts.DEFAULT.rows)
         assertTrue(HomeLayouts.DEFAULT.rows.containsAll(HomeLayouts.RECS))
     }
 }

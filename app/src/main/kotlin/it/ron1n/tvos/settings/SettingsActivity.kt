@@ -372,22 +372,41 @@ class SettingsActivity : Activity() {
     }
 
     /** I cataloghi degli addon installati: ognuno è una riga della home (nome · addon · tipo), con interruttore; tenendo premuto si sposta. */
+    /**
+     * I cataloghi raggruppati per addon (più di cento righe tutte insieme non si scorrevano): ogni addon è una tendina con
+     * l'interruttore di tutti i suoi cataloghi e, sotto, quello di ciascuno. Tenendo premuto un catalogo lo si sposta.
+     */
     private fun catalogRowsGroup() {
         val all = catalogRows.ordered()
         group("catalogRows", getString(R.string.set_catalogs_group), "${catalogRows.enabled().size}/${all.size}") {
-            if (all.isEmpty()) item("catalogsNone", R.string.catalogs_none, "") { }
-            else {
-                item("catalogsHint", R.string.catalogs_hint, "") { }
-                all.forEachIndexed { n, ref ->
-                    itemTextLong("cat:${ref.key}", "${n + 1}. ${ref.label}", catalogRows.isOn(ref), onLong = {
-                        glassMenu(ref.name.ifEmpty { ref.id }, "${ref.addonName} · ${ref.type}", listOf(
-                            MenuItem(getString(R.string.move_up), R.drawable.ic_chevron_left) { catalogRows.move(ref, -1); render() },
-                            MenuItem(getString(R.string.move_down), R.drawable.ic_chevron_right) { catalogRows.move(ref, 1); render() },
-                        ))
-                    }) { catalogRows.setOn(ref, !catalogRows.isOn(ref)); scope.launch { recs.refresh() } }
+            if (all.isEmpty()) { item("catalogsNone", R.string.catalogs_none, "") { }; return@group }
+            item("catalogsHint", R.string.catalogs_hint, "") { }
+            val position = all.withIndex().associate { (i, r) -> r.key to i + 1 }
+            all.groupBy { it.addonBase }.forEach { (base, refs) ->
+                val on = refs.count { catalogRows.isOn(it) }
+                group("cat-addon:$base", refs.first().addonName.ifEmpty { base }, "$on/${refs.size}", indentDp = 18) {
+                    itemText("cat-all:$base", getString(R.string.catalogs_all_of, refs.first().addonName), on == refs.size) {
+                        catalogRows.setOnAll(refs, on != refs.size); scope.launch { recs.refresh() }
+                    }
+                    indentLast(36)
+                    refs.forEach { ref ->
+                        itemTextLong("cat:${ref.key}", "${position[ref.key]}. ${ref.title}", catalogRows.isOn(ref), onLong = {
+                            glassMenu(ref.name.ifEmpty { ref.id }, "${ref.addonName} · ${ref.type}", listOf(
+                                MenuItem(getString(R.string.move_up), R.drawable.ic_chevron_left) { catalogRows.move(ref, -1); render() },
+                                MenuItem(getString(R.string.move_down), R.drawable.ic_chevron_right) { catalogRows.move(ref, 1); render() },
+                            ))
+                        }) { catalogRows.setOn(ref, !catalogRows.isOn(ref)); scope.launch { recs.refresh() } }
+                        indentLast(36)
+                    }
                 }
             }
         }
+    }
+
+    /** Rientro a sinistra dell'ultima riga aggiunta (righe dentro una tendina). */
+    private fun indentLast(dpLeft: Int) {
+        val v = content.getChildAt(content.childCount - 1) ?: return
+        (v.layoutParams as? LinearLayout.LayoutParams)?.let { it.leftMargin = dp(dpLeft); v.layoutParams = it }
     }
 
     private fun rowTitle(row: it.ron1n.tvos.home.RowType) = when (row) {
@@ -404,8 +423,6 @@ class SettingsActivity : Activity() {
         else -> R.string.row_recs
     }
 
-    private fun heroName(id: String) = when (id) { "movies" -> R.string.hero_movies; "series" -> R.string.hero_series; "library" -> R.string.hero_library; "recs" -> R.string.hero_recs; else -> R.string.hero_mix }
-
     private fun look(s: Settings) {
         item("focusStyle", R.string.set_focus_style, getString(if (s.focusStyle == FocusStyle.WIDE) R.string.focus_style_wide else R.string.focus_style_apple)) {
             settings.edit { it.copy(focusStyle = if (it.focusStyle == FocusStyle.WIDE) FocusStyle.APPLE else FocusStyle.WIDE) }
@@ -417,14 +434,28 @@ class SettingsActivity : Activity() {
                     d.dismiss()
                     settings.edit { it.copy(font = all[i]) }
                     // Il carattere nuovo si vede ridisegnando la schermata.
-                    it.ron1n.tvos.ui.Fonts.use(this, all[i]); recreate()
+                    it.ron1n.tvos.ui.Fonts.use(this, all[i]); intent.putExtra(EXTRA_SECTION, current.name); recreate()
                 }.show()
         }
-        item("heroSource", R.string.set_hero_source, getString(heroName(s.heroSource))) {
-            val ids = listOf("mix", "movies", "series", "library", "recs")
-            GlassDialog.Builder(this).setTitle(R.string.set_hero_source)
-                .setSingleChoiceItems(ids.map { getString(heroName(it)) }.toTypedArray(), ids.indexOf(settings.current.heroSource).coerceAtLeast(0)) { _, i -> settings.edit { it.copy(heroSource = ids[i]) } }
-                .show()
+        // Il carosello sta nelle pagine Film e Serie (la Home parte da «Continua a guardare»): per ciascuna si sceglie da dove prende i titoli.
+        listOf(it.ron1n.tvos.core.content.MediaType.MOVIE to R.string.set_carousel_movies, it.ron1n.tvos.core.content.MediaType.SERIES to R.string.set_carousel_series).forEach { (type, label) ->
+            val refs = catalogRows.available().filter { r -> it.ron1n.tvos.core.content.MediaType.fromStremio(r.type) == type }
+            val cur = s.carousels[type.name].orEmpty()
+            val names = listOf(getString(R.string.carousel_trending)) + refs.map { it.label }
+            item("carousel${type.name}", label, refs.firstOrNull { it.key == cur }?.label ?: names[0]) {
+                GlassDialog.Builder(this).setTitle(label)
+                    .setSingleChoiceItems(names.toTypedArray(), (refs.indexOfFirst { it.key == settings.current.carousels[type.name] } + 1).coerceAtLeast(0)) { d, i ->
+                        d.dismiss()
+                        settings.edit { st -> st.copy(carousels = st.carousels + (type.name to (if (i == 0) "" else refs[i - 1].key))) }
+                    }.show()
+            }
+        }
+        item("uiZoom", R.string.set_ui_zoom, "${s.uiZoom}%") {
+            val opts = listOf(90, 100, 110, 120, 130)
+            val next = opts[(opts.indexOf(settings.current.uiZoom).let { i -> if (i < 0) 1 else i } + 1) % opts.size]
+            settings.edit { it.copy(uiZoom = next) }
+            // La nuova misura si vede ridisegnando le schermate (la Home lo fa da sola).
+            it.ron1n.tvos.AppLocale.zoom = next; intent.putExtra(EXTRA_SECTION, current.name); recreate()
         }
         item("blurUnseen", R.string.set_blur_unseen, "", s.blurUnseen) { settings.edit { it.copy(blurUnseen = !it.blurUnseen) } }
         item("cardDelay", R.string.set_card_delay, if (s.cardDelayMs == 0) getString(R.string.instant) else "${s.cardDelayMs / 1000f} s") {
@@ -779,7 +810,7 @@ class SettingsActivity : Activity() {
     private val openGroups = mutableSetOf<String>()
 
     /** Intestazione che apre e chiude un elenco lungo; [rows] disegna le righe solo se è aperto. */
-    private fun group(tag: String, title: String, summary: String, rows: () -> Unit) {
+    private fun group(tag: String, title: String, summary: String, indentDp: Int = 0, rows: () -> Unit) {
         val open = tag in openGroups
         val row = FrameLayout(this).apply { this.tag = "g:$tag"; isFocusable = true }
         val name = label(title, 17f, bold = true).apply { setShadowLayer(0f, 0f, 0f, 0); setSingleLine() }
@@ -796,7 +827,7 @@ class SettingsActivity : Activity() {
         paint(false)
         row.setOnFocusChangeListener { v, has -> if (has) paneTag = v.tag; paint(has) }
         row.setOnClickListener { if (open) openGroups -= tag else openGroups += tag; render() }
-        content.addView(row, LinearLayout.LayoutParams(MATCH, WRAP).apply { bottomMargin = dp(4) })
+        content.addView(row, LinearLayout.LayoutParams(MATCH, WRAP).apply { bottomMargin = dp(4); leftMargin = dp(indentDp) })
         if (open) rows()
     }
 

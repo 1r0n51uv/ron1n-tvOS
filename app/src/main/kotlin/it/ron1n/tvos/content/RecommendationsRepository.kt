@@ -75,5 +75,5 @@ class RecommendationsRepository(
         return chosen.getOrNull(i)?.let { rowTitle(it, chosen) } ?: slots[i].state.value?.data?.title.orEmpty()
     }
 
-    companion object { const val SLOTS = 30; const val REFRESH_MS = 3 * 3_600_000L }
+    companion object { const val SLOTS = 60; const val REFRESH_MS = 3 * 3_600_000L }
 }

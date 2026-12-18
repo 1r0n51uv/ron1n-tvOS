@@ -50,6 +50,13 @@ class CatalogRows(context: Context, private val addons: AddonRepository) {
         prefs.edit().putString("spenti", (if (on) off - ref.key else off + ref.key).joinToString("\n")).apply()
     }
 
+    /** Accende o spegne in un colpo tutti i cataloghi dati (es. quelli di un addon). */
+    fun setOnAll(refs: List<CatalogRef>, on: Boolean) {
+        val keys = refs.map { it.key }.toSet()
+        val off = offSet()
+        prefs.edit().putString("spenti", (if (on) off - keys else off + keys).joinToString("\n")).apply()
+    }
+
     fun move(ref: CatalogRef, delta: Int) {
         val list = ordered().map { it.key }.toMutableList()
         val i = list.indexOf(ref.key).takeIf { it >= 0 } ?: return

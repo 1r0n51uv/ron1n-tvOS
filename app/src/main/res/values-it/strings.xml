@@ -416,4 +416,29 @@
     <string name="repo_active">Repository attivo</string>
     <string name="repo_off">spento</string>
     <string name="player_next_label">Prossimo episodio · S%1$dE%2$d</string>
+    <string name="set_carousel_movies">Carosello di Film</string>
+    <string name="set_carousel_series">Carosello di Serie</string>
+    <string name="carousel_trending">In tendenza (TMDB)</string>
+    <string name="set_ui_zoom">Zoom dell\'interfaccia</string>
+    <string name="more_options">Altre opzioni</string>
+    <string name="carousel_dots">Titoli del carosello</string>
+    <string name="catalogs_all_of">Tutti i cataloghi di %1$s</string>
+    <string name="sport_live_upcoming">In diretta e in arrivo</string>
+    <string name="sport_live_upcoming_hint">Tutto ciò che segui, prima il più vicino</string>
+    <string name="sport_results">Risultati</string>
+    <string name="sport_table">Classifica %1$s</string>
+    <string name="sport_team">Squadra</string>
+    <string name="sport_live">Live</string>
+    <string name="sport_final">FINALE</string>
+    <string name="sport_today">OGGI</string>
+    <string name="sport_tomorrow">DOMANI</string>
+    <string name="sport_today_at">Oggi %1$s</string>
+    <string name="sport_tomorrow_at">Domani %1$s</string>
+    <string name="sport_open_tv">Apri la TV</string>
+    <string name="sport_refresh">Aggiorna</string>
+    <string name="football_none">Nessuna partita in programma</string>
+    <plurals name="sport_team_next">
+        <item quantity="one">una prossima partita</item>
+        <item quantity="other">%d prossime partite</item>
+    </plurals>
 </resources>

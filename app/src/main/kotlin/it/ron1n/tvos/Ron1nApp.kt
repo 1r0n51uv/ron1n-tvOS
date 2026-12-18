@@ -34,6 +34,7 @@ class Ron1nApp : Application() {
             modules(allModules)
         }
         it.ron1n.tvos.ui.Fonts.use(this, get<it.ron1n.tvos.settings.AppSettings>().current.font)
+        AppLocale.zoom = get<it.ron1n.tvos.settings.AppSettings>().current.uiZoom
         // Overscan: su molte TV i bordi sono tagliati; tutte le schermate (tranne video e salvaschermo) si rimpiccioliscono un poco, con bordo nero.
         registerActivityLifecycleCallbacks(object : android.app.Application.ActivityLifecycleCallbacks {
             override fun onActivityStarted(a: android.app.Activity) {

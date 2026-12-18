@@ -539,37 +539,10 @@ class PlayerActivity : Activity(), PlayerControls {
 
     private val probed = HashMap<String, String>()
 
-    private fun probeMime(url: String, headers: Map<String, String>): String? = runCatching {
-        val b = okhttp3.Request.Builder().url(url).header("Range", "bytes=0-2048")
-        headers.forEach { (k, v) -> if (!k.equals("Range", true)) b.header(k, v) }
-        if (headers.none { it.key.equals("User-Agent", true) }) b.header("User-Agent", "Mozilla/5.0 (Linux; Android 11) AppleWebKit/537.36 Chrome/120 Safari/537.36")
-        http.newCall(b.build()).execute().use { r ->
-            val ct = r.header("Content-Type")?.substringBefore(';')?.trim()?.lowercase()
-            val byType = when (ct) {
-                "application/vnd.apple.mpegurl", "application/mpegurl", "application/x-mpegurl", "audio/mpegurl", "audio/x-mpegurl", "application/m3u8" -> androidx.media3.common.MimeTypes.APPLICATION_M3U8
-                "application/dash+xml" -> androidx.media3.common.MimeTypes.APPLICATION_MPD
-                "video/mp4" -> androidx.media3.common.MimeTypes.VIDEO_MP4
-                "video/x-matroska" -> androidx.media3.common.MimeTypes.VIDEO_MATROSKA
-                else -> null
-            }
-            byType ?: run {
-                val head = r.body?.byteStream()?.use { st -> val buf = ByteArray(512); val n = st.read(buf); if (n > 0) String(buf, 0, n, Charsets.UTF_8) else "" }.orEmpty().trimStart().lowercase()
-                when { head.startsWith("#extm3u") -> androidx.media3.common.MimeTypes.APPLICATION_M3U8; head.startsWith("<?xml") && "<mpd" in head -> androidx.media3.common.MimeTypes.APPLICATION_MPD; else -> null }
-            }
-        }
-    }.getOrNull()
+    private fun probeMime(url: String, headers: Map<String, String>): String? = StreamMime.probe(http, url, headers)
 
     /** Il tipo di flusso, quando l'indirizzo lo dice: i plugin danno spesso playlist HLS come `data:` o senza estensione. */
-    private fun mimeFor(url: String): String? {
-        probed[url]?.let { return it }
-        val u = url.lowercase()
-        return when {
-            u.startsWith("data:application/vnd.apple.mpegurl") || u.startsWith("data:application/x-mpegurl") -> androidx.media3.common.MimeTypes.APPLICATION_M3U8
-            u.substringBefore('?').endsWith(".m3u8") || ".m3u8" in u -> androidx.media3.common.MimeTypes.APPLICATION_M3U8
-            u.substringBefore('?').endsWith(".mpd") -> androidx.media3.common.MimeTypes.APPLICATION_MPD
-            else -> null
-        }
-    }
+    private fun mimeFor(url: String): String? = probed[url] ?: StreamMime.fromUrl(url)
 
     private fun item(url: String, subs: List<MediaItem.SubtitleConfiguration> = emptyList()) =
         MediaItem.Builder().setUri(Uri.parse(url)).setMimeType(mimeFor(url)).setSubtitleConfigurations(subs).build()

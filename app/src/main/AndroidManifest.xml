@@ -73,6 +73,7 @@
         <activity android:name=".iptv.LiveTvActivity" android:exported="false" android:screenOrientation="landscape" />
         <activity android:name=".content.CatalogActivity" android:exported="false" android:screenOrientation="landscape" />
         <activity android:name=".content.CalendarActivity" android:exported="false" android:screenOrientation="landscape" />
+        <activity android:name=".sport.SportActivity" android:exported="false" android:screenOrientation="landscape" />
         <activity android:name=".content.CatalogGridActivity" android:exported="false" android:screenOrientation="landscape" />
         <activity android:name=".content.SearchActivity" android:exported="false" android:screenOrientation="landscape"
             android:windowSoftInputMode="adjustResize" />

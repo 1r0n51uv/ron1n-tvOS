@@ -11,8 +11,11 @@ import android.view.ViewGroup
  * primo elemento della riga: il focus resta nella stessa colonna e finisce sull'elemento più vicino
  * in orizzontale, come in Nuvio. La colonna si ricorda finché si va solo su e giù.
  */
-class ColumnFocus {
+/** [keepColumn]: tra le righe si resta nella colonna del focus (per il bordo sinistro: la card allargata non la sposta), come nella Home; altrimenti si va al primo da sinistra. */
+class ColumnFocus(private val keepColumn: Boolean = false) {
     private var x = Int.MIN_VALUE
+    /** Il bordo sinistro della colonna ricordata (con [keepColumn]). */
+    private var colLeft = Int.MIN_VALUE
     private var last: View? = null
 
     /** Vero se il tasto è stato gestito qui. Da chiamare prima del `dispatchKeyEvent` normale. */
@@ -27,7 +30,7 @@ class ColumnFocus {
         val from = activity.currentFocus ?: return false
         // La trama scorrevole gestisce da sé ↑/↓ finché ha altro da mostrare.
         if (from.tag == "scrollText" && from.canScrollVertically(if (dir == View.FOCUS_DOWN) 1 else -1)) return false
-        if (from !== last || x == Int.MIN_VALUE) x = centerX(from)
+        if (from !== last || x == Int.MIN_VALUE) { x = centerX(from); colLeft = IntArray(2).also { from.getLocationOnScreen(it) }[0] }
         val next = from.focusSearch(dir) ?: return false
         if (next === from) return false
         val target = best(activity, next, from, dir) ?: return false
@@ -45,7 +48,10 @@ class ColumnFocus {
     /** Tra i comandi della stessa fascia di [next], quello con il centro più vicino alla colonna ricordata. */
     private fun best(activity: Activity, next: View, from: View, dir: Int): View? {
         val band = Rect()
-        if (!next.getGlobalVisibleRect(band)) return next.takeIf { it.isFocusable }
+        // La riga dove si arriva può essere ancora sotto il bordo dello schermo, tutta o in parte: la fascia si prende dalla posizione e dalla misura
+        // intera, non dal rettangolo visibile (tagliato, spostava il centro e l'episodio in corso restava fuori: si finiva sul primo).
+        run { val l = IntArray(2); next.getLocationOnScreen(l); band.set(l[0], l[1], l[0] + next.width, l[1] + next.height) }
+        if (band.height() <= 0) return next.takeIf { it.isFocusable }
         val all = ArrayList<View>()
         activity.window.decorView.addFocusables(all, dir, View.FOCUSABLES_ALL)
         val r = Rect()
@@ -59,11 +65,12 @@ class ColumnFocus {
             .let { tagged -> (tagged.firstOrNull { it.tag == "seasonSel" } ?: tagged.firstOrNull { it.tag == "episodeSel" })?.let { return it } }
         val pool = all.filter { v ->
             v !== from && v.isShown && v.getGlobalVisibleRect(r) &&
-                (if (next is ViewGroup && !next.isFocusable) r.centerY() in band.top..band.bottom else kotlin.math.abs(r.centerY() - cy) <= tol) &&
-                (if (dir == View.FOCUS_DOWN) r.centerY() > fromY else r.centerY() < fromY)
+                (if (next is ViewGroup && !next.isFocusable) yMid(v) in band.top..band.bottom else kotlin.math.abs(yMid(v) - cy) <= tol) &&
+                (if (dir == View.FOCUS_DOWN) yMid(v) > fromY else yMid(v) < fromY)
         }
         if (pool.isEmpty()) return next.takeIf { it.isFocusable }
         // Scorrendo tra le righe si arriva sempre al primo elemento da sinistra; solo la stagione scelta resta quella (tag «seasonSel»).
+        if (keepColumn) { val fromLeft = colLeft; return pool.minByOrNull { v -> kotlin.math.abs(IntArray(2).also { v.getLocationOnScreen(it) }[0] - fromLeft) } }
         return pool.firstOrNull { it.tag == "seasonSel" } ?: pool.firstOrNull { it.tag == "episodeSel" } ?: pool.minByOrNull { v -> v.getGlobalVisibleRect(r); r.left }
     }
 }

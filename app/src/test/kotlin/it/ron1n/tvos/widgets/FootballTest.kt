@@ -47,4 +47,19 @@ class FootballTest {
         val picked = FootballRepository.pick(all, listOf("Napoli"), 3, now)
         assertEquals(listOf("live", "fav", "next"), picked.map { it.id })
     }
+
+    @Test fun `ESPN si chiede per mese, il corrente e il successivo (anche a cavallo d'anno)`() {
+        val dec18 = java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.US).apply { timeZone = java.util.TimeZone.getTimeZone("UTC") }.parse("2026-12-18")!!.time
+        val urls = FootballRepository.scoreboardUrls("ita.1", dec18)
+        assertEquals(listOf("dates=202612", "dates=202701"), urls.map { it.substringAfter("&") })
+    }
+
+    @Test fun `legge la classifica di ESPN`() {
+        val table = """{"children":[{"standings":{"entries":[
+          {"team":{"shortDisplayName":"Napoli","logos":[{"href":"https://a/n.png"}]},"stats":[{"name":"rank","displayValue":"2"},{"name":"points","displayValue":"30"},{"name":"pointDifferential","displayValue":"+9"}]},
+          {"team":{"displayName":"Lazio"},"stats":[{"name":"rank","displayValue":"1"},{"name":"points","displayValue":"39"},{"name":"gamesPlayed","displayValue":"15"}]}]}}]}"""
+        val rows = FootballRepository.parseStandings(Json.parseToJsonElement(table))
+        assertEquals(listOf("Lazio", "Napoli"), rows.map { it.team })
+        assertEquals(39, rows[0].points); assertEquals(15, rows[0].played); assertEquals("+9", rows[1].diff); assertEquals("https://a/n.png", rows[1].logo)
+    }
 }

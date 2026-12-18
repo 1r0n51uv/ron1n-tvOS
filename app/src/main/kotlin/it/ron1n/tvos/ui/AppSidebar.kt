@@ -30,6 +30,7 @@ class AppSidebar(private val activity: Activity, root: FrameLayout, private val 
     private val panel = SidebarPanel(activity)
     private val items = mutableListOf<View>()
     private val labels = mutableListOf<TextView>()
+    private val repaint = mutableListOf<() -> Unit>()
     var open = false
         private set
     private var before: View? = null
@@ -53,7 +54,7 @@ class AppSidebar(private val activity: Activity, root: FrameLayout, private val 
             Entry(R.drawable.ic_movie, R.string.nav_movies) { go(CatalogActivity::class.java, MediaType.MOVIE.name) },
             Entry(R.drawable.ic_tv, R.string.nav_series) { go(CatalogActivity::class.java, MediaType.SERIES.name) },
             Entry(R.drawable.ic_live_tv, R.string.nav_tv) { go(LiveTvActivity::class.java) },
-            Entry(R.drawable.ic_sport, R.string.nav_sport) { Toast.makeText(activity, R.string.coming_soon, Toast.LENGTH_SHORT).show() },
+            Entry(R.drawable.ic_sport, R.string.nav_sport) { go(it.ron1n.tvos.sport.SportActivity::class.java) },
             Entry(R.drawable.ic_calendar, R.string.nav_calendar) { go(it.ron1n.tvos.content.CalendarActivity::class.java) },
             Entry(R.drawable.ic_apps, R.string.nav_apps) { go(AllAppsActivity::class.java) },
             Entry(R.drawable.ic_settings, R.string.settings) { go(SettingsActivity::class.java) },
@@ -83,16 +84,16 @@ class AppSidebar(private val activity: Activity, root: FrameLayout, private val 
             addView(name, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { leftMargin = dp(14) })
             contentDescription = activity.getString(e.text)
         }
-        fun bg(f: Boolean) = GradientDrawable().apply { cornerRadius = dp(22).toFloat(); setColor(if (f) Tv.FOCUS_FILL else if (sel) 0x2EFFFFFF else 0) }
-        v.background = bg(false)
-        v.focusScale(1.04f)
-        val prev = v.onFocusChangeListener
-        v.setOnFocusChangeListener { x, has ->
-            prev?.onFocusChange(x, has)
-            x.background = bg(has)
-            name.setTextColor(if (has) Tv.DARK else if (sel) Palette.TEXT else dim)
-            glyph.imageTintList = ColorStateList.valueOf(if (has) Tv.DARK else Palette.TEXT)
+        fun paint() {
+            val has = v.hasFocus()
+            v.background = SidebarPanel.itemBackground(activity, open, has, sel)
+            name.setTextColor(if (has) SidebarPanel.itemInk(open, true) else if (sel) Palette.TEXT else dim)
+            glyph.imageTintList = ColorStateList.valueOf(SidebarPanel.itemInk(open, has))
         }
+        paint()
+        repaint += ::paint
+        v.isFocusable = true
+        v.setOnFocusChangeListener { _, _ -> paint() }
         v.setOnClickListener { e.go() }
         v.layoutParams = LinearLayout.LayoutParams(dp(44), dp(44)).apply { bottomMargin = dp(6); gravity = Gravity.CENTER_HORIZONTAL }
         return v
@@ -103,11 +104,17 @@ class AppSidebar(private val activity: Activity, root: FrameLayout, private val 
         open = on
         panel.descendantFocusability = if (on) ViewGroup.FOCUS_AFTER_DESCENDANTS else ViewGroup.FOCUS_BLOCK_DESCENDANTS
         labels.forEach { it.visibility = if (on) View.VISIBLE else View.GONE }
-        items.forEach { v -> (v.layoutParams as LinearLayout.LayoutParams).apply { width = if (on) ViewGroup.LayoutParams.MATCH_PARENT else dp(44); leftMargin = dp(if (on) 16 else 0); rightMargin = dp(if (on) 16 else 0); gravity = if (on) Gravity.NO_GRAVITY else Gravity.CENTER_HORIZONTAL }; v.requestLayout() }
+        // Aperta: fasce attaccate al bordo sinistro che sfumano a destra (icone alla stessa x), come nella Home.
+        items.forEach { v ->
+            (v.layoutParams as LinearLayout.LayoutParams).apply { width = if (on) ViewGroup.LayoutParams.MATCH_PARENT else dp(44); height = dp(if (on) 52 else 44); gravity = if (on) Gravity.NO_GRAVITY else Gravity.CENTER_HORIZONTAL }
+            v.setPadding(dp(if (on) (SidebarPanel.CLOSED - 44) / 2 + 10 else 10), 0, dp(10), 0)
+            v.requestLayout()
+        }
+        repaint.forEach { it() }
         val lp = panel.layoutParams
-        android.animation.ValueAnimator.ofInt(lp.width, dp(if (on) 300 else 84)).apply {
+        android.animation.ValueAnimator.ofInt(lp.width, SidebarPanel.widthFor(activity, if (on) 1f else 0f)).apply {
             duration = 220
-            addUpdateListener { a -> lp.width = a.animatedValue as Int; panel.layoutParams = lp; panel.openness = (lp.width - dp(84)).toFloat() / dp(216) }
+            addUpdateListener { a -> lp.width = a.animatedValue as Int; panel.layoutParams = lp; panel.openness = SidebarPanel.opennessFor(activity, lp.width) }
             start()
         }
     }

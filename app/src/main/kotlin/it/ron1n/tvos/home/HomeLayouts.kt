@@ -18,6 +18,8 @@ enum class RowType {
     SERIES,
     /** Righe di consigli da un addon (Recommendr): «Per te» e i primi cataloghi tematici. */
     REC1, REC2, REC3, REC4, REC5, REC6, REC7, REC8, REC9, REC10, REC11, REC12, REC13, REC14, REC15, REC16, REC17, REC18, REC19, REC20, REC21, REC22, REC23, REC24, REC25, REC26, REC27, REC28, REC29, REC30,
+    REC31, REC32, REC33, REC34, REC35, REC36, REC37, REC38, REC39, REC40, REC41, REC42, REC43, REC44, REC45, REC46, REC47, REC48, REC49, REC50,
+    REC51, REC52, REC53, REC54, REC55, REC56, REC57, REC58, REC59, REC60,
     /** I preferiti (film e serie) della libreria. Si nasconde da sola se è vuota. */
     LIBRARY,
     /** I canali preferiti (IPTV). Si nasconde da sola se non ce ne sono. */
@@ -41,7 +43,8 @@ object HomeLayouts {
     val RECS = RowType.entries.filter { it.name.startsWith("REC") }
 
     // Le righe «Film/Serie in tendenza» (TMDB) sono tolte: duplicavano i cataloghi degli addon, che sono le righe di Nuvio.
-    val TV = HomeLayout("tv", listOf(RowType.BANNER, RowType.CONTINUE, RowType.UPCOMING, RowType.ON_AIR, RowType.CHANNELS, RowType.LIBRARY) + RECS + listOf(RowType.APPS, RowType.SOURCES), bannerHeight = 0.60f)
+    // Niente carosello: la prima riga è «Continua a guardare» con l'hero sopra; il carosello sta in Film e Serie (ADR 0036).
+    val TV = HomeLayout("tv", listOf(RowType.CONTINUE, RowType.UPCOMING, RowType.ON_AIR, RowType.CHANNELS, RowType.LIBRARY) + RECS + listOf(RowType.APPS, RowType.SOURCES), bannerHeight = 0.60f)
 
     /** L'unica home: le alternative (Cinema, Widget, Scena) sono state tolte. */
     val DEFAULT = TV

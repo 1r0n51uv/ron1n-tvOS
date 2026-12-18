@@ -82,6 +82,26 @@ class SourcesActivity : Activity() {
         type = runCatching { MediaType.valueOf(intent.getStringExtra(EXTRA_TYPE).orEmpty()) }.getOrDefault(MediaType.MOVIE)
         title = intent.getStringExtra(EXTRA_TITLE).orEmpty()
         val videoId = intent.getStringExtra(EXTRA_VIDEO_ID).orEmpty()
+        videoIdArg = videoId
+        // Prima di disegnare qualunque cosa: con la fonte pronta o la predefinita questa schermata non si vede nemmeno (si passa dritti al player,
+        // es. «Continua a guardare» che va a tutto schermo da solo). Fonte pronta (dal player) o fonte predefinita: la selezione si salta del tutto. Si passa subito al player, che mostra il suo caricamento
+        // (un'unica schermata di caricamento) e, se la predefinita non c'è o non parte, riapre la lista.
+        val tmdbArg = intent.getIntExtra(EXTRA_TMDB_ID, 0)
+        val preUrl = intent.getStringExtra(EXTRA_PRE_URL).orEmpty()
+        val def = defaults.get(type, tmdbArg)
+        if (preUrl.isNotEmpty()) {
+            @Suppress("UNCHECKED_CAST")
+            val s = AddonStream(addon = intent.getStringExtra(EXTRA_PRE_ADDON).orEmpty(), name = intent.getStringExtra(EXTRA_PRE_ADDON).orEmpty(), title = "", url = preUrl,
+                headers = (intent.getSerializableExtra(EXTRA_PRE_HEADERS) as? HashMap<String, String>).orEmpty(),
+                subtitleUrls = intent.getStringArrayListExtra(EXTRA_PRE_SUBS).orEmpty(), subtitleLangs = intent.getStringArrayListExtra(EXTRA_PRE_SUBLANGS).orEmpty(),
+                audioDelayMs = intent.getIntExtra(EXTRA_PRE_DELAY, 0))
+            startPlayer(s, s.url, torrent = false, auto = true, saved = intent.getBooleanExtra(EXTRA_PRE_SAVED, false))
+            overridePendingTransition(0, 0); finish(); return
+        }
+        if (!intent.getBooleanExtra(EXTRA_MANUAL, false) && def != null) {
+            startPlayer(null, "", torrent = false, auto = true, resolve = def)
+            overridePendingTransition(0, 0); finish(); return
+        }
         val dm = resources.displayMetrics
         val safeX = (dm.widthPixels * 130 / 1920f).toInt()
         val safeY = (dm.heightPixels * 72 / 1080f).toInt()
@@ -162,11 +182,12 @@ class SourcesActivity : Activity() {
         top.addView(FrameLayout(this).apply { clipChildren = false; addView(refreshBtn); addView(spinner, FrameLayout.LayoutParams(dp(22), dp(22), Gravity.CENTER)); setPadding(dp(14), dp(12), dp(14), dp(12)) }, LinearLayout.LayoutParams(dp(78), dp(68)))
         top.addView(android.widget.HorizontalScrollView(this).apply { isFocusable = false; isHorizontalScrollBarEnabled = false; clipChildren = false; clipToPadding = false; addView(chips) }, LinearLayout.LayoutParams(0, WRAP, 1f))
         inner.addView(top)
-        list = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(18), dp(16), dp(18), dp(28)) }
+        // La lista non ritaglia ai suoi margini: la card col focus si ingrandisce e prima ne perdeva bordi e angoli.
+        list = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; clipChildren = false; clipToPadding = false; setPadding(dp(18), dp(16), dp(18), dp(28)) }
         val box = FrameLayout(this).apply {
             clipChildren = true
             background = GradientDrawable().apply { cornerRadius = dp(20f).toFloat(); setColor(0x33000000) }
-            addView(ScrollView(this@SourcesActivity).also { scroll = it }.apply { isFocusable = false
+            addView(ScrollView(this@SourcesActivity).also { scroll = it }.apply { isFocusable = false; clipChildren = false
                 isVerticalScrollBarEnabled = false
                 isSmoothScrollingEnabled = true
                 addView(list)
@@ -176,25 +197,6 @@ class SourcesActivity : Activity() {
         panel.addView(inner, FrameLayout.LayoutParams(MATCH, MATCH))
         root.addView(panel, FrameLayout.LayoutParams(panelW, MATCH, Gravity.END).apply { setMargins(0, safeY, safeX, safeY) })
         setContentView(root)
-        videoIdArg = videoId
-        // Fonte pronta (dal player) o fonte predefinita: la selezione si salta del tutto. Si passa subito al player, che mostra il suo caricamento
-        // (un'unica schermata di caricamento) e, se la predefinita non c'è o non parte, riapre la lista.
-        val tmdbArg = intent.getIntExtra(EXTRA_TMDB_ID, 0)
-        val preUrl = intent.getStringExtra(EXTRA_PRE_URL).orEmpty()
-        val def = defaults.get(type, tmdbArg)
-        if (preUrl.isNotEmpty()) {
-            @Suppress("UNCHECKED_CAST")
-            val s = AddonStream(addon = intent.getStringExtra(EXTRA_PRE_ADDON).orEmpty(), name = intent.getStringExtra(EXTRA_PRE_ADDON).orEmpty(), title = "", url = preUrl,
-                headers = (intent.getSerializableExtra(EXTRA_PRE_HEADERS) as? HashMap<String, String>).orEmpty(),
-                subtitleUrls = intent.getStringArrayListExtra(EXTRA_PRE_SUBS).orEmpty(), subtitleLangs = intent.getStringArrayListExtra(EXTRA_PRE_SUBLANGS).orEmpty(),
-                audioDelayMs = intent.getIntExtra(EXTRA_PRE_DELAY, 0))
-            startPlayer(s, s.url, torrent = false, auto = true, saved = intent.getBooleanExtra(EXTRA_PRE_SAVED, false))
-            overridePendingTransition(0, 0); finish(); return
-        }
-        if (!intent.getBooleanExtra(EXTRA_MANUAL, false) && def != null) {
-            startPlayer(null, "", torrent = false, auto = true, resolve = def)
-            overridePendingTransition(0, 0); finish(); return
-        }
         reload()
     }
 
@@ -319,15 +321,27 @@ class SourcesActivity : Activity() {
         return v
     }
 
+    /** Le righe già costruite, per fonte: si riusano a ogni aggiornamento (prima la lista si svuotava e ricostruiva, e la card col focus tremolava). */
+    private val rowViews = HashMap<String, View>()
+    private fun keyOf(s: AddonStream) = "${s.addon}|${s.name}|${s.title}|${s.url}"
+
     private fun renderList() {
-        val focusedIndex = (0 until list.childCount).firstOrNull { list.getChildAt(it).hasFocus() } ?: -1
         val chipFocused = chips.hasFocus()
-        list.removeAllViews()
-        all.filter { filter == null || (if (filter == FAV) it.addon == defaultName else it.addon == filter) }.forEach { s -> list.addView(row(s), LinearLayout.LayoutParams(MATCH, WRAP).apply { bottomMargin = dp(8) }) }
-        // Con la lista che cresce il focus resta sulla stessa riga; la prima volta va sulla migliore.
-        // Il focus si assegna una volta sola (alla prima riga vera): niente ritorni al via a ogni aggiornamento.
+        val focusedRow = (0 until list.childCount).map { list.getChildAt(it) }.firstOrNull { it.hasFocus() }
+        val wanted = all.filter { filter == null || (if (filter == FAV) it.addon == defaultName else it.addon == filter) }
+        val views = wanted.map { s -> rowViews.getOrPut(keyOf(s)) { row(s) } }
+        // Finché la ricerca non è finita, senza fonti restano i segnaposto (prima per un attimo il pannello restava vuoto).
+        if (views.isEmpty() && !loadingDone) return
+        // Le righe tolte dalla lista (segnaposto, altro filtro) vanno via; quelle che restano non si staccano se non serve.
+        (0 until list.childCount).map { list.getChildAt(it) }.filter { it !in views }.forEach { list.removeView(it) }
+        views.forEachIndexed { i, v ->
+            if (list.getChildAt(i) === v) return@forEachIndexed
+            (v.parent as? android.view.ViewGroup)?.removeView(v)
+            list.addView(v, i, LinearLayout.LayoutParams(MATCH, WRAP).apply { bottomMargin = dp(8) })
+        }
+        // Il focus resta sulla stessa fonte (non sulla stessa posizione); la prima volta va sulla migliore.
         if (!chipFocused && list.childCount > 0 && list.getChildAt(0).isFocusable) {
-            if (focusedIndex >= 0) list.getChildAt(focusedIndex.coerceAtMost(list.childCount - 1))?.takeIf { it.isFocusable }?.requestFocus()
+            if (focusedRow != null && focusedRow.parent === list) { if (!focusedRow.hasFocus()) focusedRow.requestFocus() }
             // Appena c'è la prima fonte vera prende il focus (prima solo a ricerca finita: per 20-30 s la schermata restava senza focus).
             else if (!focusedOnce && (loadingDone || currentFocus == null)) { focusedOnce = true; list.getChildAt(0)?.requestFocus() }
         }

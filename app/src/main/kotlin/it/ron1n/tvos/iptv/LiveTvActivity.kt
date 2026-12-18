@@ -76,7 +76,7 @@ class LiveTvActivity : Activity() {
         }
         val left = GlassFrame(this, 24f)
         cats = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; clipChildren = false; clipToPadding = false; setPadding(dp(12), dp(14), dp(12), dp(14)) }
-        left.addView(android.widget.ScrollView(this).apply { isFocusable = false; isVerticalScrollBarEnabled = false; clipChildren = false; clipToPadding = false; addView(cats) }, FrameLayout.LayoutParams(MATCH, MATCH))
+        left.addView(android.widget.ScrollView(this).apply { isFocusable = false; isVerticalScrollBarEnabled = false; clipChildren = false; clipToPadding = false; isVerticalFadingEdgeEnabled = true; setFadingEdgeLength(dp(28)); addView(cats) }, FrameLayout.LayoutParams(MATCH, MATCH))
         cols.addView(left, LinearLayout.LayoutParams(dp(280), MATCH).apply { rightMargin = dp(24) })
         val right = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; clipChildren = false }
         right.addView(label(getString(R.string.nav_tv), 30f, bold = true))
@@ -97,6 +97,8 @@ class LiveTvActivity : Activity() {
             clipToPadding = true
             setPadding(dp(10), dp(8), dp(10), dp(8))
             itemAnimator = null
+            // Le righe a metà in alto e in basso sfumano invece di apparire tagliate di netto.
+            isVerticalFadingEdgeEnabled = true; setFadingEdgeLength(dp(36))
         }
         right.addView(list, LinearLayout.LayoutParams(MATCH, 0, 1f))
         epg = label("", 16f, color = Palette.TEXT).apply { maxLines = 2 }
