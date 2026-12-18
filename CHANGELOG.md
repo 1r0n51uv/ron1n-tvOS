@@ -2,6 +2,18 @@
 
 Una sezione per versione, la più nuova in alto (ADR 0011).
 
+## [0.18.2] - 2026-12-18
+
+Pagina Sport rifatta e canali delle partite (ADR 0039).
+
+- Sport: a destra la classifica del campionato della squadra del cuore (la sua riga in oro, in vista); a sinistra la prima riga è della squadra del cuore (le prossime partite in card, tre per volta), poi per ogni campionato l'elenco delle partite con l'etichetta della data («OGGI», «DOMANI», «DOM 20 DIC», il minuto in rosso se in corso, «FINALE»).
+- Partite: OK apre i canali dove vederla. Dalla guida TV, i programmi in onda al calcio d'inizio con le squadre nel titolo (anche le partite in chiaro), riportati ai canali della lista; dalla lista IPTV, i canali delle squadre a più qualità («Napoli HD», «Napoli SD»), quelli di una competizione («Champions Napoli HD») solo per le partite di quella competizione. Prima la guida con entrambe le squadre, poi la qualità più alta. OK su un canale lo apre.
+- «In arrivo» e Calendario: le partite della squadra del cuore, tra gli episodi nell'ordine dei giorni; nel mese il giorno della partita ha il bordo oro.
+- Home: i widget col focus (memoria, calcio) non si tagliano più a destra e in basso.
+- Barra degli aggiornamenti: da bordo a bordo, senza spazi ai lati e in alto; il download la riempie tutta da sinistra, in blu con il testo bianco sempre leggibile (prima bianco, e il testo cambiava colore a ogni disegno e lampeggiava).
+- «Continua a guardare»: l'anteprima non va più a tutto schermo se nel frattempo il focus si è spostato (es. sulla barra degli aggiornamenti).
+- «Continua a guardare»: l'icona della fonte salvata è solo l'icona, senza il cerchio scuro dietro.
+
 ## [0.18.1] - 2026-12-18
 
 Widget calcio della Home ripensato (ADR 0038): più informazioni e i colori delle squadre, soprattutto per le preferite.

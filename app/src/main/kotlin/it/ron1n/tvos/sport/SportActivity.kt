@@ -10,55 +10,52 @@ import android.view.Gravity
 import android.view.KeyEvent
 import android.view.View
 import android.widget.FrameLayout
-import android.widget.GridLayout
+import android.widget.HorizontalScrollView
 import android.widget.ImageView
 import android.widget.LinearLayout
+import android.widget.ScrollView
 import android.widget.TextClock
-import android.widget.TextView
 import coil3.load
 import it.ron1n.tvos.AppLocale
 import it.ron1n.tvos.R
+import it.ron1n.tvos.iptv.IptvRepository
 import it.ron1n.tvos.settings.AppSettings
 import it.ron1n.tvos.ui.AppSidebar
 import it.ron1n.tvos.ui.ColumnFocus
 import it.ron1n.tvos.ui.Fonts
 import it.ron1n.tvos.ui.MATCH
 import it.ron1n.tvos.ui.MarginScrollView
-import it.ron1n.tvos.ui.MenuItem
 import it.ron1n.tvos.ui.Palette
 import it.ron1n.tvos.ui.SkeletonView
 import it.ron1n.tvos.ui.WRAP
 import it.ron1n.tvos.ui.dp
-import it.ron1n.tvos.ui.glassMenu
 import it.ron1n.tvos.ui.label
-import it.ron1n.tvos.ui.posterFocus
 import it.ron1n.tvos.ui.railInset
-import it.ron1n.tvos.ui.rounded
 import it.ron1n.tvos.widgets.FootballRepository
 import it.ron1n.tvos.widgets.Match
-import it.ron1n.tvos.iptv.LiveTvActivity
 import kotlinx.coroutines.MainScope
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
 import org.koin.android.ext.android.inject
-import java.text.SimpleDateFormat
-import java.util.Calendar
-import java.util.Date
-import java.util.Locale
 
 /**
- * La pagina Sport (ADR 0037): ibrido tra ron1n-tv (aspetto: card delle partite con i colori delle squadre, sezioni per squadra,
- * classifica) e tvOS-Launcher (dati: i tabelloni ESPN del widget calcio). Si apre con la griglia delle partite: prima quelle in
- * corso, poi le prossime, le squadre seguite per prime; sotto le squadre seguite, la classifica e i risultati recenti.
+ * La pagina Sport (ADR 0037, 0039). A sinistra la prima riga è della squadra del cuore (le sue prossime partite in card con i
+ * colori delle squadre), poi per ogni campionato l'elenco delle partite con l'etichetta della data; a destra, fissa, la
+ * classifica del campionato di riferimento (quello della preferita), con la sua riga in evidenza. OK su una partita apre i
+ * canali dove vederla (guida TV e canali IPTV delle squadre).
  */
 class SportActivity : Activity() {
     private val football: FootballRepository by inject()
     private val settings: AppSettings by inject()
+    private val iptv: IptvRepository by inject()
     private val scope = MainScope()
     private val column = ColumnFocus()
     private lateinit var sidebar: AppSidebar
-    private lateinit var body: LinearLayout
-    private var contentW = 0
+    private lateinit var leftCol: LinearLayout
+    private lateinit var table: LinearLayout
+    private lateinit var tableTitle: android.widget.TextView
+    private var leftW = 0
+    private var rendered = false
 
     override fun attachBaseContext(newBase: Context) = super.attachBaseContext(AppLocale.wrap(newBase))
 
@@ -68,219 +65,128 @@ class SportActivity : Activity() {
         super.onCreate(savedInstanceState)
         val dm = resources.displayMetrics
         val safeX = (dm.widthPixels * 130 / 1920f).toInt()
-        val left = railInset()
-        contentW = dm.widthPixels - left - safeX
+        val top = (dm.heightPixels * 48 / 1080f).toInt()
+        val inset = railInset()
+        val contentW = dm.widthPixels - inset - safeX
+        val gap = dp(28)
+        val tableW = (contentW * 0.34f).toInt()
+        leftW = contentW - tableW - gap
         val root = FrameLayout(this).apply {
             background = GradientDrawable(GradientDrawable.Orientation.TL_BR, intArrayOf(0xFF1C1E24.toInt(), 0xFF0E0F12.toInt(), 0xFF000000.toInt()))
         }
-        body = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            clipChildren = false; clipToPadding = false
-            setPadding(left, (dm.heightPixels * 48 / 1080f).toInt(), safeX, dp(80))
-        }
-        root.addView(MarginScrollView(this).apply { clipChildren = false; clipToPadding = false; isVerticalScrollBarEnabled = false; isVerticalFadingEdgeEnabled = true; setFadingEdgeLength(dp(48)); addView(body) }, FrameLayout.LayoutParams(MATCH, MATCH))
+        // Sinistra: intestazione, squadra del cuore e campionati (scorre).
+        leftCol = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; clipChildren = false; clipToPadding = false; setPadding(0, top, dp(12), dp(80)) }
+        root.addView(MarginScrollView(this).apply {
+            clipChildren = false; clipToPadding = false; isVerticalScrollBarEnabled = false
+            isVerticalFadingEdgeEnabled = true; setFadingEdgeLength(dp(48)); addView(leftCol)
+        }, FrameLayout.LayoutParams(leftW + dp(12), MATCH, Gravity.START).apply { leftMargin = inset })
+        // Destra: la classifica (scorre da sola, col focus sulle righe).
+        val right = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(0, top, 0, 0) }
+        right.addView(TextClock(this).apply { typeface = Fonts.regular; format24Hour = "HH:mm"; format12Hour = "HH:mm"; setTextColor(Palette.TEXT); textSize = 26f; gravity = Gravity.END },
+            LinearLayout.LayoutParams(MATCH, WRAP))
+        tableTitle = label("", 20f, bold = true)
+        right.addView(tableTitle, LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = dp(10); bottomMargin = dp(8) })
+        table = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; clipChildren = false; clipToPadding = false; setPadding(dp(4), dp(4), dp(4), dp(40)) }
+        right.addView(MarginScrollView(this, 24).apply {
+            clipChildren = false; clipToPadding = false; isVerticalScrollBarEnabled = false
+            isVerticalFadingEdgeEnabled = true; setFadingEdgeLength(dp(32)); addView(table)
+        }, LinearLayout.LayoutParams(MATCH, 0, 1f))
+        root.addView(right, FrameLayout.LayoutParams(tableW, MATCH, Gravity.END).apply { rightMargin = safeX })
         sidebar = AppSidebar(this, root, 5)
         setContentView(root)
-        header()
-        // Finché i dati non arrivano: la griglia di segnaposto al posto delle card.
-        val skel = grid(List(8) { SkeletonView(this, 14f) })
-        body.addView(skel)
-        render(football.cache.state.value?.data.orEmpty(), skel)
+        leftCol.addView(label(getString(R.string.nav_sport), 32f, bold = true), LinearLayout.LayoutParams(WRAP, WRAP).apply { bottomMargin = dp(8) })
+        // Finché i dati non arrivano: segnaposto al posto delle card e delle righe.
+        leftCol.addView(LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; repeat(3) { addView(SkeletonView(context, 14f), LinearLayout.LayoutParams(dp(300), dp(156)).apply { rightMargin = dp(16) }) } })
+        repeat(6) { leftCol.addView(SkeletonView(this, 12f), LinearLayout.LayoutParams(MATCH, dp(52)).apply { topMargin = dp(10) }) }
+        render(football.cache.state.value?.data.orEmpty())
         scope.launch {
             runCatching { football.refresh(force = true) }
-            render(football.cache.state.value?.data.orEmpty(), null)
+            render(football.cache.state.value?.data.orEmpty())
         }
     }
 
-    private fun header() {
-        val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
-        row.addView(label(getString(R.string.nav_sport), 32f, bold = true), LinearLayout.LayoutParams(0, WRAP, 1f))
-        row.addView(TextClock(this).apply {
-            typeface = Fonts.regular; format24Hour = "HH:mm"; format12Hour = "HH:mm"; setTextColor(Palette.TEXT); textSize = 26f
-        })
-        body.addView(row, LinearLayout.LayoutParams(MATCH, WRAP).apply { bottomMargin = dp(8) })
-    }
-
-    private var rendered = false
-
-    private fun render(all: List<Match>, skeleton: View?) {
+    private fun render(all: List<Match>) {
         if (all.isEmpty()) return
-        // Tolto tutto tranne l'intestazione: la pagina si ridisegna quando arrivano i dati freschi (colori e stadi).
-        val focusedId = currentFocus?.tag as? String
-        while (body.childCount > 1) body.removeViewAt(1)
-        skeleton?.let { body.removeView(it) }
+        val focusedTag = currentFocus?.tag as? String
+        while (leftCol.childCount > 1) leftCol.removeViewAt(1)
         val now = System.currentTimeMillis()
         val teams = settings.current.footballTeams
         val active = football.activeLeagues().toSet()
-        fun fav(m: Match) = FootballRepository.isFavorite(m, teams)
-        val upcoming = all.filter { !it.finished && it.startMs >= now - 3 * HOUR && (fav(it) || it.code in active) }
-            .sortedWith(compareBy<Match>({ !it.live }, { it.startMs }, { !fav(it) }))
-        // 1) La griglia: in corso e in arrivo, tutto quello che segui, prima il più vicino.
-        section(getString(R.string.sport_live_upcoming), getString(R.string.sport_live_upcoming_hint), live = upcoming.any { it.live })
-        if (upcoming.isEmpty()) body.addView(label(getString(R.string.football_none), 16f, color = Palette.TEXT_DIM), LinearLayout.LayoutParams(WRAP, WRAP).apply { bottomMargin = dp(12) })
-        else body.addView(grid(upcoming.take(12).map(::card)))
-        // 2) Le squadre seguite: le loro prossime partite.
-        teams.forEach { t ->
-            val mine = all.filter { !it.finished && it.startMs >= now - 3 * HOUR && FootballRepository.isFavorite(it, listOf(t)) }.sortedBy { it.startMs }
-            if (mine.isEmpty()) return@forEach
-            section(t, resources.getQuantityString(R.plurals.sport_team_next, mine.size, mine.size))
-            body.addView(grid(mine.take(4).map(::card)))
+        val open = { m: Match -> MatchUi.openChannels(this, scope, iptv, m) }
+        // 1) La squadra del cuore: le sue prossime partite in card (in qualunque competizione).
+        val mine = MatchUi.favoriteMatches(all, teams, 30, now)
+        if (mine.isNotEmpty()) {
+            section(teams.joinToString(" · "), resources.getQuantityString(R.plurals.sport_team_next, mine.size, mine.size), live = mine.any { it.live }, gold = true)
+            val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; clipChildren = false; clipToPadding = false; setPadding(0, dp(8), dp(8), dp(12)) }
+            // Tre card per volta, larghe quanto la colonna (prima la terza restava tagliata dal bordo); le altre scorrono.
+            val cardW = (leftW - dp(12) - 2 * dp(16)) / 3
+            mine.take(8).forEach { row.addView(MatchUi.card(this, it, teams, open), LinearLayout.LayoutParams(cardW, dp(156)).apply { rightMargin = dp(16) }) }
+            leftCol.addView(HorizontalScrollView(this).apply { isFocusable = false; isHorizontalScrollBarEnabled = false; clipChildren = false; clipToPadding = false; addView(row) })
         }
-        // 3) Risultati delle ultime 48 ore.
-        val results = all.filter { it.finished && now - it.startMs < 48 * HOUR && (fav(it) || it.code in active) }.sortedByDescending { it.startMs }
-        if (results.isNotEmpty()) {
-            section(getString(R.string.sport_results), "")
-            body.addView(grid(results.take(8).map(::card)))
+        // 2) Ogni campionato: l'elenco delle partite (risultati delle ultime 48 ore, in corso, prossime), con l'etichetta della data.
+        val shown = all.filter { (it.code in active || FootballRepository.isFavorite(it, teams)) && (if (it.finished) now - it.startMs < 48 * HOUR else it.startMs >= now - 3 * HOUR) }
+        FootballRepository.LEAGUES.filter { code -> shown.any { it.code == code } }.forEach { code ->
+            val list = shown.filter { it.code == code }.sortedWith(compareBy<Match>({ !it.finished }, { it.startMs }))
+            section(FootballRepository.LEAGUE_NAMES[code] ?: code, resources.getQuantityString(R.plurals.sport_matches, list.size, list.size), live = list.any { it.live })
+            list.take(14).forEach { m -> leftCol.addView(MatchUi.row(this, m, teams, open), LinearLayout.LayoutParams(MATCH, dp(52)).apply { bottomMargin = dp(8) }) }
         }
-        // 4) La classifica del campionato della squadra seguita (o della Serie A).
-        val code = upcoming.firstOrNull { fav(it) && it.code.endsWith(".1") }?.code ?: "ita.1"
-        val tableBox = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-        body.addView(tableBox)
-        scope.launch { standings(tableBox, code, teams) }
-        if (!rendered || focusedId != null) {
+        if (shown.isEmpty() && mine.isEmpty()) leftCol.addView(label(getString(R.string.football_none), 16f, color = Palette.TEXT_DIM))
+        // 3) A destra la classifica del campionato della preferita (o della Serie A).
+        val code = mine.firstOrNull { it.code.endsWith(".1") }?.code ?: all.firstOrNull { FootballRepository.isFavorite(it, teams) && it.code.endsWith(".1") }?.code ?: "ita.1"
+        scope.launch { standings(code, teams) }
+        if (!rendered || focusedTag != null) {
             rendered = true
-            body.post { (focusedId?.let { id -> body.findViewWithTag<View>(id) } ?: firstCard())?.requestFocus() }
+            leftCol.post { (focusedTag?.let { t -> leftCol.findViewWithTag<View>(t) } ?: firstFocusable(leftCol))?.requestFocus() }
         }
     }
 
-    private fun firstCard(): View? {
-        fun find(v: View): View? = if (v.isFocusable && v.tag is String) v else (v as? android.view.ViewGroup)?.let { g -> (0 until g.childCount).firstNotNullOfOrNull { find(g.getChildAt(it)) } }
-        return find(body)
-    }
+    private fun firstFocusable(v: View): View? =
+        if (v.isFocusable && v.tag is String) v else (v as? android.view.ViewGroup)?.let { g -> (0 until g.childCount).firstNotNullOfOrNull { firstFocusable(g.getChildAt(it)) } }
 
-    private fun section(title: String, hint: String, live: Boolean = false) {
+    private fun section(title: String, hint: String, live: Boolean = false, gold: Boolean = false) {
         val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
-        if (live) row.addView(View(this).apply { background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(0xFFE53935.toInt()) } },
-            LinearLayout.LayoutParams(dp(14), dp(14)).apply { rightMargin = dp(12) })
-        row.addView(label(title, 22f, bold = true), LinearLayout.LayoutParams(0, WRAP, 1f))
+        if (live) row.addView(View(this).apply { background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(Palette.LIVE) } },
+            LinearLayout.LayoutParams(dp(12), dp(12)).apply { rightMargin = dp(10) })
+        if (gold) row.addView(label("★", 20f, bold = true, color = MatchUi.GOLD), LinearLayout.LayoutParams(WRAP, WRAP).apply { rightMargin = dp(8) })
+        row.addView(label(title, 22f, bold = true).apply { setSingleLine(); ellipsize = TextUtils.TruncateAt.END }, LinearLayout.LayoutParams(0, WRAP, 1f))
         if (hint.isNotEmpty()) row.addView(label(hint, 15f, color = Palette.TEXT_DIM))
-        body.addView(row, LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = dp(22); bottomMargin = dp(10) })
+        leftCol.addView(row, LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = dp(20); bottomMargin = dp(8) })
     }
 
-    /** Quattro card per riga, larghe quanto lo spazio a destra della barra. */
-    private fun grid(cards: List<View>): View {
-        val gap = dp(16)
-        val w = (contentW - gap * (COLUMNS - 1)) / COLUMNS
-        return GridLayout(this).apply {
-            columnCount = COLUMNS
-            clipChildren = false; clipToPadding = false
-            cards.forEachIndexed { i, v ->
-                addView(v, GridLayout.LayoutParams().apply {
-                    width = w; height = dp(CARD_H)
-                    setMargins(0, 0, if (i % COLUMNS == COLUMNS - 1) 0 else gap, gap)
-                })
-            }
-        }
-    }
-
-    /** La card di una partita come in ron1n-tv: competizione e quando in alto, le due squadre su fasce dei loro colori, ora e stadio sotto. */
-    private fun card(m: Match): View {
-        val card = FrameLayout(this).apply { background = GradientDrawable().apply { cornerRadius = dp(14f).toFloat(); setColor(0xFF15171C.toInt()); setStroke(dp(1), 0x26FFFFFF) }; rounded(14f) }
-        val col = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-        val head = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; setPadding(dp(14), 0, dp(12), 0) }
-        head.addView(label(m.league, 13f, color = Palette.TEXT_DIM).apply { setSingleLine(); ellipsize = TextUtils.TruncateAt.END }, LinearLayout.LayoutParams(0, WRAP, 1f))
-        badge(m)?.let { (text, fill) -> head.addView(label(text, 11f, bold = true).apply {
-            setShadowLayer(0f, 0f, 0f, 0); setPadding(dp(8), dp(2), dp(8), dp(2))
-            background = GradientDrawable().apply { cornerRadius = dp(9f).toFloat(); setColor(fill); setStroke(dp(1), 0x66FFFFFF) }
-        }) }
-        col.addView(head, LinearLayout.LayoutParams(MATCH, dp(30)))
-        col.addView(team(m.home, m.homeLogo, m.homeScore, m.homeColor, m), LinearLayout.LayoutParams(MATCH, 0, 1f))
-        col.addView(team(m.away, m.awayLogo, m.awayScore, m.awayColor, m), LinearLayout.LayoutParams(MATCH, 0, 1f))
-        val foot = listOf(whenText(m), m.venue).filter { it.isNotEmpty() }.joinToString("  ·  ")
-        col.addView(label(foot, 13f, bold = false, color = 0xCCF2F4F8.toInt()).apply { setSingleLine(); ellipsize = TextUtils.TruncateAt.END; setPadding(dp(14), 0, dp(14), 0); gravity = Gravity.CENTER_VERTICAL },
-            LinearLayout.LayoutParams(MATCH, dp(30)))
-        card.addView(col, FrameLayout.LayoutParams(MATCH, MATCH))
-        card.tag = "match:${m.id}"
-        card.contentDescription = "${m.home} - ${m.away}"
-        card.posterFocus({ it.ron1n.tvos.settings.FocusStyle.APPLE }, 0, 0)
-        card.setOnClickListener {
-            glassMenu("${m.home} – ${m.away}", listOf(m.league, whenText(m), m.venue).filter { it.isNotEmpty() }.joinToString(" · "), listOf(
-                MenuItem(getString(R.string.sport_open_tv), R.drawable.ic_live_tv) { startActivity(android.content.Intent(this, LiveTvActivity::class.java)) },
-                MenuItem(getString(R.string.sport_refresh), R.drawable.ic_swap) { scope.launch { runCatching { football.refresh(force = true) }; render(football.cache.state.value?.data.orEmpty(), null) } },
-            ))
-        }
-        return card
-    }
-
-    /** Una squadra: logo, nome e risultato su una fascia del suo colore che sfuma nel fondo della card. */
-    private fun team(name: String, logo: String, score: String, color: String, m: Match): View {
-        val c = runCatching { Color.parseColor("#$color") }.getOrDefault(0xFF2A2D35.toInt())
-        // Colori quasi bianchi diventano grigi: il nome bianco deve restare leggibile.
-        val hsv = FloatArray(3).also { Color.colorToHSV(c, it) }
-        if (hsv[2] > 0.75f && hsv[1] < 0.25f) hsv[2] = 0.45f
-        hsv[2] = hsv[2].coerceAtMost(0.7f)
-        val base = Color.HSVToColor(hsv)
-        val row = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; setPadding(dp(14), 0, dp(16), 0)
-            background = GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT, intArrayOf((base and 0x00FFFFFF) or (0xE6 shl 24), (base and 0x00FFFFFF) or (0x59 shl 24)))
-        }
-        row.addView(ImageView(this).apply { scaleType = ImageView.ScaleType.FIT_CENTER; if (logo.isNotEmpty()) load(logo) }, LinearLayout.LayoutParams(dp(28), dp(28)).apply { rightMargin = dp(12) })
-        row.addView(label(name, 18f, bold = true).apply { setSingleLine(); ellipsize = TextUtils.TruncateAt.END }, LinearLayout.LayoutParams(0, WRAP, 1f))
-        if (m.state != "pre" && score.isNotEmpty()) row.addView(label(score, 20f, bold = true))
-        return row
-    }
-
-    private fun badge(m: Match): Pair<String, Int>? = when {
-        m.live -> (m.detail.ifEmpty { getString(R.string.sport_live) }.uppercase()) to 0xFFE53935.toInt()
-        m.finished -> getString(R.string.sport_final) to 0x66000000
-        sameDay(m.startMs, 0) -> getString(R.string.sport_today) to 0x66000000
-        sameDay(m.startMs, 1) -> getString(R.string.sport_tomorrow) to 0x66000000
-        else -> null
-    }
-
-    private fun sameDay(ms: Long, plusDays: Int): Boolean {
-        val a = Calendar.getInstance().apply { add(Calendar.DAY_OF_YEAR, plusDays) }
-        val b = Calendar.getInstance().apply { timeInMillis = ms }
-        return a.get(Calendar.YEAR) == b.get(Calendar.YEAR) && a.get(Calendar.DAY_OF_YEAR) == b.get(Calendar.DAY_OF_YEAR)
-    }
-
-    private fun whenText(m: Match): String {
-        if (m.live) return m.detail
-        val hm = SimpleDateFormat("HH:mm", Locale.getDefault()).format(Date(m.startMs))
-        return when {
-            m.finished -> SimpleDateFormat("EEE d MMM", Locale.getDefault()).format(Date(m.startMs))
-            sameDay(m.startMs, 0) -> getString(R.string.sport_today_at, hm)
-            sameDay(m.startMs, 1) -> getString(R.string.sport_tomorrow_at, hm)
-            else -> SimpleDateFormat("EEE d MMM HH:mm", Locale.getDefault()).format(Date(m.startMs))
-        }
-    }
-
-    /** La classifica come in ron1n-tv: posizione, squadra, G V N P DR PT; le squadre seguite evidenziate. */
-    private suspend fun standings(box: LinearLayout, code: String, teams: List<String>) {
+    /** La classifica come in ron1n-tv: posizione, squadra, G, DR, PT; le squadre preferite in oro. */
+    private suspend fun standings(code: String, teams: List<String>) {
         val rows = football.standings(code)
         if (rows.isEmpty()) return
-        box.removeAllViews()
-        val name = FootballRepository.LEAGUE_NAMES[code] ?: code
-        box.addView(label(getString(R.string.sport_table, name), 22f, bold = true), LinearLayout.LayoutParams(WRAP, WRAP).apply { topMargin = dp(22); bottomMargin = dp(10) })
-        fun cells(v: List<String>, bold: Boolean, color: Int) = LinearLayout(this).apply {
+        tableTitle.text = getString(R.string.sport_table, FootballRepository.LEAGUE_NAMES[code] ?: code)
+        table.removeAllViews()
+        fun cells(v: List<String>, bold: Boolean, color: Int, logo: String? = null) = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
             v.forEachIndexed { i, t ->
-                val w = if (i == 1) 0 else dp(if (i == 0) 44 else 64)
-                addView(label(t, 16f, bold = bold, color = color).apply { setSingleLine(); ellipsize = TextUtils.TruncateAt.END; gravity = if (i == 1) Gravity.START else Gravity.CENTER },
-                    LinearLayout.LayoutParams(w, WRAP, if (i == 1) 1f else 0f))
+                if (i == 1 && logo != null) addView(ImageView(this@SportActivity).apply { if (logo.isNotEmpty()) load(logo) }, LinearLayout.LayoutParams(dp(22), dp(22)).apply { rightMargin = dp(8) })
+                addView(label(t, 15f, bold = bold, color = color).apply { setSingleLine(); ellipsize = TextUtils.TruncateAt.END; gravity = if (i == 1) Gravity.START else Gravity.CENTER },
+                    LinearLayout.LayoutParams(if (i == 1) 0 else dp(if (i == 0) 32 else 44), WRAP, if (i == 1) 1f else 0f))
             }
         }
-        box.addView(cells(listOf("#", getString(R.string.sport_team), "G", "V", "N", "P", "DR", "PT"), true, Palette.TEXT_DIM).apply { setPadding(dp(14), 0, dp(14), dp(6)) })
+        table.addView(cells(listOf("#", getString(R.string.sport_team), "G", "DR", "PT"), true, Palette.TEXT_DIM).apply { setPadding(dp(10), 0, dp(10), dp(6)) })
+        var mine: View? = null
         rows.forEach { r ->
-            val mine = teams.any { r.team.contains(it, ignoreCase = true) }
-            val line = cells(listOf("${r.rank}", r.team, "${r.played}", "${r.wins}", "${r.draws}", "${r.losses}", r.diff, "${r.points}"), mine, Palette.TEXT).apply {
-                setPadding(dp(14), dp(8), dp(14), dp(8))
-                addView(ImageView(this@SportActivity).apply { if (r.logo.isNotEmpty()) load(r.logo) }, 1, LinearLayout.LayoutParams(dp(24), dp(24)).apply { rightMargin = dp(10) })
-                background = GradientDrawable().apply { cornerRadius = dp(10f).toFloat(); setColor(if (mine) 0x33FFD54F else 0x0FFFFFFF); if (mine) setStroke(dp(2), 0xCCFFD54F.toInt()) }
-                // Le righe prendono il focus per scorrere la classifica col telecomando.
+            val fav = teams.any { r.team.contains(it, ignoreCase = true) }
+            val line = cells(listOf("${r.rank}", r.team, "${r.played}", r.diff, "${r.points}"), fav, if (fav) MatchUi.GOLD else Palette.TEXT, r.logo).apply {
+                setPadding(dp(10), dp(7), dp(10), dp(7))
+                background = GradientDrawable().apply { cornerRadius = dp(10f).toFloat(); setColor(if (fav) 0x33FFD54F else 0x0FFFFFFF); if (fav) setStroke(dp(2), 0xCCFFD54F.toInt()) }
+                // Le righe prendono il focus per scorrere la classifica col telecomando (→ dalla colonna delle partite).
                 isFocusable = true
                 val ring = GradientDrawable().apply { cornerRadius = dp(10f).toFloat(); setStroke(dp(2), Color.WHITE); setColor(0) }
                 setOnFocusChangeListener { v, has -> v.foreground = if (has) ring else null }
             }
-            box.addView(line, LinearLayout.LayoutParams(MATCH, WRAP).apply { bottomMargin = dp(4) })
+            if (fav && mine == null) mine = line
+            table.addView(line, LinearLayout.LayoutParams(MATCH, WRAP).apply { bottomMargin = dp(4) })
         }
+        // La riga della preferita in vista anche senza focus.
+        mine?.let { v -> table.post { (table.parent as? ScrollView)?.smoothScrollTo(0, (v.top - dp(120)).coerceAtLeast(0)) } }
     }
 
     override fun onDestroy() { scope.cancel(); super.onDestroy() }
 
-    private companion object {
-        const val COLUMNS = 4
-        const val CARD_H = 156
-        const val HOUR = 3_600_000L
-    }
+    private companion object { const val HOUR = 3_600_000L }
 }

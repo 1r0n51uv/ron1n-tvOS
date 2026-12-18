@@ -29,7 +29,10 @@ class UpdateBar(context: Context, private val coordinator: UpdateCoordinator) : 
     init {
         visibility = GONE
         clipChildren = false
-        val row = LinearLayout(context).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; setPadding(dp(30), dp(14), dp(22), dp(14)) }
+        // La barra va da bordo a bordo (il riempimento del download copre tutta la fascia); il contenuto resta nell'area sicura.
+        val dm = context.resources.displayMetrics
+        val safeX = dm.widthPixels * 130 / 1920
+        val row = LinearLayout(context).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; setPadding(safeX, dm.heightPixels * 24 / 1080 + dp(10), safeX, dp(14)) }
         val text = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
         text.addView(title)
         text.addView(notes, LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = dp(4) })
@@ -114,32 +117,21 @@ class UpdateBar(context: Context, private val coordinator: UpdateCoordinator) : 
     }
 }
 
-/** Rettangolo pieno, senza bordi: [progress] (0..1) lo riempie di bianco da sinistra e il primo testo diventa scuro sopra la parte piena. */
+/**
+ * Rettangolo pieno, senza bordi: [progress] (0..1) lo riempie da sinistra, da bordo a bordo, di un blu pieno su cui il testo bianco
+ * si legge sempre. Prima il riempimento era bianco e il testo cambiava colore a ogni disegno: la barra si ridisegnava di continuo
+ * e il testo lampeggiava.
+ */
 private class FillRect(context: Context) : FrameLayout(context) {
     private val base = android.graphics.Paint().apply { color = 0x33FFFFFF }
-    private val white = android.graphics.Paint().apply { color = 0xFFF5F5F7.toInt() }
+    private val fill = android.graphics.Paint().apply { color = 0xFF0A84FF.toInt() }
     var progress = 0f
-        set(v) { field = v; invalidate() }
+        set(v) { if (field != v) { field = v; invalidate() } }
 
     init { setWillNotDraw(false) }
 
-    private fun firstText(v: View): android.widget.TextView? {
-        if (v is android.widget.TextView) return v
-        if (v is android.view.ViewGroup) for (i in 0 until v.childCount) firstText(v.getChildAt(i))?.let { return it }
-        return null
-    }
-
     override fun onDraw(canvas: android.graphics.Canvas) {
         canvas.drawRect(0f, 0f, width.toFloat(), height.toFloat(), base)
-        if (progress > 0f) canvas.drawRect(0f, 0f, width * progress.coerceIn(0f, 1f), height.toFloat(), white)
-    }
-
-    override fun dispatchDraw(canvas: android.graphics.Canvas) {
-        if (progress <= 0f) return super.dispatchDraw(canvas)
-        val x = width * progress.coerceIn(0f, 1f)
-        val tv = firstText(this); val orig = tv?.currentTextColor ?: 0
-        canvas.save(); canvas.clipRect(x, 0f, width.toFloat(), height.toFloat()); tv?.setTextColor(Palette.TEXT); super.dispatchDraw(canvas); canvas.restore()
-        canvas.save(); canvas.clipRect(0f, 0f, x, height.toFloat()); tv?.setTextColor(Tv.DARK); super.dispatchDraw(canvas); canvas.restore()
-        tv?.setTextColor(orig)
+        if (progress > 0f) canvas.drawRect(0f, 0f, width * progress.coerceIn(0f, 1f), height.toFloat(), fill)
     }
 }

@@ -183,7 +183,7 @@ open class HomeActivity : Activity(), HomeActions {
     }
 
     private fun buildViews() {
-        val root = FrameLayout(this)
+        val root = FrameLayout(this).apply { clipChildren = false }
         wallpaper = ImageView(this).apply {
             scaleType = ImageView.ScaleType.CENTER_CROP
             setImageDrawable(defaultWallpaper())
@@ -310,7 +310,7 @@ open class HomeActivity : Activity(), HomeActions {
         bar.bind(scope)
         // Come Nuvio: la barra degli aggiornamenti si prende il suo spazio in alto e spinge giù il resto (non sta sopra i contenuti).
         val outer = android.widget.LinearLayout(this).apply { orientation = android.widget.LinearLayout.VERTICAL; setBackgroundColor(0xFF000000.toInt()) }
-        outer.addView(bar, android.widget.LinearLayout.LayoutParams(MATCH, WRAP).apply { setMargins(safeX, safeY / 2, safeX, dp(8)) })
+        outer.addView(bar, android.widget.LinearLayout.LayoutParams(MATCH, WRAP))
         outer.addView(root, android.widget.LinearLayout.LayoutParams(MATCH, 0, 1f))
         setContentView(outer)
     }
@@ -343,6 +343,7 @@ open class HomeActivity : Activity(), HomeActions {
             football.cache.state.collect {
                 state.matches = football.pick(it?.data.orEmpty(), MATCHES)
                 loadFootballTable()
+                requestRefresh()
                 chrome.bind(state)
             }
         }
@@ -423,6 +424,7 @@ open class HomeActivity : Activity(), HomeActions {
         state.channelsFav = iptv.favorites()
         state.onAir = iptv.favorites().let { fav -> val now = iptv.nowFor(fav); fav.map { it to now[it.epgId.ifEmpty { it.id }] } }
         state.upcoming = upcoming.items.state.value?.data.orEmpty()
+        state.favMatches = it.ron1n.tvos.sport.MatchUi.favoriteMatches(football.cache.state.value?.data.orEmpty(), settings.current.footballTeams, 14)
         state.continueItems = continueList()
         state.recs = List(RecommendationsRepository.SLOTS) { recs.titles(it) }
         state.recTitles = List(RecommendationsRepository.SLOTS) { recs.title(it) }
@@ -631,7 +633,8 @@ open class HomeActivity : Activity(), HomeActions {
         autoPlay?.let(list::removeCallbacks)
         autoPlay = Runnable {
             autoPlay = null
-            if (heroKey == key && heroOn && foreground && !sidebarOpen && trailer.active) { log.i(TAG, "anteprima → player: ${e.title}"); openContinue(e); overridePendingTransition(0, 0) }
+            // Solo se il focus è ancora sulle righe (non, ad esempio, sulla barra degli aggiornamenti comparsa nel frattempo).
+            if (heroKey == key && heroOn && foreground && !sidebarOpen && trailer.active && list.hasFocus()) { log.i(TAG, "anteprima → player: ${e.title}"); openContinue(e); overridePendingTransition(0, 0) }
         }.also { list.postDelayed(it, AUTO_PLAY_MS) }
     }
 
@@ -967,6 +970,7 @@ open class HomeActivity : Activity(), HomeActions {
 
     override fun openCalendar() = navigate(Intent(this, it.ron1n.tvos.content.CalendarActivity::class.java))
     override fun openSport() = navigate(Intent(this, it.ron1n.tvos.sport.SportActivity::class.java))
+    override fun openMatch(m: it.ron1n.tvos.widgets.Match) = it.ron1n.tvos.sport.MatchUi.openChannels(this, scope, iptv, m)
 
     override fun comingSoon() = Toast.makeText(this, R.string.coming_soon, Toast.LENGTH_SHORT).show()
 
