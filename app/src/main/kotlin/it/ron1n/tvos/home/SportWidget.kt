@@ -33,26 +33,54 @@ import java.util.Locale
  * - [STYLE_BOARD] «Tabellone»: tre righe con la striscia dei colori delle squadre; la preferita in oro, le dirette in rosso.
  * - [STYLE_POSTER] «Locandina»: il logo della preferita sul suo colore, conto alla rovescia o risultato, posizione e punti.
  * La prima partita di [bind] è sempre quella della squadra preferita (se c'è), come nel widget di prima.
+ * OK lo allarga sulle prossime partite (orari o risultati, la preferita in oro); OK di nuovo apre la pagina Sport, Indietro o
+ * spostarsi lo richiudono.
  */
 class SportWidget(c: Context, onClick: () -> Unit, onLongClick: () -> Unit) : GlassFrame(c, 26f, lensDp = 12f) {
     private val box = FrameLayout(c)
     var style = STYLE_HERO
         private set
 
+    /** Allargato sulle prossime partite. */
+    var expanded = false
+        private set
+    private var last: Triple<List<Match>, List<String>, Map<String, FootballRepository.Standing>>? = null
+
     init {
         clipToOutline = true
         addView(box, LayoutParams(MATCH, MATCH))
-        focusScale(1.04f)
-        setOnClickListener { onClick() }
+        focusScale(1.02f)
+        setOnClickListener { if (expanded || last?.first.isNullOrEmpty()) onClick() else setExpanded(true) }
         setOnLongClickListener { onLongClick(); true }
+        setOnFocusChangeListener { _, has -> if (!has) setExpanded(false) }
+        setOnKeyListener { _, code, e ->
+            if (code == android.view.KeyEvent.KEYCODE_BACK && expanded) { if (e.action == android.view.KeyEvent.ACTION_UP) setExpanded(false); true } else false
+        }
     }
 
     fun setStyle(s: String) { style = s }
 
+    /** L'altezza attuale in dp: quella dello stile, o quella della lista allargata. */
+    fun currentHeightDp(): Int = if (expanded) expandedHeightDp() else heightDp(style)
+
+    private fun expandedHeightDp(): Int = 40 + (last?.first?.size ?: 0).coerceIn(1, EXPANDED_ROWS) * 38
+
+    private fun setExpanded(on: Boolean) {
+        if (expanded == on) return
+        expanded = on
+        last?.let { (l, t, tb) -> bind(l, t, tb) }
+        (layoutParams as? LinearLayout.LayoutParams)?.let { lp -> lp.height = dp(currentHeightDp()); layoutParams = lp }
+    }
+
     /** [teams] le squadre preferite; [table] la loro riga di classifica (per nome, minuscolo), quando c'è. */
     fun bind(list: List<Match>, teams: List<String>, table: Map<String, FootballRepository.Standing>) {
+        last = Triple(list, teams, table)
         box.removeAllViews()
         val c = context
+        if (expanded && list.isNotEmpty()) {
+            box.addView(upcoming(list.take(EXPANDED_ROWS), teams), LayoutParams(MATCH, MATCH))
+            return
+        }
         if (list.isEmpty()) {
             box.addView(c.label(c.getString(R.string.widget_football_empty), 13f, color = Palette.TEXT_DIM), LayoutParams(WRAP, WRAP, Gravity.CENTER))
             return
@@ -183,6 +211,40 @@ class SportWidget(c: Context, onClick: () -> Unit, onLongClick: () -> Unit) : Gl
         return root
     }
 
+    // ------------------------------------------------------------------ allargato: le prossime partite
+
+    private fun upcoming(list: List<Match>, teams: List<String>): View {
+        val c = context
+        val col = LinearLayout(c).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(10), dp(8), dp(10), dp(6)) }
+        col.addView(c.label(c.getString(R.string.sw_upcoming), 11f, bold = true, color = Palette.TEXT_DIM), LinearLayout.LayoutParams(WRAP, dp(22)).apply { leftMargin = dp(4) })
+        list.forEach { m ->
+            val fav = FootballRepository.isFavorite(m, teams)
+            val row = LinearLayout(c).apply {
+                orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER_VERTICAL; setPadding(dp(8), 0, dp(8), 0)
+                background = GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT, intArrayOf(shade(m.homeColor, 0x80), 0x14FFFFFF, shade(m.awayColor, 0x80))).apply {
+                    cornerRadius = dp(10f).toFloat()
+                    if (m.live) setStroke(dp(2), Palette.LIVE) else if (fav) setStroke(dp(2), GOLD)
+                }
+            }
+            val top = LinearLayout(c).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
+            top.addView(logoView(m.homeLogo, 16), LinearLayout.LayoutParams(dp(16), dp(16)))
+            top.addView(c.label(m.home, 11f, bold = true, color = Palette.TEXT).apply { setSingleLine(); ellipsize = TextUtils.TruncateAt.END; gravity = Gravity.END }, LinearLayout.LayoutParams(0, WRAP, 1f).apply { leftMargin = dp(4) })
+            // Il risultato in diretta in bianco su una pillola rossa (in rosso sul rosso della cornice non si leggeva).
+            top.addView(c.label(centerText(m), 11f, bold = true, color = Palette.TEXT).apply {
+                gravity = Gravity.CENTER; setSingleLine()
+                if (m.live) background = GradientDrawable().apply { cornerRadius = dp(6f).toFloat(); setColor(Palette.LIVE) }
+            }, LinearLayout.LayoutParams(dp(44), WRAP))
+            top.addView(c.label(m.away, 11f, bold = true, color = Palette.TEXT).apply { setSingleLine(); ellipsize = TextUtils.TruncateAt.END }, LinearLayout.LayoutParams(0, WRAP, 1f).apply { rightMargin = dp(4) })
+            top.addView(logoView(m.awayLogo, 16), LinearLayout.LayoutParams(dp(16), dp(16)))
+            row.addView(top, LinearLayout.LayoutParams(MATCH, WRAP))
+            // Sotto: competizione e giorno (o minuto, o «Finale»).
+            val sub = listOf(m.league, if (m.live) m.detail else if (m.finished) c.getString(R.string.sport_final) else whenShort(m)).filter { it.isNotEmpty() }.joinToString("  ·  ")
+            row.addView(c.label(sub, 9f, color = if (fav) GOLD else Palette.TEXT_DIM).apply { gravity = Gravity.CENTER; setSingleLine(); ellipsize = TextUtils.TruncateAt.END }, LinearLayout.LayoutParams(MATCH, WRAP))
+            col.addView(row, LinearLayout.LayoutParams(MATCH, dp(34)).apply { bottomMargin = dp(4) })
+        }
+        return col
+    }
+
     // ------------------------------------------------------------------ comuni
 
     private fun badge(m: Match): TextView {
@@ -243,6 +305,8 @@ class SportWidget(c: Context, onClick: () -> Unit, onLongClick: () -> Unit) : Gl
         const val STYLE_POSTER = "poster"
         val STYLES = listOf(STYLE_HERO, STYLE_BANDS, STYLE_BOARD, STYLE_POSTER, STYLE_CLASSIC)
         private const val GOLD = 0xFFFFD54F.toInt()
+        /** Quante partite nel widget allargato. */
+        const val EXPANDED_ROWS = 7
 
         /** Altezza del widget per stile, in dp (il classico resta com'era). */
         fun heightDp(style: String) = when (style) { STYLE_CLASSIC -> 104; STYLE_BOARD -> 132; else -> 150 }

@@ -297,7 +297,11 @@ open class HomeActivity : Activity(), HomeActions {
         }
         root.addView(scrim, FrameLayout.LayoutParams(MATCH, MATCH))
         root.addView(chrome.sidebar, FrameLayout.LayoutParams(dp(HomeChrome.RAIL_W), MATCH, Gravity.START))
-        list.viewTreeObserver.addOnGlobalFocusChangeListener { _, _ -> fadeRowsAbove() }
+        list.viewTreeObserver.addOnGlobalFocusChangeListener { _, now ->
+            fadeRowsAbove()
+            // Sui widget (es. il calcio da allargare) il trailer o l'anteprima si fermano: altrimenti li nascondevano proprio mentre si usano.
+            if (now != null && now.isInside(chrome.widgetsBlock) && (trailer.active || trailerJob?.isActive == true)) stopTrailer()
+        }
 
         hint = label(getString(R.string.move_hint), 16f).apply {
             setPadding(dp(20), dp(10), dp(20), dp(10))
@@ -694,11 +698,19 @@ open class HomeActivity : Activity(), HomeActions {
         val cached = if (t.id > 0) content.cachedDetail(t.type, t.id) else null
         val d = cached ?: run {
             delay(250)
-            // I titoli dei consigli degli addon hanno solo l'id IMDb: prima si abbinano a TMDB.
-            val id = t.id.takeIf { it > 0 } ?: tmdbIds.getOrPut(t.imdbId) {
-                if (t.imdbId.isEmpty()) 0 else runCatching { content.tmdb.findByImdb(t.imdbId, t.type)?.id }.getOrNull() ?: 0
+            // I titoli dei consigli degli addon hanno solo l'id IMDb: prima si abbinano a TMDB. Si ricorda solo una risposta vera (anche «non c'è»):
+            // una richiesta annullata (ci si è spostati, o la rete era occupata dal trailer) o fallita prima si salvava come «non c'è», e quel titolo
+            // restava per sempre senza logo, dati e trama nell'hero.
+            val id = t.id.takeIf { it > 0 } ?: tmdbIds[t.imdbId] ?: if (t.imdbId.isEmpty()) 0 else {
+                val r = try { content.tmdb.findByImdb(t.imdbId, t.type)?.id ?: 0 }
+                    catch (c: kotlinx.coroutines.CancellationException) { throw c }
+                    catch (e: Exception) { log.w(TAG, "hero: abbinamento ${t.imdbId}: ${e.message}"); -1 }
+                if (r >= 0) tmdbIds[t.imdbId] = r
+                r
             }
-            if (id <= 0) null else runCatching { content.detail(t.type, id) }.getOrNull()
+            if (id <= 0) null else try { content.detail(t.type, id) }
+                catch (c: kotlinx.coroutines.CancellationException) { throw c }
+                catch (e: Exception) { log.w(TAG, "hero: dettaglio ${t.name}: ${e.message}"); null }
         }
         if (heroKey != key) return
         if (d == null) { showHero(info.copy(backdrop = info.backdrop.ifEmpty { t.backdrop }, overview = info.overview.ifEmpty { t.overview })); return }
@@ -1245,7 +1257,8 @@ open class HomeActivity : Activity(), HomeActions {
 
     private companion object {
         const val TAG = "Home"
-        const val MATCHES = 3
+        /** Le partite del widget calcio: 3 negli stili normali, fino a 7 allargato (SportWidget.EXPANDED_ROWS). */
+        const val MATCHES = SportWidget.EXPANDED_ROWS
         const val BANNER_MAX = 8
         const val PAGE_ITEMS = 30
         const val AUTO_PLAY_MS = 10_000L

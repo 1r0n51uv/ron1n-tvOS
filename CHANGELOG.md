@@ -8,6 +8,8 @@ Una sezione per versione, la più nuova in alto (ADR 0011).
 - Serie: nuovo «Ritardo salti» nel menu di «Riproduci» tenuto premuto, insieme alla sorgente predefinita: da −30 a +30 secondi, applicato a intro, riassunto e titoli di quella serie.
 - «Prossimo episodio» senza tempi della sigla finale torna negli ultimi 90 s anche per gli anime.
 - Home di sistema (ADR 0041): ron1n tvOS torna a essere la home. Sulla Fire TV il tasto Home riporta qui appena è acceso il servizio di accessibilità «ron1n tvOS · tasto Home», senza altri interruttori.
+- Widget calcio: OK lo allarga sulle prossime 7 partite (squadre, orario o risultato, competizione e giorno; la preferita in oro, le dirette in rosso); OK di nuovo apre la pagina Sport, Indietro o spostarsi lo richiudono. Con il focus sui widget il trailer e l'anteprima dell'hero si fermano (prima li nascondevano).
+- Hero: un titolo degli addon (solo id IMDb) il cui abbinamento a TMDB veniva annullato o falliva, ad esempio spostandosi mentre partiva il trailer, restava per sempre senza logo, dati e trama. Ora si ricorda solo una risposta vera e si riprova.
 
 ## [0.18.4] - 2026-12-18
 

@@ -468,4 +468,5 @@
     <string name="skip_delay_value">%1$s s</string>
     <string name="skip_delay_saved">Ritardo salti: %1$s</string>
     <string name="skip_delay_hint">Positivo: intro, riassunto e titoli arrivano dopo</string>
+    <string name="sw_upcoming">Prossime partite</string>
 </resources>

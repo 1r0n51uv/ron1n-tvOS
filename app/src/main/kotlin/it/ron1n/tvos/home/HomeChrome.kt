@@ -66,7 +66,7 @@ class HomeChrome(c: Context, private val actions: HomeActions, private val selec
         football.visibility = if (classic) View.VISIBLE else View.GONE
         sport.visibility = if (classic) View.GONE else View.VISIBLE
         if (!classic) { sport.setStyle(state.footballStyle); sport.bind(state.matches, state.footballTeams, state.footballTable) }
-        (sport.layoutParams as? LinearLayout.LayoutParams)?.let { lp -> val h = dp(SportWidget.heightDp(state.footballStyle)); if (lp.height != h) { lp.height = h; sport.layoutParams = lp } }
+        (sport.layoutParams as? LinearLayout.LayoutParams)?.let { lp -> val h = dp(sport.currentHeightDp()); if (lp.height != h) { lp.height = h; sport.layoutParams = lp } }
         memory.refresh()
         greeting.text = greetingText(greeting.context)
     }
