@@ -2,6 +2,12 @@
 
 Una sezione per versione, la più nuova in alto (ADR 0011).
 
+## [0.18.5] - 2026-12-18
+
+- Salti: si resta sui tempi forniti da IntroDB e AniSkip. Si spostano da soli solo con una differenza certa (la sigla di IntroDB, segnata su questa versione, contro quella di AniSkip); la sola differenza di durata sposta soltanto la sigla finale, dalla fine. Su One Piece 229 la sigla finiva 23 secondi prima del dovuto.
+- Serie: nuovo «Ritardo salti» nel menu di «Riproduci» tenuto premuto, insieme alla sorgente predefinita: da −30 a +30 secondi, applicato a intro, riassunto e titoli di quella serie.
+- «Prossimo episodio» senza tempi della sigla finale torna negli ultimi 90 s anche per gli anime.
+
 ## [0.18.4] - 2026-12-18
 
 - Anime: i tempi di AniSkip (sigla, riassunto, sigla finale) si riportano al video in riproduzione, che spesso è un'altra versione: su One Piece 228 (1415 s invece dei 1440 s di AniSkip) «Salta riassunto» compariva 25 secondi in ritardo e restava oltre la fine del riassunto.

@@ -90,21 +90,23 @@ class AniSkipClient(private val http: OkHttpClient, private val json: Json, priv
         }
 
         /**
-         * I tempi di AniSkip riportati al video che si sta guardando ([durS] secondi), che spesso è un'altra versione (es. 1415 s invece di
-         * 1440 s: 25 secondi in meno all'inizio, e il riassunto compariva 25 secondi dopo). Sigla e riassunto si spostano come l'inizio:
-         * della differenza tra la sigla di IntroDB ([primary], segnata su questa versione) e quella di AniSkip, o in mancanza della
-         * differenza di durata; la sigla finale resta alla stessa distanza dalla fine. Differenze sotto il secondo e mezzo o oltre i tre
-         * minuti (un altro episodio, o un file con altro dentro) non spostano nulla.
+         * I tempi di AniSkip riportati al video che si sta guardando ([durS] secondi), che spesso è un'altra versione. Sigla e riassunto
+         * si spostano solo con un riferimento sicuro: la sigla di IntroDB ([primary], segnata su questa versione) contro quella di
+         * AniSkip (One Piece 228: 1 s contro 26,5 s, riassunto 25 s prima). La differenza di durata da sola non basta: i secondi in
+         * meno possono stare alla fine (One Piece 229, 23 s in meno ma la sigla che inizia allo stesso punto: spostata, finiva 23 s
+         * prima). Il riassunto spostato non comincia prima della fine della sigla di IntroDB. La sigla finale resta alla stessa distanza
+         * dalla fine. Differenze sotto il secondo e mezzo o oltre i tre minuti non spostano nulla.
          */
         fun align(t: Times, primary: List<SkipSegment>, durS: Double): List<SkipSegment> {
             if (t.length <= 0 || durS <= 0) return t.segments
             val byLength = durS - t.length
             if (kotlin.math.abs(byLength) > 180) return t.segments
             val a = primary.firstOrNull { it.kind == "intro" }; val b = t.segments.firstOrNull { it.kind == "intro" }
-            val head = if (a != null && b != null && kotlin.math.abs(a.start - b.start) <= 180) a.start - b.start else byLength
+            val head = if (a != null && b != null && kotlin.math.abs(a.start - b.start) <= 180) a.start - b.start else 0.0
             fun move(s: SkipSegment, d: Double): SkipSegment? {
                 if (kotlin.math.abs(d) < 1.5) return s
-                val x = (s.start + d).coerceAtLeast(0.0); val y = minOf(s.end + d, durS)
+                var x = (s.start + d).coerceAtLeast(0.0); val y = minOf(s.end + d, durS)
+                if (s.kind == "recap" && a != null && x < a.end && x > a.end - 15) x = a.end
                 return if (y - x >= 3) SkipSegment(x, y, s.kind) else null
             }
             return t.segments.mapNotNull { s -> move(s, if (s.isCredits) byLength else head) }

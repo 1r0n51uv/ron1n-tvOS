@@ -32,11 +32,14 @@ class AniSkipTest {
         val t = AniSkipClient.Times(listOf(SkipSegment(26.5, 116.5, "intro"), SkipSegment(125.0, 204.0, "recap"), SkipSegment(1300.0, 1390.0, "outro")), 1440.0)
         // Con la sigla di IntroDB su questo video: l'inizio si sposta della differenza tra le due sigle.
         val a = AniSkipClient.align(t, listOf(SkipSegment(1.0, 104.0, "intro")), 1415.0)
-        assertEquals(99.5, a.first { it.kind == "recap" }.start, 0.01)
+        assertEquals(104.0, a.first { it.kind == "recap" }.start, 0.01)  // non prima della fine della sigla
         assertEquals(178.5, a.first { it.kind == "recap" }.end, 0.01)
         assertEquals(1275.0, a.first { it.kind == "outro" }.start, 0.01)
-        // Senza IntroDB: la differenza di durata.
-        assertEquals(100.0, AniSkipClient.align(t, emptyList(), 1415.0).first { it.kind == "recap" }.start, 0.01)
+        // Senza IntroDB l'inizio non si sposta (One Piece 229: i secondi in meno erano altrove); la sigla finale sì, dalla fine.
+        val b = AniSkipClient.align(t, emptyList(), 1415.0)
+        assertEquals(26.5, b.first { it.kind == "intro" }.start, 0.01)
+        assertEquals(125.0, b.first { it.kind == "recap" }.start, 0.01)
+        assertEquals(1275.0, b.first { it.kind == "outro" }.start, 0.01)
     }
 
     @Test fun `stessa durata o durata sconosciuta non spostano nulla`() {

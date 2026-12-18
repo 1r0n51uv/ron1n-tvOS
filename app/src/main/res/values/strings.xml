@@ -465,4 +465,9 @@
     </plurals>
     <string name="sport_round_league">Matchday</string>
     <string name="sport_round_cup">Round</string>
+    <string name="skip_delay_item">Skip delay: %1$s</string>
+    <string name="skip_delay_none">none</string>
+    <string name="skip_delay_value">%1$s s</string>
+    <string name="skip_delay_saved">Skip delay set: %1$s</string>
+    <string name="skip_delay_hint">Positive: intro, recap and credits come later</string>
 </resources>

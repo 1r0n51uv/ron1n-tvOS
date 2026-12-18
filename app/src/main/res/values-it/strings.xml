@@ -463,4 +463,9 @@
     </plurals>
     <string name="sport_round_league">Giornata</string>
     <string name="sport_round_cup">Turno</string>
+    <string name="skip_delay_item">Ritardo salti: %1$s</string>
+    <string name="skip_delay_none">nessuno</string>
+    <string name="skip_delay_value">%1$s s</string>
+    <string name="skip_delay_saved">Ritardo salti: %1$s</string>
+    <string name="skip_delay_hint">Positivo: intro, riassunto e titoli arrivano dopo</string>
 </resources>
