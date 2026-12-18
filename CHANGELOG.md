@@ -4,17 +4,23 @@ Una sezione per versione, la più nuova in alto (ADR 0011).
 
 ## [0.18.0] - 2026-12-18
 
-Home senza carosello, Film e Serie come la Home (ADR 0036), zoom dell'interfaccia, correzioni di hero, dettaglio e fonti.
+Home senza carosello, Film e Serie come la Home (ADR 0036), pagina Sport (ADR 0037), zoom dell'interfaccia, correzioni di hero, dettaglio e fonti.
 
-- Home: niente carosello, la prima riga è «Continua a guardare» con l'hero sopra; saluto più in alto, hero più alto (sfondo a tutta altezza, trama di 4 righe).
+- Home: niente carosello, la prima riga è «Continua a guardare» con l'hero sopra; saluto più in alto, più spazio per l'hero (trama di 4 righe).
+- Home: su e giù tra le righe si resta nella colonna della card col focus (prima si tornava sempre alla prima), anche con le card allargate; le righe come «Continua a guardare» non lasciano più la prima card sotto la barra laterale.
+- Home: fino a 60 righe di cataloghi (prima 30: con i 102 cataloghi di Recommendr alcune righe restavano fuori).
 - Film e Serie: sono la Home con il carosello in alto e i cataloghi di quel tipo sotto; trailer e card che si allargano come in Home, «Vedi tutto» in fondo alle righe. Il carosello si sceglie in Impostazioni → Aspetto (in tendenza su TMDB o un catalogo di un addon). Niente più «Riproduci» su schermo nero né tagliato: segnaposto finché i titoli non arrivano.
 - Carosello: i pallini prendono il focus e con ← → cambiano titolo (i pulsanti non lo scorrono più); «Altre info» diventa i tre puntini (menu del titolo); il trailer non viene più interrotto e fatto ripartire a ogni aggiornamento dei dati, si vede una volta sola e poi torna l'immagine; trama che scorre più lenta.
 - Hero: in caricamento solo i segnaposto (niente nome o durata che compaiono e poi cambiano); il logo compare quando è caricato, e se non si carica c'è il nome. Tolte le righe del tempo rimasto e di stagione/episodio.
-- «Continua a guardare»: sfondo della serie (non l'immagine dell'episodio); per un episodio la trama è quella dell'episodio, preceduta dal suo nome; al posto del trailer si vede l'episodio stesso dal punto in cui eri (anche le playlist HLS senza estensione, come nel player) e si ferma se ti sposti. Nella card stagione ed episodio restano visibili anche col focus.
+- «Continua a guardare»: sfondo della serie (non l'immagine dell'episodio); per un episodio la trama è quella dell'episodio, preceduta dal suo nome; al posto del trailer si vede l'episodio stesso dal punto in cui eri (anche le playlist HLS senza estensione, come nel player) e si ferma se ti sposti; dopo 10 secondi senza tasti va a tutto schermo nel player, senza passare dalla schermata delle fonti. Nella card stagione ed episodio restano visibili anche col focus e in alto a sinistra c'è la fonte salvata (l'emoji del fornitore, es. 🏮 AnimeUnity, o le iniziali).
 - «In arrivo»: «Nuovo» è un'etichetta in alto a destra; in basso sempre stagione, episodio e data.
 - Righe: più spazio tra una riga e il titolo della successiva e tra il titolo e le card.
 - Dettaglio: dalla Home il logo resta fermo dov'era (prima scattava a sinistra e poi a destra); da «Continua a guardare» → Dettagli stesso passaggio senza schermata nera; scendendo dalla stagione si arriva all'episodio in corso o al prossimo anche la prima volta (prima al primo); un solo ← dal pulsante più a sinistra apre la barra (prima due).
-- Fonti: la card col focus non perde più bordi e angoli.
+- Fonti: la card col focus non perde più bordi e angoli; le fonti che arrivano non ricostruiscono più la lista (la card col focus tremolava e il focus poteva passare a un'altra fonte).
+- Barra laterale come ron1n-tv: aperta, la sfumatura si allunga ben oltre le voci e la voce col focus è una fascia attaccata al bordo che sfuma a destra (prima una pillola arrotondata).
+- Sport (ADR 0037): la voce della barra apre la pagina (prima «in arrivo»). In apertura la griglia delle partite in corso e in arrivo con i colori delle squadre, poi le squadre seguite, i risultati e la classifica.
+- Calcio: ESPN non accetta più gli intervalli di giorni e il widget restava vuoto («Nessuna partita in programma»); ora si chiedono il mese corrente e il successivo.
+- Impostazioni → Home → Cataloghi degli addon: una tendina per addon, con l'interruttore di tutti i suoi cataloghi e di ciascuno (prima 131 righe di seguito).
 - Impostazioni → Aspetto: «Zoom dell'interfaccia» (90-130%) ingrandisce card, testi e loghi in tutta l'app.
 
 ## [0.17.0] - 2026-12-18

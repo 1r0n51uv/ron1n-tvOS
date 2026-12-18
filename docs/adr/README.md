@@ -42,5 +42,6 @@ Tutte le decisioni qui sotto sono state prese il 2026-12-16 con un giro di doman
 | [0034](0034-una-sola-home-e-un-solo-player.md) | Una sola home (template moderno) e un solo player (Liquid Glass) | 0.15.7 |
 | [0035](0035-righe-e-pagine-dai-cataloghi-degli-addon.md) | Righe della Home e pagine Film e Serie dai cataloghi degli addon | 0.17.0 |
 | [0036](0036-carosello-in-film-e-serie.md) | Il carosello passa a Film e Serie; la Home parte da «Continua a guardare» | 0.18.0 |
+| [0037](0037-pagina-sport.md) | Pagina Sport: aspetto di ron1n-tv, dati del widget di tvOS-Launcher | 0.18.0 |
 
 Escluso di proposito: debrid, Usenet, VPN, registrazioni, multiview, debloater, mappatura tasti, App Lock, Trakt, Simkl, watch party, account Stremio, temi colorati (dopo l'MVP).

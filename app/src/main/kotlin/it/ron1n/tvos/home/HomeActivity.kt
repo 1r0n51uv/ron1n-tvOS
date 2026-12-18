@@ -113,7 +113,8 @@ open class HomeActivity : Activity(), HomeActions {
     private val addonClient: it.ron1n.tvos.core.content.StremioAddonClient by inject()
     private val nextCache = HashMap<String, WatchEntry?>()
 
-    private val column = it.ron1n.tvos.ui.ColumnFocus()
+    // Su e giù tra le righe si resta nella colonna della card col focus (prima si tornava sempre alla prima).
+    private val column = it.ron1n.tvos.ui.ColumnFocus(keepColumn = true)
     private val state = HomeState()
     private lateinit var adapter: HomeRowsAdapter
     private lateinit var list: RecyclerView
@@ -209,7 +210,7 @@ open class HomeActivity : Activity(), HomeActions {
         // Sfondo dinamico (ADR 0032): l'immagine del titolo col focus, scurita a sinistra e in basso come Nuvio.
         heroImage = it.ron1n.tvos.ui.FadedImageView(this).apply { scaleType = ImageView.ScaleType.CENTER_CROP; alpha = 0f }
         // Come in Nuvio: l'immagine sta in alto a destra e sfuma a sinistra e in basso.
-        root.addView(heroImage, FrameLayout.LayoutParams((dm.widthPixels * 0.62f).toInt(), MATCH, Gravity.TOP or Gravity.END))
+        root.addView(heroImage, FrameLayout.LayoutParams((dm.widthPixels * 0.62f).toInt(), (dm.heightPixels * 0.82f).toInt(), Gravity.TOP or Gravity.END))
         trailer = it.ron1n.tvos.ui.TrailerView(this)
         // Liquid glass dinamico: mentre gira il trailer il vetro (barra, pulsanti, popup) segue il video; la pausa si adatta al costo della copia.
         val liveBmp = Bitmap.createBitmap(192, 108, Bitmap.Config.ARGB_8888)
@@ -225,7 +226,7 @@ open class HomeActivity : Activity(), HomeActions {
                 } else delay(500)
             }
         }
-        root.addView(trailer, FrameLayout.LayoutParams((dm.widthPixels * 0.62f).toInt(), MATCH, Gravity.TOP or Gravity.END))
+        root.addView(trailer, FrameLayout.LayoutParams((dm.widthPixels * 0.62f).toInt(), (dm.heightPixels * 0.82f).toInt(), Gravity.TOP or Gravity.END))
         heroShade = View(this).apply {
             alpha = 0f
             background = android.graphics.drawable.LayerDrawable(arrayOf(
@@ -590,12 +591,25 @@ open class HomeActivity : Activity(), HomeActions {
             if (heroKey != key || !heroOn || !foreground || sidebarOpen) return@launch
             // «Continua a guardare»: al posto del trailer riprende lo streaming qualche secondo prima; se non parte, il trailer.
             if (resume != null) trailer.playStream(http, resume.url, resume.headers, resume.positionMs - 8_000, s.trailerSound,
-                onFail = { trailerOnScreen(false); if (youtubeId.isNotEmpty() && heroKey == key && heroOn) playTrailer(youtubeId) }, onPlaying = { trailerOnScreen(true) })
+                onFail = { trailerOnScreen(false); if (youtubeId.isNotEmpty() && heroKey == key && heroOn) playTrailer(youtubeId) },
+                onPlaying = { trailerOnScreen(true); armAutoPlay(resume, key) })
             else playTrailer(youtubeId)
         }
     }
 
+    /** L'episodio di «Continua a guardare» che gira nell'hero: dopo [AUTO_PLAY_MS] senza tasti si apre a tutto schermo nel player. */
+    private var autoPlay: Runnable? = null
+
+    private fun armAutoPlay(e: WatchEntry, key: String) {
+        autoPlay?.let(list::removeCallbacks)
+        autoPlay = Runnable {
+            autoPlay = null
+            if (heroKey == key && heroOn && foreground && !sidebarOpen && trailer.active) { log.i(TAG, "anteprima → player: ${e.title}"); openContinue(e); overridePendingTransition(0, 0) }
+        }.also { list.postDelayed(it, AUTO_PLAY_MS) }
+    }
+
     private fun stopTrailer() {
+        autoPlay?.let(list::removeCallbacks); autoPlay = null
         trailerJob?.cancel()
         trailer.stop()
         trailerOnScreen(false)
@@ -925,6 +939,7 @@ open class HomeActivity : Activity(), HomeActions {
     }
 
     override fun openCalendar() = navigate(Intent(this, it.ron1n.tvos.content.CalendarActivity::class.java))
+    override fun openSport() = navigate(Intent(this, it.ron1n.tvos.sport.SportActivity::class.java))
 
     override fun comingSoon() = Toast.makeText(this, R.string.coming_soon, Toast.LENGTH_SHORT).show()
 
@@ -1120,7 +1135,11 @@ open class HomeActivity : Activity(), HomeActions {
     }
 
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
-        if (event.action == KeyEvent.ACTION_DOWN) armIdle()
+        if (event.action == KeyEvent.ACTION_DOWN) {
+            armIdle()
+            // Un tasto rimanda l'apertura a tutto schermo dell'anteprima: deve passare un po' «senza muovere niente».
+            autoPlay?.let { list.removeCallbacks(it); list.postDelayed(it, AUTO_PLAY_MS) }
+        }
         if (state.moving == null && event.action == KeyEvent.ACTION_DOWN) {
             if (sidebarOpen) when (event.keyCode) {
                 KeyEvent.KEYCODE_BACK, KeyEvent.KEYCODE_DPAD_RIGHT -> { closeSidebar(); swallowUp = event.keyCode; return true }
@@ -1192,5 +1211,6 @@ open class HomeActivity : Activity(), HomeActions {
         const val MATCHES = 3
         const val BANNER_MAX = 8
         const val PAGE_ITEMS = 30
+        const val AUTO_PLAY_MS = 10_000L
     }
 }

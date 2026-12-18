@@ -103,6 +103,7 @@ interface HomeActions {
     /** Per le cose che arrivano nelle fasi dopo (riprendi, dettaglio, ricerca). */
     fun comingSoon()
     fun openCalendar()
+    fun openSport()
     /** OK tenuto premuto su una riga; [app] se era su un'app del dock. */
     fun rowMenu(row: RowType, app: AppEntry?, title: Title? = null, entry: it.ron1n.tvos.player.WatchEntry? = null)
     /** L'elemento col focus cambia: lo sfondo della home lo mostra; `null` = si è tornati al carosello. */
@@ -358,12 +359,12 @@ class HomeRowsAdapter(
 
         override fun bind() {
             fade.visibility = View.VISIBLE
-            // Lo sfondo del carosello è alto quanto lo schermo e sfuma in basso nelle righe; la riga resta alta come il banner (margine negativo).
+            // Lo sfondo del carosello è alto quanto il trailer (82% dello schermo) e sfuma in basso nelle righe; la riga resta alta come il banner (margine negativo).
             frame.fadeFraction = 0.2f
             frame.fadeBottom = true
             val screenH = itemView.resources.displayMetrics.heightPixels
             val h = (screenH * state.layout.bannerHeight).toInt()
-            val full = maxOf(h, screenH)
+            val full = maxOf(h, (screenH * 0.82f).toInt())
             val extra = full - h
             card.layoutParams = FrameLayout.LayoutParams(MATCH, full)
             (frame.layoutParams as? RecyclerView.LayoutParams)?.let { lp -> val m = c0.dp(12) - extra; if (lp.bottomMargin != m) { lp.bottomMargin = m; frame.requestLayout() } }
@@ -579,7 +580,7 @@ class HomeRowsAdapter(
         private val box = LinearLayout(c).apply { orientation = LinearLayout.HORIZONTAL; clipChildren = false; clipToPadding = false; setPadding(state.inset, dp(10), state.inset, dp(14)) }
 
         init {
-            val scroll = android.widget.HorizontalScrollView(c).apply { isFocusable = false; isHorizontalScrollBarEnabled = false; clipChildren = false; clipToPadding = false; addView(box) }
+            val scroll = it.ron1n.tvos.ui.InsetHorizontalScrollView(c, state.inset).apply { addView(box) }
             titled(itemView as LinearLayout, if (onAir) R.string.row_on_air else R.string.row_channels, scroll)
         }
 
@@ -633,7 +634,7 @@ class HomeRowsAdapter(
         private val box = LinearLayout(c).apply { orientation = LinearLayout.HORIZONTAL; clipChildren = false; clipToPadding = false; setPadding(state.inset, dp(10), state.inset, dp(14)) }
 
         init {
-            val scroll = android.widget.HorizontalScrollView(c).apply { isFocusable = false; isHorizontalScrollBarEnabled = false; clipChildren = false; clipToPadding = false; addView(box) }
+            val scroll = it.ron1n.tvos.ui.InsetHorizontalScrollView(c, state.inset).apply { addView(box) }
             titled(itemView as LinearLayout, R.string.row_upcoming, scroll)
         }
 
@@ -783,7 +784,7 @@ class HomeRowsAdapter(
         }
 
         init {
-            val scroll = android.widget.HorizontalScrollView(c).apply {
+            val scroll = it.ron1n.tvos.ui.InsetHorizontalScrollView(c, state.inset).apply {
                 isFocusable = false
                 isHorizontalScrollBarEnabled = false
                 clipChildren = false
@@ -821,6 +822,14 @@ class HomeRowsAdapter(
                     if (e.isEpisode) addView(c.label(c.getString(R.string.detail_season, e.season) + " · " + c.getString(R.string.detail_episode_n, e.episode), 12f, bold = true, color = Palette.TEXT_DIM).apply { maxLines = 1 })
                 }
                 card.addView(nameBox, FrameLayout.LayoutParams(MATCH, WRAP, Gravity.BOTTOM).apply { setMargins(c.dp(14), 0, c.dp(14), c.dp(24)) })
+                // In alto a sinistra la fonte salvata: l'emoji del fornitore (🏮 AnimeUnity) o, senza, le sue iniziali.
+                providerMark(e.addon)?.let { mark ->
+                    card.addView(c.label(mark, if (mark.any { ch -> ch.isLetterOrDigit() }) 12f else 15f, bold = true).apply {
+                        gravity = Gravity.CENTER; setShadowLayer(0f, 0f, 0f, 0)
+                        background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(0xB3000000.toInt()) }
+                        contentDescription = e.addon
+                    }, FrameLayout.LayoutParams(c.dp(30), c.dp(30), Gravity.TOP or Gravity.START).apply { setMargins(c.dp(10), c.dp(10), 0, 0) })
+                }
                 // Come Nuvio: quanto manca in un'etichetta in alto a destra.
                 card.addView(c.chip(if (e.positionMs > 0) c.getString(R.string.minutes_left, e.minutesLeft) else c.getString(R.string.next_episode), fill = 0xB3000000.toInt()),
                     FrameLayout.LayoutParams(WRAP, WRAP, Gravity.TOP or Gravity.END).apply { setMargins(0, c.dp(10), c.dp(10), 0) })
@@ -860,7 +869,7 @@ class HomeRowsAdapter(
         }
 
         init {
-            val scroll = android.widget.HorizontalScrollView(c).apply {
+            val scroll = it.ron1n.tvos.ui.InsetHorizontalScrollView(c, state.inset).apply {
                 isFocusable = false
                 isHorizontalScrollBarEnabled = false
                 clipChildren = false
@@ -892,6 +901,17 @@ class HomeRowsAdapter(
     }
 
     companion object {
+        /** Il segno del fornitore: l'emoji con cui inizia il nome (es. «🏮 AnimeUnity»), altrimenti le iniziali (al più due); null senza nome. */
+        fun providerMark(name: String): String? {
+            val n = name.trim()
+            if (n.isEmpty()) return null
+            val bi = java.text.BreakIterator.getCharacterInstance().apply { setText(n) }
+            val first = n.substring(0, bi.next().coerceAtLeast(1))
+            if (!Character.isLetterOrDigit(first.codePointAt(0))) return first
+            val words = n.split(' ', '-', '_', '.').filter { w -> w.isNotEmpty() && w[0].isLetterOrDigit() }
+            return (if (words.size >= 2) "${words[0][0]}${words[1][0]}" else words.firstOrNull()?.take(2).orEmpty()).uppercase().ifEmpty { null }
+        }
+
         const val TILE_W = 176
         const val TILE_H = 99
         const val WIDGET_H = 150

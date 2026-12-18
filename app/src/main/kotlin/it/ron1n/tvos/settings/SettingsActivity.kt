@@ -372,22 +372,41 @@ class SettingsActivity : Activity() {
     }
 
     /** I cataloghi degli addon installati: ognuno è una riga della home (nome · addon · tipo), con interruttore; tenendo premuto si sposta. */
+    /**
+     * I cataloghi raggruppati per addon (più di cento righe tutte insieme non si scorrevano): ogni addon è una tendina con
+     * l'interruttore di tutti i suoi cataloghi e, sotto, quello di ciascuno. Tenendo premuto un catalogo lo si sposta.
+     */
     private fun catalogRowsGroup() {
         val all = catalogRows.ordered()
         group("catalogRows", getString(R.string.set_catalogs_group), "${catalogRows.enabled().size}/${all.size}") {
-            if (all.isEmpty()) item("catalogsNone", R.string.catalogs_none, "") { }
-            else {
-                item("catalogsHint", R.string.catalogs_hint, "") { }
-                all.forEachIndexed { n, ref ->
-                    itemTextLong("cat:${ref.key}", "${n + 1}. ${ref.label}", catalogRows.isOn(ref), onLong = {
-                        glassMenu(ref.name.ifEmpty { ref.id }, "${ref.addonName} · ${ref.type}", listOf(
-                            MenuItem(getString(R.string.move_up), R.drawable.ic_chevron_left) { catalogRows.move(ref, -1); render() },
-                            MenuItem(getString(R.string.move_down), R.drawable.ic_chevron_right) { catalogRows.move(ref, 1); render() },
-                        ))
-                    }) { catalogRows.setOn(ref, !catalogRows.isOn(ref)); scope.launch { recs.refresh() } }
+            if (all.isEmpty()) { item("catalogsNone", R.string.catalogs_none, "") { }; return@group }
+            item("catalogsHint", R.string.catalogs_hint, "") { }
+            val position = all.withIndex().associate { (i, r) -> r.key to i + 1 }
+            all.groupBy { it.addonBase }.forEach { (base, refs) ->
+                val on = refs.count { catalogRows.isOn(it) }
+                group("cat-addon:$base", refs.first().addonName.ifEmpty { base }, "$on/${refs.size}", indentDp = 18) {
+                    itemText("cat-all:$base", getString(R.string.catalogs_all_of, refs.first().addonName), on == refs.size) {
+                        catalogRows.setOnAll(refs, on != refs.size); scope.launch { recs.refresh() }
+                    }
+                    indentLast(36)
+                    refs.forEach { ref ->
+                        itemTextLong("cat:${ref.key}", "${position[ref.key]}. ${ref.title}", catalogRows.isOn(ref), onLong = {
+                            glassMenu(ref.name.ifEmpty { ref.id }, "${ref.addonName} · ${ref.type}", listOf(
+                                MenuItem(getString(R.string.move_up), R.drawable.ic_chevron_left) { catalogRows.move(ref, -1); render() },
+                                MenuItem(getString(R.string.move_down), R.drawable.ic_chevron_right) { catalogRows.move(ref, 1); render() },
+                            ))
+                        }) { catalogRows.setOn(ref, !catalogRows.isOn(ref)); scope.launch { recs.refresh() } }
+                        indentLast(36)
+                    }
                 }
             }
         }
+    }
+
+    /** Rientro a sinistra dell'ultima riga aggiunta (righe dentro una tendina). */
+    private fun indentLast(dpLeft: Int) {
+        val v = content.getChildAt(content.childCount - 1) ?: return
+        (v.layoutParams as? LinearLayout.LayoutParams)?.let { it.leftMargin = dp(dpLeft); v.layoutParams = it }
     }
 
     private fun rowTitle(row: it.ron1n.tvos.home.RowType) = when (row) {
@@ -791,7 +810,7 @@ class SettingsActivity : Activity() {
     private val openGroups = mutableSetOf<String>()
 
     /** Intestazione che apre e chiude un elenco lungo; [rows] disegna le righe solo se è aperto. */
-    private fun group(tag: String, title: String, summary: String, rows: () -> Unit) {
+    private fun group(tag: String, title: String, summary: String, indentDp: Int = 0, rows: () -> Unit) {
         val open = tag in openGroups
         val row = FrameLayout(this).apply { this.tag = "g:$tag"; isFocusable = true }
         val name = label(title, 17f, bold = true).apply { setShadowLayer(0f, 0f, 0f, 0); setSingleLine() }
@@ -808,7 +827,7 @@ class SettingsActivity : Activity() {
         paint(false)
         row.setOnFocusChangeListener { v, has -> if (has) paneTag = v.tag; paint(has) }
         row.setOnClickListener { if (open) openGroups -= tag else openGroups += tag; render() }
-        content.addView(row, LinearLayout.LayoutParams(MATCH, WRAP).apply { bottomMargin = dp(4) })
+        content.addView(row, LinearLayout.LayoutParams(MATCH, WRAP).apply { bottomMargin = dp(4); leftMargin = dp(indentDp) })
         if (open) rows()
     }
 

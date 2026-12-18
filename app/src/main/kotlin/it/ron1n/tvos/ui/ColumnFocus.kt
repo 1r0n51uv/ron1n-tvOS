@@ -11,8 +11,11 @@ import android.view.ViewGroup
  * primo elemento della riga: il focus resta nella stessa colonna e finisce sull'elemento più vicino
  * in orizzontale, come in Nuvio. La colonna si ricorda finché si va solo su e giù.
  */
-class ColumnFocus {
+/** [keepColumn]: tra le righe si resta nella colonna del focus (per il bordo sinistro: la card allargata non la sposta), come nella Home; altrimenti si va al primo da sinistra. */
+class ColumnFocus(private val keepColumn: Boolean = false) {
     private var x = Int.MIN_VALUE
+    /** Il bordo sinistro della colonna ricordata (con [keepColumn]). */
+    private var colLeft = Int.MIN_VALUE
     private var last: View? = null
 
     /** Vero se il tasto è stato gestito qui. Da chiamare prima del `dispatchKeyEvent` normale. */
@@ -27,7 +30,7 @@ class ColumnFocus {
         val from = activity.currentFocus ?: return false
         // La trama scorrevole gestisce da sé ↑/↓ finché ha altro da mostrare.
         if (from.tag == "scrollText" && from.canScrollVertically(if (dir == View.FOCUS_DOWN) 1 else -1)) return false
-        if (from !== last || x == Int.MIN_VALUE) x = centerX(from)
+        if (from !== last || x == Int.MIN_VALUE) { x = centerX(from); colLeft = IntArray(2).also { from.getLocationOnScreen(it) }[0] }
         val next = from.focusSearch(dir) ?: return false
         if (next === from) return false
         val target = best(activity, next, from, dir) ?: return false
@@ -67,6 +70,7 @@ class ColumnFocus {
         }
         if (pool.isEmpty()) return next.takeIf { it.isFocusable }
         // Scorrendo tra le righe si arriva sempre al primo elemento da sinistra; solo la stagione scelta resta quella (tag «seasonSel»).
+        if (keepColumn) { val fromLeft = colLeft; return pool.minByOrNull { v -> kotlin.math.abs(IntArray(2).also { v.getLocationOnScreen(it) }[0] - fromLeft) } }
         return pool.firstOrNull { it.tag == "seasonSel" } ?: pool.firstOrNull { it.tag == "episodeSel" } ?: pool.minByOrNull { v -> v.getGlobalVisibleRect(r); r.left }
     }
 }

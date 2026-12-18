@@ -44,6 +44,7 @@ class HomeChrome(c: Context, private val actions: HomeActions, private val selec
     private lateinit var homeItem: View
     /** Le voci della barra, dall'alto in basso: su e giù le scorrono senza cercare fuori dalla barra. */
     val items = mutableListOf<View>()
+    private val repaint = mutableListOf<() -> Unit>()
 
     private val density = c.resources.displayMetrics.density
     private fun dp(v: Int): Int = (v * density + 0.5f).toInt()
@@ -102,7 +103,7 @@ class HomeChrome(c: Context, private val actions: HomeActions, private val selec
         panel.addView(bar, FrameLayout.LayoutParams(MATCH, WRAP, Gravity.CENTER_VERTICAL))
         appName = c.label(c.getString(R.string.app_name), 18f, bold = true).apply {
             setSingleLine()
-            setPadding(dp(12), dp(2), 0, dp(10))
+            setPadding(dp((RAIL_W - 44) / 2 + 10), dp(2), 0, dp(10))
             setShadowLayer(0f, 0f, 0f, 0)
             visibility = View.GONE
         }
@@ -115,7 +116,7 @@ class HomeChrome(c: Context, private val actions: HomeActions, private val selec
         bar.addView(item(c, R.drawable.ic_movie, R.string.nav_movies, selected = selected == 2) { actions.openCatalog(it.ron1n.tvos.core.content.MediaType.MOVIE) })
         bar.addView(item(c, R.drawable.ic_tv, R.string.nav_series, selected = selected == 3) { actions.openCatalog(it.ron1n.tvos.core.content.MediaType.SERIES) })
         bar.addView(item(c, R.drawable.ic_live_tv, R.string.nav_tv) { actions.openLiveTv() })
-        bar.addView(item(c, R.drawable.ic_sport, R.string.nav_sport) { soon() })
+        bar.addView(item(c, R.drawable.ic_sport, R.string.nav_sport) { actions.openSport() })
         bar.addView(item(c, R.drawable.ic_calendar, R.string.nav_calendar) { actions.openCalendar() })
         bar.addView(item(c, R.drawable.ic_apps, R.string.nav_apps) { actions.openAllApps() })
         bar.addView(item(c, R.drawable.ic_settings, R.string.settings) { actions.openSettings() }.also {
@@ -132,18 +133,24 @@ class HomeChrome(c: Context, private val actions: HomeActions, private val selec
         sidebar.descendantFocusability = if (on) ViewGroup.FOCUS_AFTER_DESCENDANTS else ViewGroup.FOCUS_BLOCK_DESCENDANTS
         labels.forEach { it.visibility = if (on) View.VISIBLE else View.GONE }
         // Chiusa, ogni voce è un cerchio attorno all'icona; aperta, una riga intera.
-        items.forEach { v -> (v.layoutParams as LinearLayout.LayoutParams).apply { width = if (on) MATCH else dp(44); leftMargin = dp(if (on) 16 else 0); rightMargin = dp(if (on) 16 else 0); gravity = if (on) Gravity.NO_GRAVITY else Gravity.CENTER_HORIZONTAL }; v.requestLayout() }
+        // Aperta: fasce attaccate al bordo sinistro (icone alla stessa x di prima), niente pillole arrotondate.
+        items.forEach { v ->
+            (v.layoutParams as LinearLayout.LayoutParams).apply { width = if (on) MATCH else dp(44); height = dp(if (on) 52 else 44); gravity = if (on) Gravity.NO_GRAVITY else Gravity.CENTER_HORIZONTAL }
+            v.setPadding(dp(if (on) (RAIL_W - 44) / 2 + 10 else 10), 0, dp(10), 0)
+            v.requestLayout()
+        }
+        repaint.forEach { it() }
         appName.visibility = if (on) View.VISIBLE else View.GONE
         val lp = sidebar.layoutParams ?: return
         val from = lp.width
-        val to = dp(if (on) RAIL_OPEN_W else RAIL_W)
+        val to = it.ron1n.tvos.ui.SidebarPanel.widthFor(sidebar.context, if (on) 1f else 0f)
         android.animation.ValueAnimator.ofInt(from, to).apply {
             duration = 220
             interpolator = android.view.animation.DecelerateInterpolator()
             addUpdateListener { a ->
                 lp.width = a.animatedValue as Int
                 sidebar.layoutParams = lp
-                sidebar.openness = (lp.width - dp(RAIL_W)).toFloat() / (dp(RAIL_OPEN_W) - dp(RAIL_W))
+                sidebar.openness = it.ron1n.tvos.ui.SidebarPanel.opennessFor(sidebar.context, lp.width)
             }
             start()
         }
@@ -167,19 +174,16 @@ class HomeChrome(c: Context, private val actions: HomeActions, private val selec
             addView(name, LinearLayout.LayoutParams(WRAP, WRAP).apply { leftMargin = dp(14) })
         }
         v.contentDescription = c.getString(text)
-        fun bg(focused: Boolean) = GradientDrawable().apply {
-            cornerRadius = dp(22f).toFloat()
-            setColor(if (focused) Tv.FOCUS_FILL else if (selected) 0x2EFFFFFF else 0x00000000)
+        fun paint() {
+            val has = v.hasFocus()
+            v.background = it.ron1n.tvos.ui.SidebarPanel.itemBackground(c, expanded, has, selected)
+            name.setTextColor(if (has) it.ron1n.tvos.ui.SidebarPanel.itemInk(expanded, true) else if (selected) Palette.TEXT else dim)
+            glyph.imageTintList = ColorStateList.valueOf(it.ron1n.tvos.ui.SidebarPanel.itemInk(expanded, has))
         }
-        v.background = bg(false)
-        v.focusScale(1.04f)
-        val prev = v.onFocusChangeListener
-        v.setOnFocusChangeListener { x, has ->
-            prev?.onFocusChange(x, has)
-            x.background = bg(has)
-            name.setTextColor(if (has) Tv.DARK else if (selected) Palette.TEXT else dim)
-            glyph.imageTintList = ColorStateList.valueOf(if (has) Tv.DARK else Palette.TEXT)
-        }
+        paint()
+        repaint += ::paint
+        v.isFocusable = true
+        v.setOnFocusChangeListener { _, _ -> paint() }
         v.setOnClickListener { onClick() }
         v.layoutParams = LinearLayout.LayoutParams(dp(44), dp(44)).apply { bottomMargin = dp(6); gravity = Gravity.CENTER_HORIZONTAL }
         items += v

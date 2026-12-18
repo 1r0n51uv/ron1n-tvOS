@@ -424,4 +424,23 @@
     <string name="set_ui_zoom">Interface zoom</string>
     <string name="more_options">More options</string>
     <string name="carousel_dots">Carousel titles</string>
+    <string name="catalogs_all_of">All catalogs of %1$s</string>
+    <string name="sport_live_upcoming">Live and upcoming</string>
+    <string name="sport_live_upcoming_hint">Everything you follow, soonest first</string>
+    <string name="sport_results">Results</string>
+    <string name="sport_table">%1$s table</string>
+    <string name="sport_team">Team</string>
+    <string name="sport_live">Live</string>
+    <string name="sport_final">FULL TIME</string>
+    <string name="sport_today">TODAY</string>
+    <string name="sport_tomorrow">TOMORROW</string>
+    <string name="sport_today_at">Today %1$s</string>
+    <string name="sport_tomorrow_at">Tomorrow %1$s</string>
+    <string name="sport_open_tv">Open TV</string>
+    <string name="sport_refresh">Refresh</string>
+    <string name="football_none">No matches scheduled</string>
+    <plurals name="sport_team_next">
+        <item quantity="one">one upcoming match</item>
+        <item quantity="other">%d upcoming matches</item>
+    </plurals>
 </resources>

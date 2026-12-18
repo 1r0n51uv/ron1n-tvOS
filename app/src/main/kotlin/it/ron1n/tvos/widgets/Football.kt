@@ -46,6 +46,10 @@ data class Match(
     val startMs: Long,
     /** Il codice della competizione (es. `ita.1`), per sapere se è tra quelle scelte nelle impostazioni. */
     val code: String = "",
+    /** Colori delle squadre (esadecimale senza «#», da ESPN) e stadio: per le card della pagina Sport. */
+    val homeColor: String = "",
+    val awayColor: String = "",
+    val venue: String = "",
 ) {
     val live: Boolean get() = state == "in"
     val finished: Boolean get() = state == "post"
@@ -72,7 +76,13 @@ class FootballRepository(
             // Con una squadra preferita si leggono tutte le competizioni seguite (la sua prossima partita può essere in una non scelta); il widget poi mostra le altre solo dei campionati scelti.
             val all = coroutineScope {
                 (if (settings.current.footballTeams.isNotEmpty()) LEAGUES else activeLeagues()).map { code ->
-                    async { runCatching { parseScoreboard(json.parseToJsonElement(get(scoreboardUrl(code))), code) }.getOrNull() }
+                    async {
+                        // Mese corrente e successivo (ESPN non accetta più gli intervalli di giorni): poi si tengono da ieri a 3 settimane.
+                        val now = System.currentTimeMillis()
+                        val got = scoreboardUrls(code, now).map { u -> runCatching { parseScoreboard(json.parseToJsonElement(get(u)), code) }.getOrNull() }
+                        if (got.all { it == null }) null
+                        else got.filterNotNull().flatten().filter { it.startMs in (now - 86_400_000L)..(now + 21 * 86_400_000L) }
+                    }
                 }.awaitAll()
             }
             if (all.all { it == null }) throw IOException("nessuna competizione raggiungibile")
@@ -102,6 +112,20 @@ class FootballRepository(
     fun pick(matches: List<Match>, limit: Int, now: Long = System.currentTimeMillis()): List<Match> =
         pickWidget(matches, settings.current.footballTeams, limit, now, activeLeagues().toSet())
 
+    /** Una riga di classifica. */
+    @Serializable
+    data class Standing(val rank: Int, val team: String, val logo: String, val played: Int, val wins: Int, val draws: Int, val losses: Int, val diff: String, val points: Int)
+
+    private val standingsCache = HashMap<String, Pair<Long, List<Standing>>>()
+
+    /** La classifica di una competizione (ESPN), tenuta in memoria per 30 minuti; vuota per le coppe a eliminazione. */
+    suspend fun standings(code: String): List<Standing> = withContext(Dispatchers.IO) {
+        standingsCache[code]?.takeIf { System.currentTimeMillis() - it.first < 30 * 60_000L }?.let { return@withContext it.second }
+        val list = runCatching { parseStandings(json.parseToJsonElement(get("https://site.api.espn.com/apis/v2/sports/soccer/$code/standings"))) }.getOrDefault(emptyList())
+        standingsCache[code] = System.currentTimeMillis() to list
+        list
+    }
+
     private fun get(url: String): String {
         val req = Request.Builder().url(url).header("User-Agent", "ron1n-tvOS (Android TV)").build()
         http.newCall(req).execute().use { r ->
@@ -122,11 +146,14 @@ class FootballRepository(
             "eng.1", "esp.1", "ger.1", "fra.1",
         )
 
-        /** Le partite dei prossimi [days] giorni (non solo la «giornata attuale»), così la prossima della preferita c'è sempre. */
-        fun scoreboardUrl(code: String, days: Int = 21): String {
-            val f = SimpleDateFormat("yyyyMMdd", Locale.US).apply { timeZone = TimeZone.getTimeZone("UTC") }
-            val now = System.currentTimeMillis()
-            return "https://site.api.espn.com/apis/site/v2/sports/soccer/$code/scoreboard?limit=300&dates=${f.format(now - 86_400_000L)}-${f.format(now + days * 86_400_000L)}"
+        /**
+         * Le partite del mese corrente e del successivo (non solo la «giornata attuale»), così la prossima della preferita c'è sempre.
+         * ESPN dal dicembre 2026 risponde 400 agli intervalli di giorni (`20261217-20270108`) ma accetta il mese (`202612`).
+         */
+        fun scoreboardUrls(code: String, now: Long = System.currentTimeMillis()): List<String> {
+            val f = SimpleDateFormat("yyyyMM", Locale.US).apply { timeZone = TimeZone.getTimeZone("UTC") }
+            val next = java.util.Calendar.getInstance(TimeZone.getTimeZone("UTC")).apply { timeInMillis = now; set(java.util.Calendar.DAY_OF_MONTH, 1); add(java.util.Calendar.MONTH, 1) }.timeInMillis
+            return listOf(now, next).map { "https://site.api.espn.com/apis/site/v2/sports/soccer/$code/scoreboard?limit=300&dates=${f.format(it)}" }
         }
 
         fun parseScoreboard(root: JsonElement, code: String): List<Match> {
@@ -143,6 +170,7 @@ class FootballRepository(
             if (competitors.size < 2) return null
             var home = Triple("", "", "")
             var away = Triple("", "", "")
+            var homeColor = ""; var awayColor = ""
             competitors.forEachIndexed { j, c ->
                 val t = c.jsonObject
                 val team = t["team"] as? JsonObject
@@ -155,7 +183,8 @@ class FootballRepository(
                     else -> ""
                 }
                 val side = t.str("homeAway").ifEmpty { if (j == 0) "home" else "away" }
-                if (side == "home") home = Triple(name, logo, score) else away = Triple(name, logo, score)
+                val color = team?.str("color").orEmpty()
+                if (side == "home") { home = Triple(name, logo, score); homeColor = color } else { away = Triple(name, logo, score); awayColor = color }
             }
             val type = ((comp["status"] ?: ev["status"]) as? JsonObject)?.get("type") as? JsonObject
             val start = parseIsoMinutes(ev.str("date"))
@@ -167,7 +196,23 @@ class FootballRepository(
                 state = type?.str("state")?.ifEmpty { null } ?: "pre",
                 detail = type?.let { it.str("shortDetail").ifEmpty { it.str("detail") } }.orEmpty(),
                 startMs = start,
+                homeColor = homeColor, awayColor = awayColor,
+                venue = (comp["venue"] as? JsonObject)?.str("fullName").orEmpty(),
             )
+        }
+
+        fun parseStandings(root: JsonElement): List<Standing> {
+            val group = (root.jsonObject["children"] as? JsonArray)?.firstOrNull()?.jsonObject ?: root.jsonObject
+            val entries = ((group["standings"] as? JsonObject)?.get("entries") as? JsonArray) ?: return emptyList()
+            return entries.mapNotNull { e ->
+                val o = e.jsonObject
+                val team = o["team"] as? JsonObject ?: return@mapNotNull null
+                val stats = (o["stats"] as? JsonArray).orEmpty().mapNotNull { it as? JsonObject }.associate { it.str("name") to it.str("displayValue") }
+                fun n(k: String) = stats[k]?.toIntOrNull() ?: 0
+                Standing(n("rank"), team.str("shortDisplayName").ifEmpty { team.str("displayName") },
+                    ((team["logos"] as? JsonArray)?.firstOrNull() as? JsonObject)?.str("href").orEmpty(),
+                    n("gamesPlayed"), n("wins"), n("ties"), n("losses"), stats["pointDifferential"].orEmpty(), n("points"))
+            }.sortedBy { if (it.rank > 0) it.rank else Int.MAX_VALUE }
         }
 
         /** "2026-12-16T19:45Z" (ESPN, a volte con i secondi) → millisecondi; 0 se illeggibile. */
