@@ -2,6 +2,12 @@
 
 Una sezione per versione, la più nuova in alto (ADR 0011).
 
+## [0.18.6] - 2026-12-18
+
+- Fonti: con una sorgente predefinita la prima ricerca interroga solo quel plugin (una parentesi mancante li faceva partire tutti, e la ricerca completa subito dopo li rilanciava: con il motore dei plugin carico il doppio, i più lenti scadevano dopo 20 s senza fonti). Un plugin che non risponde in tempo ora lo dice nel registro.
+- Player: nel pannello dei sottotitoli lista e regolazioni (ritardo, dimensione, colore, sfondo) scorrono insieme e restano dentro il pannello; con tanti sottotitoli la lista scorreva sotto le regolazioni e finiva tutto sovrapposto.
+- Barra degli aggiornamenti in Liquid Glass: il download la riempie con un vetro più chiaro e un filo di luce sul fronte, al posto del blu pieno.
+
 ## [0.18.5] - 2026-12-18
 
 - Salti: si resta sui tempi forniti da IntroDB e AniSkip. Si spostano da soli solo con una differenza certa (la sigla di IntroDB, segnata su questa versione, contro quella di AniSkip); la sola differenza di durata sposta soltanto la sigla finale, dalla fine. Su One Piece 229 la sigla finiva 23 secondi prima del dovuto.

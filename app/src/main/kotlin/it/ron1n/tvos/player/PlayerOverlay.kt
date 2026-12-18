@@ -354,9 +354,14 @@ class PlayerOverlay(private val c: Context, private val cb: PlayerControls) {
             row.setOnClickListener { closePanel(); onPick(i) }
             list.addView(row, LinearLayout.LayoutParams(MATCH, WRAP).apply { bottomMargin = c.dp(4) })
         }
-        col.addView(ScrollView(c).apply { isFocusable = false; isVerticalScrollBarEnabled = false; isSmoothScrollingEnabled = true; addView(list) },
-            LinearLayout.LayoutParams(MATCH, 0, 1f))
-        adjusters.forEach { a -> col.addView(adjustRow(a), LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = c.dp(6) }) }
+        // Le regolazioni (ritardo, dimensione, colore, sfondo) scorrono insieme alla lista, sotto: con tanti sottotitoli la lista fissa sopra
+        // di loro scorreva sotto le regolazioni e finiva tutto sovrapposto.
+        adjusters.forEachIndexed { i, a -> list.addView(adjustRow(a), LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = c.dp(if (i == 0) 14 else 6) }) }
+        col.addView(ScrollView(c).apply {
+            isFocusable = false; isVerticalScrollBarEnabled = false; isSmoothScrollingEnabled = true
+            clipChildren = true; clipToPadding = true; isVerticalFadingEdgeEnabled = true; setFadingEdgeLength(c.dp(24))
+            addView(list)
+        }, LinearLayout.LayoutParams(MATCH, 0, 1f))
         glass.addView(col, FrameLayout.LayoutParams(MATCH, MATCH))
         val dm = c.resources.displayMetrics
         root.addView(glass, FrameLayout.LayoutParams(c.dp(if (thumbs != null) 520 else 420), MATCH, Gravity.START).apply { setMargins(safeX, safeY, 0, safeY) })

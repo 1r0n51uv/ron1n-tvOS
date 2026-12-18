@@ -128,16 +128,22 @@ class PluginManager(
      */
     fun streams(mediaType: String, tmdbId: String, season: Int?, episode: Int?, only: String? = null): Flow<List<AddonStream>> = callbackFlow {
         val wantSeries = mediaType == "tv"
+        // Con [only] (la sorgente predefinita) solo quel plugin: senza parentesi partivano tutti, e la ricerca completa subito dopo li
+        // rilanciava di nuovo; col motore dei plugin carico il doppio, i più lenti scadevano senza fonti.
         val todo = scrapers().filter { (_, s) ->
             (only == null || s.name == only) &&
-            s.supportedTypes.isEmpty() || s.supportedTypes.any { t -> if (wantSeries) t == "series" || t == "tv" else t == "movie" }
+                (s.supportedTypes.isEmpty() || s.supportedTypes.any { t -> if (wantSeries) t == "series" || t == "tv" else t == "movie" })
         }
         val all = mutableListOf<AddonStream>()
         if (todo.isEmpty()) { trySendBlocking(emptyList()); close(); return@callbackFlow }
         val lock = Any()
         val jobs = todo.map { (repo, scraper) ->
             launch(Dispatchers.IO) {
-                val found = withTimeoutOrNull(timeoutMs) { runCatching { run(repo, scraper, mediaType, tmdbId, season, episode) }.onFailure { log.w(TAG, "${scraper.name}: ${it.message}") }.getOrDefault(emptyList()) } ?: emptyList()
+                val found = withTimeoutOrNull(timeoutMs) {
+                    try { run(repo, scraper, mediaType, tmdbId, season, episode) }
+                    catch (c: kotlinx.coroutines.CancellationException) { throw c }
+                    catch (e: Throwable) { log.w(TAG, "${scraper.name}: ${e.message}"); emptyList() }
+                } ?: emptyList<AddonStream>().also { log.w(TAG, "${scraper.name}: nessuna risposta in ${timeoutMs / 1000} s") }
                 log.i(TAG, "${scraper.name}: ${found.size} fonti")
                 val snapshot = synchronized(lock) { all += found; all.toList() }
                 trySendBlocking(snapshot)

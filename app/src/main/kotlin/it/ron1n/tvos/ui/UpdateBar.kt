@@ -118,20 +118,45 @@ class UpdateBar(context: Context, private val coordinator: UpdateCoordinator) : 
 }
 
 /**
- * Rettangolo pieno, senza bordi: [progress] (0..1) lo riempie da sinistra, da bordo a bordo, di un blu pieno su cui il testo bianco
- * si legge sempre. Prima il riempimento era bianco e il testo cambiava colore a ogni disegno: la barra si ridisegnava di continuo
- * e il testo lampeggiava.
+ * La fascia della barra in Liquid Glass (lo stesso vetro dei pannelli), senza angoli tondi; durante il download [progress] (0..1)
+ * la riempie da sinistra con un vetro più chiaro e un filo di luce sul fronte (prima un blu pieno). Il testo resta bianco sopra:
+ * nessun cambio di colore a ogni disegno, quindi niente lampeggio.
  */
 private class FillRect(context: Context) : FrameLayout(context) {
-    private val base = android.graphics.Paint().apply { color = 0x33FFFFFF }
-    private val fill = android.graphics.Paint().apply { color = 0xFF0A84FF.toInt() }
+    private val fillView = object : View(context) {
+        private val paint = android.graphics.Paint()
+        private val edge = android.graphics.Paint().apply { color = 0xCCFFFFFF.toInt() }
+        override fun onDraw(canvas: android.graphics.Canvas) {
+            if (progress <= 0f) return
+            val w = width * progress.coerceIn(0f, 1f); val h = height.toFloat()
+            paint.shader = android.graphics.LinearGradient(0f, 0f, 0f, h, 0x66FFFFFF, 0x26FFFFFF, android.graphics.Shader.TileMode.CLAMP)
+            canvas.drawRect(0f, 0f, w, h, paint)
+            if (progress < 1f) canvas.drawRect(maxOf(0f, w - dp(2)), 0f, w, h, edge)
+        }
+    }
     var progress = 0f
-        set(v) { if (field != v) { field = v; invalidate() } }
+        set(v) { if (field != v) { field = v; fillView.invalidate() } }
 
-    init { setWillNotDraw(false) }
+    private val glass = GlassFrame(context, 0f)
 
-    override fun onDraw(canvas: android.graphics.Canvas) {
-        canvas.drawRect(0f, 0f, width.toFloat(), height.toFloat(), base)
-        if (progress > 0f) canvas.drawRect(0f, 0f, width * progress.coerceIn(0f, 1f), height.toFloat(), fill)
+    init {
+        addView(glass, LayoutParams(MATCH, MATCH))
+        addView(fillView, LayoutParams(MATCH, MATCH))
+    }
+
+    /** Alta quanto il contenuto (titolo e pulsanti): vetro e riempimento si adattano, non il contrario (prima coprivano lo schermo). */
+    override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+        val w = MeasureSpec.getSize(widthMeasureSpec)
+        var h = 0
+        for (i in 0 until childCount) {
+            val v = getChildAt(i)
+            if (v === glass || v === fillView) continue
+            v.measure(MeasureSpec.makeMeasureSpec(w, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED))
+            h = maxOf(h, v.measuredHeight)
+        }
+        val exact = MeasureSpec.makeMeasureSpec(h, MeasureSpec.EXACTLY)
+        glass.measure(MeasureSpec.makeMeasureSpec(w, MeasureSpec.EXACTLY), exact)
+        fillView.measure(MeasureSpec.makeMeasureSpec(w, MeasureSpec.EXACTLY), exact)
+        setMeasuredDimension(w, h)
     }
 }
