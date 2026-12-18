@@ -183,7 +183,7 @@ open class HomeActivity : Activity(), HomeActions {
     }
 
     private fun buildViews() {
-        val root = FrameLayout(this)
+        val root = FrameLayout(this).apply { clipChildren = false }
         wallpaper = ImageView(this).apply {
             scaleType = ImageView.ScaleType.CENTER_CROP
             setImageDrawable(defaultWallpaper())
@@ -343,6 +343,7 @@ open class HomeActivity : Activity(), HomeActions {
             football.cache.state.collect {
                 state.matches = football.pick(it?.data.orEmpty(), MATCHES)
                 loadFootballTable()
+                requestRefresh()
                 chrome.bind(state)
             }
         }
@@ -423,6 +424,7 @@ open class HomeActivity : Activity(), HomeActions {
         state.channelsFav = iptv.favorites()
         state.onAir = iptv.favorites().let { fav -> val now = iptv.nowFor(fav); fav.map { it to now[it.epgId.ifEmpty { it.id }] } }
         state.upcoming = upcoming.items.state.value?.data.orEmpty()
+        state.favMatches = it.ron1n.tvos.sport.MatchUi.favoriteMatches(football.cache.state.value?.data.orEmpty(), settings.current.footballTeams, 14)
         state.continueItems = continueList()
         state.recs = List(RecommendationsRepository.SLOTS) { recs.titles(it) }
         state.recTitles = List(RecommendationsRepository.SLOTS) { recs.title(it) }
@@ -967,6 +969,7 @@ open class HomeActivity : Activity(), HomeActions {
 
     override fun openCalendar() = navigate(Intent(this, it.ron1n.tvos.content.CalendarActivity::class.java))
     override fun openSport() = navigate(Intent(this, it.ron1n.tvos.sport.SportActivity::class.java))
+    override fun openMatch(m: it.ron1n.tvos.widgets.Match) = it.ron1n.tvos.sport.MatchUi.openChannels(this, scope, iptv, m)
 
     override fun comingSoon() = Toast.makeText(this, R.string.coming_soon, Toast.LENGTH_SHORT).show()
 

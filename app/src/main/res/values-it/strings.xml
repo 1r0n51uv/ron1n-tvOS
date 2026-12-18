@@ -453,4 +453,12 @@
     <string name="sw_in_days">tra %1$d g %2$d h</string>
     <string name="sw_in_hours">tra %1$d h</string>
     <string name="sw_in_minutes">tra %1$d min</string>
+    <string name="sport_no_iptv">Configura l\'IPTV per vedere le partite</string>
+    <string name="sport_no_channels">Nessun canale trovato: apri la TV</string>
+    <string name="sport_from_guide">guida: %1$s</string>
+    <string name="sport_team_channel">canale della squadra</string>
+    <plurals name="sport_matches">
+        <item quantity="one">una partita</item>
+        <item quantity="other">%d partite</item>
+    </plurals>
 </resources>

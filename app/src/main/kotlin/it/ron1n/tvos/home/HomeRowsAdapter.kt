@@ -60,6 +60,8 @@ class HomeState {
     var footballStyle: String = SportWidget.STYLE_HERO
     var footballTeams: List<String> = emptyList()
     var footballTable: Map<String, it.ron1n.tvos.widgets.FootballRepository.Standing> = emptyMap()
+    /** Le prossime partite delle squadre preferite (due settimane), in «In arrivo». */
+    var favMatches: List<Match> = emptyList()
     var moving: RowType? = null
     /** Titoli veri da TMDB (Fase 2). Vuoti = righe nascoste e banner di prova. */
     var banner: List<BannerPick> = emptyList()
@@ -107,6 +109,8 @@ interface HomeActions {
     /** Per le cose che arrivano nelle fasi dopo (riprendi, dettaglio, ricerca). */
     fun comingSoon()
     fun openCalendar()
+    /** I canali dove vedere una partita (pagina Sport, «In arrivo»). */
+    fun openMatch(m: it.ron1n.tvos.widgets.Match)
     fun openSport()
     /** OK tenuto premuto su una riga; [app] se era su un'app del dock. */
     fun rowMenu(row: RowType, app: AppEntry?, title: Title? = null, entry: it.ron1n.tvos.player.WatchEntry? = null)
@@ -147,7 +151,7 @@ class HomeRowsAdapter(
                 (it != RowType.MOVIES || state.movies.isNotEmpty()) && (it != RowType.SERIES || state.series.isNotEmpty()) &&
                 recIndex(it).let { i -> i < 0 || state.recs[i].isNotEmpty() } &&
                 (it != RowType.LIBRARY || state.library.isNotEmpty()) && (it != RowType.CHANNELS || state.channelsFav.isNotEmpty()) &&
-                (it != RowType.ON_AIR || state.onAir.isNotEmpty()) && (it != RowType.UPCOMING || state.upcoming.isNotEmpty()) && (it != RowType.CONTINUE || state.continueItems.isNotEmpty() || state.continueLoading)
+                (it != RowType.ON_AIR || state.onAir.isNotEmpty()) && (it != RowType.UPCOMING || state.upcoming.isNotEmpty() || state.favMatches.isNotEmpty()) && (it != RowType.CONTINUE || state.continueItems.isNotEmpty() || state.continueLoading)
         }
         if (filtered == rows) return false
         // Solo le righe aggiunte o tolte (prima notifyDataSetChanged ricostruiva tutte le righe, anche quella col focus: la card
@@ -655,7 +659,13 @@ class HomeRowsAdapter(
             box.removeAllViews()
             val parse = SimpleDateFormat("yyyy-MM-dd", Locale.US)
             val show = SimpleDateFormat("d MMM", Locale.getDefault())
-            state.upcoming.forEach { u ->
+            // Le partite della squadra del cuore stanno tra gli episodi in uscita, nell'ordine dei giorni (dopo quelli già usciti).
+            val aired = state.upcoming.filter { it.aired }
+            val later = state.upcoming.filter { !it.aired }
+            val entries: List<Any> = aired + (later.map { it.date to (it as Any) } + state.favMatches.map { m -> it.ron1n.tvos.sport.MatchUi.dayKey(m) to (m as Any) }).sortedBy { it.first }.map { it.second }
+            entries.forEach { e ->
+                if (e is it.ron1n.tvos.widgets.Match) { box.addView(matchCard(c, e), LinearLayout.LayoutParams(c.dp(CONTINUE_W), c.dp(CONTINUE_H)).apply { rightMargin = c.dp(14) }); return@forEach }
+                val u = e as it.ron1n.tvos.content.UpcomingItem
                 val card = FrameLayout(c).apply { setBackgroundColor(0x1FFFFFFF); rounded(12f) }
                 card.addView(ImageView(c).apply { scaleType = ImageView.ScaleType.CENTER_CROP; load(u.title.backdrop.ifEmpty { u.title.poster }) }, FrameLayout.LayoutParams(MATCH, MATCH))
                 card.addView(View(c).apply { background = GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM, intArrayOf(Color.TRANSPARENT, 0xE6000000.toInt())) }, FrameLayout.LayoutParams(MATCH, c.dp(70), Gravity.BOTTOM))
@@ -677,6 +687,17 @@ class HomeRowsAdapter(
                 box.addView(card, LinearLayout.LayoutParams(c.dp(CONTINUE_W), c.dp(CONTINUE_H)).apply { rightMargin = c.dp(14) })
             }
         }
+    }
+
+    /** Una partita della squadra del cuore in «In arrivo»: la card della pagina Sport; OK apre i canali dove vederla. */
+    private fun matchCard(c: Context, m: it.ron1n.tvos.widgets.Match): View {
+        val card = it.ron1n.tvos.sport.MatchUi.card(c, m, state.footballTeams) { actions.openMatch(it) }
+        val prev = card.onFocusChangeListener
+        card.setOnFocusChangeListener { v, has ->
+            prev?.onFocusChange(v, has)
+            if (has) actions.onHero(HeroInfo("${m.home} – ${m.away}", listOf(m.league, it.ron1n.tvos.sport.MatchUi.whenText(c, m), m.venue).filter { s -> s.isNotEmpty() }.joinToString("  ·  ")))
+        }
+        return card
     }
 
     // ------------------------------------------------------------------ orologio grande

@@ -200,7 +200,8 @@ class HomeChrome(c: Context, private val actions: HomeActions, private val selec
     // ------------------------------------------------------------------ intestazione
 
     private fun buildHeader(c: Context): FrameLayout {
-        val box = FrameLayout(c).apply { clipChildren = false }
+        // Niente ritaglio ai margini: i widget col focus si ingrandiscono e perdevano il bordo destro e quello in basso.
+        val box = FrameLayout(c).apply { clipChildren = false; clipToPadding = false }
         val left = LinearLayout(c).apply {
             orientation = LinearLayout.VERTICAL
             addView(greeting)

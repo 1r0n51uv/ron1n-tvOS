@@ -39,7 +39,7 @@ fun Activity.glassMenu(title: String, subtitle: String = "", items: List<MenuIte
     val list = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(0, dp(14), 0, 0) }
     var first: View? = null
     items.forEach { item ->
-        val name = label(item.text, 18f).apply { setSingleLine(); setShadowLayer(0f, 0f, 0f, 0) }
+        val name = label(item.text, 18f).apply { setSingleLine(); ellipsize = android.text.TextUtils.TruncateAt.END; setShadowLayer(0f, 0f, 0f, 0) }
         val glyph = ImageView(this).apply { if (item.icon != 0) setImageResource(item.icon) else visibility = View.GONE }
         val row = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
@@ -61,7 +61,9 @@ fun Activity.glassMenu(title: String, subtitle: String = "", items: List<MenuIte
         list.addView(row, LinearLayout.LayoutParams(MATCH, WRAP).apply { bottomMargin = dp(4) })
         if (first == null) first = row
     }
-    col.addView(ScrollView(this).apply { isFocusable = false; isVerticalScrollBarEnabled = false; addView(list) }, LinearLayout.LayoutParams(MATCH, WRAP))
+    // Molte voci (es. i canali di una partita): l'elenco scorre dentro il pannello, che non esce dallo schermo.
+    col.addView(ScrollView(this).apply { isFocusable = false; isVerticalScrollBarEnabled = false; isVerticalFadingEdgeEnabled = true; setFadingEdgeLength(dp(24)); addView(list) },
+        LinearLayout.LayoutParams(MATCH, if (items.size > 8) dp(8 * 56) else WRAP))
     panel.addView(col, FrameLayout.LayoutParams(MATCH, WRAP))
     root.addView(panel, FrameLayout.LayoutParams(dp(460), WRAP, Gravity.CENTER))
     dialog.setContentView(root)

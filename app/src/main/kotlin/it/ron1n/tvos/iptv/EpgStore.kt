@@ -49,6 +49,20 @@ class EpgStore(context: Context) : SQLiteOpenHelper(context, "guida.db", null, 1
             buildList { while (it.moveToNext()) add(EpgEntry(it.getString(0), it.getLong(1), it.getLong(2))) }
         }
 
+    /**
+     * I programmi di tutti i canali in onda tra [from] e [to] (ms) il cui titolo contiene almeno una delle [words]
+     * (es. le squadre di una partita): canale → programma.
+     */
+    fun search(from: Long, to: Long, words: List<String>): List<Pair<String, EpgEntry>> {
+        val w = words.filter { it.length >= 3 }.distinct()
+        if (w.isEmpty()) return emptyList()
+        val like = w.joinToString(" OR ") { "title LIKE ?" }
+        return readableDatabase.rawQuery("SELECT ch, title, start, stop FROM prog WHERE start <= ? AND stop >= ? AND ($like) LIMIT 300",
+            arrayOf(to.toString(), from.toString()) + w.map { "%$it%" }).use {
+            buildList { while (it.moveToNext()) add(it.getString(0) to EpgEntry(it.getString(1), it.getLong(2), it.getLong(3))) }
+        }
+    }
+
     /** In onda e dopo, per un canale. */
     fun nowNext(ch: String, now: Long = System.currentTimeMillis()): List<EpgEntry> = window(ch, now, now + 12 * 3_600_000L).take(2)
 

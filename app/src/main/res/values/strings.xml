@@ -455,4 +455,12 @@
     <string name="sw_in_days">in %1$d d %2$d h</string>
     <string name="sw_in_hours">in %1$d h</string>
     <string name="sw_in_minutes">in %1$d min</string>
+    <string name="sport_no_iptv">Set up IPTV to watch matches</string>
+    <string name="sport_no_channels">No channel found: open TV</string>
+    <string name="sport_from_guide">guide: %1$s</string>
+    <string name="sport_team_channel">team channel</string>
+    <plurals name="sport_matches">
+        <item quantity="one">one match</item>
+        <item quantity="other">%d matches</item>
+    </plurals>
 </resources>

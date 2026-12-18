@@ -1,5 +1,6 @@
 package it.ron1n.tvos.content
 
+import it.ron1n.tvos.sport.MatchUi
 import it.ron1n.tvos.ui.safeX
 import it.ron1n.tvos.ui.railInset
 import android.app.Activity
@@ -51,6 +52,15 @@ class CalendarActivity : Activity() {
     override fun dispatchKeyEvent(event: android.view.KeyEvent) = sidebar.handleKey(event) || super.dispatchKeyEvent(event)
 
     private val repo: CalendarRepository by inject()
+    private val football: it.ron1n.tvos.widgets.FootballRepository by inject()
+    private val settings: it.ron1n.tvos.settings.AppSettings by inject()
+    private val iptv: it.ron1n.tvos.iptv.IptvRepository by inject()
+
+    /** Le partite della squadra del cuore (due mesi), per giorno: stanno nel calendario con le uscite. */
+    private fun matchesByDay(): Map<String, List<it.ron1n.tvos.widgets.Match>> =
+        it.ron1n.tvos.sport.MatchUi.favoriteMatches(football.cache.state.value?.data.orEmpty(), settings.current.footballTeams, 60).groupBy { m -> it.ron1n.tvos.sport.MatchUi.dayKey(m) }
+
+    private fun openMatch(m: it.ron1n.tvos.widgets.Match) = it.ron1n.tvos.sport.MatchUi.openChannels(this, scope, iptv, m)
     private val scope = MainScope()
     private val prefs by lazy { getSharedPreferences("calendario", MODE_PRIVATE) }
     private lateinit var content: FrameLayout
@@ -107,6 +117,7 @@ class CalendarActivity : Activity() {
             }
         }
         scope.launch { runCatching { repo.refresh() } }
+        scope.launch { runCatching { football.refresh() }; render(focusFirst = false) }
     }
 
     private fun setMode(m: Boolean) { monthMode = m; prefs.edit().putBoolean("mese", m).apply(); render(focusFirst = true) }
@@ -140,13 +151,17 @@ class CalendarActivity : Activity() {
 
     private fun renderList() {
         val today = key.format(Calendar.getInstance().time)
+        val matches = matchesByDay()
         val upcoming = items.filter { it.date >= today }.groupBy { it.date }.toSortedMap()
+        matches.keys.filter { it >= today && it !in upcoming }.forEach { upcoming[it] = emptyList() }
         if (upcoming.isEmpty()) { content.addView(label(getString(R.string.cal_empty), 18f, color = Palette.TEXT_DIM), FrameLayout.LayoutParams(WRAP, WRAP, Gravity.CENTER)); return }
         val col = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; clipChildren = false; clipToPadding = false; setPadding(0, dp(4), 0, dp(120)) }
         upcoming.forEach { (date, list) ->
             // Giorno e card alla stessa x del titolo «Calendario» (prima 8 dp più a destra).
             col.addView(label(dayName(date, today), 20f, bold = true), LinearLayout.LayoutParams(WRAP, WRAP).apply { topMargin = dp(14); bottomMargin = dp(6) })
             val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; clipChildren = false; clipToPadding = false; setPadding(0, dp(10), dp(8), dp(12)) }
+            // Prima le partite della squadra del cuore del giorno, poi le uscite.
+            matches[date].orEmpty().forEach { m -> row.addView(it.ron1n.tvos.sport.MatchUi.card(this, m, settings.current.footballTeams) { openMatch(it) }, LinearLayout.LayoutParams(dp(270), dp(140)).apply { rightMargin = dp(14) }) }
             list.forEach { row.addView(card(it), LinearLayout.LayoutParams(dp(250), dp(140)).apply { rightMargin = dp(14) }) }
             col.addView(HorizontalScrollView(this).apply { isFocusable = false; isHorizontalScrollBarEnabled = false; clipChildren = false; clipToPadding = false; addView(row) })
         }
@@ -204,11 +219,12 @@ class CalendarActivity : Activity() {
         val days = first.getActualMaximum(Calendar.DAY_OF_MONTH)
         val todayKey = key.format(Calendar.getInstance().time)
         val byDay = items.groupBy { it.date }
+        val matches = matchesByDay()
         repeat(lead) { grid.addView(View(this), GridLayout.LayoutParams().apply { width = cellW; height = cellH }) }
         for (d in 1..days) {
             val date = key.format((month.clone() as Calendar).apply { set(Calendar.DAY_OF_MONTH, d) }.time)
             val list = byDay[date].orEmpty()
-            val cell = dayCell(d, date == todayKey, list)
+            val cell = dayCell(d, date == todayKey, list, matches[date].orEmpty())
             if (date == todayKey || (focusTarget == null && d == 1)) focusTarget = cell
             grid.addView(cell, GridLayout.LayoutParams().apply { width = cellW; height = cellH; setMargins(dp(3), dp(3), dp(3), dp(3)) })
         }
@@ -216,20 +232,29 @@ class CalendarActivity : Activity() {
         content.addView(ScrollView(this).apply { isVerticalScrollBarEnabled = false; clipChildren = false; clipToPadding = false; addView(col) }, FrameLayout.LayoutParams(MATCH, MATCH))
     }
 
-    private fun dayCell(day: Int, today: Boolean, list: List<CalendarItem>): View {
+    private fun dayCell(day: Int, today: Boolean, list: List<CalendarItem>, games: List<it.ron1n.tvos.widgets.Match> = emptyList()): View {
         val cell = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(8), dp(6), dp(8), dp(4))
-            background = GradientDrawable().apply { cornerRadius = dp(12f).toFloat(); setColor(if (today) 0x40FFFFFF else if (list.isNotEmpty()) 0x24FFFFFF else 0x10FFFFFF) }
+            background = GradientDrawable().apply {
+                cornerRadius = dp(12f).toFloat(); setColor(if (today) 0x40FFFFFF else if (list.isNotEmpty() || games.isNotEmpty()) 0x24FFFFFF else 0x10FFFFFF)
+                // Il giorno di una partita della squadra del cuore ha il bordo oro.
+                if (games.isNotEmpty()) setStroke(dp(2), it.ron1n.tvos.sport.MatchUi.GOLD)
+            }
         }
-        cell.addView(label(day.toString(), 15f, bold = today || list.isNotEmpty(), color = if (today) Palette.TEXT else Palette.TEXT_DIM))
-        list.take(2).forEach { i -> cell.addView(label(i.title.name, 11f, color = if (i.mine) Palette.TEXT else Palette.TEXT_DIM).apply { maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.END }) }
-        if (list.size > 2) cell.addView(label(getString(R.string.cal_more, list.size - 2), 11f, color = Palette.TEXT_DIM))
+        cell.addView(label(day.toString(), 15f, bold = today || list.isNotEmpty() || games.isNotEmpty(), color = if (today) Palette.TEXT else Palette.TEXT_DIM))
+        games.forEach { m -> cell.addView(label("⚽ ${m.home} – ${m.away}", 11f, bold = true, color = it.ron1n.tvos.sport.MatchUi.GOLD).apply { maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.END }) }
+        list.take((2 - games.size).coerceAtLeast(0)).forEach { i -> cell.addView(label(i.title.name, 11f, color = if (i.mine) Palette.TEXT else Palette.TEXT_DIM).apply { maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.END }) }
+        val hidden = list.size - (2 - games.size).coerceAtLeast(0)
+        if (hidden > 0) cell.addView(label(getString(R.string.cal_more, hidden), 11f, color = Palette.TEXT_DIM))
         ring(cell, 12f)
         cell.setOnClickListener {
-            if (list.isEmpty()) return@setOnClickListener
-            if (list.size == 1) openTitle(list[0].title)
+            if (list.isEmpty() && games.isEmpty()) return@setOnClickListener
+            if (games.size == 1 && list.isEmpty()) openMatch(games[0])
+            else if (games.isEmpty() && list.size == 1) openTitle(list[0].title)
+            else if (list.isEmpty()) glassMenu(getString(R.string.nav_sport), "", games.map { m -> MenuItem("${m.home} – ${m.away} · ${MatchUi.hm(m.startMs)}", R.drawable.ic_sport) { openMatch(m) } })
             else glassMenu(SimpleDateFormat("EEEE d MMMM", Locale.getDefault()).format(key.parse(list[0].date)!!).replaceFirstChar { it.uppercase() }, "",
+                games.map { m -> MenuItem("${m.home} – ${m.away} · ${MatchUi.hm(m.startMs)}", R.drawable.ic_sport) { openMatch(m) } } +
                 list.map { i -> MenuItem(i.title.name + " · " + what(i), R.drawable.ic_play) { openTitle(i.title) } })
         }
         return cell
