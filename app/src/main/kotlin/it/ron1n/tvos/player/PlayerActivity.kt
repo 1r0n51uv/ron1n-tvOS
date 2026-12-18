@@ -128,13 +128,13 @@ class PlayerActivity : Activity(), PlayerControls {
     private lateinit var skipButton: it.ron1n.tvos.ui.GlassButton
     private lateinit var nextCard: it.ron1n.tvos.ui.GlassButton
     private var segments: List<it.ron1n.tvos.core.content.SkipSegment> = emptyList()
-    /** Un anime (da AniSkip): senza i tempi della sigla finale «Prossimo episodio» compare un po' prima. */
-    private var anime = false
     private var skipTarget: it.ron1n.tvos.core.content.SkipSegment? = null
     private var skipSeg: it.ron1n.tvos.core.content.SkipSegment? = null
     private var skipShownAt = 0L
     private var skipDone = false
     private var next: Pair<Int, Int>? = null          // prossimo episodio (stagione, episodio)
+    /** L'episodio prima di questo (stessa stagione o ultimo della precedente), per il tasto ⏮. */
+    private var prev: Pair<Int, Int>? = null
     private var nextStream: it.ron1n.tvos.core.content.AddonStream? = null
     private var nextCountdownAt = 0L
     private var nextCancelled = false
@@ -207,7 +207,8 @@ class PlayerActivity : Activity(), PlayerControls {
         videoFrame.addView(surface, FrameLayout.LayoutParams(MATCH, MATCH, Gravity.CENTER))
         videoFrame.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> applyResize() }
         root.addView(videoFrame, FrameLayout.LayoutParams(MATCH, MATCH, Gravity.CENTER))
-        subtitles = SubtitleView(this).apply { setUserDefaultStyle(); setUserDefaultTextSize(); setBottomPaddingFraction(0.12f) }
+        subtitles = SubtitleView(this).apply { setUserDefaultTextSize(); setBottomPaddingFraction(0.12f) }
+        applySubtitleStyle()
         root.addView(subtitles, FrameLayout.LayoutParams(MATCH, MATCH))
         stateText = label("", 28f, bold = true).apply { gravity = Gravity.CENTER; visibility = View.GONE }
         root.addView(stateText, FrameLayout.LayoutParams(WRAP, WRAP, Gravity.CENTER))
@@ -257,6 +258,11 @@ class PlayerActivity : Activity(), PlayerControls {
         val liveLogo = if (live) it.ron1n.tvos.iptv.LiveSession.current()?.logo.orEmpty() else ""
         loading.setArt(intent.getStringExtra(EXTRA_BACKDROP).orEmpty(), intent.getStringExtra(EXTRA_LOGO).orEmpty().ifEmpty { liveLogo }, intent.getStringExtra(EXTRA_SHOW).orEmpty().ifEmpty { title })
         root.addView(loading, FrameLayout.LayoutParams(MATCH, MATCH))
+        // Torrent: la stessa schermata della selezione fonti, col logo già colorato fin dove era arrivato; il resto si colora col buffer.
+        if (intent.getBooleanExtra(EXTRA_TORRENT, false)) {
+            loading.setFillMode(true); loading.setProgress(it.ron1n.tvos.content.TorrentFill.READY)
+            scope.launch { torrent.stats.collect { st -> if (!firstFrame) loading.setStatus(getString(R.string.torrent_loading, st.peers, st.downloadBps / 1024)) } }
+        }
         // Dall'anteprima dell'hero: niente logo che pulsa, resta l'ultimo fotogramma dell'anteprima (o il nero) con il cerchio finché parte il video.
         if (startMs >= 0) {
             loading.visibility = View.GONE
@@ -372,6 +378,15 @@ class PlayerActivity : Activity(), PlayerControls {
 
     override fun nextEpisode() { if (next != null) startNext() }
 
+    /** L'episodio prima: della stessa stagione o l'ultimo della precedente; parte con la fonte predefinita o apre le fonti. */
+    override fun previousEpisode() {
+        val (ps, pe) = prev ?: return
+        scope.launch {
+            val e = runCatching { content.episodes(intent.getIntExtra(EXTRA_TMDB_ID, 0), ps).firstOrNull { it.number == pe } }.getOrNull()
+            openSourcesFor(ps, pe, e?.name.orEmpty(), e?.stillLarge.orEmpty(), manual = false)
+        }
+    }
+
     /** La scena dopo i titoli di coda [seg], se IntroDB la conosce e cade dentro questo file (come in ron1n-tv). */
     private fun sceneAfter(seg: it.ron1n.tvos.core.content.SkipSegment, durMs: Long) =
         if (!seg.isCredits) null else segments.filter { it.kind == "post-credits" && it.start >= seg.end - 1 && (durMs <= 0 || it.start * 1000 < durMs) }.minByOrNull { it.start }
@@ -383,8 +398,10 @@ class PlayerActivity : Activity(), PlayerControls {
         scope.launch {
             val eps = runCatching { content.episodes(tmdb, s) }.getOrDefault(emptyList())
             if (eps.isEmpty()) return@launch
-            val names = eps.map { "${it.number}. ${it.name}" }
-            overlay.choose(getString(R.string.detail_season, s), names, eps.indexOfFirst { it.number == episode }.coerceAtLeast(0)) { i ->
+            val names = eps.map { it.name.ifEmpty { getString(R.string.detail_episode_n, it.number) } }
+            val imdb = intent.getStringExtra(EXTRA_VIDEO_ID).orEmpty().substringBefore(':')
+            val thumbs = eps.map { e -> PlayerOverlay.Thumb(e.still.ifEmpty { e.stillLarge }, e.number, prefs.current.blurUnseen && !positions.isWatched("$imdb:${e.season}:${e.number}")) }
+            overlay.choose(getString(R.string.detail_season, s), names, eps.indexOfFirst { it.number == episode }.coerceAtLeast(0), thumbs = thumbs) { i ->
                 val e = eps[i]
                 if (e.number == episode) return@choose
                 openSourcesFor(e.season, e.number, e.name, e.stillLarge)
@@ -499,7 +516,7 @@ class PlayerActivity : Activity(), PlayerControls {
             override fun onVideoSizeChanged(size: androidx.media3.common.VideoSize) {
                 if (size.height > 0) { videoRatio = size.width * size.pixelWidthHeightRatio / size.height; applyResize() }
             }
-            override fun onRenderedFirstFrame() { firstFrame = true; loading.dismiss(); dropHandoff(); spinner.visibility = View.GONE }
+            override fun onRenderedFirstFrame() { firstFrame = true; loading.setProgress(1f); loading.dismiss(); dropHandoff(); spinner.visibility = View.GONE }
             override fun onPlaybackStateChanged(state: Int) {
                 // Dopo il primo fotogramma, se si ferma a caricare compare solo un cerchio che gira, senza testo.
                 spinner.visibility = if (state == Player.STATE_BUFFERING && firstFrame || handoff != null) View.VISIBLE else View.GONE
@@ -590,7 +607,6 @@ class PlayerActivity : Activity(), PlayerControls {
             // Prima solo se mancava l'intro: con l'intro da IntroDB il riassunto di AniSkip non arrivava mai.
             if (!movie && s != null && e != null && listOf("intro", "recap", "outro").any { k -> segments.none { it.kind == k } }) {
                 val times = aniSkip.segments(imdb, s, e)
-                anime = times.anime
                 // I tempi si riportano a questo video: serve la sua durata (arriva poco dopo l'avvio).
                 var dur = player?.duration ?: 0L
                 while (times.length > 0 && dur <= 0 && player != null) { kotlinx.coroutines.delay(250); dur = player?.duration ?: 0L }
@@ -598,13 +614,17 @@ class PlayerActivity : Activity(), PlayerControls {
                 segments = it.ron1n.tvos.core.content.AniSkipClient.merge(primary, it.ron1n.tvos.core.content.AniSkipClient.align(times, primary, dur / 1000.0))
                 log.i(TAG, "AniSkip: durata ${times.length.toInt()} s, video ${dur / 1000} s")
             }
-            log.i(TAG, "salti: ${segments.map { s -> "${s.kind}@${s.start.toInt()}" }}")
+            // Il ritardo scelto per la serie (menu di «Riproduci»), sopra l'allineamento automatico.
+            val delay = if (movie) 0 else defaultSources.skipDelay(mediaType, intent.getIntExtra(EXTRA_TMDB_ID, 0))
+            if (delay != 0) segments = segments.mapNotNull { g -> it.ron1n.tvos.core.content.SkipSegment((g.start + delay).coerceAtLeast(0.0), g.end + delay, g.kind).takeIf { n -> n.end - n.start >= 3 } }
+            log.i(TAG, "salti: ${segments.map { s -> "${s.kind}@${s.start.toInt()}" }}${if (delay != 0) " (ritardo $delay s)" else ""}")
         }
         val tmdb = intent.getIntExtra(EXTRA_TMDB_ID, 0)
         val s = season; val e = episode
         if (mediaType == it.ron1n.tvos.core.content.MediaType.SERIES && tmdb > 0 && s != null && e != null) scope.launch {
             val seasons = runCatching { content.detail(mediaType, tmdb).seasons }.getOrDefault(emptyList())
             next = content.nextEpisode(tmdb, s, e, seasons)
+            prev = if (e > 1) s to e - 1 else seasons.filter { it.number in 1 until s && it.episodeCount > 0 }.maxByOrNull { it.number }?.let { it.number to it.episodeCount }
             log.i(TAG, "prossimo: $next")
             // La ricerca è una sola richiesta mirata (fonte preferita o in riproduzione): parte poco dopo l'inizio, non solo negli ultimi minuti.
             delay(15_000)
@@ -815,7 +835,13 @@ class PlayerActivity : Activity(), PlayerControls {
             { "${prefs.current.subtitleSize}%" },
             { dir -> prefs.edit { it.copy(subtitleSize = (it.subtitleSize + dir * 10).coerceIn(50, 200)) }; applySubtitleSize() },
             { prefs.edit { it.copy(subtitleSize = 100) }; applySubtitleSize() })
-        overlay.choose(getString(R.string.player_subtitles), names, sel, listOf(delayAdj, sizeAdj)) { which ->
+        val colorAdj = OverlayAdjuster(getString(R.string.player_sub_color), { subtitleColorName(prefs.current.subtitleColor) },
+            { dir -> prefs.edit { it.copy(subtitleColor = (it.subtitleColor + dir).mod(5)) }; applySubtitleStyle() },
+            { prefs.edit { it.copy(subtitleColor = 0) }; applySubtitleStyle() })
+        val bgAdj = OverlayAdjuster(getString(R.string.player_sub_bg), { subtitleBgName(prefs.current.subtitleBg) },
+            { dir -> prefs.edit { it.copy(subtitleBg = (it.subtitleBg + dir).mod(4)) }; applySubtitleStyle() },
+            { prefs.edit { it.copy(subtitleBg = 0) }; applySubtitleStyle() })
+        overlay.choose(getString(R.string.player_subtitles), names, sel, listOf(delayAdj, sizeAdj, colorAdj, bgAdj)) { which ->
             subtitleChosen = true
             val b = p.trackSelectionParameters.buildUpon().clearOverridesOfType(C.TRACK_TYPE_TEXT)
             when {
@@ -841,6 +867,23 @@ class PlayerActivity : Activity(), PlayerControls {
     private fun applySubtitleSize() {
         subtitles.setFractionalTextSize(SubtitleView.DEFAULT_TEXT_SIZE_FRACTION * prefs.current.subtitleSize / 100f)
     }
+
+    /** Colore e sfondo scelti (contorno, ombra, riquadro trasparente o pieno); anche per i sottotitoli esterni, disegnati qui. */
+    private fun applySubtitleStyle() {
+        val s = prefs.current
+        val fg = it.ron1n.tvos.settings.SubtitleStyle.color(s.subtitleColor)
+        val (bg, edge) = when (s.subtitleBg.mod(it.ron1n.tvos.settings.SubtitleStyle.BACKGROUNDS)) {
+            1 -> android.graphics.Color.TRANSPARENT to androidx.media3.ui.CaptionStyleCompat.EDGE_TYPE_DROP_SHADOW
+            2 -> 0x99000000.toInt() to androidx.media3.ui.CaptionStyleCompat.EDGE_TYPE_NONE
+            3 -> 0xFF000000.toInt() to androidx.media3.ui.CaptionStyleCompat.EDGE_TYPE_NONE
+            else -> android.graphics.Color.TRANSPARENT to androidx.media3.ui.CaptionStyleCompat.EDGE_TYPE_OUTLINE
+        }
+        subtitles.setStyle(androidx.media3.ui.CaptionStyleCompat(fg, bg, android.graphics.Color.TRANSPARENT, edge, android.graphics.Color.BLACK, it.ron1n.tvos.ui.Fonts.bold))
+        applySubtitleSize()
+    }
+
+    private fun subtitleColorName(i: Int) = getString(listOf(R.string.sub_white, R.string.sub_yellow, R.string.sub_cyan, R.string.sub_green, R.string.sub_grey)[i.mod(5)])
+    private fun subtitleBgName(i: Int) = getString(listOf(R.string.sub_outline, R.string.sub_shadow, R.string.sub_box, R.string.sub_box_solid)[i.mod(4)])
 
     /** Sceglie (o toglie, con null) un sottotitolo esterno: lo scarica una volta sola e lo disegna da sé. */
     private fun selectExternal(sub: ExtSub?) {
@@ -916,6 +959,8 @@ class PlayerActivity : Activity(), PlayerControls {
 
     private fun tick() {
         val p = player ?: return
+        if (!firstFrame && intent.getBooleanExtra(EXTRA_TORRENT, false))
+            loading.setProgress(it.ron1n.tvos.content.TorrentFill.READY + (1f - it.ron1n.tvos.content.TorrentFill.READY) * ((p.bufferedPosition - p.currentPosition).coerceAtLeast(0) / 6000f).coerceAtMost(1f))
         val now = System.currentTimeMillis()
         val idle = now - lastKeyAt > HIDE_MS
         if (live) {
@@ -928,6 +973,7 @@ class PlayerActivity : Activity(), PlayerControls {
         val pos = p.currentPosition
         overlay.update(pos, dur, p.bufferedPosition, p.playWhenReady)
         overlay.setNextVisible(next != null)
+        overlay.setPrevVisible(prev != null)
         val posS = pos / 1000.0
         // Se due tratti si sovrappongono (es. l'intro di una fonte che comprende il riassunto di un'altra) vale quello iniziato dopo, il più preciso: il riassunto non resta nascosto sotto l'intro.
         // La scena dopo i titoli non si salta: è il contenuto da vedere (prima compariva «Salta i titoli» anche lì).
@@ -955,7 +1001,7 @@ class PlayerActivity : Activity(), PlayerControls {
         if (skipButton.visibility == View.VISIBLE && skipButton.translationZ < 1f) { skipButton.translationZ = dp(40).toFloat(); skipButton.bringToFront() }
 
         // Prossimo episodio: compare all'inizio dei titoli di coda (o verso la fine, se non si conoscono), con o senza comandi aperti.
-        val inEnd = it.ron1n.tvos.core.content.NextEpisode.inEndWindow(segments, pos, dur, anime)
+        val inEnd = it.ron1n.tvos.core.content.NextEpisode.inEndWindow(segments, pos, dur)
         if (!inEnd) {
             // Tornati indietro (seek): si riparte da capo, il conto alla rovescia si rifarà rientrando nel finale.
             if (nextCountdown) { nextCountdown = false; nextCard.stopFill() }

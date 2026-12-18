@@ -13,25 +13,23 @@ import android.os.SystemClock
 import android.view.accessibility.AccessibilityEvent
 import it.ron1n.tvos.core.device.DeviceProfile
 import it.ron1n.tvos.home.HomeActivity
-import it.ron1n.tvos.settings.AppSettings
 import org.koin.android.ext.android.inject
 
 /**
  * Su Fire TV il tasto Home apre sempre la home di Amazon. Questo servizio di accessibilità vede
- * aprirsi quella finestra e riporta subito alla nostra home (ADR 0007). Lavora solo su Fire OS e
- * solo se il fix è acceso nelle impostazioni.
+ * aprirsi quella finestra e riporta subito alla nostra home (ADR 0007, 0041). Lavora solo su Fire OS, appena
+ * il servizio è acceso in Accessibilità (accenderlo è già la scelta: niente altro interruttore).
  */
 class HomeFixService : AccessibilityService() {
 
     private val profile: DeviceProfile by inject()
-    private val settings: AppSettings by inject()
     private val handler = Handler(Looper.getMainLooper())
     private val rules = HomeFixRules()
     private var pending: Runnable? = null
 
     override fun onAccessibilityEvent(e: AccessibilityEvent?) {
         if (e == null || e.eventType != AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) return
-        if (!profile.isFireTv || !settings.current.homeFix) return
+        if (!profile.isFireTv) return
         val pkg = e.packageName?.toString() ?: return
         cancelPending()
         when (rules.onWindow(pkg, e.className?.toString().orEmpty(), SystemClock.uptimeMillis())) {

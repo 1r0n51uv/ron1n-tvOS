@@ -2,6 +2,26 @@
 
 Una sezione per versione, la più nuova in alto (ADR 0011).
 
+## [0.18.5] - 2026-12-18
+
+- Salti: si resta sui tempi forniti da IntroDB e AniSkip. Si spostano da soli solo con una differenza certa (la sigla di IntroDB, segnata su questa versione, contro quella di AniSkip); la sola differenza di durata sposta soltanto la sigla finale, dalla fine. Su One Piece 229 la sigla finiva 23 secondi prima del dovuto.
+- Serie: nuovo «Ritardo salti» nel menu di «Riproduci» tenuto premuto, insieme alla sorgente predefinita: da −30 a +30 secondi, applicato a intro, riassunto e titoli di quella serie.
+- «Prossimo episodio» senza tempi della sigla finale torna negli ultimi 90 s anche per gli anime.
+- Home di sistema (ADR 0041): ron1n tvOS torna a essere la home. Sulla Fire TV il tasto Home riporta qui appena è acceso il servizio di accessibilità «ron1n tvOS · tasto Home», senza altri interruttori.
+- Widget calcio: OK lo allarga sulle prossime 7 partite (squadre, orario o risultato, competizione e giorno; la preferita in oro, le dirette in rosso); OK di nuovo apre la pagina Sport, Indietro o spostarsi lo richiudono. Con il focus sui widget il trailer e l'anteprima dell'hero si fermano (prima li nascondevano).
+- Hero: un titolo degli addon (solo id IMDb) il cui abbinamento a TMDB veniva annullato o falliva, ad esempio spostandosi mentre partiva il trailer, restava per sempre senza logo, dati e trama. Ora si ricorda solo una risposta vera e si riprova.
+- Fonti di un film: a sinistra, sotto il logo, generi, durata, uscita, voti e trama (come per gli episodi delle serie).
+- Fonti: scorrendo i filtri a destra non finiscono più sopra il pulsante di ricarica e il cerchio di caricamento.
+- Torrent: caricamento a tutto schermo come Nuvio, col logo grigio che si colora da sinistra man mano (peer e velocità sotto); il player riprende dallo stesso punto e finisce di colorarlo col buffer. Indietro annulla.
+- «Continua a guardare»: una fonte torrent ha sempre l'icona 🧲.
+- Schermo: l'interfaccia chiede la frequenza più alta disponibile alla stessa risoluzione (120 Hz dove la TV la offre; il player resta sulla frequenza del video).
+- Impostazioni → Film e Serie (nuova sezione): per ciascuna pagina il carosello (spostato da Aspetto) e i cataloghi degli addon raggruppati per addon, da accendere e spegnere (OK) e riordinare (tenendo premuto), con il ripristino; come le righe della Home.
+- Aspetto: «Stile dei pannelli» con tre scelte, Liquid Glass chiaro (il predefinito, quello di prima), Liquid Glass scuro (lo stesso vetro velato di nero) e Pannelli scuri; via rifrazione, bordo e tinta da regolare una per una.
+- Player: nella lista degli episodi ogni riga ha l'immagine dell'episodio (sfocata se non visto, con «Sfoca le anteprime non viste») e il numero.
+- Sottotitoli: oltre alla dimensione si scelgono colore (bianco, giallo, ciano, verde, grigio chiaro) e sfondo (contorno, ombra, riquadro trasparente o pieno), nel pannello Sottotitoli del player (← →) e in Impostazioni → Player.
+- Impostazioni → Addon: sotto ogni addon i servizi a cui è collegato (TMDB, Trakt, MDBList, RPDB, Real-Debrid, AllDebrid, Premiumize, TorBox e altri), letti dalla configurazione nell'indirizzo e dal nome; badge verde se la chiave c'è e l'addon risponde, rosso se manca o l'addon non risponde. Un addon senza servizi che non risponde mostra «Non risponde» in rosso.
+- Player: tasto ⏮ «Episodio precedente» accanto a ⏭ (lo stesso della stagione o l'ultimo della precedente); parte con la fonte predefinita o apre le fonti.
+
 ## [0.18.4] - 2026-12-18
 
 - Anime: i tempi di AniSkip (sigla, riassunto, sigla finale) si riportano al video in riproduzione, che spesso è un'altra versione: su One Piece 228 (1415 s invece dei 1440 s di AniSkip) «Salta riassunto» compariva 25 secondi in ritardo e restava oltre la fine del riassunto.

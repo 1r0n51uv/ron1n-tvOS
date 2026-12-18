@@ -55,7 +55,8 @@
     <string name="source_unavailable">Questo ingresso non si può mostrare</string>
     <string name="storage_denied">Senza il permesso non posso leggere le immagini</string>
     <string name="surface_dark">Pannelli scuri</string>
-    <string name="surface_glass">Liquid Glass</string>
+    <string name="surface_glass">Liquid Glass chiaro</string>
+    <string name="surface_glass_dark">Liquid Glass scuro</string>
     <string name="temp">%1$d°</string>
     <string name="temp_range">%1$d° %2$d°</string>
     <string name="wallpaper_changed">Sfondo cambiato</string>
@@ -463,4 +464,25 @@
     </plurals>
     <string name="sport_round_league">Giornata</string>
     <string name="sport_round_cup">Turno</string>
+    <string name="skip_delay_item">Ritardo salti: %1$s</string>
+    <string name="skip_delay_none">nessuno</string>
+    <string name="skip_delay_value">%1$s s</string>
+    <string name="skip_delay_saved">Ritardo salti: %1$s</string>
+    <string name="skip_delay_hint">Positivo: intro, riassunto e titoli arrivano dopo</string>
+    <string name="sw_upcoming">Prossime partite</string>
+    <string name="torrent_connecting">Mi collego al torrent…</string>
+    <string name="sec_pages">Film e Serie</string>
+    <string name="player_sub_color">Colore sottotitoli</string>
+    <string name="player_sub_bg">Sfondo sottotitoli</string>
+    <string name="sub_white">Bianco</string>
+    <string name="sub_yellow">Giallo</string>
+    <string name="sub_cyan">Ciano</string>
+    <string name="sub_green">Verde</string>
+    <string name="sub_grey">Grigio chiaro</string>
+    <string name="sub_outline">Contorno</string>
+    <string name="sub_shadow">Ombra</string>
+    <string name="sub_box">Riquadro trasparente</string>
+    <string name="sub_box_solid">Riquadro pieno</string>
+    <string name="addon_unreachable">Non risponde</string>
+    <string name="player_prev_episode">Episodio precedente</string>
 </resources>

@@ -19,6 +19,7 @@ import android.widget.ScrollView
 import android.widget.TextClock
 import android.widget.TextView
 import coil3.load
+import coil3.request.transformations
 import it.ron1n.tvos.R
 import it.ron1n.tvos.ui.GlassButton
 import it.ron1n.tvos.ui.GlassFrame
@@ -40,6 +41,7 @@ interface PlayerControls {
     fun subtitles()
     fun sources()
     fun nextEpisode()
+    fun previousEpisode()
     fun episodes()
     fun aspect()
 }
@@ -69,6 +71,7 @@ class PlayerOverlay(private val c: Context, private val cb: PlayerControls) {
         private set
     private lateinit var playGlyph: ImageView
     private var nextButton: View? = null
+    private var prevButton: View? = null
     private var sourcesButton: View? = null
     private var episodesButton: View? = null
 
@@ -165,6 +168,7 @@ class PlayerOverlay(private val c: Context, private val cb: PlayerControls) {
         episodesButton = roundButton(R.drawable.ic_list, R.string.player_episodes, size) { cb.episodes() }.first.also { it.visibility = View.GONE; add(left, it) }
         sourcesButton = roundButton(R.drawable.ic_swap, R.string.player_sources, size) { cb.sources() }.first.also { it.visibility = View.GONE; add(left, it) }
         add(left, roundButton(R.drawable.ic_aspect, R.string.player_aspect, size) { cb.aspect() }.first)
+        prevButton = roundButton(R.drawable.ic_skip_previous, R.string.player_prev_episode, size) { cb.previousEpisode() }.first.also { it.visibility = View.GONE; add(right, it) }
         nextButton = roundButton(R.drawable.ic_skip_next, R.string.player_next_episode, size) { cb.nextEpisode() }.first.also { it.visibility = View.GONE; add(right, it) }
         add(right, roundButton(R.drawable.ic_cc, R.string.player_subtitles, size) { cb.subtitles() }.first)
         add(right, roundButton(R.drawable.ic_audio, R.string.player_audio, size) { cb.audio() }.first)
@@ -222,6 +226,7 @@ class PlayerOverlay(private val c: Context, private val cb: PlayerControls) {
         else { pauseLogo.visibility = View.GONE; pauseTitle.visibility = View.VISIBLE }
     }
 
+    fun setPrevVisible(on: Boolean) { val v = if (on) View.VISIBLE else View.GONE; if (prevButton?.visibility != v) { prevButton?.visibility = v; balance() } }
     fun setNextVisible(on: Boolean) { nextButton?.visibility = if (on) View.VISIBLE else View.GONE; balance() }
     fun setSourcesVisible(on: Boolean) { sourcesButton?.visibility = if (on) View.VISIBLE else View.GONE; balance() }
     fun setEpisodesVisible(on: Boolean) { episodesButton?.visibility = if (on) View.VISIBLE else View.GONE; balance() }
@@ -304,7 +309,10 @@ class PlayerOverlay(private val c: Context, private val cb: PlayerControls) {
     class Adjuster(val label: String, val value: () -> String, val onStep: (Int) -> Unit, val onReset: (() -> Unit)? = null)
 
     /** Scelte in un pannello di vetro a sinistra (audio, sottotitoli, episodi, canali). Indietro lo chiude. */
-    fun choose(titleText: String, items: List<String>, selected: Int, adjusters: List<Adjuster> = emptyList(), onPick: (Int) -> Unit) {
+    /** Un episodio nella lista del player: l'immagine (sfocata se non visto, con «Sfoca le anteprime non viste») e il numero. */
+    class Thumb(val url: String, val number: Int, val blurred: Boolean)
+
+    fun choose(titleText: String, items: List<String>, selected: Int, adjusters: List<Adjuster> = emptyList(), thumbs: List<Thumb>? = null, onPick: (Int) -> Unit) {
         closePanel()
         hide()
         val glass = GlassFrame(c, 28f, lensDp = 12f).apply { shade = 0x8C000000.toInt() }
@@ -319,6 +327,18 @@ class PlayerOverlay(private val c: Context, private val cb: PlayerControls) {
                 orientation = LinearLayout.HORIZONTAL
                 gravity = Gravity.CENTER_VERTICAL
                 setPadding(c.dp(16), c.dp(12), c.dp(16), c.dp(12))
+                thumbs?.getOrNull(i)?.let { t ->
+                    val box = FrameLayout(c).apply { background = GradientDrawable().apply { cornerRadius = c.dp(10f).toFloat(); setColor(0x33FFFFFF) }; clipToOutline = true }
+                    box.addView(ImageView(c).apply {
+                        scaleType = ImageView.ScaleType.CENTER_CROP
+                        if (t.url.isNotEmpty()) { if (t.blurred) load(t.url) { transformations(it.ron1n.tvos.ui.SoftBlurTransformation()) } else load(t.url) }
+                    }, FrameLayout.LayoutParams(MATCH, MATCH))
+                    box.addView(c.label(t.number.toString(), 13f, bold = true).apply {
+                        setPadding(c.dp(6), c.dp(1), c.dp(6), c.dp(1))
+                        background = GradientDrawable().apply { cornerRadius = c.dp(6f).toFloat(); setColor(0xB3000000.toInt()) }
+                    }, FrameLayout.LayoutParams(WRAP, WRAP, Gravity.BOTTOM or Gravity.START).apply { setMargins(c.dp(5), 0, 0, c.dp(5)) })
+                    addView(box, LinearLayout.LayoutParams(c.dp(112), c.dp(63)).apply { rightMargin = c.dp(14) })
+                }
                 addView(name, LinearLayout.LayoutParams(0, WRAP, 1f))
                 addView(check, LinearLayout.LayoutParams(c.dp(22), c.dp(22)))
                 contentDescription = text
@@ -339,7 +359,7 @@ class PlayerOverlay(private val c: Context, private val cb: PlayerControls) {
         adjusters.forEach { a -> col.addView(adjustRow(a), LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = c.dp(6) }) }
         glass.addView(col, FrameLayout.LayoutParams(MATCH, MATCH))
         val dm = c.resources.displayMetrics
-        root.addView(glass, FrameLayout.LayoutParams(c.dp(420), MATCH, Gravity.START).apply { setMargins(safeX, safeY, 0, safeY) })
+        root.addView(glass, FrameLayout.LayoutParams(c.dp(if (thumbs != null) 520 else 420), MATCH, Gravity.START).apply { setMargins(safeX, safeY, 0, safeY) })
         glass.translationX = -c.dp(60f).toFloat(); glass.alpha = 0f
         glass.animate().translationX(0f).alpha(1f).setDuration(200).start()
         panel = glass

@@ -88,7 +88,7 @@ class SidebarPanel(context: Context) : FrameLayout(context) {
         canvas.drawRect(edge, 0f, w, h, fadePaint)
         if (true) return
         val layer = canvas.saveLayer(0f, 0f, w, h, null)
-        if (b != null && Surfaces.kind == it.ron1n.tvos.settings.SurfaceKind.GLASS) {
+        if (b != null && Surfaces.kind != it.ron1n.tvos.settings.SurfaceKind.DARK) {
             if (b !== shaderFor) { shaderFor = b; shader = BitmapShader(b, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP) }
             matrix.reset()
             matrix.setScale(screen.width / b.width.toFloat(), screen.height / b.height.toFloat())

@@ -16,9 +16,29 @@ import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 
-/** Come appaiono pannelli, widget e banner (ADR 0014). */
+/** Le righe di una pagina Film o Serie: l'ordine scelto (chiavi dei cataloghi) e quelli spenti. Vuoto = tutti, nell'ordine della Home. */
 @Serializable
-enum class SurfaceKind { GLASS, DARK }
+data class PageRows(val order: List<String> = emptyList(), val hidden: Set<String> = emptySet()) {
+    /** [all] filtrati e ordinati: prima quelli in [order], poi gli altri com'erano. */
+    fun <T> apply(all: List<T>, key: (T) -> String, includeHidden: Boolean = false): List<T> {
+        val pos = order.withIndex().associate { (i, k) -> k to i }
+        return all.withIndex().sortedBy { (i, t) -> pos[key(t)] ?: (order.size + i) }.map { it.value }.filter { includeHidden || key(it) !in hidden }
+    }
+
+    fun toggle(k: String) = copy(hidden = if (k in hidden) hidden - k else hidden + k)
+    fun setAll(keys: List<String>, on: Boolean) = copy(hidden = if (on) hidden - keys.toSet() else hidden + keys)
+
+    /** Sposta [k] di [by] posti nell'ordine attuale di [keys] (tutti, anche spenti). */
+    fun move(keys: List<String>, k: String, by: Int): PageRows {
+        val l = keys.toMutableList(); val i = l.indexOf(k); val j = i + by
+        if (i < 0 || j !in l.indices) return this
+        l.add(j, l.removeAt(i)); return copy(order = l)
+    }
+}
+
+/** Come appaiono pannelli, widget e banner (ADR 0014). Liquid glass chiaro (il predefinito), Liquid glass scuro (lo stesso vetro velato di nero) o pannelli scuri pieni. */
+@Serializable
+enum class SurfaceKind { GLASS, GLASS_DARK, DARK }
 
 /** Da dove arriva lo sfondo (ADR 0014). */
 @Serializable
@@ -79,10 +99,7 @@ data class Settings(
     val footballTeams: List<String> = listOf("Napoli"),
     /** Indirizzi degli addon Stremio aggiunti dall'utente (ADR 0016). Cinemeta e TMDB it-IT sono sempre presenti. */
     val addons: List<String> = emptyList(),
-    /**
-     * Fix del tasto Home su Fire TV (ADR 0007). Spento: per ora l'app convive con tvOS-Launcher,
-     * che resta la home (scelta del 2026-12-16).
-     */
+    /** Non più usato: il fix del tasto Home (ADR 0007, 0041) dipende solo dal servizio di accessibilità acceso. */
     val homeFix: Boolean = false,
     /** Widget (meteo, calcio, memoria) sempre visibili sulla home, anche scorrendo le righe. */
     val widgetsAlways: Boolean = false,
@@ -97,6 +114,10 @@ data class Settings(
     val screensaverMinutes: Int = 5,
     /** Dimensione dei sottotitoli in percentuale (100 = normale). */
     val subtitleSize: Int = 100,
+    /** Colore del testo dei sottotitoli: indice in [SubtitleStyle.COLORS] (bianco, giallo, ciano, verde, grigio chiaro). */
+    val subtitleColor: Int = 0,
+    /** Sfondo dei sottotitoli: indice in [SubtitleStyle.BACKGROUNDS] (contorno, ombra, riquadro trasparente, riquadro pieno). */
+    val subtitleBg: Int = 0,
     /** Il nome con cui la home ti saluta; vuoto = solo «Bentornato». */
     val userName: String = "",
     /** Addon spenti (indirizzo normalizzato): restano installati ma non si interrogano. */
@@ -113,6 +134,8 @@ data class Settings(
     val heroSource: String = "mix",
     /** Il carosello delle pagine Film e Serie (chiave "MOVIE"/"SERIES"): la chiave di un catalogo di un addon; assente = in tendenza su TMDB. */
     val carousels: Map<String, String> = emptyMap(),
+    /** Le righe delle pagine Film e Serie (chiave "MOVIE"/"SERIES"): quali cataloghi degli addon e in che ordine (Impostazioni → Film e Serie). */
+    val pageRows: Map<String, PageRows> = emptyMap(),
     /** Il layout del widget calcio della Home (vedi [it.ron1n.tvos.home.SportWidget]). */
     val footballStyle: String = "hero",
     /** Zoom dell'interfaccia in percentuale (card, testi, loghi più grandi): 100 = normale. */
@@ -148,4 +171,11 @@ class AppSettings(context: Context, private val json: Json) {
         val raw = runCatching { store.data.first()[key] }.getOrNull() ?: return Settings()
         return runCatching { json.decodeFromString(Settings.serializer(), raw) }.getOrDefault(Settings())
     }
+}
+
+/** Lo stile dei sottotitoli (Impostazioni → Player e pannello Sottotitoli del player). */
+object SubtitleStyle {
+    val COLORS = listOf(0xFFFFFFFF.toInt(), 0xFFFFE14D.toInt(), 0xFF66E0FF.toInt(), 0xFF7CF29A.toInt(), 0xFFD0D0D0.toInt())
+    const val BACKGROUNDS = 4
+    fun color(i: Int) = COLORS[i.mod(COLORS.size)]
 }

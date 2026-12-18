@@ -70,15 +70,12 @@ object NextEpisode {
     /**
      * Il finale dell'episodio, quando compare «Prossimo episodio» (come in ron1n-tv): dall'inizio dei titoli di coda, se si
      * conoscono e cadono nella seconda metà del file (i tempi di un'altra versione possono stare oltre la fine, e un capitolo
-     * «finale» all'inizio non è la fine); altrimenti negli ultimi 90 s o nell'ultimo 6% della durata, il maggiore. Per gli episodi
-     * di un anime da 18–32 minuti ([anime]) negli ultimi 2 minuti e 10: sigla finale (1:30) e anteprima del prossimo (30 s) durano di
-     * più, e coi 90 s il pulsante arrivava a sigla già iniziata (One Piece 228).
+     * «finale» all'inizio non è la fine); altrimenti negli ultimi 90 s o nell'ultimo 6% della durata, il maggiore.
      */
-    fun inEndWindow(segments: List<SkipSegment>, posMs: Long, durMs: Long, anime: Boolean = false): Boolean {
+    fun inEndWindow(segments: List<SkipSegment>, posMs: Long, durMs: Long): Boolean {
         if (durMs <= 0) return false
         val credits = segments.filter { it.isCredits && it.start * 1000 < durMs && it.start * 1000 >= durMs / 2.0 }.minByOrNull { it.start }
         if (credits != null) return posMs / 1000.0 >= credits.start - 0.5 || durMs - posMs < 25_000
-        if (anime && durMs in 18 * 60_000L..32 * 60_000L) return durMs - posMs < 130_000L
         return durMs - posMs < maxOf(90_000L, (durMs * 0.06).toLong())
     }
 

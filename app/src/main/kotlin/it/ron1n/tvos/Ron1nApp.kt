@@ -44,7 +44,17 @@ class Ron1nApp : Application() {
                 v.scaleX = k; v.scaleY = k
                 a.window.setBackgroundDrawable(android.graphics.drawable.ColorDrawable(0xFF000000.toInt()))
             }
-            override fun onActivityCreated(a: android.app.Activity, b: android.os.Bundle?) {}
+            // Interfaccia alla frequenza più alta che lo schermo offre alla stessa risoluzione (120 Hz dove c'è): scorrimenti più fluidi.
+            // Il player no: lì conta la frequenza del video.
+            override fun onActivityCreated(a: android.app.Activity, b: android.os.Bundle?) {
+                if (a is it.ron1n.tvos.player.PlayerActivity) return
+                runCatching {
+                    @Suppress("DEPRECATION") val d = a.windowManager.defaultDisplay ?: return@runCatching
+                    val cur = d.mode
+                    val best = d.supportedModes.filter { it.physicalWidth == cur.physicalWidth && it.physicalHeight == cur.physicalHeight }.maxByOrNull { it.refreshRate } ?: return@runCatching
+                    if (best.refreshRate > cur.refreshRate + 1f) a.window.attributes = a.window.attributes.apply { preferredDisplayModeId = best.modeId }
+                }
+            }
             override fun onActivityResumed(a: android.app.Activity) {}
             override fun onActivityPaused(a: android.app.Activity) {}
             override fun onActivityStopped(a: android.app.Activity) {}
