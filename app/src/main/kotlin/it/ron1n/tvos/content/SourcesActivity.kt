@@ -380,8 +380,13 @@ class SourcesActivity : Activity() {
         val q = StreamRank.quality(s)
         val badges = listOfNotNull(q.label.ifEmpty { null }, if (StreamRank.italian(s)) "ITA" else null, if (!StreamRank.playable(s)) getString(R.string.sources_torrent) else null)
         val name = label(s.name.ifEmpty { s.addon }, 17f, bold = true).apply { maxLines = 2; setShadowLayer(0f, 0f, 0f, 0) }
-        val badge = label(badges.joinToString("  ·  "), 14f, bold = true, color = Palette.ACCENT).apply { maxLines = 1; setShadowLayer(0f, 0f, 0f, 0) }
-        val details = label(s.title, 14f, color = Palette.TEXT_DIM).apply { maxLines = 4; setShadowLayer(0f, 0f, 0f, 0) }
+        val badge = label(badges.joinToString("  ·  "), 14f, bold = true, color = Palette.ACCENT).apply { maxLines = 1; setShadowLayer(0f, 0f, 0f, 0); gravity = Gravity.END }
+        // Come Nuvio: sotto la qualità il peso del file.
+        val sizeText = it.ron1n.tvos.core.content.StreamSize.label(s)
+        val size = label(sizeText, 13f, bold = true, color = Palette.TEXT_DIM).apply { maxLines = 1; setShadowLayer(0f, 0f, 0f, 0); gravity = Gravity.END }
+        // Tutte le righe che la fonte dà (prima al più 4: le fonti On Demand e alcuni addon ne perdevano metà).
+        // Righe ripetute (alcuni addon ripetono la stessa informazione) una volta sola.
+        val details = label(s.title.lines().map { it.trim() }.filter { it.isNotEmpty() }.distinct().joinToString("\n"), 14f, color = Palette.TEXT_DIM).apply { maxLines = 12; setShadowLayer(0f, 0f, 0f, 0) }
         val provider = label(s.addon, 12f, color = Palette.TEXT_DIM).apply { maxLines = 1; setShadowLayer(0f, 0f, 0f, 0) }
         val card = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
@@ -390,7 +395,11 @@ class SourcesActivity : Activity() {
                 orientation = LinearLayout.HORIZONTAL
                 gravity = Gravity.CENTER_VERTICAL
                 addView(name, LinearLayout.LayoutParams(0, WRAP, 1f))
-                if (badges.isNotEmpty()) addView(badge, LinearLayout.LayoutParams(WRAP, WRAP).apply { leftMargin = dp(12) })
+                if (badges.isNotEmpty() || sizeText.isNotEmpty()) addView(LinearLayout(context).apply {
+                    orientation = LinearLayout.VERTICAL; gravity = Gravity.END
+                    if (badges.isNotEmpty()) addView(badge, LinearLayout.LayoutParams(WRAP, WRAP).apply { gravity = Gravity.END })
+                    if (sizeText.isNotEmpty()) addView(size, LinearLayout.LayoutParams(WRAP, WRAP).apply { gravity = Gravity.END; topMargin = dp(2) })
+                }, LinearLayout.LayoutParams(WRAP, WRAP).apply { leftMargin = dp(12) })
             })
             if (s.title.isNotEmpty()) addView(details, LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = dp(6) })
             addView(provider, LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = dp(6) })
@@ -401,6 +410,7 @@ class SourcesActivity : Activity() {
             details.setTextColor(if (focused) 0xB3101218.toInt() else Palette.TEXT_DIM)
             provider.setTextColor(if (focused) 0x99101218.toInt() else Palette.TEXT_DIM)
             badge.setTextColor(if (focused) 0xFF0A5BD3.toInt() else Palette.ACCENT)
+            size.setTextColor(if (focused) 0xB3101218.toInt() else Palette.TEXT_DIM)
         }
         paint(false)
         card.alpha = if (StreamRank.playable(s)) 1f else 0.55f

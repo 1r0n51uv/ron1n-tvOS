@@ -2,6 +2,12 @@
 
 Una sezione per versione, la più nuova in alto (ADR 0011).
 
+## [0.18.8] - 2026-12-18
+
+- Fonti come Nuvio: sotto la qualità il peso del file (`behaviorHints.videoSize` degli addon, il peso scritto dal plugin o nel testo della fonte; per l'On Demand stimato da bitrate e durata). Tutte le righe di dettaglio (prima al più 4), le ripetute una volta sola.
+- On Demand (IPTV): risoluzione esatta, codec, 10 bit, HDR10/HLG, fps, contenitore, audio (codec, canali, lingua), bitrate e durata, quando il provider li dà.
+- Plugin: la loro descrizione così com'è, senza riaccodare qualità e lingua che contiene già (le righe uscivano doppie); seeder e peer dei torrent quando ci sono.
+
 ## [0.18.7] - 2026-12-18
 
 - Fonti: ogni plugin ha fino a 60 s per rispondere (prima 20 s). Le fonti compaiono man mano, quindi gli altri non aspettano; DualSync per Avengers: Infinity War risponde dopo circa 43 s e prima veniva scartato.

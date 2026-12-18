@@ -1,6 +1,7 @@
 package it.ron1n.tvos.plugins
 
 import it.ron1n.tvos.core.content.AddonStream
+import it.ron1n.tvos.core.content.StreamSize
 import it.ron1n.tvos.core.log.RotatingLog
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -163,6 +164,20 @@ class PluginManager(
         return runUncached(repo, s, mediaType, tmdbId, season, episode).also { if (it.isNotEmpty()) recent[key] = System.currentTimeMillis() to it }
     }
 
+    /**
+     * Le righe della fonte come Nuvio: la descrizione del plugin così com'è (spesso già su più righe, con qualità e lingua dentro) e,
+     * solo se non ci sono già, qualità, lingua e seeder. Prima si univano tutte e le righe uscivano doppie. Il peso va a parte.
+     */
+    private fun describe(r: LocalScraperResult): String {
+        val base = r.title.takeIf { it != "Unknown" }.orEmpty()
+        val low = base.lowercase()
+        // La qualità no: è già nel badge in alto a destra.
+        val extra = listOfNotNull(r.language).filter { it.isNotBlank() && !low.contains(it.lowercase()) }.joinToString(" · ")
+        val seeds = r.seeders?.takeIf { it > 0 }?.let { "👤 $it" + (r.peers?.takeIf { p -> p > 0 }?.let { p -> " · $p peer" } ?: "") }
+        val size = r.size?.takeIf { it.isNotBlank() && StreamSize.bytes(AddonStream("", "", it)) == 0L && !low.contains(it.lowercase()) }
+        return listOf(base, extra, seeds.orEmpty(), size.orEmpty()).filter { it.isNotEmpty() }.joinToString("\n")
+    }
+
     private suspend fun runUncached(repo: PluginRepo, s: ScraperInfo, mediaType: String, tmdbId: String, season: Int?, episode: Int?): List<AddonStream> {
         val code = code(repo, s)
         // Come in Nuvio: un plugin che dichiara `series` riceve `series` per gli episodi.
@@ -172,7 +187,8 @@ class PluginManager(
                 addon = s.name,
                 // Il titolo della fonte è il nome del plugin (con l'icona o la bandierina che gli dà il suo autore), come in Nuvio.
                 name = s.name,
-                title = listOfNotNull(r.title.takeIf { it != "Unknown" }, r.quality, r.language, r.size).distinct().joinToString(" · "),
+                title = describe(r),
+                sizeBytes = r.size?.let { sz -> StreamSize.bytes(AddonStream("", "", sz)) } ?: 0,
                 url = r.url, infoHash = r.infoHash.orEmpty(), headers = r.headers.orEmpty(),
                 subtitleUrls = r.subtitles.map { it.url }, subtitleLangs = r.subtitles.map { it.lang },
                 audioDelayMs = r.audioDelayMs ?: 0, audioDelayLanguage = r.audioDelayLanguage.orEmpty(),
