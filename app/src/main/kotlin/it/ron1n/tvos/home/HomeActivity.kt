@@ -107,7 +107,6 @@ class HomeActivity : Activity(), HomeActions {
     private lateinit var list: RecyclerView
     private lateinit var wallpaper: ImageView
     private lateinit var veil: View
-    private lateinit var smallClock: TextClock
     private lateinit var hint: TextView
     private lateinit var chrome: HomeChrome
     private lateinit var scrim: View
@@ -254,7 +253,7 @@ class HomeActivity : Activity(), HomeActions {
         list = RecyclerView(this).apply {
             // Come in tvOS la riga col focus sale in cima; il banner resta attaccato al bordo alto.
             // Con lo sfondo dinamico la riga col focus sta a metà schermo, sotto logo e trama.
-            layoutManager = AlignedLayoutManager(this@HomeActivity) { pos -> if (pos == 0) 0 else if (state.layout.chrome) heroRowTop else safeY }
+            layoutManager = AlignedLayoutManager(this@HomeActivity) { pos -> if (pos == 0) 0 else heroRowTop }
             adapter = this@HomeActivity.adapter
             clipChildren = false
             clipToPadding = false
@@ -278,18 +277,6 @@ class HomeActivity : Activity(), HomeActions {
         root.addView(scrim, FrameLayout.LayoutParams(MATCH, MATCH))
         root.addView(chrome.sidebar, FrameLayout.LayoutParams(dp(HomeChrome.RAIL_W), MATCH, Gravity.START))
         list.viewTreeObserver.addOnGlobalFocusChangeListener { _, _ -> fadeRowsAbove() }
-
-        smallClock = TextClock(this).apply {
-            typeface = it.ron1n.tvos.ui.Fonts.regular
-            format24Hour = "HH:mm"
-            format12Hour = "HH:mm"
-            setTextColor(Palette.TEXT)
-            textSize = 26f
-            setShadowLayer(dp(6f).toFloat(), 0f, 0f, 0x80000000.toInt())
-        }
-        root.addView(smallClock, FrameLayout.LayoutParams(WRAP, WRAP, Gravity.TOP or Gravity.END).apply {
-            setMargins(0, dp(22), dp(56), 0)
-        })
 
         hint = label(getString(R.string.move_hint), 16f).apply {
             setPadding(dp(20), dp(10), dp(20), dp(10))
@@ -324,8 +311,6 @@ class HomeActivity : Activity(), HomeActions {
             weather.cache.state.collect {
                 state.weather = it?.data
                 chrome.bind(state)
-                adapter.refresh(RowType.WIDGETS)
-                adapter.refresh(RowType.CLOCK)
             }
         }
         recs.slots.forEach { s -> scope.launch { s.state.collect { loadContent(); showRows() } } }
@@ -336,7 +321,6 @@ class HomeActivity : Activity(), HomeActions {
             football.cache.state.collect {
                 state.matches = football.pick(it?.data.orEmpty(), MATCHES)
                 chrome.bind(state)
-                adapter.refresh(RowType.WIDGETS)
             }
         }
     }
@@ -361,19 +345,13 @@ class HomeActivity : Activity(), HomeActions {
             state.focusStyle = s.focusStyle
             if (old != null) adapter.notifyItemRangeChanged(0, adapter.itemCount)
         }
-        if (old?.layout != s.layout || old.rows != s.rows) {
-            state.layout = HomeLayouts.byId(s.layout)
-            val chromeOn = state.layout.chrome
+        if (old == null || old.rows != s.rows) {
+            state.layout = HomeLayouts.DEFAULT
             // Con la barra nera e lo sfondo sfumato il fondo è nero puro: lo sfondo del tema non deve fare da «stacco» dietro la sfumatura.
-            wallpaper.visibility = if (chromeOn) View.GONE else View.VISIBLE
-            veil.visibility = if (chromeOn) View.GONE else View.VISIBLE
-            chrome.sidebar.visibility = if (chromeOn) View.VISIBLE else View.GONE
-            if (!chromeOn) onHero(null)
-            smallClock.visibility = if (state.layout.smallClock && !chromeOn) View.VISIBLE else View.GONE
-            if (!chromeOn) closeSidebar(restoreFocus = false)
-            chrome.header.visibility = if (chromeOn) View.VISIBLE else View.GONE
-            // Nel template il banner parte dal bordo alto; negli altri layout c'è il margine sicuro.
-            list.setPadding(0, if (chromeOn) 0 else safeY, 0, dp(80))
+            wallpaper.visibility = View.GONE
+            veil.visibility = View.GONE
+            // Il banner parte dal bordo alto.
+            list.setPadding(0, 0, 0, dp(80))
             showRows()
             list.post { updateHeader() }
         }
@@ -382,7 +360,7 @@ class HomeActivity : Activity(), HomeActions {
         if (old != null && old.leagues != s.leagues) scope.launch { runCatching { football.refresh(force = true) } }
         if (old != null && old.footballTeams != s.footballTeams) {
             state.matches = football.pick(football.cache.state.value?.data.orEmpty(), MATCHES)
-            adapter.refresh(RowType.WIDGETS)
+            chrome.bind(state)
         }
     }
 
@@ -453,7 +431,6 @@ class HomeActivity : Activity(), HomeActions {
     // ------------------------------------------------------------------ sfondo dinamico (hero)
 
     override fun onBannerImage(bitmap: Bitmap) {
-        if (!state.layout.chrome) return
         bannerJob?.cancel()
         bannerJob = scope.launch {
             val blurred = withContext(Dispatchers.Default) { Blur.glass(bitmap, saturation = 1.1f, gain = 0.75f, lift = 6f) }
@@ -463,7 +440,6 @@ class HomeActivity : Activity(), HomeActions {
     }
 
     override fun onHero(info: HeroInfo?) {
-        if (!state.layout.chrome) return
         if (info == null) {
             stopTrailer()
             if (!heroOn) return
@@ -534,7 +510,7 @@ class HomeActivity : Activity(), HomeActions {
     /** Anche sul carosello, fermi sul titolo qualche secondo, parte il trailer. */
     override fun onBannerPick(title: Title?) {
         bannerTitle = title
-        if (heroOn || !state.layout.chrome) return
+        if (heroOn) return
         stopTrailer()
         if (title == null) return
         trailerJob = scope.launch {
@@ -647,7 +623,7 @@ class HomeActivity : Activity(), HomeActions {
     /** Con lo sfondo dinamico le righe sopra quella col focus spariscono: logo e trama restano leggibili. */
     private fun fadeRowsAbove() {
         val focused = currentFocus?.let { list.findContainingViewHolder(it)?.bindingAdapterPosition } ?: return
-        val hide = state.layout.chrome && focused > 0
+        val hide = focused > 0
         for (i in 0 until list.childCount) {
             val child = list.getChildAt(i)
             val pos = list.getChildAdapterPosition(child)
@@ -901,10 +877,8 @@ class HomeActivity : Activity(), HomeActions {
 
     private fun rowName(row: RowType) = when (row) {
         RowType.BANNER -> R.string.row_banner
-        RowType.CLOCK -> R.string.row_clock
         RowType.CONTINUE -> R.string.row_continue
         RowType.APPS -> R.string.row_apps
-        RowType.WIDGETS -> R.string.row_widgets
         RowType.SOURCES -> R.string.row_sources
         RowType.MOVIES -> R.string.row_movies
         RowType.SERIES -> R.string.row_series
@@ -946,7 +920,7 @@ class HomeActivity : Activity(), HomeActions {
     private val sidebarOpen get() = chrome.expanded
 
     private fun openSidebar() {
-        if (sidebarOpen || !state.layout.chrome) return
+        if (sidebarOpen) return
         beforeSidebar = currentFocus
         chrome.setExpanded(true)
         scrim.visibility = View.VISIBLE
@@ -986,7 +960,7 @@ class HomeActivity : Activity(), HomeActions {
 
     /** Saluto e widget si vedono solo in cima: appena si scende nelle righe sfumano via. */
     private fun updateHeader() {
-        val show = state.layout.chrome && list.computeVerticalScrollOffset() < dp(24)
+        val show = list.computeVerticalScrollOffset() < dp(24)
         if (show == headerShown) return
         headerShown = show
         chrome.setHeaderFocusable(show)
@@ -995,7 +969,7 @@ class HomeActivity : Activity(), HomeActions {
 
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
         if (event.action == KeyEvent.ACTION_DOWN) armIdle()
-        if (state.moving == null && state.layout.chrome && event.action == KeyEvent.ACTION_DOWN) {
+        if (state.moving == null && event.action == KeyEvent.ACTION_DOWN) {
             if (sidebarOpen) when (event.keyCode) {
                 KeyEvent.KEYCODE_BACK, KeyEvent.KEYCODE_DPAD_RIGHT -> { closeSidebar(); swallowUp = event.keyCode; return true }
                 // Su e giù scorrono le voci della barra e si fermano alle estremità.

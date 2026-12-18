@@ -20,7 +20,6 @@ import android.widget.TextClock
 import android.widget.TextView
 import coil3.load
 import it.ron1n.tvos.R
-import it.ron1n.tvos.settings.PlayerStyle
 import it.ron1n.tvos.ui.GlassButton
 import it.ron1n.tvos.ui.GlassFrame
 import it.ron1n.tvos.ui.MATCH
@@ -46,14 +45,11 @@ interface PlayerControls {
 }
 
 /**
- * I comandi del player (ADR 0032), in due stili scelti nelle impostazioni:
- * - [PlayerStyle.NUVIO]: come Nuvio, titolo e barra in basso sulla sfumatura, pulsanti rotondi
- *   in una capsula di Liquid Glass, tempo a destra; ora e «Finisce alle» in alto.
- * - [PlayerStyle.APPLE]: come Apple TV, un pannello di vetro in basso con titolo, barra, tempo
- *   trascorso e mancante e i pulsanti a destra.
+ * I comandi del player (ADR 0032), come Nuvio: titolo e barra in basso sulla sfumatura, pulsanti rotondi
+ * in una capsula di Liquid Glass, tempo sotto; ora e «Finisce alle» in alto. Lo stile Apple TV è stato tolto.
  * In pausa, dopo qualche secondo, compare «Stai guardando» con logo e trama (come Nuvio).
  */
-class PlayerOverlay(private val c: Context, private val style: PlayerStyle, private val cb: PlayerControls) {
+class PlayerOverlay(private val c: Context, private val cb: PlayerControls) {
 
     val root = FrameLayout(c).apply { clipChildren = false; clipToPadding = false }
     private val controls = FrameLayout(c).apply { clipChildren = false; clipToPadding = false; visibility = View.GONE }
@@ -61,7 +57,7 @@ class PlayerOverlay(private val c: Context, private val style: PlayerStyle, priv
     private val clock = GlassFrame(c, 24f, lensDp = 8f).apply { visibility = View.GONE; clipChildren = false }
     private val clockCol = LinearLayout(c).apply { orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER_HORIZONTAL; setPadding(c.dp(26), c.dp(12), c.dp(26), c.dp(12)); minimumWidth = c.dp(190) }
     private val endsAt = c.label(sizeSp = 17f, color = Palette.TEXT_DIM)
-    private val title = c.label(sizeSp = if (style == PlayerStyle.NUVIO) 28f else 22f, bold = true).apply { maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.END }
+    private val title = c.label(sizeSp = 28f, bold = true).apply { maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.END }
     private val subtitle = c.label(sizeSp = 15f, color = Palette.TEXT_DIM).apply { maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.END }
     private val elapsed = c.label(sizeSp = 15f, color = Palette.TEXT)
     private val remaining = c.label(sizeSp = 15f, color = Palette.TEXT_DIM)
@@ -96,7 +92,7 @@ class PlayerOverlay(private val c: Context, private val style: PlayerStyle, priv
         safeX = (dm.widthPixels * 130 / 1920f).toInt()
         safeY = (dm.heightPixels * 72 / 1080f).toInt()
         buildPause()
-        if (style == PlayerStyle.NUVIO) buildNuvio() else buildApple()
+        buildNuvio()
         buildClock()
         root.addView(controls, FrameLayout.LayoutParams(MATCH, MATCH))
     }
@@ -128,7 +124,6 @@ class PlayerOverlay(private val c: Context, private val style: PlayerStyle, priv
         // Barra a tre livelli: capsula esterna in liquid glass, sotto il tratto in buffer (grigio) e il progresso vero (bianco). Selezionata, ha un cerchio liquid alla fine.
         val barBox = FrameLayout(c).apply { clipChildren = false; clipToPadding = false }
         val barGlass = GlassFrame(c, 12f, lensDp = 4f).apply { clipChildren = false; clipToPadding = false }
-        bar.glassTrack = true
         barGlass.addView(bar, FrameLayout.LayoutParams(MATCH, MATCH))
         barBox.addView(barGlass, FrameLayout.LayoutParams(MATCH, MATCH))
         // Il pallino alla fine del tratto visto: bianco, ben visibile.
@@ -145,7 +140,7 @@ class PlayerOverlay(private val c: Context, private val style: PlayerStyle, priv
         val capsule = GlassFrame(c, 32f, lensDp = 10f).apply { clipChildren = false; clipToPadding = false }
         buttons.setPadding(c.dp(6), c.dp(6), c.dp(6), c.dp(6))
         capsule.addView(buttons, FrameLayout.LayoutParams(WRAP, WRAP))
-        addButtons(inCapsule = true)
+        addButtons()
         balance()
         col.addView(capsule, LinearLayout.LayoutParams(WRAP, WRAP).apply { topMargin = c.dp(14); gravity = Gravity.CENTER_HORIZONTAL })
         col.addView(LinearLayout(c).apply { orientation = LinearLayout.HORIZONTAL; addView(elapsed); addView(c.label(" / ", 15f, color = Palette.TEXT_DIM)); addView(remaining) },
@@ -153,60 +148,24 @@ class PlayerOverlay(private val c: Context, private val style: PlayerStyle, priv
         controls.addView(col, FrameLayout.LayoutParams(MATCH, WRAP, Gravity.BOTTOM).apply { setMargins(safeX, 0, safeX, safeY) })
     }
 
-    private fun buildApple() {
-        controls.addView(View(c).apply {
-            background = GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM, intArrayOf(0x00000000, 0x80000000.toInt()))
-        }, FrameLayout.LayoutParams(MATCH, c.dp(300), Gravity.BOTTOM))
-        val panel = GlassFrame(c, 30f, lensDp = 12f).apply { clipChildren = false; clipToPadding = false }
-        val col = LinearLayout(c).apply { orientation = LinearLayout.VERTICAL; clipChildren = false; clipToPadding = false; setPadding(c.dp(28), c.dp(20), c.dp(28), c.dp(18)) }
-        val top = LinearLayout(c).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; clipChildren = false; clipToPadding = false }
-        top.addView(LinearLayout(c).apply { orientation = LinearLayout.VERTICAL; addView(title); addView(subtitle) }, LinearLayout.LayoutParams(0, WRAP, 1f))
-        top.addView(buttons, LinearLayout.LayoutParams(WRAP, WRAP))
-        addButtons(inCapsule = false)
-        col.addView(top)
-        col.addView(bar, LinearLayout.LayoutParams(MATCH, c.dp(22)).apply { topMargin = c.dp(14) })
-        col.addView(LinearLayout(c).apply {
-            orientation = LinearLayout.HORIZONTAL
-            addView(elapsed, LinearLayout.LayoutParams(0, WRAP, 1f))
-            addView(remaining)
-        }, LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = c.dp(6) })
-        panel.addView(col, FrameLayout.LayoutParams(MATCH, WRAP))
-        controls.addView(panel, FrameLayout.LayoutParams(MATCH, WRAP, Gravity.BOTTOM).apply { setMargins(safeX, 0, safeX, safeY) })
-    }
-
-    private fun addButtons(inCapsule: Boolean) {
-        val size = if (inCapsule) 52 else 46
-        if (inCapsule) {
-            // Tre zone: gli altri comandi a sinistra, Play/Pausa al centro, prossimo episodio, sottotitoli e audio a destra.
-            val left = LinearLayout(c).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.END or Gravity.CENTER_VERTICAL; clipChildren = false; clipToPadding = false }
-            val right = LinearLayout(c).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.START or Gravity.CENTER_VERTICAL; clipChildren = false; clipToPadding = false }
-            val (v, g) = roundButton(R.drawable.ic_pause, R.string.player_pause, size) { cb.playPause() }
-            playButton = v; playGlyph = g
-            leftGroup = left; rightGroup = right
-            buttons.addView(left, LinearLayout.LayoutParams(WRAP, WRAP))
-            buttons.addView(v, LinearLayout.LayoutParams(c.dp(size), c.dp(size)).apply { leftMargin = c.dp(10); rightMargin = c.dp(10) })
-            buttons.addView(right, LinearLayout.LayoutParams(WRAP, WRAP))
-            fun add(into: LinearLayout, b: View) { into.addView(b); (b.layoutParams as LinearLayout.LayoutParams).apply { if (into.childCount > 1) { if (into === left) rightMargin = 0; leftMargin = c.dp(6) } } }
-            episodesButton = roundButton(R.drawable.ic_list, R.string.player_episodes, size) { cb.episodes() }.first.also { it.visibility = View.GONE; add(left, it) }
-            sourcesButton = roundButton(R.drawable.ic_swap, R.string.player_sources, size) { cb.sources() }.first.also { it.visibility = View.GONE; add(left, it) }
-            add(left, roundButton(R.drawable.ic_aspect, R.string.player_aspect, size) { cb.aspect() }.first)
-            nextButton = roundButton(R.drawable.ic_skip_next, R.string.player_next_episode, size) { cb.nextEpisode() }.first.also { it.visibility = View.GONE; add(right, it) }
-            add(right, roundButton(R.drawable.ic_cc, R.string.player_subtitles, size) { cb.subtitles() }.first)
-            add(right, roundButton(R.drawable.ic_audio, R.string.player_audio, size) { cb.audio() }.first)
-            return
-        }
-        nextButton = roundButton(R.drawable.ic_skip_next, R.string.player_next_episode, size) { cb.nextEpisode() }.first.also { it.visibility = View.GONE; buttons.addView(it) }
-        buttons.addView(roundButton(R.drawable.ic_aspect, R.string.player_aspect, size) { cb.aspect() }.first)
-        buttons.addView(roundButton(R.drawable.ic_cc, R.string.player_subtitles, size) { cb.subtitles() }.first)
-        buttons.addView(roundButton(R.drawable.ic_audio, R.string.player_audio, size) { cb.audio() }.first)
-        sourcesButton = roundButton(R.drawable.ic_swap, R.string.player_sources, size) { cb.sources() }.first.also { it.visibility = View.GONE; buttons.addView(it) }
-        episodesButton = roundButton(R.drawable.ic_list, R.string.player_episodes, size) { cb.episodes() }.first.also { it.visibility = View.GONE; buttons.addView(it) }
-        if (!inCapsule) {
-            // Stile Apple: niente pulsante Play (lo fa OK), il primo comando è la barra.
-            playButton = bar
-            playGlyph = ImageView(c)
-        }
-        (0 until buttons.childCount).forEach { i -> (buttons.getChildAt(i).layoutParams as LinearLayout.LayoutParams).leftMargin = if (i == 0) 0 else c.dp(if (inCapsule) 6 else 12) }
+    private fun addButtons() {
+        val size = 52
+        // Tre zone: gli altri comandi a sinistra, Play/Pausa al centro, prossimo episodio, sottotitoli e audio a destra.
+        val left = LinearLayout(c).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.END or Gravity.CENTER_VERTICAL; clipChildren = false; clipToPadding = false }
+        val right = LinearLayout(c).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.START or Gravity.CENTER_VERTICAL; clipChildren = false; clipToPadding = false }
+        val (v, g) = roundButton(R.drawable.ic_pause, R.string.player_pause, size) { cb.playPause() }
+        playButton = v; playGlyph = g
+        leftGroup = left; rightGroup = right
+        buttons.addView(left, LinearLayout.LayoutParams(WRAP, WRAP))
+        buttons.addView(v, LinearLayout.LayoutParams(c.dp(size), c.dp(size)).apply { leftMargin = c.dp(10); rightMargin = c.dp(10) })
+        buttons.addView(right, LinearLayout.LayoutParams(WRAP, WRAP))
+        fun add(into: LinearLayout, b: View) { into.addView(b); (b.layoutParams as LinearLayout.LayoutParams).apply { if (into.childCount > 1) { if (into === left) rightMargin = 0; leftMargin = c.dp(6) } } }
+        episodesButton = roundButton(R.drawable.ic_list, R.string.player_episodes, size) { cb.episodes() }.first.also { it.visibility = View.GONE; add(left, it) }
+        sourcesButton = roundButton(R.drawable.ic_swap, R.string.player_sources, size) { cb.sources() }.first.also { it.visibility = View.GONE; add(left, it) }
+        add(left, roundButton(R.drawable.ic_aspect, R.string.player_aspect, size) { cb.aspect() }.first)
+        nextButton = roundButton(R.drawable.ic_skip_next, R.string.player_next_episode, size) { cb.nextEpisode() }.first.also { it.visibility = View.GONE; add(right, it) }
+        add(right, roundButton(R.drawable.ic_cc, R.string.player_subtitles, size) { cb.subtitles() }.first)
+        add(right, roundButton(R.drawable.ic_audio, R.string.player_audio, size) { cb.audio() }.first)
     }
 
     /** Pulsante rotondo: trasparente nella capsula di vetro, bianco pieno col focus. */
@@ -215,13 +174,13 @@ class PlayerOverlay(private val c: Context, private val style: PlayerStyle, priv
         val v = FrameLayout(c).apply {
             addView(glyph, FrameLayout.LayoutParams(c.dp(sizeDp * 0.5f), c.dp(sizeDp * 0.5f), Gravity.CENTER))
             contentDescription = c.getString(desc)
-            background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(if (style == PlayerStyle.APPLE) 0x26FFFFFF else 0) }
+            background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(0) }
         }
         v.focusScale(1.1f)
         val prev = v.onFocusChangeListener
         v.setOnFocusChangeListener { x, has ->
             prev?.onFocusChange(x, has)
-            x.background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(if (has) Tv.FOCUS_FILL else if (style == PlayerStyle.APPLE) 0x26FFFFFF else 0) }
+            x.background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(if (has) Tv.FOCUS_FILL else 0) }
             glyph.imageTintList = ColorStateList.valueOf(Tv.ink(has))
         }
         v.setOnClickListener { onClick() }
@@ -283,9 +242,9 @@ class PlayerOverlay(private val c: Context, private val style: PlayerStyle, priv
     fun update(posMs: Long, durMs: Long, bufferedMs: Long, playing: Boolean) {
         bar.set(posMs, durMs, bufferedMs)
         elapsed.text = fmt(posMs)
-        remaining.text = if (style == PlayerStyle.APPLE) "-" + fmt((durMs - posMs).coerceAtLeast(0)) else fmt(durMs)
+        remaining.text = fmt(durMs)
         if (::playGlyph.isInitialized) playGlyph.setImageResource(if (playing) R.drawable.ic_pause else R.drawable.ic_play)
-        if (::playButton.isInitialized && playButton !== bar) playButton.contentDescription = c.getString(if (playing) R.string.player_pause else R.string.player_play)
+        if (::playButton.isInitialized) playButton.contentDescription = c.getString(if (playing) R.string.player_pause else R.string.player_play)
         val end = Date(System.currentTimeMillis() + (durMs - posMs).coerceAtLeast(0))
         endsAt.text = if (durMs > 0) c.getString(R.string.player_ends_at, DateFormat.format("HH:mm", end)) else ""
     }
@@ -304,7 +263,7 @@ class PlayerOverlay(private val c: Context, private val style: PlayerStyle, priv
         // Dopo il layout: appena resa visibile, la barra prende da sola il focus (se nella finestra non c'era) al posto di Play,
         // e ←/→ spostavano il video invece di muoversi tra i comandi. Se è stato Android a darlo alla barra, va su Play.
         if (focus) controls.post {
-            if (!controls.hasFocus() || (!wasVisible && bar.isFocused && playButton !== bar)) (if (playButton.isFocusable) playButton else buttons.getChildAt(0))?.requestFocus()
+            if (!controls.hasFocus() || (!wasVisible && bar.isFocused)) (if (playButton.isFocusable) playButton else buttons.getChildAt(0))?.requestFocus()
         }
     }
 
@@ -434,14 +393,10 @@ class SeekBarView(c: Context) : View(c) {
     private var buf = 0L
     var onSeek: ((Long) -> Unit)? = null
     var onOk: (() -> Unit)? = null
-    /** Il fondo lo fa il vetro dietro (capsula): niente binario, il tratto occupa quasi tutta l'altezza. */
-    var glassTrack = false
     /** (frazione già vista, focus): chi sta sopra disegna il progresso in liquid glass. */
     var onFraction: ((Float, Boolean) -> Unit)? = null
-    private val track = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0x4DFFFFFF }
     private val buffered = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0x80A8ADB8.toInt() }
     private val played = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.WHITE }
-    private val knob = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.WHITE; setShadowLayer(8f, 0f, 2f, 0x80000000.toInt()) }
     private val r = RectF()
 
     init {
@@ -462,36 +417,21 @@ class SeekBarView(c: Context) : View(c) {
     fun set(p: Long, d: Long, b: Long) { pos = p; dur = d; buf = b; invalidate(); onFraction?.invoke(if (d > 0) (p.toFloat() / d).coerceIn(0f, 1f) else 0f, isFocused) }
 
     override fun onDraw(canvas: Canvas) {
-        val cy = height / 2f
-        if (glassTrack) {
-            // Dentro la capsula di vetro: il buffer grigio e il progresso bianco, con un margine di 5 dp.
-            if (dur <= 0) return
-            val h = height - dp(if (isFocused) 8f else 10f).toFloat()
-            val x0 = dp(5f).toFloat()
-            val w = width - dp(10f).toFloat()
-            val fb = (buf.toFloat() / dur).coerceIn(0f, 1f)
-            val fp = (pos.toFloat() / dur).coerceIn(0f, 1f)
-            if (fb > 0f) { r.set(x0, cy - h / 2, x0 + w * fb, cy + h / 2); canvas.drawRoundRect(r, h / 2, h / 2, buffered) }
-            r.set(x0, cy - h / 2, x0 + (w * fp).coerceAtLeast(h), cy + h / 2)
-            canvas.drawRoundRect(r, h / 2, h / 2, played)
-            return
-        }
-        val h = dp(if (isFocused) 8f else 5f).toFloat()
-        val w = width.toFloat()
-        val rad = h / 2
-        r.set(0f, cy - h / 2, w, cy + h / 2)
-        canvas.drawRoundRect(r, rad, rad, track)
+        // Dentro la capsula di vetro: il buffer grigio e il progresso bianco, con un margine di 5 dp.
         if (dur <= 0) return
+        val cy = height / 2f
+        val h = height - dp(if (isFocused) 8f else 10f).toFloat()
+        val x0 = dp(5f).toFloat()
+        val w = width - dp(10f).toFloat()
         val fb = (buf.toFloat() / dur).coerceIn(0f, 1f)
         val fp = (pos.toFloat() / dur).coerceIn(0f, 1f)
-        if (fb > 0f) { r.set(0f, cy - h / 2, w * fb, cy + h / 2); canvas.drawRoundRect(r, rad, rad, buffered) }
-        r.set(0f, cy - h / 2, (w * fp).coerceAtLeast(h), cy + h / 2)
-        canvas.drawRoundRect(r, rad, rad, played)
-        if (isFocused) canvas.drawCircle((w * fp).coerceIn(dp(8f).toFloat(), w - dp(8f)), cy, dp(9f).toFloat(), knob)
+        if (fb > 0f) { r.set(x0, cy - h / 2, x0 + w * fb, cy + h / 2); canvas.drawRoundRect(r, h / 2, h / 2, buffered) }
+        r.set(x0, cy - h / 2, x0 + (w * fp).coerceAtLeast(h), cy + h / 2)
+        canvas.drawRoundRect(r, h / 2, h / 2, played)
     }
 }
 
-/** Per lo stile Apple: un pulsante di vetro col testo (es. «Salta intro»). */
+/** Un pulsante di vetro col testo (es. «Salta intro»). */
 fun Context.playerPill(text: String, onClick: () -> Unit): GlassButton = glassPill(text, 0, 48, onClick)
 
 /** Toglie una view dal genitore, se ce l'ha. */

@@ -2,6 +2,11 @@
 
 Una sezione per versione, la più nuova in alto (ADR 0011).
 
+## [0.15.7] - 2026-12-18
+
+- Home: resta solo il template moderno (barra a sinistra, hero, widget a destra); tolti i layout Cinema, Widget e Scena e la loro scelta in Impostazioni (ADR 0034). Ordine e righe nascoste della home restano.
+- Player: resta solo lo stile Liquid Glass; tolto lo stile Apple TV e la sua scelta in Impostazioni (ADR 0034).
+
 ## [0.15.6] - 2026-12-18
 
 - Prossimo episodio: premendo il pulsante (o a fine conto alla rovescia) il prossimo episodio parte davvero, nella stessa schermata del player. Prima il player (`singleTop`) riceveva solo un onNewIntent e si chiudeva: si tornava alla Home. Indietro, dopo il passaggio, non riporta più alla selezione fonti dell'episodio di prima.

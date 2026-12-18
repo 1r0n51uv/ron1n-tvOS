@@ -6,14 +6,10 @@ import it.ron1n.tvos.settings.RowPrefs
 enum class RowType {
     /** Carosello di titoli consigliati. */
     BANNER,
-    /** Orologio grande con data e meteo, al posto del banner nel layout "Scena". */
-    CLOCK,
     /** Continua a guardare (per ora con dati finti, veri dalla Fase 5). */
     CONTINUE,
     /** Dock delle app, "Altre app" e Impostazioni. */
     APPS,
-    /** Widget Meteo e Calcio. */
-    WIDGETS,
     /** Ingressi HDMI e USB. Si nasconde da sola se la TV non ne ha. */
     SOURCES,
     /** Film in tendenza da TMDB. Si nasconde da sola finché non ci sono dati. */
@@ -32,43 +28,22 @@ enum class RowType {
     UPCOMING,
 }
 
-/** Un layout è solo una lista ordinata di righe (ADR 0013). */
+/** Un layout è solo una lista ordinata di righe (ADR 0013). Resta solo il template moderno (ADR 0028): barra a sinistra, hero, widget a destra. */
 data class HomeLayout(
     val id: String,
     val rows: List<RowType>,
     /** Altezza del banner in frazione dello schermo. */
     val bannerHeight: Float = 0.5f,
-    /** Orologio piccolo in alto a destra. */
-    val smallClock: Boolean = true,
-    /** Barra a sinistra, widget a destra e icone in alto: il template della home (ADR 0028). */
-    val chrome: Boolean = false,
 )
 
 object HomeLayouts {
-    /** Il template: barra a sinistra, banner \"In riproduzione\", Continua a guardare e app; widget a destra. */
     /** Le righe dei cataloghi degli addon: stanno sempre unite in un blocco (che si sposta e si nasconde insieme). */
     val RECS = RowType.entries.filter { it.name.startsWith("REC") }
 
-    val TV = HomeLayout("tv", listOf(RowType.BANNER, RowType.CONTINUE, RowType.UPCOMING, RowType.ON_AIR, RowType.CHANNELS, RowType.LIBRARY) + RECS + listOf(RowType.MOVIES, RowType.SERIES, RowType.APPS, RowType.SOURCES), bannerHeight = 0.60f, smallClock = false, chrome = true)
+    val TV = HomeLayout("tv", listOf(RowType.BANNER, RowType.CONTINUE, RowType.UPCOMING, RowType.ON_AIR, RowType.CHANNELS, RowType.LIBRARY) + RECS + listOf(RowType.MOVIES, RowType.SERIES, RowType.APPS, RowType.SOURCES), bannerHeight = 0.60f)
 
-    /** Banner grande in alto, poi app, widget e sorgenti. */
-    val CINEMA = HomeLayout("cinema", listOf(RowType.BANNER, RowType.APPS, RowType.WIDGETS, RowType.SOURCES))
-
-    /** Banner più basso, widget subito sotto, poi app. */
-    val WIDGET = HomeLayout(
-        "widget", listOf(RowType.BANNER, RowType.WIDGETS, RowType.APPS, RowType.SOURCES), bannerHeight = 0.36f,
-    )
-
-    /** Come la Night Scene del launcher: orologio grande al posto del banner, poi app e widget. */
-    val SCENE = HomeLayout(
-        "scena", listOf(RowType.CLOCK, RowType.APPS, RowType.WIDGETS, RowType.SOURCES, RowType.BANNER),
-        bannerHeight = 0.36f, smallClock = false,
-    )
-
-    val ALL = listOf(TV, CINEMA, WIDGET, SCENE)
+    /** L'unica home: le alternative (Cinema, Widget, Scena) sono state tolte. */
     val DEFAULT = TV
-
-    fun byId(id: String): HomeLayout = ALL.firstOrNull { it.id == id } ?: DEFAULT
 
     /**
      * Le righe da mostrare: l'ordine salvato dall'utente (le righe nuove del layout in fondo,

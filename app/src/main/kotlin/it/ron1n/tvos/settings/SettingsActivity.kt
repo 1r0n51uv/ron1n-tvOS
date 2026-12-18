@@ -297,9 +297,6 @@ class SettingsActivity : Activity() {
                 item("autoSkip", R.string.set_auto_skip, "", s.autoSkip) { settings.edit { it.copy(autoSkip = !it.autoSkip) } }
                 item("autoNext", R.string.set_auto_next, "", s.autoNext) { settings.edit { it.copy(autoNext = !it.autoNext) } }
                 item("liveBlur", R.string.set_live_blur, "", s.liveBlur) { settings.edit { it.copy(liveBlur = !it.liveBlur) } }
-                item("playerStyle", R.string.set_player_style, getString(if (s.playerStyle == PlayerStyle.NUVIO) R.string.player_style_nuvio else R.string.player_style_apple)) {
-                    settings.edit { it.copy(playerStyle = if (it.playerStyle == PlayerStyle.NUVIO) PlayerStyle.APPLE else PlayerStyle.NUVIO) }
-                }
             }
             Section.MEDIA -> media(s)
             Section.IPTV -> iptvSection()
@@ -337,9 +334,6 @@ class SettingsActivity : Activity() {
 
     /** Le impostazioni rapide in alto (Fase 5): le scelte che si cambiano più spesso, una pressione ciascuna. */
     private fun quick(s: Settings) {
-        item("q-player", R.string.set_player_style, getString(if (s.playerStyle == PlayerStyle.NUVIO) R.string.player_style_nuvio else R.string.player_style_apple)) {
-            settings.edit { it.copy(playerStyle = if (it.playerStyle == PlayerStyle.NUVIO) PlayerStyle.APPLE else PlayerStyle.NUVIO) }
-        }
         item("q-focus", R.string.set_focus_style, getString(if (s.focusStyle == FocusStyle.WIDE) R.string.focus_style_wide else R.string.focus_style_apple)) {
             settings.edit { it.copy(focusStyle = if (it.focusStyle == FocusStyle.WIDE) FocusStyle.APPLE else FocusStyle.WIDE) }
         }
@@ -377,7 +371,7 @@ class SettingsActivity : Activity() {
 
     /** Le righe della home come in Nuvio: si riordinano e si nascondono da qui (OK su una riga). */
     private fun homeRows(s: Settings) {
-        val layout = HomeLayouts.byId(s.layout)
+        val layout = HomeLayouts.DEFAULT
         val prefs = s.rows[layout.id]
         group("homeRows", getString(R.string.set_home_rows), "${HomeLayouts.visibleRows(layout, prefs).size}/${HomeLayouts.orderedRows(layout, prefs).size}") {
         HomeLayouts.collapsedRows(layout, prefs).forEach { row ->
@@ -416,10 +410,8 @@ class SettingsActivity : Activity() {
 
     private fun rowTitle(row: it.ron1n.tvos.home.RowType) = when (row) {
         it.ron1n.tvos.home.RowType.BANNER -> R.string.row_banner
-        it.ron1n.tvos.home.RowType.CLOCK -> R.string.row_clock
         it.ron1n.tvos.home.RowType.CONTINUE -> R.string.row_continue
         it.ron1n.tvos.home.RowType.APPS -> R.string.row_apps
-        it.ron1n.tvos.home.RowType.WIDGETS -> R.string.row_widgets
         it.ron1n.tvos.home.RowType.SOURCES -> R.string.row_sources
         it.ron1n.tvos.home.RowType.MOVIES -> R.string.row_movies
         it.ron1n.tvos.home.RowType.SERIES -> R.string.row_series
@@ -433,7 +425,6 @@ class SettingsActivity : Activity() {
     private fun heroName(id: String) = when (id) { "movies" -> R.string.hero_movies; "series" -> R.string.hero_series; "library" -> R.string.hero_library; "recs" -> R.string.hero_recs; else -> R.string.hero_mix }
 
     private fun look(s: Settings) {
-        item("layout", R.string.set_layout, getString(layoutName(s.layout))) { chooseLayout() }
         item("focusStyle", R.string.set_focus_style, getString(if (s.focusStyle == FocusStyle.WIDE) R.string.focus_style_wide else R.string.focus_style_apple)) {
             settings.edit { it.copy(focusStyle = if (it.focusStyle == FocusStyle.WIDE) FocusStyle.APPLE else FocusStyle.WIDE) }
         }
@@ -474,7 +465,7 @@ class SettingsActivity : Activity() {
         homeRows(s)
         catalogRowsGroup()
         item("rows", R.string.set_rows_reset, "") {
-            val id = HomeLayouts.byId(s.layout).id
+            val id = HomeLayouts.DEFAULT.id
             settings.edit { it.copy(rows = it.rows - id) }
             Toast.makeText(this, R.string.rows_reset_done, Toast.LENGTH_SHORT).show()
         }
@@ -871,25 +862,6 @@ class SettingsActivity : Activity() {
         row.setOnClickListener { if (switch != null) sw.checked = !sw.checked; onClick() }
         if (onLong != null) row.setOnLongClickListener { onLong(); true }
         content.addView(row, LinearLayout.LayoutParams(MATCH, WRAP).apply { bottomMargin = dp(2) })
-    }
-
-    private fun layoutName(id: String) = when (HomeLayouts.byId(id)) {
-        HomeLayouts.TV -> R.string.layout_tv
-        HomeLayouts.WIDGET -> R.string.layout_widget
-        HomeLayouts.SCENE -> R.string.layout_scene
-        else -> R.string.layout_cinema
-    }
-
-    private fun chooseLayout() {
-        val layouts = HomeLayouts.ALL
-        val current = layouts.indexOf(HomeLayouts.byId(settings.current.layout))
-        GlassDialog.Builder(this)
-            .setTitle(R.string.set_layout)
-            .setSingleChoiceItems(layouts.map { getString(layoutName(it.id)) }.toTypedArray(), current) { d, which ->
-                settings.edit { it.copy(layout = layouts[which].id) }
-                d.dismiss()
-            }
-            .show()
     }
 
     // ------------------------------------------------------------------ sfondo
