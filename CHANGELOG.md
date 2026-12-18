@@ -2,6 +2,11 @@
 
 Una sezione per versione, la più nuova in alto (ADR 0011).
 
+## [0.18.4] - 2026-12-18
+
+- Anime: i tempi di AniSkip (sigla, riassunto, sigla finale) si riportano al video in riproduzione, che spesso è un'altra versione: su One Piece 228 (1415 s invece dei 1440 s di AniSkip) «Salta riassunto» compariva 25 secondi in ritardo e restava oltre la fine del riassunto.
+- Anime: senza i tempi della sigla finale, «Prossimo episodio» compare negli ultimi 2:10 invece che negli ultimi 90 s (arrivava a sigla già iniziata).
+
 ## [0.18.3] - 2026-12-18
 
 Pagina Sport per giornate e popup dei canali più rapido (ADR 0040).

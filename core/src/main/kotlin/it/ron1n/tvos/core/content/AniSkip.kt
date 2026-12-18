@@ -25,12 +25,17 @@ class AniSkipClient(private val http: OkHttpClient, private val json: Json, priv
     private val armCache = HashMap<String, List<JsonObject>>()
     private val seasonsCache = HashMap<Int, List<Pair<Int, Int>>>()
 
-    suspend fun segments(imdbId: String, season: Int, episode: Int): List<SkipSegment> = withContext(Dispatchers.IO) {
+    /** I tratti di AniSkip e la durata dell'episodio su cui sono stati segnati ([length], 0 se non si sa). */
+    /** [anime]: il titolo è un anime (trovato su MyAnimeList), anche se AniSkip non ha tempi per l'episodio. */
+    data class Times(val segments: List<SkipSegment>, val length: Double, val anime: Boolean = false)
+
+    suspend fun segments(imdbId: String, season: Int, episode: Int): Times = withContext(Dispatchers.IO) {
         runCatching {
-            val (mal, ep) = malEpisode(imdbId, season, episode) ?: return@runCatching emptyList()
+            val (mal, ep) = malEpisode(imdbId, season, episode) ?: return@runCatching Times(emptyList(), 0.0)
             val url = "https://api.aniskip.com/v2/skip-times/$mal/$ep?types[]=op&types[]=ed&types[]=recap&types[]=mixed-op&types[]=mixed-ed&episodeLength=0"
-            parse(json.parseToJsonElement(get(url) ?: return@runCatching emptyList()))
-        }.getOrDefault(emptyList())
+            val e = json.parseToJsonElement(get(url) ?: return@runCatching Times(emptyList(), 0.0, anime = true))
+            Times(parse(e), length(e), anime = true)
+        }.getOrDefault(Times(emptyList(), 0.0))
     }
 
     private fun malEpisode(imdbId: String, season: Int, episode: Int): Pair<String, Int>? {
@@ -76,6 +81,33 @@ class AniSkipClient(private val http: OkHttpClient, private val json: Json, priv
                 val kind = when (r["skipType"]?.jsonPrimitive?.contentOrNull) { "op", "mixed-op" -> "intro"; "ed", "mixed-ed" -> "outro"; "recap" -> "recap"; else -> return@mapNotNull null }
                 SkipSegment(a, b, kind)
             }.sortedBy { it.start }
+        }
+
+        /** La durata del video su cui sono stati segnati i tempi (la mediana, se le segnalazioni sono più d'una); 0 se manca. */
+        fun length(e: JsonElement): Double {
+            val l = ((e as? JsonObject)?.get("results") as? JsonArray).orEmpty().mapNotNull { (it as? JsonObject)?.get("episodeLength")?.jsonPrimitive?.doubleOrNull }.filter { it > 0 }.sorted()
+            return if (l.isEmpty()) 0.0 else l[l.size / 2]
+        }
+
+        /**
+         * I tempi di AniSkip riportati al video che si sta guardando ([durS] secondi), che spesso è un'altra versione (es. 1415 s invece di
+         * 1440 s: 25 secondi in meno all'inizio, e il riassunto compariva 25 secondi dopo). Sigla e riassunto si spostano come l'inizio:
+         * della differenza tra la sigla di IntroDB ([primary], segnata su questa versione) e quella di AniSkip, o in mancanza della
+         * differenza di durata; la sigla finale resta alla stessa distanza dalla fine. Differenze sotto il secondo e mezzo o oltre i tre
+         * minuti (un altro episodio, o un file con altro dentro) non spostano nulla.
+         */
+        fun align(t: Times, primary: List<SkipSegment>, durS: Double): List<SkipSegment> {
+            if (t.length <= 0 || durS <= 0) return t.segments
+            val byLength = durS - t.length
+            if (kotlin.math.abs(byLength) > 180) return t.segments
+            val a = primary.firstOrNull { it.kind == "intro" }; val b = t.segments.firstOrNull { it.kind == "intro" }
+            val head = if (a != null && b != null && kotlin.math.abs(a.start - b.start) <= 180) a.start - b.start else byLength
+            fun move(s: SkipSegment, d: Double): SkipSegment? {
+                if (kotlin.math.abs(d) < 1.5) return s
+                val x = (s.start + d).coerceAtLeast(0.0); val y = minOf(s.end + d, durS)
+                return if (y - x >= 3) SkipSegment(x, y, s.kind) else null
+            }
+            return t.segments.mapNotNull { s -> move(s, if (s.isCredits) byLength else head) }
         }
 
         /** IntroDB ha la precedenza; AniSkip riempie i tratti che mancano (un tipo per volta). */

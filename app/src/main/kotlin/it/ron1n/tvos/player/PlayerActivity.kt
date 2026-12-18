@@ -128,6 +128,8 @@ class PlayerActivity : Activity(), PlayerControls {
     private lateinit var skipButton: it.ron1n.tvos.ui.GlassButton
     private lateinit var nextCard: it.ron1n.tvos.ui.GlassButton
     private var segments: List<it.ron1n.tvos.core.content.SkipSegment> = emptyList()
+    /** Un anime (da AniSkip): senza i tempi della sigla finale «Prossimo episodio» compare un po' prima. */
+    private var anime = false
     private var skipTarget: it.ron1n.tvos.core.content.SkipSegment? = null
     private var skipSeg: it.ron1n.tvos.core.content.SkipSegment? = null
     private var skipShownAt = 0L
@@ -587,7 +589,14 @@ class PlayerActivity : Activity(), PlayerControls {
             val s = season; val e = episode
             // Prima solo se mancava l'intro: con l'intro da IntroDB il riassunto di AniSkip non arrivava mai.
             if (!movie && s != null && e != null && listOf("intro", "recap", "outro").any { k -> segments.none { it.kind == k } }) {
-                segments = it.ron1n.tvos.core.content.AniSkipClient.merge(segments, aniSkip.segments(imdb, s, e))
+                val times = aniSkip.segments(imdb, s, e)
+                anime = times.anime
+                // I tempi si riportano a questo video: serve la sua durata (arriva poco dopo l'avvio).
+                var dur = player?.duration ?: 0L
+                while (times.length > 0 && dur <= 0 && player != null) { kotlinx.coroutines.delay(250); dur = player?.duration ?: 0L }
+                val primary = segments
+                segments = it.ron1n.tvos.core.content.AniSkipClient.merge(primary, it.ron1n.tvos.core.content.AniSkipClient.align(times, primary, dur / 1000.0))
+                log.i(TAG, "AniSkip: durata ${times.length.toInt()} s, video ${dur / 1000} s")
             }
             log.i(TAG, "salti: ${segments.map { s -> "${s.kind}@${s.start.toInt()}" }}")
         }
@@ -946,7 +955,7 @@ class PlayerActivity : Activity(), PlayerControls {
         if (skipButton.visibility == View.VISIBLE && skipButton.translationZ < 1f) { skipButton.translationZ = dp(40).toFloat(); skipButton.bringToFront() }
 
         // Prossimo episodio: compare all'inizio dei titoli di coda (o verso la fine, se non si conoscono), con o senza comandi aperti.
-        val inEnd = it.ron1n.tvos.core.content.NextEpisode.inEndWindow(segments, pos, dur)
+        val inEnd = it.ron1n.tvos.core.content.NextEpisode.inEndWindow(segments, pos, dur, anime)
         if (!inEnd) {
             // Tornati indietro (seek): si riparte da capo, il conto alla rovescia si rifarà rientrando nel finale.
             if (nextCountdown) { nextCountdown = false; nextCard.stopFill() }

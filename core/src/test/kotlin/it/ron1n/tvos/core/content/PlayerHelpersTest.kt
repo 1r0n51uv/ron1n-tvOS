@@ -66,5 +66,8 @@ class PlayerHelpersTest {
         assertTrue(NextEpisode.inEndWindow(emptyList(), 1_311_000, 1_400_000))
         assertFalse(NextEpisode.inEndWindow(emptyList(), 1_300_000, 1_400_000))
         assertTrue(NextEpisode.inEndWindow(emptyList(), 3_400_000, 3_600_000))  // 6% di 60 min = 216 s
+        // Anime da 24 minuti senza sigla finale nota: dagli ultimi 2:10.
+        assertTrue(NextEpisode.inEndWindow(emptyList(), 1_290_000, 1_415_000, anime = true))
+        assertFalse(NextEpisode.inEndWindow(emptyList(), 1_280_000, 1_415_000, anime = true))
     }
 }
