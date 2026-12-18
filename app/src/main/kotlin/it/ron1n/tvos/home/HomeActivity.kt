@@ -636,15 +636,31 @@ class HomeActivity : Activity(), HomeActions {
         }
     }
 
-    /** «Continua a guardare» passa dalla selezione fonti: con una fonte predefinita parte da sola (loader del player), altrimenti si sceglie; riprende dal punto salvato. */
+    /**
+     * «Continua a guardare»: se c'è la fonte usata l'ultima volta si riparte subito da lì (prima si rifaceva ogni volta la ricerca, lenta);
+     * se non va più il player cerca nella predefinita o apre la lista. Senza fonte salvata: predefinita o selezione. Riprende dal punto salvato.
+     */
     override fun openContinue(e: WatchEntry) {
         val (rect, url) = currentLogo()
+        val saved = e.url.takeIf { reusable(it) }
         startActivity(Intent(this, SourcesActivity::class.java)
+            .apply {
+                if (saved != null) putExtra(SourcesActivity.EXTRA_PRE_URL, saved).putExtra(SourcesActivity.EXTRA_PRE_ADDON, e.addon)
+                    .putExtra(SourcesActivity.EXTRA_PRE_HEADERS, HashMap(e.headers)).putExtra(SourcesActivity.EXTRA_PRE_SAVED, true)
+            }
             .apply { if (rect != null) { putExtra(SourcesActivity.EXTRA_LOGO_RECT, rect); putExtra(SourcesActivity.EXTRA_LOGO_URL, url); putExtra(SourcesActivity.EXTRA_LOGO, url) } }
             .putExtra(SourcesActivity.EXTRA_TYPE, e.type).putExtra(SourcesActivity.EXTRA_TITLE, e.title)
             .putExtra(SourcesActivity.EXTRA_VIDEO_ID, e.key).putExtra(SourcesActivity.EXTRA_TMDB_ID, e.tmdbId)
             .putExtra(SourcesActivity.EXTRA_SEASON, e.season).putExtra(SourcesActivity.EXTRA_EPISODE, e.episode)
             .putExtra(SourcesActivity.EXTRA_SHOW, e.show).putExtra(SourcesActivity.EXTRA_BACKDROP, e.backdrop))
+    }
+
+    /** Una fonte salvata si può riusare se è un indirizzo vero: non il server locale dei torrent, che a player chiuso non c'è più. */
+    private fun reusable(u: String): Boolean {
+        if (u.startsWith("data:")) return true
+        if (!u.startsWith("http://") && !u.startsWith("https://")) return false
+        val host = android.net.Uri.parse(u).host.orEmpty()
+        return host != "127.0.0.1" && host != "localhost"
     }
 
     private fun showRows() {

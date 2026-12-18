@@ -54,13 +54,15 @@ class PlayerOverlay(private val c: Context, private val cb: PlayerControls) {
     val root = FrameLayout(c).apply { clipChildren = false; clipToPadding = false }
     private val controls = FrameLayout(c).apply { clipChildren = false; clipToPadding = false; visibility = View.GONE }
     /** L'orologio in una capsula di liquid glass larga quanto serve a contenere ora e «finisce alle». */
-    private val clock = GlassFrame(c, 24f, lensDp = 8f).apply { visibility = View.GONE; clipChildren = false }
-    private val clockCol = LinearLayout(c).apply { orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER_HORIZONTAL; setPadding(c.dp(26), c.dp(12), c.dp(26), c.dp(12)); minimumWidth = c.dp(190) }
-    private val endsAt = c.label(sizeSp = 17f, color = Palette.TEXT_DIM)
+    /** L'ora in alto a destra, senza vetro e grande (con l'ombra si legge anche sui video chiari); sotto «Finisce alle». */
+    private val clock = FrameLayout(c).apply { visibility = View.GONE; clipChildren = false }
+    private val clockCol = LinearLayout(c).apply { orientation = LinearLayout.VERTICAL; gravity = Gravity.END }
+    private val endsAt = c.label(sizeSp = 20f, color = Palette.TEXT).apply { setShadowLayer(c.dp(4f).toFloat(), 0f, 0f, 0xB3000000.toInt()) }
     private val title = c.label(sizeSp = 28f, bold = true).apply { maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.END }
     private val subtitle = c.label(sizeSp = 15f, color = Palette.TEXT_DIM).apply { maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.END }
-    private val elapsed = c.label(sizeSp = 15f, color = Palette.TEXT)
-    private val remaining = c.label(sizeSp = 15f, color = Palette.TEXT_DIM)
+    // Dentro la capsula dei comandi: trascorso a sinistra, rimanente a destra (stessa larghezza, così Play resta al centro).
+    private val elapsed = c.label(sizeSp = 16f, color = Palette.TEXT).apply { gravity = Gravity.CENTER; minWidth = c.dp(78); setShadowLayer(0f, 0f, 0f, 0) }
+    private val remaining = c.label(sizeSp = 16f, color = Palette.TEXT_DIM).apply { gravity = Gravity.CENTER; minWidth = c.dp(78); setShadowLayer(0f, 0f, 0f, 0) }
     val bar = SeekBarView(c)
     private val buttons = LinearLayout(c).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; clipChildren = false; clipToPadding = false }
     lateinit var playButton: View
@@ -104,10 +106,10 @@ class PlayerOverlay(private val c: Context, private val cb: PlayerControls) {
         clockCol.addView(TextClock(c).apply {
             typeface = it.ron1n.tvos.ui.Fonts.regular
             format24Hour = "HH:mm"; format12Hour = "HH:mm"
-            setTextColor(Palette.TEXT); textSize = 34f
-            setShadowLayer(c.dp(4f).toFloat(), 0f, 0f, 0x99000000.toInt())
+            setTextColor(Palette.TEXT); textSize = 46f
+            setShadowLayer(c.dp(6f).toFloat(), 0f, 0f, 0xB3000000.toInt())
         })
-        clockCol.addView(endsAt, LinearLayout.LayoutParams(WRAP, WRAP).apply { topMargin = c.dp(2) })
+        clockCol.addView(endsAt, LinearLayout.LayoutParams(WRAP, WRAP).apply { topMargin = c.dp(0) })
         root.addView(clock, FrameLayout.LayoutParams(WRAP, WRAP, Gravity.TOP or Gravity.END).apply { setMargins(0, safeY, safeX, 0) })
     }
 
@@ -136,15 +138,15 @@ class PlayerOverlay(private val c: Context, private val cb: PlayerControls) {
             knob.translationX = c.dp(5f) + inner * f - c.dp(17f)
         }
         col.addView(barBox, LinearLayout.LayoutParams(MATCH, c.dp(24)).apply { topMargin = c.dp(14) })
-        // Menu al centro in una capsula di vetro: a sinistra gli altri comandi, Play/Pausa al centro, a destra prossimo episodio, sottotitoli e audio; sotto il tempo.
+        // Menu al centro in una capsula di vetro: tempo trascorso, gli altri comandi, Play/Pausa al centro, prossimo episodio, sottotitoli e audio, tempo rimanente.
         val capsule = GlassFrame(c, 32f, lensDp = 10f).apply { clipChildren = false; clipToPadding = false }
         buttons.setPadding(c.dp(6), c.dp(6), c.dp(6), c.dp(6))
         capsule.addView(buttons, FrameLayout.LayoutParams(WRAP, WRAP))
         addButtons()
+        buttons.addView(elapsed, 0, LinearLayout.LayoutParams(WRAP, WRAP).apply { rightMargin = c.dp(4) })
+        buttons.addView(remaining, LinearLayout.LayoutParams(WRAP, WRAP).apply { leftMargin = c.dp(4) })
         balance()
         col.addView(capsule, LinearLayout.LayoutParams(WRAP, WRAP).apply { topMargin = c.dp(14); gravity = Gravity.CENTER_HORIZONTAL })
-        col.addView(LinearLayout(c).apply { orientation = LinearLayout.HORIZONTAL; addView(elapsed); addView(c.label(" / ", 15f, color = Palette.TEXT_DIM)); addView(remaining) },
-            LinearLayout.LayoutParams(WRAP, WRAP).apply { topMargin = c.dp(8); gravity = Gravity.CENTER_HORIZONTAL })
         controls.addView(col, FrameLayout.LayoutParams(MATCH, WRAP, Gravity.BOTTOM).apply { setMargins(safeX, 0, safeX, safeY) })
     }
 
@@ -237,12 +239,16 @@ class PlayerOverlay(private val c: Context, private val cb: PlayerControls) {
         l.requestLayout(); r.requestLayout()
     }
     /** In diretta non c'è barra da scorrere. */
-    fun setLive(on: Boolean) { bar.isFocusable = !on; if (on) { elapsed.text = ""; remaining.text = "" } }
+    fun setLive(on: Boolean) {
+        bar.isFocusable = !on
+        // In diretta niente tempi nella capsula.
+        elapsed.visibility = if (on) View.GONE else View.VISIBLE; remaining.visibility = elapsed.visibility
+    }
 
     fun update(posMs: Long, durMs: Long, bufferedMs: Long, playing: Boolean) {
         bar.set(posMs, durMs, bufferedMs)
         elapsed.text = fmt(posMs)
-        remaining.text = fmt(durMs)
+        remaining.text = "-" + fmt((durMs - posMs).coerceAtLeast(0))
         if (::playGlyph.isInitialized) playGlyph.setImageResource(if (playing) R.drawable.ic_pause else R.drawable.ic_play)
         if (::playButton.isInitialized) playButton.contentDescription = c.getString(if (playing) R.string.player_pause else R.string.player_play)
         val end = Date(System.currentTimeMillis() + (durMs - posMs).coerceAtLeast(0))
