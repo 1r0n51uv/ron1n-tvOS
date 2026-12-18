@@ -333,16 +333,27 @@ open class HomeActivity : Activity(), HomeActions {
                 chrome.bind(state)
             }
         }
-        recs.slots.forEach { s -> scope.launch { s.state.collect { loadContent(); showRows() } } }
-        scope.launch { upcoming.items.state.collect { loadContent(); showRows() } }
-        scope.launch { content.movies.state.collect { loadContent(); showRows() } }
-        scope.launch { content.series.state.collect { loadContent(); showRows() } }
+        // Ogni riga ha i suoi dati: gli aggiornamenti si raccolgono in uno solo per fotogramma (all'avvio arrivano tutti insieme,
+        // e 60 ricaricamenti di fila tenevano occupato il thread principale per secondi: Home vuota e tasti ignorati).
+        recs.slots.forEach { s -> scope.launch { s.state.collect { requestRefresh() } } }
+        scope.launch { upcoming.items.state.collect { requestRefresh() } }
+        scope.launch { content.movies.state.collect { requestRefresh() } }
+        scope.launch { content.series.state.collect { requestRefresh() } }
         scope.launch {
             football.cache.state.collect {
                 state.matches = football.pick(it?.data.orEmpty(), MATCHES)
                 chrome.bind(state)
             }
         }
+    }
+
+    private var refreshQueued = false
+
+    /** Ricarica dati e righe una volta sola, al prossimo fotogramma, per quante richieste arrivino prima. */
+    private fun requestRefresh() {
+        if (refreshQueued) return
+        refreshQueued = true
+        list.post { refreshQueued = false; loadContent(); showRows() }
     }
 
     private fun applySettings(s: Settings) {
@@ -492,7 +503,7 @@ open class HomeActivity : Activity(), HomeActions {
                     try {
                         val m = manifests[ref.addonBase] ?: return@launch
                         pageLists[i] = runCatching { addonClient.catalog(m, ref.type, ref.id).asTitles() }.getOrDefault(emptyList()).take(PAGE_ITEMS)
-                        loadContent(); showRows()
+                        requestRefresh()
                     } finally { gate.release() }
                 }
             }
