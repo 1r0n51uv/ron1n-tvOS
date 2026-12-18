@@ -2,6 +2,13 @@
 
 Una sezione per versione, la più nuova in alto (ADR 0011).
 
+## [0.15.8] - 2026-12-18
+
+- «Continua a guardare» riparte subito dalla fonte usata l'ultima volta (prima rifaceva ogni volta la ricerca, anche 20-30 s). Se l'indirizzo è scaduto si cerca nella fonte predefinita, nella stessa schermata; senza predefinita si apre la lista delle fonti.
+- Player: l'ora in alto a destra è senza vetro e più grande, con «Finisce alle» sotto; il tempo trascorso e quello rimanente («-19:43») stanno dentro la capsula dei comandi, ai due lati (Play resta al centro).
+- Player: «Salta i titoli» non compare più insieme a «Prossimo episodio» (resta «Vai alla scena dopo i titoli» se c'è la scena).
+- Player: i salti (intro, riassunto, titoli) sono sempre precisi: col fotogramma chiave successivo si atterrava anche qualche secondo dopo la fine del riassunto (One Piece S7).
+
 ## [0.15.7] - 2026-12-18
 
 - Home: resta solo il template moderno (barra a sinistra, hero, widget a destra); tolti i layout Cinema, Widget e Scena e la loro scelta in Impostazioni (ADR 0034). Ordine e righe nascoste della home restano.

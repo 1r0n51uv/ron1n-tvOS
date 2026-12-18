@@ -188,7 +188,7 @@ class SourcesActivity : Activity() {
                 headers = (intent.getSerializableExtra(EXTRA_PRE_HEADERS) as? HashMap<String, String>).orEmpty(),
                 subtitleUrls = intent.getStringArrayListExtra(EXTRA_PRE_SUBS).orEmpty(), subtitleLangs = intent.getStringArrayListExtra(EXTRA_PRE_SUBLANGS).orEmpty(),
                 audioDelayMs = intent.getIntExtra(EXTRA_PRE_DELAY, 0))
-            startPlayer(s, s.url, torrent = false, auto = true)
+            startPlayer(s, s.url, torrent = false, auto = true, saved = intent.getBooleanExtra(EXTRA_PRE_SAVED, false))
             overridePendingTransition(0, 0); finish(); return
         }
         if (!intent.getBooleanExtra(EXTRA_MANUAL, false) && def != null) {
@@ -421,10 +421,10 @@ class SourcesActivity : Activity() {
 
     private var playerLaunched = false
 
-    private fun startPlayer(s: AddonStream?, url: String, torrent: Boolean, auto: Boolean = false, resolve: String? = null) {
+    private fun startPlayer(s: AddonStream?, url: String, torrent: Boolean, auto: Boolean = false, resolve: String? = null, saved: Boolean = false) {
         playerLaunched = true
         startActivity(Intent(this, PlayerActivity::class.java).putExtra(PlayerActivity.EXTRA_URL, url).putExtra(PlayerActivity.EXTRA_TORRENT, torrent).putExtra(PlayerActivity.EXTRA_TITLE, title)
-            .putExtra(PlayerActivity.EXTRA_HEADERS, HashMap(s?.headers.orEmpty())).putExtra(PlayerActivity.EXTRA_DEFAULT_TRY, auto)
+            .putExtra(PlayerActivity.EXTRA_HEADERS, HashMap(s?.headers.orEmpty())).putExtra(PlayerActivity.EXTRA_DEFAULT_TRY, auto).putExtra(PlayerActivity.EXTRA_SAVED_SOURCE, saved)
             .putExtra(PlayerActivity.EXTRA_KEY, intent.getStringExtra(EXTRA_VIDEO_ID).orEmpty())
             .putExtra(PlayerActivity.EXTRA_VIDEO_ID, intent.getStringExtra(EXTRA_VIDEO_ID).orEmpty())
             .putExtra(PlayerActivity.EXTRA_TYPE, type.name)
@@ -457,6 +457,8 @@ class SourcesActivity : Activity() {
         /** La fonte già pronta del prossimo episodio (dal player): parte subito, senza aspettare la ricerca. */
         const val EXTRA_PRE_URL = "preUrl"; const val EXTRA_PRE_ADDON = "preAddon"; const val EXTRA_PRE_HEADERS = "preHeaders"
         const val EXTRA_PRE_SUBS = "preSubs"; const val EXTRA_PRE_SUBLANGS = "preSubLangs"; const val EXTRA_PRE_DELAY = "preDelay"
+        /** La fonte pronta è quella salvata in «Continua a guardare» (può essere scaduta). */
+        const val EXTRA_PRE_SAVED = "preSaved"
         /** Dove stava il logo nella schermata di prima (x, y, larghezza, altezza in pixel): il logo si sposta da lì. */
         const val EXTRA_LOGO_RECT = "logoRect"
         /** Ignora la sorgente predefinita e mostra sempre la lista («Riproduci manualmente»). */

@@ -346,10 +346,11 @@ class PlayerActivity : Activity(), PlayerControls {
         val p = player ?: return
         // Se subito dopo parte un altro tratto (intro → riassunto), il fotogramma chiave dopo potrebbe scavalcarlo tutto:
         // lì il salto è preciso (EXACT non finisce mai prima del punto chiesto), così «Salta riassunto» compare.
-        // Titoli seguiti da una scena: si va all'inizio della scena, preciso (non la si deve perdere).
+        // Sempre preciso (EXACT non finisce mai prima del punto chiesto): col fotogramma chiave successivo (NEXT_SYNC) si atterrava
+        // anche diversi secondi dopo la fine del riassunto (One Piece S7) o si scavalcava il tratto che segue.
+        // Titoli seguiti da una scena: si va all'inizio della scena.
         val scene = sceneAfter(seg, p.duration)
-        val follows = scene != null || segments.any { it !== seg && it.start >= seg.end - 1 && it.start <= seg.end + 3 }
-        p.setSeekParameters(if (follows) androidx.media3.exoplayer.SeekParameters.EXACT else androidx.media3.exoplayer.SeekParameters.NEXT_SYNC)
+        p.setSeekParameters(androidx.media3.exoplayer.SeekParameters.EXACT)
         p.seekTo(((scene?.start ?: (seg.end + 0.3)) * 1000).toLong())
         skipButton.postDelayed({ player?.setSeekParameters(androidx.media3.exoplayer.SeekParameters.DEFAULT) }, 2000)
     }
@@ -498,6 +499,14 @@ class PlayerActivity : Activity(), PlayerControls {
                 stateText.text = getString(R.string.player_error)
                 // La sorgente predefinita non parte: si torna alla lista per sceglierne un'altra (ripiego, come in Nuvio).
                 if (intent.getBooleanExtra(EXTRA_DEFAULT_TRY, false)) {
+                    // La fonte salvata di «Continua a guardare» non va più (indirizzo scaduto): si cerca nella predefinita, in questa schermata.
+                    val def = defaultSources.get(mediaType, intent.getIntExtra(EXTRA_TMDB_ID, 0))
+                    if (intent.getBooleanExtra(EXTRA_SAVED_SOURCE, false) && def != null) {
+                        log.i(TAG, "fonte salvata non valida: si cerca in $def")
+                        savePosition(force = true)
+                        restartWith(Intent(intent).putExtra(EXTRA_URL, "").putExtra(EXTRA_RESOLVE, def).putExtra(EXTRA_SAVED_SOURCE, false))
+                        return
+                    }
                     android.widget.Toast.makeText(this@PlayerActivity, R.string.default_source_failed, android.widget.Toast.LENGTH_LONG).show()
                     openSourcesCurrent()
                 }
@@ -971,6 +980,8 @@ class PlayerActivity : Activity(), PlayerControls {
             // Appena compare prende il focus (a comandi chiusi): OK lo avvia.
             if (!overlay.visible) nextCard.requestFocus()
         } else if (!wantNext && nextCard.visibility == View.VISIBLE) nextCard.visibility = View.GONE
+        // Con «Prossimo episodio» a schermo «Salta i titoli» non serve (comparivano insieme): resta solo «Vai alla scena dopo i titoli».
+        if (nextCard.visibility == View.VISIBLE && shownSeg != null && shownSeg.isCredits && sceneAfter(shownSeg, dur) == null) skipButton.visibility = View.GONE
         // A comandi chiusi il focus sta su uno dei pulsanti finché c'è: se si perde, lo si riprende (prima «Prossimo», poi «Salta»).
         if (!overlay.visible && !overlay.panelOpen) focusPill()
         // I comandi spariscono da soli mentre il video va; in pausa resta tutto finché non si preme un tasto.
@@ -1134,6 +1145,8 @@ class PlayerActivity : Activity(), PlayerControls {
         /** Partito dalla sorgente predefinita: se non va si torna alla lista delle fonti. */
         const val EXTRA_DEFAULT_TRY = "defaultTry"
         const val EXTRA_AUDIO_DELAY = "audioDelay"
+        /** Partito dalla fonte salvata in «Continua a guardare»: se non va, prima la predefinita e poi la lista. */
+        const val EXTRA_SAVED_SOURCE = "savedSource"
         const val EXTRA_AUDIO_DELAY_LANG = "audioDelayLang"
         /** L'ultimo contenuto aperto nel player: la selezione fonti sotto, se nel frattempo si è passati a un altro episodio, si chiude da sola. */
         @Volatile var lastVideoId: String? = null
