@@ -356,7 +356,6 @@ class HomeActivity : Activity(), HomeActions {
             showRows()
             list.post { updateHeader() }
         }
-        if (old != null && old.wallpaper != s.wallpaper) scope.launch { wallpapers.refresh(); loadWallpaper() }
         if (old != null && old.weatherPlace != s.weatherPlace) scope.launch { weather.refresh(force = true) }
         if (old != null && old.leagues != s.leagues) scope.launch { runCatching { football.refresh(force = true) } }
         if (old != null && old.footballTeams != s.footballTeams) {
@@ -762,7 +761,6 @@ class HomeActivity : Activity(), HomeActions {
             runCatching { if (nuvio.syncProgressIfDue() > 0) { loadContent(); showRows() } }.onFailure { log.w(TAG, "nuvio progressi: ${it.message}") }
             runCatching { content.refresh() }.onFailure { log.w(TAG, "contenuti: ${it.message}") }
             content.warmUp()
-            if (wallpapers.refresh()) loadWallpaper()
             delay(60_000)
         }
     }

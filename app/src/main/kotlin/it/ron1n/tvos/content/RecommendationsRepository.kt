@@ -69,7 +69,11 @@ class RecommendationsRepository(
         Title(id = 0, type = it.type, name = it.name, year = it.year, poster = it.poster, backdrop = it.background, imdbId = it.id)
     }
 
-    fun title(i: Int): String = slots[i].state.value?.data?.title.orEmpty()
+    /** Il titolo si calcola ora dal catalogo assegnato (quello salvato con la riga poteva essere di una versione precedente). */
+    fun title(i: Int): String {
+        val chosen = assigned()
+        return chosen.getOrNull(i)?.let { rowTitle(it, chosen) } ?: slots[i].state.value?.data?.title.orEmpty()
+    }
 
     companion object { const val SLOTS = 30; const val REFRESH_MS = 3 * 3_600_000L }
 }

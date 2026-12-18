@@ -108,7 +108,7 @@ class DetailActivity : Activity() {
         body.addView(status)
         skeleton = buildSkeleton()
         body.addView(skeleton)
-        root.addView(ScrollView(this).also { pageScroll = it }.apply {
+        root.addView(it.ron1n.tvos.ui.MarginScrollView(this).also { pageScroll = it }.apply {
             clipChildren = false
             clipToPadding = false
             isVerticalScrollBarEnabled = false
@@ -499,7 +499,8 @@ class DetailActivity : Activity() {
         isHorizontalScrollBarEnabled = false
         clipChildren = false
         clipToPadding = false
-        setPadding(dp(8), dp(12), dp(8), dp(14))
+        // La prima card alla x del titolo della sezione (prima 8 dp più a destra).
+        setPadding(0, dp(12), dp(8), dp(14))
         addView(LinearLayout(context).apply {
             orientation = LinearLayout.HORIZONTAL
             clipChildren = false

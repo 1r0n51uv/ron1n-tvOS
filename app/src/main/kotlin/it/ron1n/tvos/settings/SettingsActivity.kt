@@ -58,10 +58,10 @@ import java.io.File
 class SettingsActivity : Activity() {
 
     private enum class Section(val title: Int, val icon: Int) {
-        QUICK(R.string.sec_quick, R.drawable.ic_bell),
-        LOOK(R.string.sec_look, R.drawable.ic_home),
-        GLASS(R.string.sec_glass, R.drawable.ic_explore),
-        CONTENT(R.string.sec_content, R.drawable.ic_movie),
+        // Meno sezioni (prima 12): via «Rapide» (solo doppioni), Liquid Glass dentro Aspetto, Info dentro Sistema; righe e cataloghi in Home.
+        HOME(R.string.sec_home, R.drawable.ic_home),
+        LOOK(R.string.sec_look, R.drawable.ic_explore),
+        CONTENT(R.string.sec_content, R.drawable.ic_person),
         ADDONS(R.string.sec_addons, R.drawable.ic_add),
         PLUGINS(R.string.sec_plugins, R.drawable.ic_swap),
         PLAYER(R.string.sec_player, R.drawable.ic_tv),
@@ -69,7 +69,6 @@ class SettingsActivity : Activity() {
         IPTV(R.string.sec_iptv, R.drawable.ic_live_tv),
         WIDGETS(R.string.sec_widgets, R.drawable.ic_apps),
         SYSTEM(R.string.sec_system, R.drawable.ic_settings),
-        ABOUT(R.string.sec_about, R.drawable.ic_library),
     }
 
     private val settings: AppSettings by inject()
@@ -92,7 +91,7 @@ class SettingsActivity : Activity() {
     private lateinit var pane: ScrollView
     private lateinit var sections: LinearLayout
     private val sectionPainters = HashMap<Section, (Boolean) -> Unit>()
-    private var current = Section.QUICK
+    private var current = Section.HOME
     /** Sezione da aprire (es. IPTV dalla schermata TV senza account): nome di [Section]. */
     private val sectionViews = mutableMapOf<Section, View>()
     private var afterPermission: (() -> Unit)? = null
@@ -138,7 +137,7 @@ class SettingsActivity : Activity() {
             // Il margine serve alla scala del focus: lo ScrollView taglia ai suoi bordi.
             setPadding(dp(14), dp(8), dp(14), dp(40))
         }
-        pane = ScrollView(this).apply {
+        pane = it.ron1n.tvos.ui.MarginScrollView(this, 24).apply {
             clipChildren = false
             clipToPadding = false
             isVerticalScrollBarEnabled = false
@@ -290,9 +289,8 @@ class SettingsActivity : Activity() {
         content.removeAllViews()
         content.addView(label(getString(current.title), 30f, bold = true), LinearLayout.LayoutParams(WRAP, WRAP).apply { bottomMargin = dp(14); leftMargin = dp(6) })
         when (current) {
-            Section.QUICK -> quick(s)
-            Section.LOOK -> look(s)
-            Section.GLASS -> glass(s)
+            Section.HOME -> home()
+            Section.LOOK -> { look(s); glass(s) }
             Section.CONTENT -> contentSection()
             Section.ADDONS -> addonsSection()
             Section.PLUGINS -> pluginsSection()
@@ -310,8 +308,8 @@ class SettingsActivity : Activity() {
                 item("leagues", R.string.set_leagues, football.activeLeagues().joinToString(", ") { FootballRepository.LEAGUE_NAMES[it] ?: it }) { chooseLeagues() }
                 item("teams", R.string.set_teams, s.footballTeams.joinToString(", ")) { chooseTeams() }
             }
-            Section.SYSTEM -> system(s)
-            Section.ABOUT -> {
+            Section.SYSTEM -> {
+                system(s)
                 item("version", R.string.set_version, "${BuildConfig.VERSION_NAME} · ${profile.type.label} ${profile.model}") { }
                 item("updateNow", R.string.update_check_now, "") { checkUpdateNow() }
             }
@@ -334,26 +332,6 @@ class SettingsActivity : Activity() {
         FontChoice.MANROPE -> R.string.font_manrope
         FontChoice.OUTFIT -> R.string.font_outfit
         FontChoice.SYSTEM -> R.string.font_system
-    }
-
-    /** Le impostazioni rapide in alto (Fase 5): le scelte che si cambiano più spesso, una pressione ciascuna. */
-    private fun quick(s: Settings) {
-        item("q-focus", R.string.set_focus_style, getString(if (s.focusStyle == FocusStyle.WIDE) R.string.focus_style_wide else R.string.focus_style_apple)) {
-            settings.edit { it.copy(focusStyle = if (it.focusStyle == FocusStyle.WIDE) FocusStyle.APPLE else FocusStyle.WIDE) }
-        }
-        item("q-font", R.string.set_font, getString(fontName(s.font))) {
-            val all = FontChoice.entries
-            val next = all[(all.indexOf(s.font) + 1) % all.size]
-            settings.edit { it.copy(font = next) }
-            it.ron1n.tvos.ui.Fonts.use(this, next); recreate()
-        }
-        item("q-skip", R.string.set_auto_skip, "", s.autoSkip) { settings.edit { it.copy(autoSkip = !it.autoSkip) } }
-        item("q-next", R.string.set_auto_next, "", s.autoNext) { settings.edit { it.copy(autoNext = !it.autoNext) } }
-        // Sincronizza ora: addon, plugin, libreria e progressi di visione dall'account Nuvio.
-        if (nuvio.linked) item("q-sync", R.string.nuvio_sync_now, if (nuvio.lastSyncMs == 0L) "" else getString(R.string.nuvio_synced_at, android.text.format.DateFormat.format("d MMM HH:mm", nuvio.lastSyncMs))) { nuvioSync() }
-        item("q-glass", R.string.set_surface, getString(if (s.surface == SurfaceKind.GLASS) R.string.surface_glass else R.string.surface_dark)) {
-            settings.edit { it.copy(surface = if (it.surface == SurfaceKind.GLASS) SurfaceKind.DARK else SurfaceKind.GLASS) }
-        }
     }
 
     /** Trailer nello sfondo e salvaschermo. */
@@ -442,19 +420,6 @@ class SettingsActivity : Activity() {
                     it.ron1n.tvos.ui.Fonts.use(this, all[i]); recreate()
                 }.show()
         }
-        item("wallpaper", R.string.set_wallpaper, wallpaperSummary(s.wallpaper)) { chooseWallpaper() }
-        if (s.wallpaper.mode == WallpaperMode.REDDIT) {
-            item("subs", R.string.set_subreddits, s.wallpaper.subreddits.joinToString(", ") { "r/$it" }) { editSubreddits() }
-        }
-        if (s.wallpaper.mode == WallpaperMode.FOLDER || s.wallpaper.mode == WallpaperMode.REDDIT) {
-            item("next", R.string.set_wallpaper_next, "") {
-                Toast.makeText(this, R.string.wallpaper_loading, Toast.LENGTH_SHORT).show()
-                scope.launch {
-                    val ok = wallpapers.refresh(force = true)
-                    Toast.makeText(this@SettingsActivity, if (ok) R.string.wallpaper_changed else R.string.wallpaper_failed, Toast.LENGTH_SHORT).show()
-                }
-            }
-        }
         item("heroSource", R.string.set_hero_source, getString(heroName(s.heroSource))) {
             val ids = listOf("mix", "movies", "series", "library", "recs")
             GlassDialog.Builder(this).setTitle(R.string.set_hero_source)
@@ -466,7 +431,11 @@ class SettingsActivity : Activity() {
             val opts = listOf(0, 300, 600, 1000, 1500)
             settings.edit { it.copy(cardDelayMs = opts[(opts.indexOf(it.cardDelayMs).let { i -> if (i < 0) 2 else i } + 1) % opts.size]) }
         }
-        homeRows(s)
+    }
+
+    /** Home: le righe (ordine e nascoste) e i cataloghi degli addon che diventano righe, come le impostazioni della Home di Nuvio. */
+    private fun home() {
+        homeRows(settings.current)
         catalogRowsGroup()
         item("rows", R.string.set_rows_reset, "") {
             val id = HomeLayouts.DEFAULT.id
@@ -569,9 +538,9 @@ class SettingsActivity : Activity() {
     private fun openWebPanel() = PhoneLink.show(this, R.string.set_web_panel, R.string.phone_hint) { req -> webPanel.handle(req) to false }
 
     private fun contentSection() {
-        // Collegato a Nuvio, il pannello web resta per IPTV e impostazioni nostre: addon e plugin si gestiscono in Nuvio.
-        if (!nuvio.linked) item("webPanel", R.string.set_web_panel, "") { openWebPanel() }
+        // Il pannello web dal telefono si apre da Addon, Plugin e IPTV (qui era un doppione).
         if (nuvio.available) nuvioRows()
+        if (nuvio.linked) item("sync", R.string.nuvio_sync_now, if (nuvio.lastSyncMs == 0L) "" else getString(R.string.nuvio_synced_at, android.text.format.DateFormat.format("d MMM HH:mm", nuvio.lastSyncMs))) { nuvioSync() }
         item("userName", R.string.set_user_name, settings.current.userName.ifEmpty { "—" }) {
             editText(R.string.set_user_name, settings.current.userName) { n -> settings.edit { it.copy(userName = n.trim()) } }
         }
@@ -866,81 +835,6 @@ class SettingsActivity : Activity() {
         row.setOnClickListener { if (switch != null) sw.checked = !sw.checked; onClick() }
         if (onLong != null) row.setOnLongClickListener { onLong(); true }
         content.addView(row, LinearLayout.LayoutParams(MATCH, WRAP).apply { bottomMargin = dp(2) })
-    }
-
-    // ------------------------------------------------------------------ sfondo
-
-    private fun wallpaperSummary(w: WallpaperPrefs): String = when (w.mode) {
-        WallpaperMode.DEFAULT -> getString(R.string.wallpaper_default)
-        WallpaperMode.IMAGE -> getString(R.string.wallpaper_image) + " · " + File(w.image).name
-        WallpaperMode.FOLDER -> getString(R.string.wallpaper_folder) + " · " + File(w.folder).name
-        WallpaperMode.REDDIT -> getString(R.string.wallpaper_reddit)
-    }
-
-    private fun chooseWallpaper() {
-        val modes = WallpaperMode.entries
-        val names = listOf(R.string.wallpaper_default, R.string.wallpaper_image, R.string.wallpaper_folder, R.string.wallpaper_reddit)
-        GlassDialog.Builder(this)
-            .setTitle(R.string.set_wallpaper)
-            .setSingleChoiceItems(names.map(::getString).toTypedArray(), modes.indexOf(settings.current.wallpaper.mode)) { d, which ->
-                d.dismiss()
-                when (modes[which]) {
-                    WallpaperMode.DEFAULT -> setWallpaper { it.copy(mode = WallpaperMode.DEFAULT) }
-                    WallpaperMode.REDDIT -> setWallpaper { it.copy(mode = WallpaperMode.REDDIT) }
-                    WallpaperMode.FOLDER -> withStorage { pickFolder { f -> setWallpaper { it.copy(mode = WallpaperMode.FOLDER, folder = f.path) } } }
-                    WallpaperMode.IMAGE -> withStorage { pickFolder { f -> pickImage(f) } }
-                }
-            }
-            .show()
-    }
-
-    private fun setWallpaper(change: (WallpaperPrefs) -> WallpaperPrefs) {
-        settings.edit { it.copy(wallpaper = change(it.wallpaper)) }
-        if (settings.current.wallpaper.mode != WallpaperMode.DEFAULT) {
-            Toast.makeText(this, R.string.wallpaper_loading, Toast.LENGTH_SHORT).show()
-        }
-    }
-
-    private fun pickFolder(then: (File) -> Unit) {
-        val folders = wallpapers.folders()
-        if (folders.isEmpty()) return Toast.makeText(this, R.string.no_folders, Toast.LENGTH_LONG).show()
-        GlassDialog.Builder(this)
-            .setTitle(R.string.pick_folder)
-            .setItems(folders.map { "${it.name}  (${wallpapers.images(it).size})" }.toTypedArray()) { _, which -> then(folders[which]) }
-            .show()
-    }
-
-    private fun pickImage(folder: File) {
-        val files = wallpapers.images(folder)
-        if (files.isEmpty()) return Toast.makeText(this, R.string.no_images, Toast.LENGTH_LONG).show()
-        GlassDialog.Builder(this)
-            .setTitle(folder.name)
-            .setItems(files.map { it.name }.toTypedArray()) { _, which ->
-                setWallpaper { it.copy(mode = WallpaperMode.IMAGE, image = files[which].path) }
-            }
-            .show()
-    }
-
-    private fun editSubreddits() = editText(R.string.set_subreddits, settings.current.wallpaper.subreddits.joinToString(", ")) { text ->
-        val subs = text.split(',', ' ').map { it.trim().removePrefix("r/") }.filter { it.isNotEmpty() }
-        if (subs.isNotEmpty()) setWallpaper { it.copy(subreddits = subs) }
-    }
-
-    /** Su Android 13+ serve READ_MEDIA_IMAGES, prima READ_EXTERNAL_STORAGE. */
-    private fun withStorage(then: () -> Unit) {
-        val perm = if (Build.VERSION.SDK_INT >= 33) Manifest.permission.READ_MEDIA_IMAGES else Manifest.permission.READ_EXTERNAL_STORAGE
-        if (checkSelfPermission(perm) == PackageManager.PERMISSION_GRANTED) return then()
-        afterPermission = then
-        requestPermissions(arrayOf(perm), REQ_STORAGE)
-    }
-
-    override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
-        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
-        if (requestCode != REQ_STORAGE) return
-        val next = afterPermission
-        afterPermission = null
-        if (grantResults.firstOrNull() == PackageManager.PERMISSION_GRANTED) next?.invoke()
-        else Toast.makeText(this, R.string.storage_denied, Toast.LENGTH_LONG).show()
     }
 
     // ------------------------------------------------------------------ widget

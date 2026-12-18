@@ -106,6 +106,7 @@
     <string name="nav_sport">Sport</string>
     <string name="nav_calendar">Calendario</string>
     <string name="nav_search">Cerca</string>
+    <string name="sec_home">Home</string>
     <string name="sec_look">Aspetto</string>
     <string name="sec_glass">Liquid Glass</string>
     <string name="sec_widgets">Widget</string>
@@ -147,9 +148,9 @@
     <string name="player_off">Nessuno</string>
     <string name="player_track">Traccia %1$d</string>
     <string name="player_error">Non riesco a riprodurre questa fonte</string>
-    <string name="sec_content">Contenuti</string>
-    <string name="set_add_addon_phone">Aggiungi addon o plugin dal telefono (QR)</string>
-    <string name="set_add_addon_url">Aggiungi addon o plugin dall\'indirizzo</string>
+    <string name="sec_content">Account</string>
+    <string name="set_add_addon_phone">Aggiungi addon dal telefono (QR)</string>
+    <string name="set_add_addon_url">Aggiungi addon dall\'indirizzo</string>
     <string name="set_addon_remove">Togliere «%1$s»?</string>
     <string name="addon_default">preinstallato</string>
     <string name="addon_added">Addon aggiunto: %1$s</string>

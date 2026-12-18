@@ -150,7 +150,7 @@ class CalendarActivity : Activity() {
             list.forEach { row.addView(card(it), LinearLayout.LayoutParams(dp(250), dp(140)).apply { rightMargin = dp(14) }) }
             col.addView(HorizontalScrollView(this).apply { isFocusable = false; isHorizontalScrollBarEnabled = false; clipChildren = false; clipToPadding = false; addView(row) })
         }
-        content.addView(ScrollView(this).apply { isVerticalScrollBarEnabled = false; clipChildren = false; clipToPadding = false; isSmoothScrollingEnabled = true; addView(col) }, FrameLayout.LayoutParams(MATCH, MATCH))
+        content.addView(it.ron1n.tvos.ui.MarginScrollView(this).apply { isVerticalScrollBarEnabled = false; clipChildren = false; clipToPadding = false; isSmoothScrollingEnabled = true; addView(col) }, FrameLayout.LayoutParams(MATCH, MATCH))
     }
 
     private fun dayName(date: String, today: String): String {
