@@ -24,7 +24,7 @@ class SeekHud(private val c: Context) : FrameLayout(c) {
     private var lastAt = 0L
     private val hide = Runnable { (listOf(left, right) + barBox).forEach { it.animate().alpha(0f).setDuration(300).start() } }
 
-    private val bar = SeekBarView(c).apply { glassTrack = true; isFocusable = false }
+    private val bar = SeekBarView(c).apply { isFocusable = false }
     private val barBox = FrameLayout(c).apply { alpha = 0f; clipChildren = false }
 
     init {

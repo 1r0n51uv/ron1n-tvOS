@@ -170,9 +170,7 @@ class HomeRowsAdapter(
         ctx = c
         return when (type) {
             RowType.BANNER -> BannerHolder(c)
-            RowType.CLOCK -> ClockHolder(c)
             RowType.APPS -> AppsHolder(c)
-            RowType.WIDGETS -> WidgetsHolder(c)
             RowType.CONTINUE -> ContinueHolder(c)
             RowType.SOURCES -> SourcesHolder(c)
             RowType.MOVIES -> PosterHolder(c, RowType.MOVIES, { c.getString(R.string.row_movies) }) { state.movies }
@@ -345,7 +343,7 @@ class HomeRowsAdapter(
         }
 
         override fun bind() {
-            val chrome = state.layout.chrome
+            val chrome = true
             // Nel template il saluto in alto basta: niente «In riproduzione» che si sovrappone alla data.
             kicker.visibility = View.GONE
             buttons.visibility = if (chrome) View.VISIBLE else View.GONE
@@ -388,7 +386,7 @@ class HomeRowsAdapter(
             title.text = pick.title
             actions.onBannerPick(pick.source)
             // Il logo del titolo, quando c'è (come Nuvio); altrimenti il nome in grande.
-            if (pick.logo.isNotEmpty() && state.layout.chrome) {
+            if (pick.logo.isNotEmpty()) {
                 logo.visibility = View.VISIBLE
                 title.visibility = View.GONE
                 logo.load(pick.logo) { crossfade(true) }
@@ -612,44 +610,6 @@ class HomeRowsAdapter(
 
     // ------------------------------------------------------------------ orologio grande
 
-    inner class ClockHolder(c: Context) : RowHolder(LinearLayout(c)) {
-        private val weather = c.label(sizeSp = 20f, color = Palette.TEXT_DIM)
-
-        init {
-            (itemView as LinearLayout).apply {
-                orientation = LinearLayout.VERTICAL
-                layoutParams = RecyclerView.LayoutParams(MATCH, WRAP)
-                setPadding(dp(4), dp(30), 0, dp(30))
-                addView(TextClock(c).apply {
-            typeface = it.ron1n.tvos.ui.Fonts.regular
-                    format24Hour = "HH:mm"
-                    format12Hour = "HH:mm"
-                    setTextColor(Palette.TEXT)
-                    textSize = 110f
-                    typeface = android.graphics.Typeface.create("sans-serif-thin", android.graphics.Typeface.NORMAL)
-                    includeFontPadding = false
-                })
-                val date = DateFormat.getBestDateTimePattern(Locale.getDefault(), "EEEEdMMMM")
-                addView(TextClock(c).apply {
-            typeface = it.ron1n.tvos.ui.Fonts.regular
-                    format24Hour = date
-                    format12Hour = date
-                    setTextColor(Palette.TEXT)
-                    textSize = 24f
-                }, LinearLayout.LayoutParams(WRAP, WRAP).apply { topMargin = dp(4) })
-                addView(weather, LinearLayout.LayoutParams(WRAP, WRAP).apply { topMargin = dp(10) })
-                // Non prende il focus: si scende direttamente alle app.
-                isFocusable = false
-            }
-        }
-
-        override fun bind() {
-            val w = state.weather
-            weather.text = if (w == null) "" else itemView.context.getString(
-                R.string.clock_weather, w.temp, itemView.context.getString(WeatherRepository.describe(w.code, w.day)), w.place,
-            )
-        }
-    }
 
     // ------------------------------------------------------------------ app
 
@@ -751,26 +711,6 @@ class HomeRowsAdapter(
 
     // ------------------------------------------------------------------ widget
 
-    inner class WidgetsHolder(c: Context) : RowHolder(LinearLayout(c)) {
-        private val weatherCard = WeatherWidget(c, compact = false, onClick = { actions.refreshWeather() }, onLongClick = { actions.rowMenu(row, null) })
-        private val footballCard = FootballWidget(c, rowsShown = 3, onClick = { actions.refreshFootball() }, onLongClick = { actions.rowMenu(row, null) })
-
-        init {
-            val content = LinearLayout(c).apply {
-                orientation = LinearLayout.HORIZONTAL
-                clipChildren = false
-                setPadding(state.inset, dp(10), state.inset, dp(14))
-            }
-            content.addView(weatherCard, LinearLayout.LayoutParams(c.dp(330), c.dp(WIDGET_H)).apply { rightMargin = c.dp(20) })
-            content.addView(footballCard, LinearLayout.LayoutParams(c.dp(440), c.dp(WIDGET_H)))
-            titled(itemView as LinearLayout, R.string.row_widgets, content)
-        }
-
-        override fun bind() {
-            weatherCard.bind(state.weather)
-            footballCard.bind(state.matches)
-        }
-    }
 
     // ------------------------------------------------------------------ continua a guardare
 

@@ -204,12 +204,12 @@ class PlayerActivity : Activity(), PlayerControls {
         stateText = label("", 28f, bold = true).apply { gravity = Gravity.CENTER; visibility = View.GONE }
         root.addView(stateText, FrameLayout.LayoutParams(WRAP, WRAP, Gravity.CENTER))
 
-        // I comandi nello stile scelto (ADR 0032): Nuvio con capsula di vetro o Apple TV.
-        overlay = PlayerOverlay(this, prefs.current.playerStyle, this)
+        // I comandi in stile Nuvio con capsula di Liquid Glass (ADR 0032): l'unico stile.
+        overlay = PlayerOverlay(this, this)
         overlay.bar.onSeek = { seekBy(it) }
         overlay.bar.onOk = { playPause() }
         overlay.onShown = { on ->
-            subtitles.setBottomPaddingFraction(if (!on) 0.12f else if (prefs.current.playerStyle == it.ron1n.tvos.settings.PlayerStyle.APPLE) 0.34f else 0.30f)
+            subtitles.setBottomPaddingFraction(if (on) 0.30f else 0.12f)
             // «Salta»: a comandi chiusi sta in basso a sinistra (col focus); a comandi aperti sale sopra il titolo, non lo copre.
             root.post {
                 val up = if (on) -(overlay.blockHeight() - dp(26)).coerceAtLeast(0) else 0

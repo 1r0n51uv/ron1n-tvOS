@@ -50,7 +50,7 @@ class SyncRepository(
         (o["impostazioni"] as? JsonObject)?.let { e ->
             runCatching { json.decodeFromJsonElement(Settings.serializer(), e) }.getOrNull()?.let { s ->
                 // Si importano le preferenze di aspetto e di contenuto; la città e il fix del tasto Home dipendono dalla TV.
-                settings.edit { it.copy(layout = s.layout, surface = s.surface, glass = s.glass, rows = s.rows, wallpaper = s.wallpaper, footballTeams = s.footballTeams, addons = (it.addons + s.addons).distinct()) }
+                settings.edit { it.copy(surface = s.surface, glass = s.glass, rows = s.rows, wallpaper = s.wallpaper, footballTeams = s.footballTeams, addons = (it.addons + s.addons).distinct()) }
                 n++
             }
         }

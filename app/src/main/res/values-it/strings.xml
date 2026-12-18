@@ -18,9 +18,6 @@
     <string name="homefix_how">Accendi il servizio \"ron1n tvOS · tasto Home\" in Impostazioni → Accessibilità. Su Fire TV, se non compare, dal computer:\n\nadb shell settings put secure enabled_accessibility_services %1$s\nadb shell settings put secure accessibility_enabled 1</string>
     <string name="homefix_needs_service">Acceso, servizio da attivare</string>
     <string name="homefix_service">ron1n tvOS · tasto Home</string>
-    <string name="layout_cinema">Cinema: banner grande</string>
-    <string name="layout_scene">Scena: orologio grande</string>
-    <string name="layout_widget">Widget: banner basso e widget in alto</string>
     <string name="match_finished">Finale</string>
     <string name="menu_app_left">Sposta a sinistra</string>
     <string name="menu_app_remove">Togli dal dock</string>
@@ -36,17 +33,14 @@
     <string name="pick_folder">Scegli la cartella</string>
     <string name="row_apps">App</string>
     <string name="row_banner">Consigliati</string>
-    <string name="row_clock">Orologio</string>
     <string name="row_hidden">Riga nascosta. La rimetti da Impostazioni → Ripristina righe.</string>
     <string name="row_sources">Sorgenti</string>
-    <string name="row_widgets">Widget</string>
     <string name="rows_reset_done">Righe rimesse come all\'inizio</string>
     <string name="section_look">Aspetto</string>
     <string name="section_system">Sistema</string>
     <string name="section_widgets">Widget</string>
     <string name="set_city">Città del meteo</string>
     <string name="set_homefix">Fix tasto Home (Fire TV)</string>
-    <string name="set_layout">Layout della home</string>
     <string name="set_rows_reset">Ripristina righe (ordine e nascoste)</string>
     <string name="set_subreddits">Subreddit degli sfondi</string>
     <string name="set_surface">Stile dei pannelli</string>
@@ -106,7 +100,6 @@
     <string name="greeting_evening">buonasera</string>
     <string name="greeting_night">buonanotte</string>
     <string name="coming_soon">Arriva nelle prossime fasi</string>
-    <string name="layout_tv">Template: barra, banner e widget a destra</string>
     <string name="nav_movies">Film</string>
     <string name="nav_series">Serie</string>
     <string name="nav_tv">TV</string>
@@ -218,9 +211,6 @@
     <string name="iptv_guide_count">%1$d programmi</string>
     <string name="iptv_guide_none">Non ancora scaricata: premi per scaricarla</string>
     <string name="search_channels">Canali</string>
-    <string name="set_player_style">Stile del player</string>
-    <string name="player_style_nuvio">Nuvio con vetro</string>
-    <string name="player_style_apple">Apple TV</string>
     <string name="set_focus_style">Locandina col focus</string>
     <string name="focus_style_wide">Si allarga (Nuvio)</string>
     <string name="focus_style_apple">Si ingrandisce (Apple TV)</string>

@@ -39,5 +39,6 @@ Tutte le decisioni qui sotto sono state prese il 2026-12-16 con un giro di doman
 | [0031](0031-layout-definitivo-e-libreria.md) | Layout definitivo della home e libreria | 5 Libreria |
 | [0032](0032-ridisegno-stile-apple-e-nuvio.md) | Ridisegno: grafica Apple, contenuti e player come Nuvio | 0.9 |
 | [0033](0033-account-nuvio.md) | Account Nuvio: addon, plugin e libreria non si gestiscono qui | 0.10 |
+| [0034](0034-una-sola-home-e-un-solo-player.md) | Una sola home (template moderno) e un solo player (Liquid Glass) | 0.15.7 |
 
 Escluso di proposito: debrid, Usenet, VPN, registrazioni, multiview, debloater, mappatura tasti, App Lock, Trakt, Simkl, watch party, account Stremio, temi colorati (dopo l'MVP).

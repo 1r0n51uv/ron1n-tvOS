@@ -20,9 +20,6 @@
     <string name="homefix_how">Turn on \"ron1n tvOS · Home button\" in Settings → Accessibility. On Fire TV, if it isn\'t listed, from a computer:\n\nadb shell settings put secure enabled_accessibility_services %1$s\nadb shell settings put secure accessibility_enabled 1</string>
     <string name="homefix_needs_service">On, service to enable</string>
     <string name="homefix_service">ron1n tvOS · Home button</string>
-    <string name="layout_cinema">Cinema: big banner</string>
-    <string name="layout_scene">Scene: big clock</string>
-    <string name="layout_widget">Widgets: low banner, widgets first</string>
     <string name="match_finished">Final</string>
     <string name="menu_app_left">Move left</string>
     <string name="menu_app_remove">Remove from dock</string>
@@ -38,17 +35,14 @@
     <string name="pick_folder">Choose the folder</string>
     <string name="row_apps">Apps</string>
     <string name="row_banner">Picks</string>
-    <string name="row_clock">Clock</string>
     <string name="row_hidden">Row hidden. Bring it back from Settings → Reset rows.</string>
     <string name="row_sources">Sources</string>
-    <string name="row_widgets">Widgets</string>
     <string name="rows_reset_done">Rows reset</string>
     <string name="section_look">Appearance</string>
     <string name="section_system">System</string>
     <string name="section_widgets">Widgets</string>
     <string name="set_city">Weather city</string>
     <string name="set_homefix">Home button fix (Fire TV)</string>
-    <string name="set_layout">Home layout</string>
     <string name="set_rows_reset">Reset rows (order and hidden)</string>
     <string name="set_subreddits">Wallpaper subreddits</string>
     <string name="set_surface">Panel style</string>
@@ -108,7 +102,6 @@
     <string name="greeting_evening">good evening</string>
     <string name="greeting_night">good night</string>
     <string name="coming_soon">Coming in the next phases</string>
-    <string name="layout_tv">Template: sidebar, banner and widgets on the right</string>
     <string name="nav_movies">Movies</string>
     <string name="nav_series">Series</string>
     <string name="nav_tv">TV</string>
@@ -220,9 +213,6 @@
     <string name="iptv_guide_count">%1$d programmes</string>
     <string name="iptv_guide_none">Not downloaded yet: tap to download</string>
     <string name="search_channels">Channels</string>
-    <string name="set_player_style">Player style</string>
-    <string name="player_style_nuvio">Nuvio with glass</string>
-    <string name="player_style_apple">Apple TV</string>
     <string name="set_focus_style">Focused poster</string>
     <string name="focus_style_wide">Widens (Nuvio)</string>
     <string name="focus_style_apple">Grows (Apple TV)</string>

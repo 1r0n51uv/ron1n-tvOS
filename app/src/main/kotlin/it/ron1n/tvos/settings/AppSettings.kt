@@ -50,10 +50,6 @@ enum class FocusStyle { WIDE, APPLE }
 @Serializable
 enum class FontChoice { INTER, MANROPE, OUTFIT, SYSTEM }
 
-/** Controlli del player (ADR 0032): barra e pulsanti rotondi in capsula di vetro (Nuvio) o pannello di vetro in basso (Apple TV). */
-@Serializable
-enum class PlayerStyle { NUVIO, APPLE }
-
 @Serializable
 data class Place(val name: String, val lat: Double, val lon: Double)
 
@@ -64,7 +60,6 @@ data class Place(val name: String, val lat: Double, val lon: Double)
 @Serializable
 data class Settings(
     val profileId: String = "default",
-    val layout: String = "",
     val surface: SurfaceKind = SurfaceKind.GLASS,
     val glass: GlassPrefs = GlassPrefs(),
     /** Salta da solo intro e titoli, senza premere OK (ADR 0020). */
@@ -74,7 +69,6 @@ data class Settings(
     /** Sfocatura del vetro del player che segue il video di continuo (frequenza adattiva); spenta: una copia ogni 3 s. */
     val liveBlur: Boolean = true,
     val focusStyle: FocusStyle = FocusStyle.WIDE,
-    val playerStyle: PlayerStyle = PlayerStyle.NUVIO,
     val font: FontChoice = FontChoice.INTER,
     val rows: Map<String, RowPrefs> = emptyMap(),
     /** Pacchetti nel dock, in ordine. `null` finché non lo si riempie la prima volta. */
