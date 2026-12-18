@@ -52,7 +52,8 @@ class PluginManager(
     private val runtime: PluginRuntime,
     private val json: Json,
     private val log: RotatingLog,
-    private val timeoutMs: Long = 20_000,
+    /** Fino a 60 s per plugin: le fonti compaiono man mano, e alcuni (DualSync: ~43 s per Avengers: Infinity War) rispondono tardi; prima a 20 s si perdevano. */
+    private val timeoutMs: Long = 60_000,
 ) {
     private val dir = File(filesDir, "plugins").apply { mkdirs() }
     private val reposFile = File(dir, "repos.json")

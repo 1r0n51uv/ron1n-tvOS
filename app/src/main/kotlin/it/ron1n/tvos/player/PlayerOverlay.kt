@@ -168,7 +168,8 @@ class PlayerOverlay(private val c: Context, private val cb: PlayerControls) {
         episodesButton = roundButton(R.drawable.ic_list, R.string.player_episodes, size) { cb.episodes() }.first.also { it.visibility = View.GONE; add(left, it) }
         sourcesButton = roundButton(R.drawable.ic_swap, R.string.player_sources, size) { cb.sources() }.first.also { it.visibility = View.GONE; add(left, it) }
         add(left, roundButton(R.drawable.ic_aspect, R.string.player_aspect, size) { cb.aspect() }.first)
-        prevButton = roundButton(R.drawable.ic_skip_previous, R.string.player_prev_episode, size) { cb.previousEpisode() }.first.also { it.visibility = View.GONE; add(right, it) }
+        // ⏮ a sinistra di Play, speculare a ⏭ a destra.
+        prevButton = roundButton(R.drawable.ic_skip_previous, R.string.player_prev_episode, size) { cb.previousEpisode() }.first.also { it.visibility = View.GONE; add(left, it) }
         nextButton = roundButton(R.drawable.ic_skip_next, R.string.player_next_episode, size) { cb.nextEpisode() }.first.also { it.visibility = View.GONE; add(right, it) }
         add(right, roundButton(R.drawable.ic_cc, R.string.player_subtitles, size) { cb.subtitles() }.first)
         add(right, roundButton(R.drawable.ic_audio, R.string.player_audio, size) { cb.audio() }.first)
