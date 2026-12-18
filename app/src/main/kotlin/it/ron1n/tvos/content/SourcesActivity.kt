@@ -449,7 +449,7 @@ class SourcesActivity : Activity() {
             .putExtra(PlayerActivity.EXTRA_BACKDROP, intent.getStringExtra(EXTRA_BACKDROP).orEmpty())
             .putExtra(PlayerActivity.EXTRA_ADDON, s?.addon.orEmpty()).putExtra(PlayerActivity.EXTRA_RESOLVE, resolve)
             .putExtra(PlayerActivity.EXTRA_QUALITY, (s?.let { StreamRank.quality(it) } ?: StreamRank.Quality.UNKNOWN).name)
-            .putExtra(PlayerActivity.EXTRA_FROM_SOURCES, true).putExtra(PlayerActivity.EXTRA_LOGO, intent.getStringExtra(EXTRA_LOGO).orEmpty())
+            .putExtra(PlayerActivity.EXTRA_FROM_SOURCES, true).putExtra(PlayerActivity.EXTRA_START_MS, intent.getLongExtra(EXTRA_PRE_START, -1L)).putExtra(PlayerActivity.EXTRA_LOGO, intent.getStringExtra(EXTRA_LOGO).orEmpty())
             .putExtra(PlayerActivity.EXTRA_AUDIO_DELAY, s?.audioDelayMs ?: 0).putExtra(PlayerActivity.EXTRA_AUDIO_DELAY_LANG, s?.audioDelayLanguage.orEmpty())
             .putStringArrayListExtra(PlayerActivity.EXTRA_SUBTITLES, ArrayList(s?.subtitleUrls.orEmpty())).putStringArrayListExtra(PlayerActivity.EXTRA_SUBTITLE_LANGS, ArrayList(s?.subtitleLangs.orEmpty())))
     }
@@ -473,6 +473,8 @@ class SourcesActivity : Activity() {
         const val EXTRA_PRE_SUBS = "preSubs"; const val EXTRA_PRE_SUBLANGS = "preSubLangs"; const val EXTRA_PRE_DELAY = "preDelay"
         /** La fonte pronta è quella salvata in «Continua a guardare» (può essere scaduta). */
         const val EXTRA_PRE_SAVED = "preSaved"
+        /** Il punto da cui riprendere (ms) quando si arriva dall'anteprima dell'hero, al posto di quello salvato. */
+        const val EXTRA_PRE_START = "preStart"
         /** Dove stava il logo nella schermata di prima (x, y, larghezza, altezza in pixel): il logo si sposta da lì. */
         const val EXTRA_LOGO_RECT = "logoRect"
         /** Ignora la sorgente predefinita e mostra sempre la lista («Riproduci manualmente»). */

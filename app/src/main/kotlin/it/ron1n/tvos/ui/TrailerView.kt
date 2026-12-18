@@ -112,6 +112,12 @@ class TrailerView(context: Context) : FadedFrameLayout(context) {
         }
     }
 
+    /** Il punto dell'anteprima di [url] in corso (per passarla al player senza salti); null se non è quella in riproduzione. */
+    fun streamPosition(url: String): Long? = player?.takeIf { videoId == "stream:$url" }?.currentPosition
+
+    /** L'immagine attuale del video alla sua misura; null se non è pronta. */
+    fun frame(): android.graphics.Bitmap? = runCatching { texture?.takeIf { it.isAvailable }?.bitmap }.getOrNull()
+
     /** Copia l'immagine attuale del video (ridotta alla misura di [dst]); falso se il video non è ancora pronto. */
     fun grab(dst: android.graphics.Bitmap): Boolean = runCatching { texture?.takeIf { it.isAvailable }?.getBitmap(dst) != null }.getOrDefault(false)
 

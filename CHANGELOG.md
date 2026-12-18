@@ -2,6 +2,16 @@
 
 Una sezione per versione, la più nuova in alto (ADR 0011).
 
+## [0.18.3] - 2026-12-18
+
+Pagina Sport per giornate e popup dei canali più rapido (ADR 0040).
+
+- Sport: una sezione per ogni competizione scelta nelle impostazioni (prima compariva solo la Serie A: le altre non avevano partite nelle tre settimane mostrate). Ognuna mostra solo la giornata o il turno attuale; ← e → sulle partite passano a quelli precedenti e successivi, con risultati e orari («‹ Giornata · ven 18 – dom 20 dic ›»). Partite di mese precedente, corrente e successivo.
+- Sport: le partite col focus non si tagliano più sul bordo sinistro.
+- Partite: mentre si cercano i canali la schermata si sfoca e gira un cerchio (prima, dopo OK, non succedeva nulla per un po'). La ricerca è più rapida: nomi dei canali già pronti e guida letta solo attorno al calcio d'inizio.
+- Popup dei canali: prima i programmi della guida, poi i canali della squadra del cuore (o di casa) e poi dell'altra, ciascuno dalla qualità più alta; senza la scritta «canale della squadra»; con il logo del canale al posto dell'icona.
+- Home: con l'anteprima di «Continua a guardare» in corso nell'hero, OK (o i 10 secondi) apre il player a tutto schermo dallo stesso punto, tenendo a schermo l'ultimo fotogramma finché parte il video: niente più schermata di caricamento col logo.
+
 ## [0.18.2] - 2026-12-18
 
 Pagina Sport rifatta e canali delle partite (ADR 0039).

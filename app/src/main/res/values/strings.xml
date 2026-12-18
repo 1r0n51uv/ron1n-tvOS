@@ -463,4 +463,6 @@
         <item quantity="one">one match</item>
         <item quantity="other">%d matches</item>
     </plurals>
+    <string name="sport_round_league">Matchday</string>
+    <string name="sport_round_cup">Round</string>
 </resources>

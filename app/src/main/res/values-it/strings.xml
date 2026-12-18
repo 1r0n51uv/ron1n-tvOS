@@ -461,4 +461,6 @@
         <item quantity="one">una partita</item>
         <item quantity="other">%d partite</item>
     </plurals>
+    <string name="sport_round_league">Giornata</string>
+    <string name="sport_round_cup">Turno</string>
 </resources>

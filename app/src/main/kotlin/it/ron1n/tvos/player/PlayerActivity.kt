@@ -13,8 +13,10 @@ import android.view.Gravity
 import android.view.KeyEvent
 import android.view.SurfaceView
 import android.view.View
+import android.view.ViewGroup
 import android.view.WindowManager
 import android.widget.FrameLayout
+import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.TextView
 import androidx.media3.common.C
@@ -75,6 +77,10 @@ class PlayerActivity : Activity(), PlayerControls {
     private lateinit var spinner: SpinnerView
     private lateinit var seekHud: SeekHud
     private var firstFrame = false
+    private val startMs by lazy { intent.getLongExtra(EXTRA_START_MS, -1L) }
+    private var handoff: ImageView? = null
+
+    private fun dropHandoff() { handoff?.let { h -> handoff = null; h.animate().alpha(0f).setDuration(250).withEndAction { (h.parent as? ViewGroup)?.removeView(h) }.start() } }
     private val delayProc = DelayAudioProcessor()
     private val devicePrefs by lazy { getSharedPreferences("player", MODE_PRIVATE) }
     /** Ritardo audio scelto dall'utente per questa TV, che si somma a quello chiesto dalla fonte. */
@@ -249,6 +255,13 @@ class PlayerActivity : Activity(), PlayerControls {
         val liveLogo = if (live) it.ron1n.tvos.iptv.LiveSession.current()?.logo.orEmpty() else ""
         loading.setArt(intent.getStringExtra(EXTRA_BACKDROP).orEmpty(), intent.getStringExtra(EXTRA_LOGO).orEmpty().ifEmpty { liveLogo }, intent.getStringExtra(EXTRA_SHOW).orEmpty().ifEmpty { title })
         root.addView(loading, FrameLayout.LayoutParams(MATCH, MATCH))
+        // Dall'anteprima dell'hero: niente logo che pulsa, resta l'ultimo fotogramma dell'anteprima (o il nero) con il cerchio finché parte il video.
+        if (startMs >= 0) {
+            loading.visibility = View.GONE
+            handoff = ImageView(this).apply { scaleType = ImageView.ScaleType.CENTER_CROP; setBackgroundColor(0xFF000000.toInt()); PreviewHandoff.take()?.let(::setImageBitmap) }
+            root.addView(handoff, root.indexOfChild(loading), FrameLayout.LayoutParams(MATCH, MATCH))
+            spinner.bringToFront(); spinner.visibility = View.VISIBLE
+        }
         setContentView(root)
         loadPauseInfo()
     }
@@ -484,16 +497,16 @@ class PlayerActivity : Activity(), PlayerControls {
             override fun onVideoSizeChanged(size: androidx.media3.common.VideoSize) {
                 if (size.height > 0) { videoRatio = size.width * size.pixelWidthHeightRatio / size.height; applyResize() }
             }
-            override fun onRenderedFirstFrame() { firstFrame = true; loading.dismiss(); spinner.visibility = View.GONE }
+            override fun onRenderedFirstFrame() { firstFrame = true; loading.dismiss(); dropHandoff(); spinner.visibility = View.GONE }
             override fun onPlaybackStateChanged(state: Int) {
                 // Dopo il primo fotogramma, se si ferma a caricare compare solo un cerchio che gira, senza testo.
-                spinner.visibility = if (state == Player.STATE_BUFFERING && firstFrame) View.VISIBLE else View.GONE
+                spinner.visibility = if (state == Player.STATE_BUFFERING && firstFrame || handoff != null) View.VISIBLE else View.GONE
                 if (state == Player.STATE_READY && !live && !firstFrame) { /* l'audio parte prima del video: il fotogramma chiude il caricamento */ }
                 if (state == Player.STATE_ENDED) { saveEntry(p.duration, p.duration); if (next != null && prefs.current.autoNext && !nextCancelled) startNext() else finish() }
             }
             override fun onPlayerError(e: PlaybackException) {
                 log.w(TAG, "errore di riproduzione: ${e.errorCodeName} ${e.message}")
-                loading.dismiss()
+                loading.dismiss(); dropHandoff()
                 spinner.visibility = View.GONE
                 stateText.visibility = View.VISIBLE
                 stateText.text = getString(R.string.player_error)
@@ -521,7 +534,8 @@ class PlayerActivity : Activity(), PlayerControls {
         fun begin() {
             if (player !== p) return
             p.setMediaItem(item(url))
-            positions.get(key)?.takeIf { PlaybackPositions.resumable(it) }?.let { p.seekTo(it.positionMs) }
+            if (startMs >= 0 && url == intent.getStringExtra(EXTRA_URL)) p.seekTo(startMs)
+            else positions.get(key)?.takeIf { PlaybackPositions.resumable(it) }?.let { p.seekTo(it.positionMs) }
             p.prepare()
             p.playWhenReady = true
             log.i(TAG, "avvio: ${if (url.startsWith("data:")) "data-uri" else Uri.parse(url).host} (${mimeFor(url) ?: "auto"})")
@@ -1094,6 +1108,8 @@ class PlayerActivity : Activity(), PlayerControls {
 
     companion object {
         const val EXTRA_URL = "url"
+        /** Da dove partire (ms) al posto del punto salvato: si arriva dall'anteprima dell'hero, che ha lasciato il suo fotogramma in [PreviewHandoff]. */
+        const val EXTRA_START_MS = "startMs"
         /** Senza indirizzo: nome della fonte predefinita da cercare (e far partire) mentre si mostra il caricamento. */
         const val EXTRA_RESOLVE = "resolve"
         const val EXTRA_TITLE = "title"

@@ -39,6 +39,7 @@ import it.ron1n.tvos.core.content.MediaType
 import it.ron1n.tvos.core.content.NextEpisode
 import it.ron1n.tvos.player.PlaybackPositions
 import it.ron1n.tvos.player.PlayerActivity
+import it.ron1n.tvos.player.PreviewHandoff
 import it.ron1n.tvos.player.WatchEntry
 import it.ron1n.tvos.content.RecommendationsRepository
 import it.ron1n.tvos.content.SearchActivity
@@ -817,8 +818,12 @@ open class HomeActivity : Activity(), HomeActions {
     override fun openContinue(e: WatchEntry) {
         val (rect, url) = currentLogo()
         val saved = e.url.takeIf { reusable(it) }
+        // L'anteprima di questo episodio gira nell'hero: il player riparte dallo stesso punto e dal suo ultimo fotogramma, dritto a tutto schermo.
+        val from = saved?.let { trailer.streamPosition(it) }
+        if (from != null) PreviewHandoff.put(trailer.frame())
         startActivity(Intent(this, SourcesActivity::class.java)
             .apply {
+                if (from != null) putExtra(SourcesActivity.EXTRA_PRE_START, from)
                 if (saved != null) putExtra(SourcesActivity.EXTRA_PRE_URL, saved).putExtra(SourcesActivity.EXTRA_PRE_ADDON, e.addon)
                     .putExtra(SourcesActivity.EXTRA_PRE_HEADERS, HashMap(e.headers)).putExtra(SourcesActivity.EXTRA_PRE_SAVED, true)
             }
@@ -827,6 +832,7 @@ open class HomeActivity : Activity(), HomeActions {
             .putExtra(SourcesActivity.EXTRA_VIDEO_ID, e.key).putExtra(SourcesActivity.EXTRA_TMDB_ID, e.tmdbId)
             .putExtra(SourcesActivity.EXTRA_SEASON, e.season).putExtra(SourcesActivity.EXTRA_EPISODE, e.episode)
             .putExtra(SourcesActivity.EXTRA_SHOW, e.show).putExtra(SourcesActivity.EXTRA_BACKDROP, e.backdrop))
+        if (from != null) overridePendingTransition(0, 0)
     }
 
     /** Una fonte salvata si può riusare se è un indirizzo vero: non il server locale dei torrent, che a player chiuso non c'è più. */

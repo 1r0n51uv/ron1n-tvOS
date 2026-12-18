@@ -48,10 +48,10 @@ class FootballTest {
         assertEquals(listOf("live", "fav", "next"), picked.map { it.id })
     }
 
-    @Test fun `ESPN si chiede per mese, il corrente e il successivo (anche a cavallo d'anno)`() {
+    @Test fun `ESPN si chiede per mese, il precedente, il corrente e il successivo (anche a cavallo d'anno)`() {
         val dec18 = java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.US).apply { timeZone = java.util.TimeZone.getTimeZone("UTC") }.parse("2026-12-18")!!.time
         val urls = FootballRepository.scoreboardUrls("ita.1", dec18)
-        assertEquals(listOf("dates=202612", "dates=202701"), urls.map { it.substringAfter("&") })
+        assertEquals(listOf("dates=202611", "dates=202612", "dates=202701"), urls.map { it.substringAfter("&") })
     }
 
     @Test fun `legge la classifica di ESPN`() {
