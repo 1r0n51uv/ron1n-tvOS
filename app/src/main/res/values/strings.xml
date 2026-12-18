@@ -471,4 +471,5 @@
     <string name="skip_delay_saved">Skip delay set: %1$s</string>
     <string name="skip_delay_hint">Positive: intro, recap and credits come later</string>
     <string name="sw_upcoming">Upcoming matches</string>
+    <string name="torrent_connecting">Connecting to the torrent…</string>
 </resources>

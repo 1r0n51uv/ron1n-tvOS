@@ -137,7 +137,7 @@ class SourcesActivity : Activity() {
         left.addView(logoName)
         if (logoUrl.isEmpty()) scope.launch {
             val l = runCatching { content.detail(type, intent.getIntExtra(EXTRA_TMDB_ID, 0)).logo }.getOrDefault("")
-            if (l.isNotEmpty()) { logoView.visibility = View.VISIBLE; logoView.load(l); logoName.visibility = View.GONE }
+            if (l.isNotEmpty()) { shownLogo = l; logoView.visibility = View.VISIBLE; logoView.load(l); logoName.visibility = View.GONE }
         }
         val sn = intent.getIntExtra(EXTRA_SEASON, -1); val en = intent.getIntExtra(EXTRA_EPISODE, -1)
         if (sn >= 0 && en >= 0) {
@@ -166,6 +166,32 @@ class SourcesActivity : Activity() {
                 if (ep.overview.isNotEmpty()) { epDesc.text = ep.overview; epDesc.visibility = View.VISIBLE }
             }
         }
+        // Film: sotto il logo i dati (generi, durata, uscita, voti) e la trama, come per l'episodio di una serie.
+        if (sn < 0 || en < 0) {
+            val meta = it.ron1n.tvos.ui.MetaRow(this, 16f).apply { visibility = View.GONE }
+            val rating = it.ron1n.tvos.ui.MetaRow(this, 16f).apply { visibility = View.GONE }
+            val desc = label("", 16f, color = 0xD9F2F4F8.toInt()).apply { maxLines = 7; ellipsize = android.text.TextUtils.TruncateAt.END; visibility = View.GONE }
+            val skel = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                listOf(260, 180).forEach { w -> addView(it.ron1n.tvos.ui.SkeletonView(this@SourcesActivity, 6f), LinearLayout.LayoutParams(dp(w), dp(14)).apply { bottomMargin = dp(12) }) }
+                listOf(380, 380, 300).forEach { w -> addView(it.ron1n.tvos.ui.SkeletonView(this@SourcesActivity, 6f), LinearLayout.LayoutParams(dp(w), dp(14)).apply { bottomMargin = dp(8) }) }
+            }
+            left.addView(skel, LinearLayout.LayoutParams(WRAP, WRAP).apply { topMargin = dp(16) })
+            left.addView(meta, LinearLayout.LayoutParams(WRAP, WRAP).apply { topMargin = dp(16) })
+            left.addView(rating, LinearLayout.LayoutParams(WRAP, WRAP).apply { topMargin = dp(6) })
+            left.addView(desc, LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = dp(10) })
+            scope.launch {
+                val tmdbId = intent.getIntExtra(EXTRA_TMDB_ID, 0)
+                val d = if (tmdbId > 0) runCatching { content.detail(type, tmdbId) }.getOrNull() else null
+                skel.visibility = View.GONE
+                if (d == null) return@launch
+                val parts = listOf(d.genres.take(2).joinToString(", "), it.ron1n.tvos.ui.prettyRuntime(d.runtimeMin)).filter { p -> p.isNotEmpty() }
+                if (parts.isNotEmpty()) { meta.set(parts); meta.visibility = View.VISIBLE }
+                rating.set(listOf(it.ron1n.tvos.ui.prettyDate(d.releaseDate).ifEmpty { d.title.year }).filter { p -> p.isNotEmpty() }, "", d.title.rating, d.certification)
+                rating.visibility = View.VISIBLE
+                if (d.title.overview.isNotEmpty()) { desc.text = d.title.overview; desc.visibility = View.VISIBLE }
+            }
+        }
         status = label(getString(R.string.sources_searching), 16f, color = Palette.TEXT_DIM)
         left.addView(status, LinearLayout.LayoutParams(WRAP, WRAP).apply { topMargin = dp(10) })
         // La colonna a sinistra finisce prima del pannello delle fonti (prima era larga il 34% e la trama finiva sotto il vetro).
@@ -180,7 +206,9 @@ class SourcesActivity : Activity() {
         spinner = it.ron1n.tvos.player.SpinnerView(this).apply { visibility = View.GONE }
         val top = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; clipChildren = false; clipToPadding = false }
         top.addView(FrameLayout(this).apply { clipChildren = false; addView(refreshBtn); addView(spinner, FrameLayout.LayoutParams(dp(22), dp(22), Gravity.CENTER)); setPadding(dp(14), dp(12), dp(14), dp(12)) }, LinearLayout.LayoutParams(dp(78), dp(68)))
-        top.addView(android.widget.HorizontalScrollView(this).apply { isFocusable = false; isHorizontalScrollBarEnabled = false; clipChildren = false; clipToPadding = false; addView(chips) }, LinearLayout.LayoutParams(0, WRAP, 1f))
+        // I filtri scorrono dentro il loro spazio: senza ritaglio, andando a destra, finivano sopra il pulsante di ricarica e il cerchio che gira.
+        top.addView(android.widget.HorizontalScrollView(this).apply { isFocusable = false; isHorizontalScrollBarEnabled = false; clipChildren = true; clipToPadding = true
+            isHorizontalFadingEdgeEnabled = true; setFadingEdgeLength(dp(28)); addView(chips) }, LinearLayout.LayoutParams(0, WRAP, 1f))
         inner.addView(top)
         // La lista non ritaglia ai suoi margini: la card col focus si ingrandisce e prima ne perdeva bordi e angoli.
         list = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; clipChildren = false; clipToPadding = false; setPadding(dp(18), dp(16), dp(18), dp(28)) }
@@ -403,13 +431,45 @@ class SourcesActivity : Activity() {
     private val torrent: it.ron1n.tvos.core.torrent.TorrentEngine by inject()
     private var torrentJob: Job? = null
 
-    /** Avvia un torrent: overlay con peer e velocità; dopo 30 s senza partire chiede se aspettare o cambiare fonte (ADR 0022). */
+    /** Il caricamento del torrent a tutto schermo (come Nuvio): il logo grigio si colora man mano; Indietro lo annulla. */
+    private var torrentLoading: it.ron1n.tvos.player.LoadingView? = null
+    /** Il logo arrivato dal dettaglio (da «Continua a guardare» non c'è nell'intent). */
+    private var shownLogo = ""
+
+    private fun hideTorrentLoading() { torrentLoading?.let { (it.parent as? android.view.ViewGroup)?.removeView(it) }; torrentLoading = null }
+
+    override fun dispatchKeyEvent(event: android.view.KeyEvent): Boolean {
+        if (torrentLoading != null && event.keyCode == android.view.KeyEvent.KEYCODE_BACK) {
+            if (event.action == android.view.KeyEvent.ACTION_UP) { torrentJob?.cancel(); scope.launch { runCatching { torrent.stopAndClear() } }; hideTorrentLoading() }
+            return true
+        }
+        return super.dispatchKeyEvent(event)
+    }
+
+    /** Avvia un torrent: schermata col logo che si colora, peer e velocità; dopo 30 s senza partire chiede se aspettare o cambiare fonte (ADR 0022). */
     private fun playTorrent(s: AddonStream) {
         torrentJob?.cancel()
         val shownTitle = status.text
+        hideTorrentLoading()
+        val lv = it.ron1n.tvos.player.LoadingView(this).apply {
+            setFillMode(true)
+            setArt(intent.getStringExtra(EXTRA_BACKDROP).orEmpty(), intent.getStringExtra(EXTRA_LOGO).orEmpty().ifEmpty { shownLogo }, intent.getStringExtra(EXTRA_SHOW) ?: title)
+            setStatus(getString(R.string.torrent_connecting))
+            isClickable = true; isFocusable = true
+        }
+        (window.decorView as android.view.ViewGroup).addView(lv, android.view.ViewGroup.LayoutParams(MATCH, MATCH))
+        lv.requestFocus()
+        torrentLoading = lv
+        val started = android.os.SystemClock.uptimeMillis()
         torrentJob = scope.launch {
             val watcher = launch {
-                torrent.stats.collect { st -> status.text = getString(R.string.torrent_loading, st.peers, st.downloadBps / 1024) }
+                // Avanzamento stimato: fino a metà col tempo (metadati, peer), poi con i primi MB scaricati; il resto lo fa il player col buffer.
+                launch { while (true) { lv.setProgress(TorrentFill.byTime(android.os.SystemClock.uptimeMillis() - started)); delay(500) } }
+                torrent.stats.collect { st ->
+                    status.text = getString(R.string.torrent_loading, st.peers, st.downloadBps / 1024)
+                    lv.setStatus(getString(R.string.torrent_loading, st.peers, st.downloadBps / 1024))
+                    lv.setProgress(TorrentFill.byBytes(st.downloadedBytes))
+                }
             }
             val asker = launch {
                 delay(30_000)
@@ -418,12 +478,16 @@ class SourcesActivity : Activity() {
                     .setNegativeButton(R.string.torrent_change) { _, _ -> torrentJob?.cancel(); scope.launch { torrent.stopAndClear() }; status.text = shownTitle }
                     .show()
             }
-            val url = runCatching { torrent.start(s.infoHash, s.fileIdx, null) }.onFailure { status.text = getString(R.string.torrent_failed) }.getOrNull()
+            val url = runCatching { torrent.start(s.infoHash, s.fileIdx, null) }.onFailure { e -> if (e !is kotlinx.coroutines.CancellationException) status.text = getString(R.string.torrent_failed) }.getOrNull()
             watcher.cancel(); asker.cancel()
             if (url != null) {
                 status.text = shownTitle
+                lv.setProgress(TorrentFill.READY)
                 startPlayer(s, url, torrent = true)
-            }
+                overridePendingTransition(0, 0)
+                // Il player riprende la stessa schermata dallo stesso punto: questa si toglie quando non si vede più.
+                lv.postDelayed({ hideTorrentLoading() }, 1500)
+            } else hideTorrentLoading()
         }
     }
 
@@ -449,7 +513,7 @@ class SourcesActivity : Activity() {
             .putExtra(PlayerActivity.EXTRA_BACKDROP, intent.getStringExtra(EXTRA_BACKDROP).orEmpty())
             .putExtra(PlayerActivity.EXTRA_ADDON, s?.addon.orEmpty()).putExtra(PlayerActivity.EXTRA_RESOLVE, resolve)
             .putExtra(PlayerActivity.EXTRA_QUALITY, (s?.let { StreamRank.quality(it) } ?: StreamRank.Quality.UNKNOWN).name)
-            .putExtra(PlayerActivity.EXTRA_FROM_SOURCES, true).putExtra(PlayerActivity.EXTRA_START_MS, intent.getLongExtra(EXTRA_PRE_START, -1L)).putExtra(PlayerActivity.EXTRA_LOGO, intent.getStringExtra(EXTRA_LOGO).orEmpty())
+            .putExtra(PlayerActivity.EXTRA_FROM_SOURCES, true).putExtra(PlayerActivity.EXTRA_START_MS, intent.getLongExtra(EXTRA_PRE_START, -1L)).putExtra(PlayerActivity.EXTRA_LOGO, intent.getStringExtra(EXTRA_LOGO).orEmpty().ifEmpty { shownLogo })
             .putExtra(PlayerActivity.EXTRA_AUDIO_DELAY, s?.audioDelayMs ?: 0).putExtra(PlayerActivity.EXTRA_AUDIO_DELAY_LANG, s?.audioDelayLanguage.orEmpty())
             .putStringArrayListExtra(PlayerActivity.EXTRA_SUBTITLES, ArrayList(s?.subtitleUrls.orEmpty())).putStringArrayListExtra(PlayerActivity.EXTRA_SUBTITLE_LANGS, ArrayList(s?.subtitleLangs.orEmpty())))
     }
@@ -480,4 +544,14 @@ class SourcesActivity : Activity() {
         /** Ignora la sorgente predefinita e mostra sempre la lista («Riproduci manualmente»). */
         const val EXTRA_MANUAL = "manual"
     }
+}
+
+/** Quanto colorare il logo mentre un torrent si prepara (stima: il motore non dice quanto manca). */
+object TorrentFill {
+    /** Pronto da riprodurre: il resto (fino a 1) lo colora il player mentre riempie il buffer. */
+    const val READY = 0.8f
+    /** Col solo tempo si arriva al più a metà (metadati e primi peer). */
+    fun byTime(ms: Long): Float = (0.5f * (1f - kotlin.math.exp(-ms / 9000f)))
+    /** Con i primi 12 MB scaricati da metà a [READY]. */
+    fun byBytes(bytes: Long): Float = if (bytes <= 0) 0f else 0.5f + (READY - 0.5f) * (bytes / (12f * 1024 * 1024)).coerceAtMost(1f)
 }

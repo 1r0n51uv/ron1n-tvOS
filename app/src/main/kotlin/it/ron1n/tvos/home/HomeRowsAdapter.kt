@@ -855,8 +855,10 @@ class HomeRowsAdapter(
                     if (e.isEpisode) addView(c.label(c.getString(R.string.detail_season, e.season) + " · " + c.getString(R.string.detail_episode_n, e.episode), 12f, bold = true, color = Palette.TEXT_DIM).apply { maxLines = 1 })
                 }
                 card.addView(nameBox, FrameLayout.LayoutParams(MATCH, WRAP, Gravity.BOTTOM).apply { setMargins(c.dp(14), 0, c.dp(14), c.dp(24)) })
-                // In alto a sinistra la fonte salvata: l'emoji del fornitore (🏮 AnimeUnity) o, senza, le sue iniziali.
-                providerMark(e.addon)?.let { mark ->
+                // In alto a sinistra la fonte salvata: l'emoji del fornitore (🏮 AnimeUnity) o, senza, le sue iniziali; un torrent sempre 🧲
+                // (il player lo legge dal server locale del motore torrent).
+                val torrentSrc = e.url.startsWith("http://127.0.0.1") || e.url.startsWith("http://localhost") || e.url.startsWith("magnet:")
+                (if (torrentSrc) "🧲" else providerMark(e.addon))?.let { mark ->
                     // Solo l'icona, senza cerchio dietro; un'ombra la tiene leggibile su qualsiasi immagine.
                     card.addView(c.label(mark, if (mark.any { ch -> ch.isLetterOrDigit() }) 14f else 20f, bold = true).apply {
                         gravity = Gravity.CENTER; setShadowLayer(c.dp(4).toFloat(), 0f, c.dp(1).toFloat(), 0xCC000000.toInt())

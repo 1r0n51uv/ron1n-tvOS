@@ -255,6 +255,11 @@ class PlayerActivity : Activity(), PlayerControls {
         val liveLogo = if (live) it.ron1n.tvos.iptv.LiveSession.current()?.logo.orEmpty() else ""
         loading.setArt(intent.getStringExtra(EXTRA_BACKDROP).orEmpty(), intent.getStringExtra(EXTRA_LOGO).orEmpty().ifEmpty { liveLogo }, intent.getStringExtra(EXTRA_SHOW).orEmpty().ifEmpty { title })
         root.addView(loading, FrameLayout.LayoutParams(MATCH, MATCH))
+        // Torrent: la stessa schermata della selezione fonti, col logo già colorato fin dove era arrivato; il resto si colora col buffer.
+        if (intent.getBooleanExtra(EXTRA_TORRENT, false)) {
+            loading.setFillMode(true); loading.setProgress(it.ron1n.tvos.content.TorrentFill.READY)
+            scope.launch { torrent.stats.collect { st -> if (!firstFrame) loading.setStatus(getString(R.string.torrent_loading, st.peers, st.downloadBps / 1024)) } }
+        }
         // Dall'anteprima dell'hero: niente logo che pulsa, resta l'ultimo fotogramma dell'anteprima (o il nero) con il cerchio finché parte il video.
         if (startMs >= 0) {
             loading.visibility = View.GONE
@@ -497,7 +502,7 @@ class PlayerActivity : Activity(), PlayerControls {
             override fun onVideoSizeChanged(size: androidx.media3.common.VideoSize) {
                 if (size.height > 0) { videoRatio = size.width * size.pixelWidthHeightRatio / size.height; applyResize() }
             }
-            override fun onRenderedFirstFrame() { firstFrame = true; loading.dismiss(); dropHandoff(); spinner.visibility = View.GONE }
+            override fun onRenderedFirstFrame() { firstFrame = true; loading.setProgress(1f); loading.dismiss(); dropHandoff(); spinner.visibility = View.GONE }
             override fun onPlaybackStateChanged(state: Int) {
                 // Dopo il primo fotogramma, se si ferma a caricare compare solo un cerchio che gira, senza testo.
                 spinner.visibility = if (state == Player.STATE_BUFFERING && firstFrame || handoff != null) View.VISIBLE else View.GONE
@@ -916,6 +921,8 @@ class PlayerActivity : Activity(), PlayerControls {
 
     private fun tick() {
         val p = player ?: return
+        if (!firstFrame && intent.getBooleanExtra(EXTRA_TORRENT, false))
+            loading.setProgress(it.ron1n.tvos.content.TorrentFill.READY + (1f - it.ron1n.tvos.content.TorrentFill.READY) * ((p.bufferedPosition - p.currentPosition).coerceAtLeast(0) / 6000f).coerceAtMost(1f))
         val now = System.currentTimeMillis()
         val idle = now - lastKeyAt > HIDE_MS
         if (live) {

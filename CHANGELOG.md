@@ -10,6 +10,11 @@ Una sezione per versione, la più nuova in alto (ADR 0011).
 - Home di sistema (ADR 0041): ron1n tvOS torna a essere la home. Sulla Fire TV il tasto Home riporta qui appena è acceso il servizio di accessibilità «ron1n tvOS · tasto Home», senza altri interruttori.
 - Widget calcio: OK lo allarga sulle prossime 7 partite (squadre, orario o risultato, competizione e giorno; la preferita in oro, le dirette in rosso); OK di nuovo apre la pagina Sport, Indietro o spostarsi lo richiudono. Con il focus sui widget il trailer e l'anteprima dell'hero si fermano (prima li nascondevano).
 - Hero: un titolo degli addon (solo id IMDb) il cui abbinamento a TMDB veniva annullato o falliva, ad esempio spostandosi mentre partiva il trailer, restava per sempre senza logo, dati e trama. Ora si ricorda solo una risposta vera e si riprova.
+- Fonti di un film: a sinistra, sotto il logo, generi, durata, uscita, voti e trama (come per gli episodi delle serie).
+- Fonti: scorrendo i filtri a destra non finiscono più sopra il pulsante di ricarica e il cerchio di caricamento.
+- Torrent: caricamento a tutto schermo come Nuvio, col logo grigio che si colora da sinistra man mano (peer e velocità sotto); il player riprende dallo stesso punto e finisce di colorarlo col buffer. Indietro annulla.
+- «Continua a guardare»: una fonte torrent ha sempre l'icona 🧲.
+- Schermo: l'interfaccia chiede la frequenza più alta disponibile alla stessa risoluzione (120 Hz dove la TV la offre; il player resta sulla frequenza del video).
 
 ## [0.18.4] - 2026-12-18
 
