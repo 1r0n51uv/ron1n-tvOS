@@ -404,8 +404,6 @@ class SettingsActivity : Activity() {
         else -> R.string.row_recs
     }
 
-    private fun heroName(id: String) = when (id) { "movies" -> R.string.hero_movies; "series" -> R.string.hero_series; "library" -> R.string.hero_library; "recs" -> R.string.hero_recs; else -> R.string.hero_mix }
-
     private fun look(s: Settings) {
         item("focusStyle", R.string.set_focus_style, getString(if (s.focusStyle == FocusStyle.WIDE) R.string.focus_style_wide else R.string.focus_style_apple)) {
             settings.edit { it.copy(focusStyle = if (it.focusStyle == FocusStyle.WIDE) FocusStyle.APPLE else FocusStyle.WIDE) }
@@ -417,14 +415,28 @@ class SettingsActivity : Activity() {
                     d.dismiss()
                     settings.edit { it.copy(font = all[i]) }
                     // Il carattere nuovo si vede ridisegnando la schermata.
-                    it.ron1n.tvos.ui.Fonts.use(this, all[i]); recreate()
+                    it.ron1n.tvos.ui.Fonts.use(this, all[i]); intent.putExtra(EXTRA_SECTION, current.name); recreate()
                 }.show()
         }
-        item("heroSource", R.string.set_hero_source, getString(heroName(s.heroSource))) {
-            val ids = listOf("mix", "movies", "series", "library", "recs")
-            GlassDialog.Builder(this).setTitle(R.string.set_hero_source)
-                .setSingleChoiceItems(ids.map { getString(heroName(it)) }.toTypedArray(), ids.indexOf(settings.current.heroSource).coerceAtLeast(0)) { _, i -> settings.edit { it.copy(heroSource = ids[i]) } }
-                .show()
+        // Il carosello sta nelle pagine Film e Serie (la Home parte da «Continua a guardare»): per ciascuna si sceglie da dove prende i titoli.
+        listOf(it.ron1n.tvos.core.content.MediaType.MOVIE to R.string.set_carousel_movies, it.ron1n.tvos.core.content.MediaType.SERIES to R.string.set_carousel_series).forEach { (type, label) ->
+            val refs = catalogRows.available().filter { r -> it.ron1n.tvos.core.content.MediaType.fromStremio(r.type) == type }
+            val cur = s.carousels[type.name].orEmpty()
+            val names = listOf(getString(R.string.carousel_trending)) + refs.map { it.label }
+            item("carousel${type.name}", label, refs.firstOrNull { it.key == cur }?.label ?: names[0]) {
+                GlassDialog.Builder(this).setTitle(label)
+                    .setSingleChoiceItems(names.toTypedArray(), (refs.indexOfFirst { it.key == settings.current.carousels[type.name] } + 1).coerceAtLeast(0)) { d, i ->
+                        d.dismiss()
+                        settings.edit { st -> st.copy(carousels = st.carousels + (type.name to (if (i == 0) "" else refs[i - 1].key))) }
+                    }.show()
+            }
+        }
+        item("uiZoom", R.string.set_ui_zoom, "${s.uiZoom}%") {
+            val opts = listOf(90, 100, 110, 120, 130)
+            val next = opts[(opts.indexOf(settings.current.uiZoom).let { i -> if (i < 0) 1 else i } + 1) % opts.size]
+            settings.edit { it.copy(uiZoom = next) }
+            // La nuova misura si vede ridisegnando le schermate (la Home lo fa da sola).
+            it.ron1n.tvos.AppLocale.zoom = next; intent.putExtra(EXTRA_SECTION, current.name); recreate()
         }
         item("blurUnseen", R.string.set_blur_unseen, "", s.blurUnseen) { settings.edit { it.copy(blurUnseen = !it.blurUnseen) } }
         item("cardDelay", R.string.set_card_delay, if (s.cardDelayMs == 0) getString(R.string.instant) else "${s.cardDelayMs / 1000f} s") {

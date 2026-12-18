@@ -416,4 +416,10 @@
     <string name="repo_active">Repository attivo</string>
     <string name="repo_off">spento</string>
     <string name="player_next_label">Prossimo episodio · S%1$dE%2$d</string>
+    <string name="set_carousel_movies">Carosello di Film</string>
+    <string name="set_carousel_series">Carosello di Serie</string>
+    <string name="carousel_trending">In tendenza (TMDB)</string>
+    <string name="set_ui_zoom">Zoom dell\'interfaccia</string>
+    <string name="more_options">Altre opzioni</string>
+    <string name="carousel_dots">Titoli del carosello</string>
 </resources>

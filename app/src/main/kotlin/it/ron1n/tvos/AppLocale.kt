@@ -17,13 +17,16 @@ object AppLocale {
     private val DEFAULT = Locale.ITALIAN
     const val CANVAS_WIDTH_DP = 1440
 
+    /** Zoom dell'interfaccia in percentuale (Impostazioni → Aspetto): la tela si restringe, quindi card, testi e loghi crescono. */
+    @Volatile var zoom = 100
+
     fun wrap(base: Context): Context {
         Locale.setDefault(DEFAULT)
         val config = Configuration(base.resources.configuration)
         config.setLocale(DEFAULT)
-        base.resources.displayMetrics.let { densityFor(it.widthPixels, it.heightPixels) }?.let { dpi ->
+        base.resources.displayMetrics.let { densityFor(it.widthPixels, it.heightPixels, zoom) }?.let { dpi ->
             config.densityDpi = dpi
-            config.screenWidthDp = CANVAS_WIDTH_DP
+            config.screenWidthDp = CANVAS_WIDTH_DP * 100 / zoom.coerceIn(50, 200)
             config.screenHeightDp = base.resources.displayMetrics.let { it.heightPixels.coerceAtMost(it.widthPixels) } *
                 DisplayMetrics.DENSITY_DEFAULT / dpi
             config.smallestScreenWidthDp = config.screenHeightDp
@@ -32,9 +35,9 @@ object AppLocale {
     }
 
     /** Densità che dà [CANVAS_WIDTH_DP] dp sul lato lungo; null se lo schermo non è noto. */
-    fun densityFor(widthPx: Int, heightPx: Int): Int? {
+    fun densityFor(widthPx: Int, heightPx: Int, zoom: Int = 100): Int? {
         val long = maxOf(widthPx, heightPx)
         if (long <= 0) return null
-        return long * DisplayMetrics.DENSITY_DEFAULT / CANVAS_WIDTH_DP
+        return long * DisplayMetrics.DENSITY_DEFAULT * zoom.coerceIn(50, 200) / (CANVAS_WIDTH_DP * 100)
     }
 }

@@ -28,7 +28,7 @@ import java.util.Locale
  * - [header]: saluto in alto a sinistra, orologio e widget in alto a destra, sopra il banner.
  *   Sfuma quando si scende nelle righe.
  */
-class HomeChrome(c: Context, private val actions: HomeActions, private val onHome: () -> Unit) {
+class HomeChrome(c: Context, private val actions: HomeActions, private val selected: Int = 0, private val onHome: () -> Unit) {
 
     val sidebar: it.ron1n.tvos.ui.SidebarPanel
     /** Le due metà dell'intestazione: il saluto (sfuma scendendo) e i widget (restano se l'impostazione lo chiede). */
@@ -64,7 +64,7 @@ class HomeChrome(c: Context, private val actions: HomeActions, private val onHom
     }
 
     /** La voce da cui parte il focus quando la barra si apre. */
-    fun firstFocus(): View = homeItem
+    fun firstFocus(): View = items.getOrNull(selected) ?: homeItem
 
     private fun greetingText(c: Context): String {
         val part = when (Calendar.getInstance().get(Calendar.HOUR_OF_DAY)) {
@@ -109,11 +109,11 @@ class HomeChrome(c: Context, private val actions: HomeActions, private val onHom
         bar.addView(appName)
         // Le stesse voci di ron1n-tv, più le Applicazioni; Impostazioni in fondo.
         val soon = { actions.comingSoon() }
-        homeItem = item(c, R.drawable.ic_home, R.string.nav_home, selected = true) { onHome() }
+        homeItem = item(c, R.drawable.ic_home, R.string.nav_home, selected = selected == 0) { onHome() }
         bar.addView(homeItem)
         bar.addView(item(c, R.drawable.ic_search, R.string.nav_search) { actions.openSearch() })
-        bar.addView(item(c, R.drawable.ic_movie, R.string.nav_movies) { actions.openCatalog(it.ron1n.tvos.core.content.MediaType.MOVIE) })
-        bar.addView(item(c, R.drawable.ic_tv, R.string.nav_series) { actions.openCatalog(it.ron1n.tvos.core.content.MediaType.SERIES) })
+        bar.addView(item(c, R.drawable.ic_movie, R.string.nav_movies, selected = selected == 2) { actions.openCatalog(it.ron1n.tvos.core.content.MediaType.MOVIE) })
+        bar.addView(item(c, R.drawable.ic_tv, R.string.nav_series, selected = selected == 3) { actions.openCatalog(it.ron1n.tvos.core.content.MediaType.SERIES) })
         bar.addView(item(c, R.drawable.ic_live_tv, R.string.nav_tv) { actions.openLiveTv() })
         bar.addView(item(c, R.drawable.ic_sport, R.string.nav_sport) { soon() })
         bar.addView(item(c, R.drawable.ic_calendar, R.string.nav_calendar) { actions.openCalendar() })

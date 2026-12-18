@@ -45,7 +45,10 @@ class ColumnFocus {
     /** Tra i comandi della stessa fascia di [next], quello con il centro più vicino alla colonna ricordata. */
     private fun best(activity: Activity, next: View, from: View, dir: Int): View? {
         val band = Rect()
-        if (!next.getGlobalVisibleRect(band)) return next.takeIf { it.isFocusable }
+        // La riga dove si arriva può essere ancora sotto il bordo dello schermo, tutta o in parte: la fascia si prende dalla posizione e dalla misura
+        // intera, non dal rettangolo visibile (tagliato, spostava il centro e l'episodio in corso restava fuori: si finiva sul primo).
+        run { val l = IntArray(2); next.getLocationOnScreen(l); band.set(l[0], l[1], l[0] + next.width, l[1] + next.height) }
+        if (band.height() <= 0) return next.takeIf { it.isFocusable }
         val all = ArrayList<View>()
         activity.window.decorView.addFocusables(all, dir, View.FOCUSABLES_ALL)
         val r = Rect()
@@ -59,8 +62,8 @@ class ColumnFocus {
             .let { tagged -> (tagged.firstOrNull { it.tag == "seasonSel" } ?: tagged.firstOrNull { it.tag == "episodeSel" })?.let { return it } }
         val pool = all.filter { v ->
             v !== from && v.isShown && v.getGlobalVisibleRect(r) &&
-                (if (next is ViewGroup && !next.isFocusable) r.centerY() in band.top..band.bottom else kotlin.math.abs(r.centerY() - cy) <= tol) &&
-                (if (dir == View.FOCUS_DOWN) r.centerY() > fromY else r.centerY() < fromY)
+                (if (next is ViewGroup && !next.isFocusable) yMid(v) in band.top..band.bottom else kotlin.math.abs(yMid(v) - cy) <= tol) &&
+                (if (dir == View.FOCUS_DOWN) yMid(v) > fromY else yMid(v) < fromY)
         }
         if (pool.isEmpty()) return next.takeIf { it.isFocusable }
         // Scorrendo tra le righe si arriva sempre al primo elemento da sinistra; solo la stagione scelta resta quella (tag «seasonSel»).

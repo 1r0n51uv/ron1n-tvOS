@@ -41,7 +41,8 @@ object HomeLayouts {
     val RECS = RowType.entries.filter { it.name.startsWith("REC") }
 
     // Le righe «Film/Serie in tendenza» (TMDB) sono tolte: duplicavano i cataloghi degli addon, che sono le righe di Nuvio.
-    val TV = HomeLayout("tv", listOf(RowType.BANNER, RowType.CONTINUE, RowType.UPCOMING, RowType.ON_AIR, RowType.CHANNELS, RowType.LIBRARY) + RECS + listOf(RowType.APPS, RowType.SOURCES), bannerHeight = 0.60f)
+    // Niente carosello: la prima riga è «Continua a guardare» con l'hero sopra; il carosello sta in Film e Serie (ADR 0036).
+    val TV = HomeLayout("tv", listOf(RowType.CONTINUE, RowType.UPCOMING, RowType.ON_AIR, RowType.CHANNELS, RowType.LIBRARY) + RECS + listOf(RowType.APPS, RowType.SOURCES), bannerHeight = 0.60f)
 
     /** L'unica home: le alternative (Cinema, Widget, Scena) sono state tolte. */
     val DEFAULT = TV

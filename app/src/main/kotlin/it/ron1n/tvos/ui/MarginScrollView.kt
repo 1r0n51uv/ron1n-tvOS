@@ -10,6 +10,9 @@ import android.widget.ScrollView
  * date) finivano contro il bordo dello schermo, tagliate.
  */
 class MarginScrollView(context: Context, private val marginDp: Int = 48) : ScrollView(context) {
+    // Lo ScrollView di suo prende il focus: ← dal primo pulsante ci finiva sopra (focus invisibile) e serviva un secondo ← per la barra.
+    init { isFocusable = false }
+
     override fun computeScrollDeltaToGetChildRectOnScreen(rect: Rect): Int {
         val m = context.dp(marginDp)
         return super.computeScrollDeltaToGetChildRectOnScreen(Rect(rect.left, rect.top - m, rect.right, rect.bottom + m))

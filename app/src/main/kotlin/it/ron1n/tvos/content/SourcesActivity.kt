@@ -162,11 +162,12 @@ class SourcesActivity : Activity() {
         top.addView(FrameLayout(this).apply { clipChildren = false; addView(refreshBtn); addView(spinner, FrameLayout.LayoutParams(dp(22), dp(22), Gravity.CENTER)); setPadding(dp(14), dp(12), dp(14), dp(12)) }, LinearLayout.LayoutParams(dp(78), dp(68)))
         top.addView(android.widget.HorizontalScrollView(this).apply { isFocusable = false; isHorizontalScrollBarEnabled = false; clipChildren = false; clipToPadding = false; addView(chips) }, LinearLayout.LayoutParams(0, WRAP, 1f))
         inner.addView(top)
-        list = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(18), dp(16), dp(18), dp(28)) }
+        // La lista non ritaglia ai suoi margini: la card col focus si ingrandisce e prima ne perdeva bordi e angoli.
+        list = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; clipChildren = false; clipToPadding = false; setPadding(dp(18), dp(16), dp(18), dp(28)) }
         val box = FrameLayout(this).apply {
             clipChildren = true
             background = GradientDrawable().apply { cornerRadius = dp(20f).toFloat(); setColor(0x33000000) }
-            addView(ScrollView(this@SourcesActivity).also { scroll = it }.apply { isFocusable = false
+            addView(ScrollView(this@SourcesActivity).also { scroll = it }.apply { isFocusable = false; clipChildren = false
                 isVerticalScrollBarEnabled = false
                 isSmoothScrollingEnabled = true
                 addView(list)

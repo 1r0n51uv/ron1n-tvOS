@@ -9,4 +9,5 @@ class AppLocaleTest {
     @Test fun `720p scala di 0,89x`() = assertEquals(142, AppLocale.densityFor(1280, 720))
     @Test fun `4K usa il lato lungo anche in verticale`() = assertEquals(426, AppLocale.densityFor(2160, 3840))
     @Test fun `schermo sconosciuto non cambia nulla`() = assertNull(AppLocale.densityFor(0, 0))
+    @Test fun `zoom al 120 per cento ingrandisce tutto`() = assertEquals(256, AppLocale.densityFor(1920, 1080, zoom = 120))
 }

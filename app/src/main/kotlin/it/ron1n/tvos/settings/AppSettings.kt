@@ -109,8 +109,12 @@ data class Settings(
     val leagues: Set<String> = emptySet(),
     /** Sfoca le anteprime degli episodi non ancora visti (niente spoiler). */
     val blurUnseen: Boolean = false,
-    /** Cosa mostra il carosello in alto: mix (film e serie in tendenza), movies, series, library, recs. */
+    /** Cosa mostra il carosello in alto: mix (film e serie in tendenza), movies, series, library, recs. Non più usato: la Home non ha il carosello (ADR 0036). */
     val heroSource: String = "mix",
+    /** Il carosello delle pagine Film e Serie (chiave "MOVIE"/"SERIES"): la chiave di un catalogo di un addon; assente = in tendenza su TMDB. */
+    val carousels: Map<String, String> = emptyMap(),
+    /** Zoom dell'interfaccia in percentuale (card, testi, loghi più grandi): 100 = normale. */
+    val uiZoom: Int = 100,
     /** La configurazione guidata è stata completata (o saltata). */
     val wizardDone: Boolean = false,
 )

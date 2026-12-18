@@ -31,6 +31,7 @@ import it.ron1n.tvos.apps.AllAppsActivity
 import it.ron1n.tvos.apps.AppEntry
 import it.ron1n.tvos.apps.AppsRepository
 import it.ron1n.tvos.content.CatalogActivity
+import it.ron1n.tvos.content.asTitles
 import it.ron1n.tvos.content.ContentRepository
 import it.ron1n.tvos.content.FavoritesRepository
 import it.ron1n.tvos.content.SourcesActivity
@@ -68,6 +69,7 @@ import it.ron1n.tvos.widgets.FootballRepository
 import it.ron1n.tvos.widgets.WeatherRepository
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.async
 import kotlinx.coroutines.MainScope
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
@@ -79,8 +81,14 @@ import org.koin.android.ext.android.inject
 /**
  * La home (ADR 0008, 0013): sfondo, una `RecyclerView` verticale di righe e l'orologio piccolo.
  * Tutto parte dalle copie su disco; la rete arriva dopo, in background.
+ *
+ * Le pagine Film e Serie ([it.ron1n.tvos.content.CatalogActivity]) sono la stessa schermata con [page] impostato: in alto il
+ * carosello, sotto i cataloghi degli addon di quel tipo; stesso hero, trailer e card che si allargano (ADR 0036).
  */
-class HomeActivity : Activity(), HomeActions {
+open class HomeActivity : Activity(), HomeActions {
+
+    /** null = la Home; film o serie = la pagina di quel tipo. */
+    protected open val page: MediaType? get() = null
 
     private val scope = MainScope()
     private val log: RotatingLog by inject()
@@ -100,6 +108,9 @@ class HomeActivity : Activity(), HomeActions {
     private val positions: PlaybackPositions by inject()
     private val cinemeta: it.ron1n.tvos.core.content.Cinemeta by inject()
     private val nuvio: it.ron1n.tvos.nuvio.NuvioLink by inject()
+    private val catalogRows: it.ron1n.tvos.content.CatalogRows by inject()
+    private val http: okhttp3.OkHttpClient by inject()
+    private val addonClient: it.ron1n.tvos.core.content.StremioAddonClient by inject()
     private val nextCache = HashMap<String, WatchEntry?>()
 
     private val column = it.ron1n.tvos.ui.ColumnFocus()
@@ -163,6 +174,7 @@ class HomeActivity : Activity(), HomeActions {
         loadContent()
         applySettings(settings.current)
         observe()
+        startPage()
         if (Build.VERSION.SDK_INT >= 33) {
             onBackInvokedDispatcher.registerOnBackInvokedCallback(OnBackInvokedDispatcher.PRIORITY_DEFAULT) { onBack() }
         }
@@ -187,15 +199,17 @@ class HomeActivity : Activity(), HomeActions {
         val dm = resources.displayMetrics
         val safeX = (dm.widthPixels * 130 / 1920f).toInt()
         safeY = (dm.heightPixels * 72 / 1080f).toInt()
+        if (page != null) state.seeAll = ::openSeeAll
         val railLeft = 0
         // Le righe partono a destra della colonna di icone.
         state.inset = railLeft + dp(HomeChrome.RAIL_W) + dp(28)
-        heroRowTop = (dm.heightPixels * 0.50f).toInt()
+        // Nella Home la prima riga («Continua a guardare») sta un po' più in basso: l'hero sopra ha più spazio.
+        heroRowTop = (dm.heightPixels * (if (page == null) 0.56f else 0.50f)).toInt()
 
         // Sfondo dinamico (ADR 0032): l'immagine del titolo col focus, scurita a sinistra e in basso come Nuvio.
         heroImage = it.ron1n.tvos.ui.FadedImageView(this).apply { scaleType = ImageView.ScaleType.CENTER_CROP; alpha = 0f }
         // Come in Nuvio: l'immagine sta in alto a destra e sfuma a sinistra e in basso.
-        root.addView(heroImage, FrameLayout.LayoutParams((dm.widthPixels * 0.62f).toInt(), (dm.heightPixels * 0.82f).toInt(), Gravity.TOP or Gravity.END))
+        root.addView(heroImage, FrameLayout.LayoutParams((dm.widthPixels * 0.62f).toInt(), MATCH, Gravity.TOP or Gravity.END))
         trailer = it.ron1n.tvos.ui.TrailerView(this)
         // Liquid glass dinamico: mentre gira il trailer il vetro (barra, pulsanti, popup) segue il video; la pausa si adatta al costo della copia.
         val liveBmp = Bitmap.createBitmap(192, 108, Bitmap.Config.ARGB_8888)
@@ -211,7 +225,7 @@ class HomeActivity : Activity(), HomeActions {
                 } else delay(500)
             }
         }
-        root.addView(trailer, FrameLayout.LayoutParams((dm.widthPixels * 0.62f).toInt(), (dm.heightPixels * 0.82f).toInt(), Gravity.TOP or Gravity.END))
+        root.addView(trailer, FrameLayout.LayoutParams((dm.widthPixels * 0.62f).toInt(), MATCH, Gravity.TOP or Gravity.END))
         heroShade = View(this).apply {
             alpha = 0f
             background = android.graphics.drawable.LayerDrawable(arrayOf(
@@ -224,7 +238,7 @@ class HomeActivity : Activity(), HomeActions {
         heroName = label(sizeSp = 40f, bold = true).apply { maxLines = 2; ellipsize = android.text.TextUtils.TruncateAt.END }
         heroMeta = MetaRow(this)
         heroMeta2 = MetaRow(this)
-        heroOverview = it.ron1n.tvos.ui.AutoScrollText(this, 3, 16f)
+        heroOverview = it.ron1n.tvos.ui.AutoScrollText(this, if (page == null) 4 else 3, 16f)
         heroExtra = label(sizeSp = 17f, bold = true).apply { visibility = View.GONE }
         heroLogoSkel = it.ron1n.tvos.ui.SkeletonView(this, 14f).apply { visibility = View.GONE }
         heroSkel = LinearLayout(this).apply {
@@ -254,7 +268,8 @@ class HomeActivity : Activity(), HomeActions {
         list = RecyclerView(this).apply {
             // Come in tvOS la riga col focus sale in cima; il banner resta attaccato al bordo alto.
             // Con lo sfondo dinamico la riga col focus sta a metà schermo, sotto logo e trama.
-            layoutManager = AlignedLayoutManager(this@HomeActivity) { pos -> if (pos == 0) 0 else heroRowTop }
+            // Nella Home la lista parte già a heroRowTop (padding in alto); nelle pagine il carosello sta in cima e le righe salgono a heroRowTop.
+            layoutManager = AlignedLayoutManager(this@HomeActivity) { _ -> if (page == null) 0 else heroRowTop }
             adapter = this@HomeActivity.adapter
             clipChildren = false
             clipToPadding = false
@@ -266,8 +281,11 @@ class HomeActivity : Activity(), HomeActions {
         }
         root.addView(list, FrameLayout.LayoutParams(MATCH, MATCH))
 
-        chrome = HomeChrome(this, this) { closeSidebar(); scrollToTop() }
-        chrome.header.setPadding(state.inset, safeY, safeX, 0)
+        chrome = HomeChrome(this, this, selected = when (page) { null -> 0; MediaType.MOVIE -> 2; else -> 3 }) { closeSidebar(); if (page == null) scrollToTop() else goHome() }
+        // Il saluto sta più in alto (prima a 72 px dal bordo): l'hero sotto ha più spazio.
+        chrome.header.setPadding(state.inset, safeY / 3, safeX, 0)
+        // Film e Serie: niente saluto né widget.
+        if (page != null) chrome.header.visibility = View.GONE
         root.addView(chrome.header)
 
         // Velo che scurisce le righe quando la barra è aperta.
@@ -334,7 +352,6 @@ class HomeActivity : Activity(), HomeActions {
         if (old?.surface != s.surface) Surfaces.setKind(s.surface)
         Surfaces.setGlass(s.glass.refraction, s.glass.rim, s.glass.tint)
         if (old?.userName != s.userName) { chrome.userName = s.userName; if (old != null) chrome.bind(state) }
-        if (old != null && old.heroSource != s.heroSource) { loadContent(); showRows() }
         if (old != null && old.widgetsAlways != s.widgetsAlways) chrome.fadeHeader(headerShown, s.widgetsAlways)
         if (old?.dock != s.dock) {
             state.dock = appsRepo.dock(appsRepo.apps.value, s.dock)
@@ -342,6 +359,9 @@ class HomeActivity : Activity(), HomeActions {
         }
         // Carattere cambiato nelle impostazioni: la home si ridisegna da capo.
         if (old != null && old.font != s.font) { Fonts.use(this, s.font); recreate(); return }
+        // Zoom cambiato: tutte le misure (dp) cambiano, la schermata si ridisegna.
+        if (old != null && old.uiZoom != s.uiZoom) { AppLocale.zoom = s.uiZoom; recreate(); return }
+        if (old != null && old.carousels != s.carousels && page != null) { recreate(); return }
         if (old?.focusStyle != s.focusStyle) {
             state.focusStyle = s.focusStyle
             if (old != null) adapter.notifyItemRangeChanged(0, adapter.itemCount)
@@ -352,7 +372,7 @@ class HomeActivity : Activity(), HomeActions {
             wallpaper.visibility = View.GONE
             veil.visibility = View.GONE
             // Il banner parte dal bordo alto.
-            list.setPadding(0, 0, 0, dp(80))
+            list.setPadding(0, if (page == null) heroRowTop else 0, 0, dp(80))
             showRows()
             list.post { updateHeader() }
         }
@@ -368,6 +388,7 @@ class HomeActivity : Activity(), HomeActions {
     private var nuvioFirstDone = false
 
     private fun loadContent() {
+        if (page != null) { loadPageContent(); return }
         state.movies = content.movies.state.value?.data.orEmpty()
         state.series = content.series.state.value?.data.orEmpty()
         state.library = favorites.all()
@@ -388,6 +409,7 @@ class HomeActivity : Activity(), HomeActions {
 
     /** I titoli del carosello in alto, secondo la scelta in Impostazioni → Aspetto (tendenza, solo film, solo serie, libreria, consigli). */
     private fun bannerTitles(): List<Title> {
+        if (page != null) return pageBanner
         val pool = when (settings.current.heroSource) {
             "movies" -> state.movies
             "series" -> state.series
@@ -428,6 +450,95 @@ class HomeActivity : Activity(), HomeActions {
         loadContent()
     }
 
+    // ------------------------------------------------------------------ pagine Film e Serie
+
+    private var pageSections: List<it.ron1n.tvos.content.CatalogRef> = emptyList()
+    private val pageLists = HashMap<Int, List<Title>>()
+    private var pageBanner: List<Title> = emptyList()
+
+    private fun bannerPick(t: Title): BannerPick {
+        val d = content.cachedDetail(t.type, t.id)
+        return BannerPick(t.name, d?.title?.overview.orEmpty().ifEmpty { t.overview }, t.backdrop, t, logo = d?.logo.orEmpty(),
+            meta = if (d != null) detailParts(t.type, d) else listOf(getString(if (t.type == MediaType.MOVIE) R.string.kind_movie else R.string.kind_series), t.year),
+            imdb = d?.let { cinemeta.cached(it.imdbId) }.orEmpty(), tmdb = t.rating, certification = d?.certification.orEmpty())
+    }
+
+    private fun loadPageContent() {
+        state.recs = List(RecommendationsRepository.SLOTS) { pageLists[it].orEmpty() }
+        state.recTitles = List(RecommendationsRepository.SLOTS) { pageSections.getOrNull(it)?.title.orEmpty() }
+        state.continueItems = continueList()
+        state.banner = pageBanner.map(::bannerPick)
+        if (::adapter.isInitialized) adapter.refresh(RowType.BANNER)
+    }
+
+    /** Film e Serie: i cataloghi degli addon di quel tipo (tre alla volta, ognuno compare appena arriva) e il carosello scelto nelle impostazioni. */
+    private fun startPage() {
+        val type = page ?: return
+        scope.launch {
+            runCatching { addonsRepo.refresh() }
+            pageSections = it.ron1n.tvos.content.typeCatalogs(addonsRepo, catalogRows, type).take(RecommendationsRepository.SLOTS)
+            if (pageSections.isEmpty()) Toast.makeText(this@HomeActivity, R.string.catalogs_none_type, Toast.LENGTH_LONG).show()
+            val manifests = addonsRepo.installed().associateBy { it.baseUrl }
+            launch {
+                pageBanner = runCatching { carouselTitles(type, manifests) }.onFailure { log.w(TAG, "carosello: ${it.message}") }.getOrDefault(emptyList())
+                loadContent(); showRows()
+                prefetchBannerLogos()
+            }
+            val gate = kotlinx.coroutines.sync.Semaphore(3)
+            pageSections.forEachIndexed { i, ref ->
+                launch {
+                    gate.acquire()
+                    try {
+                        val m = manifests[ref.addonBase] ?: return@launch
+                        pageLists[i] = runCatching { addonClient.catalog(m, ref.type, ref.id).asTitles() }.getOrDefault(emptyList()).take(PAGE_ITEMS)
+                        loadContent(); showRows()
+                    } finally { gate.release() }
+                }
+            }
+        }
+    }
+
+    /**
+     * I titoli del carosello di Film o Serie (Impostazioni → Aspetto): i più visti su TMDB o un catalogo di un addon.
+     * Gli elementi degli addon hanno solo l'id IMDb: si abbinano a TMDB (sfondo, trama, logo e voti come nella Home).
+     */
+    private suspend fun carouselTitles(type: MediaType, manifests: Map<String, it.ron1n.tvos.core.content.AddonManifest>): List<Title> {
+        val key = settings.current.carousels[type.name].orEmpty()
+        val ref = pageSections.firstOrNull { it.key == key } ?: catalogRows.available().firstOrNull { it.key == key }
+        val m = ref?.let { manifests[it.addonBase] }
+        if (ref == null || m == null) {
+            runCatching { content.refresh() }
+            return (if (type == MediaType.MOVIE) content.movies else content.series).state.value?.data.orEmpty().filter { it.backdrop.isNotEmpty() }.take(BANNER_MAX)
+        }
+        val items = addonClient.catalog(m, ref.type, ref.id).asTitles().take(BANNER_MAX + 4)
+        return kotlinx.coroutines.coroutineScope {
+            items.map { t -> async { runCatching { content.tmdb.findByImdb(t.imdbId, t.type) }.getOrNull()?.let { f -> f.copy(imdbId = t.imdbId, backdrop = f.backdrop.ifEmpty { t.backdrop }) } } }
+                .mapNotNull { it.await() }
+        }.filter { it.backdrop.isNotEmpty() }.distinctBy { it.id }.take(BANNER_MAX)
+    }
+
+    private fun openSeeAll(i: Int) {
+        val ref = pageSections.getOrNull(i) ?: return
+        startActivity(Intent(this, it.ron1n.tvos.content.CatalogGridActivity::class.java).putExtra(it.ron1n.tvos.content.CatalogActivity.EXTRA_TYPE, (page ?: MediaType.MOVIE).name)
+            .putExtra(it.ron1n.tvos.content.CatalogGridActivity.EXTRA_ADDON, ref.addonBase).putExtra(it.ron1n.tvos.content.CatalogGridActivity.EXTRA_CATALOG, ref.id)
+            .putExtra(it.ron1n.tvos.content.CatalogGridActivity.EXTRA_CATALOG_TYPE, ref.type).putExtra(it.ron1n.tvos.content.CatalogGridActivity.EXTRA_NAME, ref.title))
+    }
+
+    /** Dalle pagine la barra porta alle altre destinazioni ripartendo dalla Home (la pila resta Home → pagina). */
+    private fun navigate(target: Intent) {
+        if (page != null) {
+            closeSidebar(restoreFocus = false)
+            startActivity(Intent(this, HomeActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP))
+        }
+        startActivity(target)
+    }
+
+    private fun goHome() {
+        closeSidebar(restoreFocus = false)
+        startActivity(Intent(this, HomeActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP))
+        finish()
+    }
+
     // ------------------------------------------------------------------ sfondo dinamico (hero)
 
     override fun onBannerImage(bitmap: Bitmap) {
@@ -450,7 +561,7 @@ class HomeActivity : Activity(), HomeActions {
             (bannerBlur ?: wallpaperBlur)?.let { Surfaces.setBackdrop(it) }
             return
         }
-        val key = info.title?.let { "${it.type}:${it.id}:${it.imdbId}:${it.name}" } ?: info.name
+        val key = info.title?.let { "${it.type}:${it.id}:${it.imdbId}:${it.name}:${info.episode}" } ?: info.name
         if (heroOn && key == heroKey) return
         heroKey = key
         stopTrailer()
@@ -458,11 +569,10 @@ class HomeActivity : Activity(), HomeActions {
             heroOn = true
             listOf(heroShade, heroText).forEach { it.animate().alpha(1f).setDuration(220).start() }
         }
-        // Finché il dettaglio non c'è, al posto dei dati e della trama luccicano dei segnaposto: niente testo che compare di scatto.
+        // Un titolo mostra solo i segnaposto finché il dettaglio non è pronto (anche se è in cache): niente nome o durata che compaiono e poi cambiano.
         val t = info.title
-        setHeroLoading(t != null && (t.id <= 0 || content.cachedDetail(t.type, t.id) == null))
+        setHeroLoading(t != null)
         showHero(info)
-        // Il dettaglio porta logo, generi e durata: si chiede solo se il focus resta qui un attimo.
         heroJob?.cancel()
         if (t == null) return
         heroJob = scope.launch {
@@ -479,7 +589,7 @@ class HomeActivity : Activity(), HomeActions {
             delay(s.trailerDelaySec * 1000L)
             if (heroKey != key || !heroOn || !foreground || sidebarOpen) return@launch
             // «Continua a guardare»: al posto del trailer riprende lo streaming qualche secondo prima; se non parte, il trailer.
-            if (resume != null) trailer.playStream(resume.url, resume.headers, resume.positionMs - 8_000, s.trailerSound,
+            if (resume != null) trailer.playStream(http, resume.url, resume.headers, resume.positionMs - 8_000, s.trailerSound,
                 onFail = { trailerOnScreen(false); if (youtubeId.isNotEmpty() && heroKey == key && heroOn) playTrailer(youtubeId) }, onPlaying = { trailerOnScreen(true) })
             else playTrailer(youtubeId)
         }
@@ -502,7 +612,7 @@ class HomeActivity : Activity(), HomeActions {
 
     private fun playTrailer(id: String) {
         val s = settings.current
-        trailer.play(id, s.trailerSound, onFail = { trailerOnScreen(false) }, onPlaying = { trailerOnScreen(true) })
+        trailer.play(id, s.trailerSound, onFail = { trailerOnScreen(false) }, onPlaying = { trailerOnScreen(true) }, onEnded = { trailerOnScreen(false) })
     }
 
     private var bannerTitle: Title? = null
@@ -531,40 +641,44 @@ class HomeActivity : Activity(), HomeActions {
         heroLogoSkel.visibility = if (on) View.VISIBLE else View.GONE
         if (!on) {
             lastHero?.let(::showHero)
-            listOf<View>(heroMeta, heroMeta2, heroOverview).forEach { it.alpha = 0f; it.animate().alpha(1f).setDuration(260).start() }
-        } else { heroMeta.visibility = View.GONE; heroMeta2.visibility = View.GONE; heroOverview.visibility = View.GONE }
+            listOf<View>(heroName, heroExtra, heroMeta, heroMeta2, heroOverview).forEach { it.alpha = 0f; it.animate().alpha(1f).setDuration(260).start() }
+        } else listOf<View>(heroName, heroLogo, heroExtra, heroMeta, heroMeta2, heroOverview).forEach { it.visibility = View.GONE }
     }
 
     private suspend fun loadHeroDetail(t: Title, info: HeroInfo, key: String) {
-        run {
-            val cached = if (t.id > 0) content.cachedDetail(t.type, t.id) else null
-            val d = cached ?: run {
-                delay(350)
-                // I titoli dei consigli degli addon hanno solo l'id IMDb: prima si abbinano a TMDB.
-                val id = t.id.takeIf { it > 0 } ?: tmdbIds.getOrPut(t.imdbId) {
-                    if (t.imdbId.isEmpty()) 0 else runCatching { content.tmdb.findByImdb(t.imdbId, t.type)?.id }.getOrNull() ?: 0
-                }
-                if (id <= 0) null else runCatching { content.detail(t.type, id) }.getOrNull()
-            } ?: return
-            if (heroKey != key) return
-            // «Continua a guardare»: lo sfondo è l'immagine dell'episodio (dalla stagione, già in cache dopo la prima volta), non quella della serie.
-            val still = info.episode?.let { (s, n) -> runCatching { content.episodes(d.title.id.takeIf { it > 0 } ?: t.id, s) }.getOrNull()?.firstOrNull { it.number == n }?.stillLarge }.orEmpty()
-            if (heroKey != key) return
-            val full = info.copy(
-                logo = d.logo,
-                parts = detailParts(t.type, d),
-                tmdb = d.title.rating, certification = d.certification,
-                imdb = cinemeta.cached(d.imdbId).orEmpty(),
-                overview = info.overview.ifEmpty { d.title.overview },
-                backdrop = still.ifEmpty { info.backdrop.ifEmpty { d.title.backdrop } },
-            )
-            showHero(full)
-            scheduleTrailer(key, d.trailer, info.resume)
-            // Il voto IMDb arriva da Cinemeta, a parte.
-            if (full.imdb.isEmpty() && d.imdbId.isNotEmpty()) {
-                val r = cinemeta.imdbRating(t.type, d.imdbId)
-                if (heroKey == key && r.isNotEmpty()) showHero(full.copy(imdb = r))
+        val cached = if (t.id > 0) content.cachedDetail(t.type, t.id) else null
+        val d = cached ?: run {
+            delay(250)
+            // I titoli dei consigli degli addon hanno solo l'id IMDb: prima si abbinano a TMDB.
+            val id = t.id.takeIf { it > 0 } ?: tmdbIds.getOrPut(t.imdbId) {
+                if (t.imdbId.isEmpty()) 0 else runCatching { content.tmdb.findByImdb(t.imdbId, t.type)?.id }.getOrNull() ?: 0
             }
+            if (id <= 0) null else runCatching { content.detail(t.type, id) }.getOrNull()
+        }
+        if (heroKey != key) return
+        if (d == null) { showHero(info.copy(backdrop = info.backdrop.ifEmpty { t.backdrop }, overview = info.overview.ifEmpty { t.overview })); return }
+        // «Continua a guardare» di una serie: al posto della trama della serie quella dell'episodio, preceduta dal suo nome (se TMDB ce l'ha).
+        val ep = info.episode?.let { (s, n) -> runCatching { content.episodes(d.title.id.takeIf { it > 0 } ?: t.id, s) }.getOrNull()?.firstOrNull { it.number == n } }
+        if (heroKey != key) return
+        val overview: CharSequence = if (ep != null && ep.overview.isNotEmpty()) android.text.SpannableStringBuilder().apply {
+            append(ep.name.ifEmpty { getString(R.string.detail_episode_n, ep.number) }, android.text.style.StyleSpan(android.graphics.Typeface.BOLD), android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+            append("\n"); append(ep.overview)
+        } else info.overview.ifEmpty { d.title.overview }
+        val full = info.copy(
+            logo = d.logo,
+            parts = detailParts(t.type, d),
+            tmdb = d.title.rating, certification = d.certification,
+            imdb = cinemeta.cached(d.imdbId).orEmpty(),
+            overview = overview.toString(), richOverview = overview,
+            // Lo sfondo è sempre quello del titolo (anche per un episodio di «Continua a guardare»).
+            backdrop = info.backdrop.ifEmpty { d.title.backdrop.ifEmpty { t.backdrop } },
+        )
+        showHero(full)
+        scheduleTrailer(key, d.trailer, info.resume)
+        // Il voto IMDb arriva da Cinemeta, a parte (i segnaposto restano al più un attimo in più).
+        if (full.imdb.isEmpty() && d.imdbId.isNotEmpty()) {
+            val r = kotlinx.coroutines.withTimeoutOrNull(1500) { cinemeta.imdbRating(t.type, d.imdbId) }.orEmpty()
+            if (heroKey == key && r.isNotEmpty()) showHero(full.copy(imdb = r))
         }
     }
 
@@ -582,33 +696,31 @@ class HomeActivity : Activity(), HomeActions {
         lastHero = info
         heroName.text = info.name
         heroExtra.text = info.extra
-        heroExtra.visibility = if (info.extra.isEmpty()) View.GONE else View.VISIBLE
         // Prima riga: tipo, generi, durata. Seconda: data di uscita, divieto, IMDb, TMDB. Terza: la trama (scorre da sola).
         val parts = info.parts.ifEmpty { listOf(info.meta) }
         if (parts.size >= 4) { heroMeta.set(parts.take(3)); heroMeta2.set(listOf(parts[3]), info.imdb, info.tmdb, info.certification) }
         else { heroMeta.set(parts, info.imdb, info.tmdb, info.certification); heroMeta2.set(emptyList()) }
-        heroOverview.setText(info.overview)
-        heroOverview.visibility = if (info.overview.isEmpty()) View.GONE else View.VISIBLE
-        if (heroLoading) { heroMeta.visibility = View.GONE; heroMeta2.visibility = View.GONE; heroOverview.visibility = View.GONE; heroName.visibility = View.GONE; heroLogo.visibility = View.GONE }
-        if (info.logo.isNotEmpty()) {
-            heroLogo.load(info.logo) { crossfade(true) }
-            heroLogoUrl = info.logo
-            heroLogo.visibility = if (heroLoading) View.GONE else View.VISIBLE
-            heroName.visibility = View.GONE
+        heroOverview.setText(info.richOverview ?: info.overview)
+        if (heroLoading) {
+            listOf<View>(heroName, heroLogo, heroExtra, heroMeta, heroMeta2, heroOverview).forEach { it.visibility = View.GONE }
         } else {
-            heroLogo.visibility = View.GONE
-            heroName.visibility = if (heroLoading) View.GONE else View.VISIBLE
+            heroExtra.visibility = if (info.extra.isEmpty()) View.GONE else View.VISIBLE
+            heroMeta.visibility = View.VISIBLE; heroMeta2.visibility = View.VISIBLE
+            heroOverview.visibility = if (info.overview.isEmpty()) View.GONE else View.VISIBLE
+            showHeroLogo(info)
         }
         if (info.backdrop.isEmpty()) {
-            heroImage.animate().alpha(0f).setDuration(220).start()
-            wallpaperBlur?.let { Surfaces.setBackdrop(it) }
+            // In caricamento resta l'immagine di prima finché non arriva quella giusta.
+            if (!heroLoading) { heroImage.animate().alpha(0f).setDuration(220).start(); heroImage.tag = null; wallpaperBlur?.let { Surfaces.setBackdrop(it) } }
             return
         }
+        if (heroImage.tag == info.backdrop) return
+        heroImage.tag = info.backdrop
         heroImage.load(info.backdrop) {
             crossfade(300)
             allowHardware(false)
             listener(onSuccess = { _, r ->
-                heroImage.animate().alpha(1f).setDuration(220).start()
+                if (!state.trailerPlaying) heroImage.animate().alpha(1f).setDuration(220).start()
                 // Il vetro della colonna e dei widget prende i colori dello sfondo nuovo.
                 val bmp = (r.image as? coil3.BitmapImage)?.bitmap ?: return@listener
                 scope.launch {
@@ -617,6 +729,24 @@ class HomeActivity : Activity(), HomeActions {
                     if (heroOn && foreground) Surfaces.setBackdrop(blurred)
                 }
             })
+        }
+    }
+
+    /** Il logo compare solo quando l'immagine è arrivata (fino ad allora il segnaposto); se non si carica, al suo posto il nome. */
+    private fun showHeroLogo(info: HeroInfo) {
+        val url = info.logo
+        if (url.isEmpty()) { heroLogoUrl = ""; heroLogo.visibility = View.GONE; heroLogoSkel.visibility = View.GONE; heroName.visibility = View.VISIBLE; return }
+        heroName.visibility = View.GONE
+        if (url == heroLogoUrl && heroLogo.drawable != null) { heroLogo.visibility = View.VISIBLE; heroLogoSkel.visibility = View.GONE; return }
+        heroLogoUrl = url
+        heroLogo.visibility = View.INVISIBLE
+        heroLogoSkel.visibility = View.VISIBLE
+        heroLogo.load(url) {
+            crossfade(false)
+            listener(
+                onSuccess = { _, _ -> if (heroLogoUrl == url && !heroLoading) { heroLogoSkel.visibility = View.GONE; heroLogo.visibility = View.VISIBLE; heroLogo.alpha = 0f; heroLogo.animate().alpha(1f).setDuration(200).start() } },
+                onError = { _, _ -> if (heroLogoUrl == url) { log.w(TAG, "logo non caricato: $url"); heroLogoUrl = ""; heroLogoSkel.visibility = View.GONE; heroLogo.visibility = View.GONE; if (!heroLoading) heroName.visibility = View.VISIBLE } },
+            )
         }
     }
 
@@ -664,7 +794,8 @@ class HomeActivity : Activity(), HomeActions {
     }
 
     private fun showRows() {
-        val changed = adapter.submit(HomeLayouts.visibleRows(state.layout, settings.current.rows[state.layout.id]))
+        val changed = adapter.submit(if (page != null) listOf(RowType.BANNER) + HomeLayouts.RECS.take(pageSections.size)
+            else HomeLayouts.visibleRows(state.layout, settings.current.rows[state.layout.id]))
         // Se l'elenco delle righe è lo stesso, i dati dentro le righe si aggiornano comunque.
         if (!changed) adapter.refreshData()
         rowAlpha.clear()
@@ -677,6 +808,7 @@ class HomeActivity : Activity(), HomeActions {
         // Le altre schermate cambiano la base del vetro: qui torna quella della home.
         (if (heroOn) heroBlur else bannerBlur ?: wallpaperBlur)?.let { Surfaces.setBackdrop(it) }
         chrome.bind(state)
+        if (page != null) { loadContent(); showRows(); scope.launch { prefetchBannerLogos() }; return }
         // Tornando dal player la riga «Continua a guardare» e i preferiti vanno riletti.
         // «Continua a guardare» è la prima cosa che si vede: con Nuvio collegato e niente in locale, scheletro finché non arriva la sincronizzazione (al più 4 s).
         if (!nuvioFirstDone && nuvio.linked && continueList().isEmpty()) {
@@ -709,7 +841,7 @@ class HomeActivity : Activity(), HomeActions {
     private fun armIdle() {
         list.removeCallbacks(idle)
         val s = settings.current
-        if (s.screensaver && foreground) list.postDelayed(idle, s.screensaverMinutes * 60_000L)
+        if (s.screensaver && foreground && page == null) list.postDelayed(idle, s.screensaverMinutes * 60_000L)
     }
 
     private fun startScreensaver() {
@@ -792,12 +924,12 @@ class HomeActivity : Activity(), HomeActions {
         if (!appsRepo.launch(app)) Toast.makeText(this, R.string.app_open_failed, Toast.LENGTH_SHORT).show()
     }
 
-    override fun openCalendar() = startActivity(Intent(this, it.ron1n.tvos.content.CalendarActivity::class.java))
+    override fun openCalendar() = navigate(Intent(this, it.ron1n.tvos.content.CalendarActivity::class.java))
 
     override fun comingSoon() = Toast.makeText(this, R.string.coming_soon, Toast.LENGTH_SHORT).show()
 
-    override fun openAllApps() = startActivity(Intent(this, AllAppsActivity::class.java))
-    override fun openSettings() = startActivity(Intent(this, SettingsActivity::class.java))
+    override fun openAllApps() = navigate(Intent(this, AllAppsActivity::class.java))
+    override fun openSettings() = navigate(Intent(this, SettingsActivity::class.java))
 
     override fun openChannel(list: List<it.ron1n.tvos.iptv.IptvChannel>, index: Int) {
         it.ron1n.tvos.iptv.LiveSession.channels = list
@@ -805,12 +937,14 @@ class HomeActivity : Activity(), HomeActions {
         startActivity(Intent(this, PlayerActivity::class.java).putExtra(PlayerActivity.EXTRA_LIVE, true))
     }
 
-    override fun openLiveTv() = startActivity(Intent(this, it.ron1n.tvos.iptv.LiveTvActivity::class.java))
+    override fun openLiveTv() = navigate(Intent(this, it.ron1n.tvos.iptv.LiveTvActivity::class.java))
 
-    override fun openSearch() = startActivity(Intent(this, SearchActivity::class.java))
+    override fun openSearch() = navigate(Intent(this, SearchActivity::class.java))
 
-    override fun openCatalog(type: it.ron1n.tvos.core.content.MediaType) =
-        startActivity(Intent(this, CatalogActivity::class.java).putExtra(CatalogActivity.EXTRA_TYPE, type.name))
+    override fun openCatalog(type: it.ron1n.tvos.core.content.MediaType) {
+        if (type == page) { closeSidebar(); return }
+        navigate(Intent(this, CatalogActivity::class.java).putExtra(CatalogActivity.EXTRA_TYPE, type.name))
+    }
 
     override fun openTitle(title: Title) {
         // Il logo che si vede (hero della riga o carosello) passa al dettaglio, che lo sposta al suo posto mentre il resto sfuma.
@@ -875,8 +1009,9 @@ class HomeActivity : Activity(), HomeActions {
             }
         }
         if (entry != null) {
+            // Come dalle altre righe: stesso sfondo, logo che resta al suo posto e niente schermata nera tra le due.
             if (entry.tmdbId > 0) items += MenuItem(getString(R.string.menu_details), R.drawable.ic_info) {
-                startActivity(Intent(this, DetailActivity::class.java).putExtra(DetailActivity.EXTRA_TYPE, entry.type).putExtra(DetailActivity.EXTRA_ID, entry.tmdbId))
+                openTitle(Title(entry.tmdbId, if (entry.type == "SERIES") MediaType.SERIES else MediaType.MOVIE, entry.show.ifEmpty { entry.title }, imdbId = entry.key.substringBefore(':')))
             }
             items += MenuItem(getString(R.string.cw_start_over), R.drawable.ic_swap) { positions.forget(entry.key); openContinue(entry.copy(positionMs = 0)) }
             items += MenuItem(getString(R.string.detail_watched), R.drawable.ic_eye) {
@@ -997,7 +1132,7 @@ class HomeActivity : Activity(), HomeActions {
                     if (at >= 0 && to != at) items[to].requestFocus()
                     return true
                 }
-            } else if (event.keyCode == KeyEvent.KEYCODE_DPAD_LEFT && atLeftEdge() && adapter.banner?.canGoBack(currentFocus) != true) {
+            } else if (event.keyCode == KeyEvent.KEYCODE_DPAD_LEFT && atLeftEdge()) {
                 openSidebar()
                 swallowUp = event.keyCode
                 return true
@@ -1028,6 +1163,8 @@ class HomeActivity : Activity(), HomeActions {
         if (focusedRow > 0) {
             list.smoothScrollToPosition(0)
             list.post { list.findViewHolderForAdapterPosition(0)?.itemView?.let { focusFirst(it) } }
+        } else if (page != null) {
+            finish()
         } else {
             moveTaskToBack(true)
         }
@@ -1054,5 +1191,6 @@ class HomeActivity : Activity(), HomeActions {
         const val TAG = "Home"
         const val MATCHES = 3
         const val BANNER_MAX = 8
+        const val PAGE_ITEMS = 30
     }
 }

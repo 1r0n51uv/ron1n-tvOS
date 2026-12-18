@@ -2,6 +2,21 @@
 
 Una sezione per versione, la più nuova in alto (ADR 0011).
 
+## [0.18.0] - 2026-12-18
+
+Home senza carosello, Film e Serie come la Home (ADR 0036), zoom dell'interfaccia, correzioni di hero, dettaglio e fonti.
+
+- Home: niente carosello, la prima riga è «Continua a guardare» con l'hero sopra; saluto più in alto, hero più alto (sfondo a tutta altezza, trama di 4 righe).
+- Film e Serie: sono la Home con il carosello in alto e i cataloghi di quel tipo sotto; trailer e card che si allargano come in Home, «Vedi tutto» in fondo alle righe. Il carosello si sceglie in Impostazioni → Aspetto (in tendenza su TMDB o un catalogo di un addon). Niente più «Riproduci» su schermo nero né tagliato: segnaposto finché i titoli non arrivano.
+- Carosello: i pallini prendono il focus e con ← → cambiano titolo (i pulsanti non lo scorrono più); «Altre info» diventa i tre puntini (menu del titolo); il trailer non viene più interrotto e fatto ripartire a ogni aggiornamento dei dati, si vede una volta sola e poi torna l'immagine; trama che scorre più lenta.
+- Hero: in caricamento solo i segnaposto (niente nome o durata che compaiono e poi cambiano); il logo compare quando è caricato, e se non si carica c'è il nome. Tolte le righe del tempo rimasto e di stagione/episodio.
+- «Continua a guardare»: sfondo della serie (non l'immagine dell'episodio); per un episodio la trama è quella dell'episodio, preceduta dal suo nome; al posto del trailer si vede l'episodio stesso dal punto in cui eri (anche le playlist HLS senza estensione, come nel player) e si ferma se ti sposti. Nella card stagione ed episodio restano visibili anche col focus.
+- «In arrivo»: «Nuovo» è un'etichetta in alto a destra; in basso sempre stagione, episodio e data.
+- Righe: più spazio tra una riga e il titolo della successiva e tra il titolo e le card.
+- Dettaglio: dalla Home il logo resta fermo dov'era (prima scattava a sinistra e poi a destra); da «Continua a guardare» → Dettagli stesso passaggio senza schermata nera; scendendo dalla stagione si arriva all'episodio in corso o al prossimo anche la prima volta (prima al primo); un solo ← dal pulsante più a sinistra apre la barra (prima due).
+- Fonti: la card col focus non perde più bordi e angoli.
+- Impostazioni → Aspetto: «Zoom dell'interfaccia» (90-130%) ingrandisce card, testi e loghi in tutta l'app.
+
 ## [0.17.0] - 2026-12-18
 
 Allineamento a ron1n-tv di Home, Film e Serie (ADR 0035), impostazioni semplificate, componenti tagliati.
