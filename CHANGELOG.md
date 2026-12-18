@@ -15,6 +15,10 @@ Una sezione per versione, la più nuova in alto (ADR 0011).
 - Torrent: caricamento a tutto schermo come Nuvio, col logo grigio che si colora da sinistra man mano (peer e velocità sotto); il player riprende dallo stesso punto e finisce di colorarlo col buffer. Indietro annulla.
 - «Continua a guardare»: una fonte torrent ha sempre l'icona 🧲.
 - Schermo: l'interfaccia chiede la frequenza più alta disponibile alla stessa risoluzione (120 Hz dove la TV la offre; il player resta sulla frequenza del video).
+- Impostazioni → Film e Serie (nuova sezione): per ciascuna pagina il carosello (spostato da Aspetto) e i cataloghi degli addon raggruppati per addon, da accendere e spegnere (OK) e riordinare (tenendo premuto), con il ripristino; come le righe della Home.
+- Aspetto: «Stile dei pannelli» con tre scelte, Liquid Glass chiaro (il predefinito, quello di prima), Liquid Glass scuro (lo stesso vetro velato di nero) e Pannelli scuri; via rifrazione, bordo e tinta da regolare una per una.
+- Player: nella lista degli episodi ogni riga ha l'immagine dell'episodio (sfocata se non visto, con «Sfoca le anteprime non viste») e il numero.
+- Sottotitoli: oltre alla dimensione si scelgono colore (bianco, giallo, ciano, verde, grigio chiaro) e sfondo (contorno, ombra, riquadro trasparente o pieno), nel pannello Sottotitoli del player (← →) e in Impostazioni → Player.
 
 ## [0.18.4] - 2026-12-18
 

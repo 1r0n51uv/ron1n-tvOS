@@ -383,8 +383,7 @@ open class HomeActivity : Activity(), HomeActions {
         shown = s
         state.cardDelayMs = s.cardDelayMs
         state.trailerAuto = s.trailerAuto
-        if (old?.surface != s.surface) Surfaces.setKind(s.surface)
-        Surfaces.setGlass(s.glass.refraction, s.glass.rim, s.glass.tint)
+        if (old?.surface != s.surface) Surfaces.use(s.surface)
         if (old?.userName != s.userName) { chrome.userName = s.userName; if (old != null) chrome.bind(state) }
         if (old != null && old.widgetsAlways != s.widgetsAlways) chrome.fadeHeader(headerShown, s.widgetsAlways)
         if (old?.dock != s.dock) {
@@ -395,7 +394,7 @@ open class HomeActivity : Activity(), HomeActions {
         if (old != null && old.font != s.font) { Fonts.use(this, s.font); recreate(); return }
         // Zoom cambiato: tutte le misure (dp) cambiano, la schermata si ridisegna.
         if (old != null && old.uiZoom != s.uiZoom) { AppLocale.zoom = s.uiZoom; recreate(); return }
-        if (old != null && old.carousels != s.carousels && page != null) { recreate(); return }
+        if (old != null && (old.carousels != s.carousels || old.pageRows != s.pageRows) && page != null) { recreate(); return }
         if (old?.focusStyle != s.focusStyle) {
             state.focusStyle = s.focusStyle
             if (old != null) adapter.notifyItemRangeChanged(0, adapter.itemCount)
@@ -511,7 +510,7 @@ open class HomeActivity : Activity(), HomeActions {
         val type = page ?: return
         scope.launch {
             runCatching { addonsRepo.refresh() }
-            pageSections = it.ron1n.tvos.content.typeCatalogs(addonsRepo, catalogRows, type).take(RecommendationsRepository.SLOTS)
+            pageSections = it.ron1n.tvos.content.typeCatalogs(addonsRepo, catalogRows, type, settings.current.pageRows[type.name]).take(RecommendationsRepository.SLOTS)
             if (pageSections.isEmpty()) Toast.makeText(this@HomeActivity, R.string.catalogs_none_type, Toast.LENGTH_LONG).show()
             val manifests = addonsRepo.installed().associateBy { it.baseUrl }
             launch {

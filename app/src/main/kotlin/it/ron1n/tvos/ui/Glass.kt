@@ -58,6 +58,12 @@ object Surfaces {
     fun rimK() = when (rim) { 0 -> 0.5f; 1 -> 1f; else -> 1.6f }
     fun tintK() = when (tint) { 0 -> 0.55f; 1 -> 1f; else -> 1.7f }
 
+    /** Le impostazioni del vetro non si regolano più una per una: valgono quelle di [SurfaceKind]. */
+    fun use(kind: SurfaceKind) {
+        setKind(kind)
+        if (kind == SurfaceKind.GLASS_DARK) setGlass(3, 1, 1) else setGlass(3, 2, 1)
+    }
+
     fun setKind(kind: SurfaceKind) {
         if (this.kind == kind) return
         this.kind = kind
@@ -96,7 +102,7 @@ open class GlassFrame(context: Context, private val radiusDp: Float = 22f, priva
     // Quando la lista scorre il pannello si sposta senza ridisegnarsi: si ridisegna se la
     // posizione sullo schermo è cambiata, perché lo sfondo dietro è diverso.
     private val preDraw = ViewTreeObserver.OnPreDrawListener {
-        if (Surfaces.kind == SurfaceKind.GLASS) {
+        if (Surfaces.kind != SurfaceKind.DARK) {
             getLocationInWindow(loc)
             if (loc[0] != lastX || loc[1] != lastY) invalidate()
         }
@@ -156,7 +162,7 @@ open class GlassFrame(context: Context, private val radiusDp: Float = 22f, priva
         // Un pannello che contiene il focus (fonti, capsula del player) resta vetro: si schiarisce solo un comando focalizzato.
         val focused = isFocused || (isFocusable && hasFocus())
         val backdrop = Surfaces.backdrop
-        if (Surfaces.kind != SurfaceKind.GLASS || backdrop == null) {
+        if (Surfaces.kind == SurfaceKind.DARK || backdrop == null) {
             drawDark(canvas, r, focused)
             return
         }
@@ -197,6 +203,8 @@ open class GlassFrame(context: Context, private val radiusDp: Float = 22f, priva
         fill.color = tint
         canvas.drawRoundRect(rect, r, r, fill)
         if (shade != 0 && !focused) { fill.color = shade; canvas.drawRoundRect(rect, r, r, fill) }
+        // Liquid glass scuro: lo stesso vetro con un velo nero sopra (il bordo di luce resta).
+        if (Surfaces.kind == SurfaceKind.GLASS_DARK && !focused) { fill.color = 0x8C000000.toInt(); canvas.drawRoundRect(rect, r, r, fill) }
         val key = "$w×$h·${Surfaces.rim}"
         if (key != shapeKey) {
             shapeKey = key

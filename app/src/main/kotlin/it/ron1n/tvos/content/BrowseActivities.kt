@@ -122,7 +122,10 @@ internal fun List<it.ron1n.tvos.core.content.AddonItem>.asTitles() = filter { it
  * I cataloghi di un tipo per le pagine Film e Serie, come in ron1n-tv: tutti quelli degli addon attivi di quel tipo (anche se
  * spenti in Home), tranne quelli che chiedono un parametro; nell'ordine delle righe scelto nelle Impostazioni.
  */
-internal fun typeCatalogs(addons: AddonRepository, rows: CatalogRows, type: MediaType): List<CatalogRef> {
+internal fun typeCatalogs(addons: AddonRepository, rows: CatalogRows, type: MediaType, page: it.ron1n.tvos.settings.PageRows? = null, includeHidden: Boolean = false): List<CatalogRef> =
+    (page ?: it.ron1n.tvos.settings.PageRows()).apply(typeCatalogsAll(addons, rows, type), { it.key }, includeHidden)
+
+private fun typeCatalogsAll(addons: AddonRepository, rows: CatalogRows, type: MediaType): List<CatalogRef> {
     val all = addons.installed().flatMap { m ->
         m.catalogs.filter { !it.needsExtra && it.id.isNotEmpty() && MediaType.fromStremio(it.type) == type }.map { CatalogRef(m.baseUrl, m.name, it.type, it.id, it.name) }
     }.distinctBy { it.key }

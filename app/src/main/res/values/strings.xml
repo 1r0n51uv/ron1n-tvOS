@@ -57,7 +57,8 @@
     <string name="source_unavailable">This input can\'t be shown</string>
     <string name="storage_denied">Without the permission I can\'t read images</string>
     <string name="surface_dark">Dark panels</string>
-    <string name="surface_glass">Liquid Glass</string>
+    <string name="surface_glass">Liquid Glass light</string>
+    <string name="surface_glass_dark">Liquid Glass dark</string>
     <string name="temp">%1$d°</string>
     <string name="temp_range">%1$d° %2$d°</string>
     <string name="wallpaper_changed">Wallpaper changed</string>
@@ -472,4 +473,16 @@
     <string name="skip_delay_hint">Positive: intro, recap and credits come later</string>
     <string name="sw_upcoming">Upcoming matches</string>
     <string name="torrent_connecting">Connecting to the torrent…</string>
+    <string name="sec_pages">Movies and Series</string>
+    <string name="player_sub_color">Subtitle colour</string>
+    <string name="player_sub_bg">Subtitle background</string>
+    <string name="sub_white">White</string>
+    <string name="sub_yellow">Yellow</string>
+    <string name="sub_cyan">Cyan</string>
+    <string name="sub_green">Green</string>
+    <string name="sub_grey">Light grey</string>
+    <string name="sub_outline">Outline</string>
+    <string name="sub_shadow">Shadow</string>
+    <string name="sub_box">Translucent box</string>
+    <string name="sub_box_solid">Solid box</string>
 </resources>

@@ -60,6 +60,8 @@ class SettingsActivity : Activity() {
     private enum class Section(val title: Int, val icon: Int) {
         // Meno sezioni (prima 12): via «Rapide» (solo doppioni), Liquid Glass dentro Aspetto, Info dentro Sistema; righe e cataloghi in Home.
         HOME(R.string.sec_home, R.drawable.ic_home),
+        /** Le pagine Film e Serie: carosello e righe (cataloghi degli addon), come per la Home. */
+        PAGES(R.string.sec_pages, R.drawable.ic_movie),
         LOOK(R.string.sec_look, R.drawable.ic_explore),
         CONTENT(R.string.sec_content, R.drawable.ic_person),
         ADDONS(R.string.sec_addons, R.drawable.ic_add),
@@ -162,8 +164,7 @@ class SettingsActivity : Activity() {
     }
 
     private fun applyStyle(s: Settings) {
-        Surfaces.setKind(s.surface)
-        Surfaces.setGlass(s.glass.refraction, s.glass.rim, s.glass.tint)
+        Surfaces.use(s.surface)
     }
 
     override fun onResume() {
@@ -290,12 +291,17 @@ class SettingsActivity : Activity() {
         content.addView(label(getString(current.title), 30f, bold = true), LinearLayout.LayoutParams(WRAP, WRAP).apply { bottomMargin = dp(14); leftMargin = dp(6) })
         when (current) {
             Section.HOME -> home()
+            Section.PAGES -> pagesSection(s)
             Section.LOOK -> { look(s); glass(s) }
             Section.CONTENT -> contentSection()
             Section.ADDONS -> addonsSection()
             Section.PLUGINS -> pluginsSection()
             Section.PLAYER -> {
                 item("subSize", R.string.player_sub_size, "${s.subtitleSize}%") { settings.edit { it.copy(subtitleSize = if (it.subtitleSize >= 200) 50 else it.subtitleSize + 10) } }
+                item("subColor", R.string.player_sub_color, getString(listOf(R.string.sub_white, R.string.sub_yellow, R.string.sub_cyan, R.string.sub_green, R.string.sub_grey)[s.subtitleColor.mod(5)])) {
+                    settings.edit { it.copy(subtitleColor = (it.subtitleColor + 1).mod(5)) } }
+                item("subBg", R.string.player_sub_bg, getString(listOf(R.string.sub_outline, R.string.sub_shadow, R.string.sub_box, R.string.sub_box_solid)[s.subtitleBg.mod(4)])) {
+                    settings.edit { it.copy(subtitleBg = (it.subtitleBg + 1).mod(4)) } }
                 item("autoSkip", R.string.set_auto_skip, "", s.autoSkip) { settings.edit { it.copy(autoSkip = !it.autoSkip) } }
                 item("autoNext", R.string.set_auto_next, "", s.autoNext) { settings.edit { it.copy(autoNext = !it.autoNext) } }
                 item("liveBlur", R.string.set_live_blur, "", s.liveBlur) { settings.edit { it.copy(liveBlur = !it.liveBlur) } }
@@ -452,19 +458,6 @@ class SettingsActivity : Activity() {
                     it.ron1n.tvos.ui.Fonts.use(this, all[i]); intent.putExtra(EXTRA_SECTION, current.name); recreate()
                 }.show()
         }
-        // Il carosello sta nelle pagine Film e Serie (la Home parte da «Continua a guardare»): per ciascuna si sceglie da dove prende i titoli.
-        listOf(it.ron1n.tvos.core.content.MediaType.MOVIE to R.string.set_carousel_movies, it.ron1n.tvos.core.content.MediaType.SERIES to R.string.set_carousel_series).forEach { (type, label) ->
-            val refs = catalogRows.available().filter { r -> it.ron1n.tvos.core.content.MediaType.fromStremio(r.type) == type }
-            val cur = s.carousels[type.name].orEmpty()
-            val names = listOf(getString(R.string.carousel_trending)) + refs.map { it.label }
-            item("carousel${type.name}", label, refs.firstOrNull { it.key == cur }?.label ?: names[0]) {
-                GlassDialog.Builder(this).setTitle(label)
-                    .setSingleChoiceItems(names.toTypedArray(), (refs.indexOfFirst { it.key == settings.current.carousels[type.name] } + 1).coerceAtLeast(0)) { d, i ->
-                        d.dismiss()
-                        settings.edit { st -> st.copy(carousels = st.carousels + (type.name to (if (i == 0) "" else refs[i - 1].key))) }
-                    }.show()
-            }
-        }
         item("uiZoom", R.string.set_ui_zoom, "${s.uiZoom}%") {
             val opts = listOf(90, 100, 110, 120, 130)
             val next = opts[(opts.indexOf(settings.current.uiZoom).let { i -> if (i < 0) 1 else i } + 1) % opts.size]
@@ -480,6 +473,62 @@ class SettingsActivity : Activity() {
     }
 
     /** Home: le righe (ordine e nascoste) e i cataloghi degli addon che diventano righe, come le impostazioni della Home di Nuvio. */
+    /**
+     * Film e Serie: per ciascuna pagina il carosello e i cataloghi degli addon di quel tipo, raggruppati per addon come nella Home:
+     * OK accende o spegne, tenendo premuto si sposta su o giù; in fondo il ripristino.
+     */
+    private fun pagesSection(s: Settings) {
+        val types = listOf(it.ron1n.tvos.core.content.MediaType.MOVIE to R.string.nav_movies, it.ron1n.tvos.core.content.MediaType.SERIES to R.string.nav_series)
+        types.forEach { (type, name) ->
+            val prefs = s.pageRows[type.name] ?: it.ron1n.tvos.settings.PageRows()
+            val all = it.ron1n.tvos.content.typeCatalogs(addonRepo, catalogRows, type, prefs, includeHidden = true)
+            val on = all.count { it.key !in prefs.hidden }
+            group("page:${type.name}", getString(name), "$on/${all.size}") {
+                // Il carosello in cima alla pagina: i più visti su TMDB o un catalogo di un addon.
+                val refs = catalogRows.available().filter { r -> it.ron1n.tvos.core.content.MediaType.fromStremio(r.type) == type }
+                val label = if (type == it.ron1n.tvos.core.content.MediaType.MOVIE) R.string.set_carousel_movies else R.string.set_carousel_series
+                val cur = s.carousels[type.name].orEmpty()
+                val names = listOf(getString(R.string.carousel_trending)) + refs.map { it.label }
+                item("carousel${type.name}", label, refs.firstOrNull { it.key == cur }?.label ?: names[0]) {
+                    GlassDialog.Builder(this).setTitle(label)
+                        .setSingleChoiceItems(names.toTypedArray(), (refs.indexOfFirst { it.key == settings.current.carousels[type.name] } + 1).coerceAtLeast(0)) { d, i ->
+                            d.dismiss()
+                            settings.edit { st -> st.copy(carousels = st.carousels + (type.name to (if (i == 0) "" else refs[i - 1].key))) }
+                        }.show()
+                }
+                indentLast(18)
+                if (all.isEmpty()) { item("pageNone${type.name}", R.string.catalogs_none, "") { }; indentLast(18); return@group }
+                fun edit(change: (it.ron1n.tvos.settings.PageRows) -> it.ron1n.tvos.settings.PageRows) =
+                    settings.edit { st -> st.copy(pageRows = st.pageRows + (type.name to change(st.pageRows[type.name] ?: it.ron1n.tvos.settings.PageRows()))) }
+                val keys = all.map { it.key }
+                val position = all.withIndex().associate { (i, r) -> r.key to i + 1 }
+                all.groupBy { it.addonBase }.forEach { (base, list) ->
+                    val n = list.count { it.key !in prefs.hidden }
+                    group("page:${type.name}:$base", list.first().addonName.ifEmpty { base }, "$n/${list.size}", indentDp = 18) {
+                        itemText("page-all:${type.name}:$base", getString(R.string.catalogs_all_of, list.first().addonName), n == list.size) {
+                            edit { p -> p.setAll(list.map { it.key }, n != list.size) }
+                        }
+                        indentLast(36)
+                        list.forEach { ref ->
+                            itemTextLong("page-cat:${type.name}:${ref.key}", "${position[ref.key]}. ${ref.title}", ref.key !in prefs.hidden, onLong = {
+                                glassMenu(ref.title, ref.addonName, listOf(
+                                    MenuItem(getString(R.string.move_up), R.drawable.ic_chevron_left) { edit { p -> p.move(keys, ref.key, -1) }; render() },
+                                    MenuItem(getString(R.string.move_down), R.drawable.ic_chevron_right) { edit { p -> p.move(keys, ref.key, 1) }; render() },
+                                ))
+                            }) { edit { p -> p.toggle(ref.key) } }
+                            indentLast(36)
+                        }
+                    }
+                }
+                item("pageReset${type.name}", R.string.set_rows_reset, "") {
+                    settings.edit { st -> st.copy(pageRows = st.pageRows - type.name) }
+                    Toast.makeText(this, R.string.rows_reset_done, Toast.LENGTH_SHORT).show()
+                }
+                indentLast(18)
+            }
+        }
+    }
+
     private fun home() {
         homeRows(settings.current)
         catalogRowsGroup()
@@ -743,22 +792,15 @@ class SettingsActivity : Activity() {
         }
     }
 
+    /** Una sola scelta (prima rifrazione, bordo e tinta una per una): Liquid glass chiaro, Liquid glass scuro o Scuro. */
     private fun glass(s: Settings) {
-        item("surface", R.string.set_surface, getString(if (s.surface == SurfaceKind.GLASS) R.string.surface_glass else R.string.surface_dark)) {
-            settings.edit { it.copy(surface = if (it.surface == SurfaceKind.GLASS) SurfaceKind.DARK else SurfaceKind.GLASS) }
+        val all = listOf(SurfaceKind.GLASS to R.string.surface_glass, SurfaceKind.GLASS_DARK to R.string.surface_glass_dark, SurfaceKind.DARK to R.string.surface_dark)
+        item("surface", R.string.set_surface, getString(all.first { it.first == s.surface }.second)) {
+            GlassDialog.Builder(this).setTitle(R.string.set_surface)
+                .setSingleChoiceItems(all.map { getString(it.second) }.toTypedArray(), all.indexOfFirst { it.first == settings.current.surface }) { d, i ->
+                    d.dismiss(); settings.edit { it.copy(surface = all[i].first, glass = GlassPrefs()) }
+                }.show()
         }
-        if (s.surface != SurfaceKind.GLASS) return
-        val g = s.glass
-        item("refraction", R.string.set_refraction, getString(listOf(R.string.glass_off, R.string.glass_light, R.string.glass_normal, R.string.glass_strong)[g.refraction.coerceIn(0, 3)])) {
-            settings.edit { it.copy(glass = it.glass.copy(refraction = (it.glass.refraction + 1) % 4)) }
-        }
-        item("rim", R.string.set_rim, getString(listOf(R.string.glass_soft, R.string.glass_normal, R.string.glass_bright)[g.rim.coerceIn(0, 2)])) {
-            settings.edit { it.copy(glass = it.glass.copy(rim = (it.glass.rim + 1) % 3)) }
-        }
-        item("tint", R.string.set_tint, getString(listOf(R.string.glass_clear, R.string.glass_normal, R.string.glass_dark)[g.tint.coerceIn(0, 2)])) {
-            settings.edit { it.copy(glass = it.glass.copy(tint = (it.glass.tint + 1) % 3)) }
-        }
-        item("glassReset", R.string.glass_reset, "") { settings.edit { it.copy(glass = GlassPrefs()) } }
     }
 
     /** File di sync su chiavetta USB (Fase 5): nella cartella dell'app sul disco esterno, che si scrive senza permessi. */

@@ -205,7 +205,8 @@ class PlayerActivity : Activity(), PlayerControls {
         videoFrame.addView(surface, FrameLayout.LayoutParams(MATCH, MATCH, Gravity.CENTER))
         videoFrame.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> applyResize() }
         root.addView(videoFrame, FrameLayout.LayoutParams(MATCH, MATCH, Gravity.CENTER))
-        subtitles = SubtitleView(this).apply { setUserDefaultStyle(); setUserDefaultTextSize(); setBottomPaddingFraction(0.12f) }
+        subtitles = SubtitleView(this).apply { setUserDefaultTextSize(); setBottomPaddingFraction(0.12f) }
+        applySubtitleStyle()
         root.addView(subtitles, FrameLayout.LayoutParams(MATCH, MATCH))
         stateText = label("", 28f, bold = true).apply { gravity = Gravity.CENTER; visibility = View.GONE }
         root.addView(stateText, FrameLayout.LayoutParams(WRAP, WRAP, Gravity.CENTER))
@@ -386,8 +387,10 @@ class PlayerActivity : Activity(), PlayerControls {
         scope.launch {
             val eps = runCatching { content.episodes(tmdb, s) }.getOrDefault(emptyList())
             if (eps.isEmpty()) return@launch
-            val names = eps.map { "${it.number}. ${it.name}" }
-            overlay.choose(getString(R.string.detail_season, s), names, eps.indexOfFirst { it.number == episode }.coerceAtLeast(0)) { i ->
+            val names = eps.map { it.name.ifEmpty { getString(R.string.detail_episode_n, it.number) } }
+            val imdb = intent.getStringExtra(EXTRA_VIDEO_ID).orEmpty().substringBefore(':')
+            val thumbs = eps.map { e -> PlayerOverlay.Thumb(e.still.ifEmpty { e.stillLarge }, e.number, prefs.current.blurUnseen && !positions.isWatched("$imdb:${e.season}:${e.number}")) }
+            overlay.choose(getString(R.string.detail_season, s), names, eps.indexOfFirst { it.number == episode }.coerceAtLeast(0), thumbs = thumbs) { i ->
                 val e = eps[i]
                 if (e.number == episode) return@choose
                 openSourcesFor(e.season, e.number, e.name, e.stillLarge)
@@ -820,7 +823,13 @@ class PlayerActivity : Activity(), PlayerControls {
             { "${prefs.current.subtitleSize}%" },
             { dir -> prefs.edit { it.copy(subtitleSize = (it.subtitleSize + dir * 10).coerceIn(50, 200)) }; applySubtitleSize() },
             { prefs.edit { it.copy(subtitleSize = 100) }; applySubtitleSize() })
-        overlay.choose(getString(R.string.player_subtitles), names, sel, listOf(delayAdj, sizeAdj)) { which ->
+        val colorAdj = OverlayAdjuster(getString(R.string.player_sub_color), { subtitleColorName(prefs.current.subtitleColor) },
+            { dir -> prefs.edit { it.copy(subtitleColor = (it.subtitleColor + dir).mod(5)) }; applySubtitleStyle() },
+            { prefs.edit { it.copy(subtitleColor = 0) }; applySubtitleStyle() })
+        val bgAdj = OverlayAdjuster(getString(R.string.player_sub_bg), { subtitleBgName(prefs.current.subtitleBg) },
+            { dir -> prefs.edit { it.copy(subtitleBg = (it.subtitleBg + dir).mod(4)) }; applySubtitleStyle() },
+            { prefs.edit { it.copy(subtitleBg = 0) }; applySubtitleStyle() })
+        overlay.choose(getString(R.string.player_subtitles), names, sel, listOf(delayAdj, sizeAdj, colorAdj, bgAdj)) { which ->
             subtitleChosen = true
             val b = p.trackSelectionParameters.buildUpon().clearOverridesOfType(C.TRACK_TYPE_TEXT)
             when {
@@ -846,6 +855,23 @@ class PlayerActivity : Activity(), PlayerControls {
     private fun applySubtitleSize() {
         subtitles.setFractionalTextSize(SubtitleView.DEFAULT_TEXT_SIZE_FRACTION * prefs.current.subtitleSize / 100f)
     }
+
+    /** Colore e sfondo scelti (contorno, ombra, riquadro trasparente o pieno); anche per i sottotitoli esterni, disegnati qui. */
+    private fun applySubtitleStyle() {
+        val s = prefs.current
+        val fg = it.ron1n.tvos.settings.SubtitleStyle.color(s.subtitleColor)
+        val (bg, edge) = when (s.subtitleBg.mod(it.ron1n.tvos.settings.SubtitleStyle.BACKGROUNDS)) {
+            1 -> android.graphics.Color.TRANSPARENT to androidx.media3.ui.CaptionStyleCompat.EDGE_TYPE_DROP_SHADOW
+            2 -> 0x99000000.toInt() to androidx.media3.ui.CaptionStyleCompat.EDGE_TYPE_NONE
+            3 -> 0xFF000000.toInt() to androidx.media3.ui.CaptionStyleCompat.EDGE_TYPE_NONE
+            else -> android.graphics.Color.TRANSPARENT to androidx.media3.ui.CaptionStyleCompat.EDGE_TYPE_OUTLINE
+        }
+        subtitles.setStyle(androidx.media3.ui.CaptionStyleCompat(fg, bg, android.graphics.Color.TRANSPARENT, edge, android.graphics.Color.BLACK, it.ron1n.tvos.ui.Fonts.bold))
+        applySubtitleSize()
+    }
+
+    private fun subtitleColorName(i: Int) = getString(listOf(R.string.sub_white, R.string.sub_yellow, R.string.sub_cyan, R.string.sub_green, R.string.sub_grey)[i.mod(5)])
+    private fun subtitleBgName(i: Int) = getString(listOf(R.string.sub_outline, R.string.sub_shadow, R.string.sub_box, R.string.sub_box_solid)[i.mod(4)])
 
     /** Sceglie (o toglie, con null) un sottotitolo esterno: lo scarica una volta sola e lo disegna da sé. */
     private fun selectExternal(sub: ExtSub?) {
