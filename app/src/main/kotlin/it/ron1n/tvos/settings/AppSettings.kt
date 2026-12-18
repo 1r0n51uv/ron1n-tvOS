@@ -79,10 +79,7 @@ data class Settings(
     val footballTeams: List<String> = listOf("Napoli"),
     /** Indirizzi degli addon Stremio aggiunti dall'utente (ADR 0016). Cinemeta e TMDB it-IT sono sempre presenti. */
     val addons: List<String> = emptyList(),
-    /**
-     * Fix del tasto Home su Fire TV (ADR 0007). Spento: per ora l'app convive con tvOS-Launcher,
-     * che resta la home (scelta del 2026-12-16).
-     */
+    /** Non più usato: il fix del tasto Home (ADR 0007, 0041) dipende solo dal servizio di accessibilità acceso. */
     val homeFix: Boolean = false,
     /** Widget (meteo, calcio, memoria) sempre visibili sulla home, anche scorrendo le righe. */
     val widgetsAlways: Boolean = false,

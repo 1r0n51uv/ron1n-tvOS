@@ -807,11 +807,7 @@ class SettingsActivity : Activity() {
         backupRows()
         usbRows()
         if (profile.isFireTv) {
-            val status = when {
-                !s.homeFix -> getString(R.string.off)
-                homeFixEnabled() -> getString(R.string.on)
-                else -> getString(R.string.homefix_needs_service)
-            }
+            val status = getString(if (homeFixEnabled()) R.string.on else R.string.off)
             item("homefix", R.string.set_homefix, status) { toggleHomeFix() }
         }
         item("tv", R.string.set_tv_settings, "") {
@@ -955,9 +951,8 @@ class SettingsActivity : Activity() {
     }
 
     private fun toggleHomeFix() {
-        val on = !settings.current.homeFix
-        settings.edit { it.copy(homeFix = on) }
-        if (on && !homeFixEnabled()) {
+        // Il servizio di accessibilità è l'interruttore: da qui si spiega come accenderlo o spegnerlo.
+        run {
             GlassDialog.Builder(this)
                 .setTitle(R.string.set_homefix)
                 .setMessage(getString(R.string.homefix_how, "$packageName/${HomeFixService::class.java.name}"))

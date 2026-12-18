@@ -7,6 +7,7 @@ Una sezione per versione, la più nuova in alto (ADR 0011).
 - Salti: si resta sui tempi forniti da IntroDB e AniSkip. Si spostano da soli solo con una differenza certa (la sigla di IntroDB, segnata su questa versione, contro quella di AniSkip); la sola differenza di durata sposta soltanto la sigla finale, dalla fine. Su One Piece 229 la sigla finiva 23 secondi prima del dovuto.
 - Serie: nuovo «Ritardo salti» nel menu di «Riproduci» tenuto premuto, insieme alla sorgente predefinita: da −30 a +30 secondi, applicato a intro, riassunto e titoli di quella serie.
 - «Prossimo episodio» senza tempi della sigla finale torna negli ultimi 90 s anche per gli anime.
+- Home di sistema (ADR 0041): ron1n tvOS torna a essere la home. Sulla Fire TV il tasto Home riporta qui appena è acceso il servizio di accessibilità «ron1n tvOS · tasto Home», senza altri interruttori.
 
 ## [0.18.4] - 2026-12-18
 
