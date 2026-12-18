@@ -62,33 +62,48 @@ object MatchChannels {
         }
     }
 
+    /** I nomi dei canali già spezzati in parole: con migliaia di canali rifarlo a ogni partita rallentava l'apertura dei canali. */
+    private var cacheFor: List<IptvChannel>? = null
+    private var cacheTokens: List<List<String>> = emptyList()
+
+    private fun channelTokens(channels: List<IptvChannel>): List<List<String>> = synchronized(this) {
+        if (cacheFor !== channels) { cacheTokens = channels.map { tokens(it.name) }; cacheFor = channels }
+        cacheTokens
+    }
+
     /**
-     * [guide]: i programmi della guida trovati con [it.ron1n.tvos.iptv.EpgStore.search] attorno al calcio d'inizio.
+     * [guide]: i programmi della guida trovati con [it.ron1n.tvos.iptv.EpgStore.search] attorno al calcio d'inizio; [first]: la
+     * squadra i cui canali vengono per primi (la preferita), altrimenti quella di casa. L'ordine: la guida (prima con entrambe le
+     * squadre nel titolo), poi i canali di una squadra, poi quelli dell'altra; dentro ognuno la competizione giusta e la qualità più alta.
      * Puro (niente rete né database): si prova con i test.
      */
-    fun find(m: Match, channels: List<IptvChannel>, guide: List<Pair<String, EpgEntry>>): List<Pick> {
-        val keys = listOf(teamKey(m.home), teamKey(m.away)).filter { it.length >= 3 }.distinct()
+    fun find(m: Match, channels: List<IptvChannel>, guide: List<Pair<String, EpgEntry>>, first: String? = null): List<Pick> {
+        val home = teamKey(m.home); val away = teamKey(m.away)
+        val awayFirst = first != null && m.away.contains(first, true) && !m.home.contains(first, true)
+        val keys = (if (awayFirst) listOf(away, home) else listOf(home, away)).filter { it.length >= 3 }.distinct()
         if (keys.isEmpty()) return emptyList()
         val own = COMP[m.code].orEmpty()
         val out = HashMap<String, Pick>()
         fun offer(p: Pick) { val old = out[p.channel.id]; if (old == null || p.score > old.score) out[p.channel.id] = p }
-        // 1) La guida: il programma al calcio d'inizio con le squadre nel titolo.
+        // 1) La guida: il programma al calcio d'inizio con le squadre nel titolo (anche le partite in chiaro).
         if (guide.isNotEmpty()) {
             val byEpg = channels.groupBy { it.epgId.ifEmpty { it.id } }
             guide.forEach { (ch, e) ->
                 val t = tokens(e.title)
                 val hits = keys.count { has(t, it) }
                 if (hits == 0) return@forEach
-                byEpg[ch].orEmpty().forEach { c -> offer(Pick(c, e.title, true, (if (hits == keys.size) 300 else 200) + quality(c.name))) }
+                byEpg[ch].orEmpty().forEach { c -> offer(Pick(c, e.title, true, 3000 + (if (hits == keys.size) 500 else 0) + quality(c.name))) }
             }
         }
-        // 2) I canali delle squadre, esclusi quelli di un'altra competizione.
-        channels.forEach { c ->
-            val t = tokens(c.name)
-            if (keys.none { has(t, it) }) return@forEach
+        // 2) I canali delle squadre, una squadra dopo l'altra; esclusi quelli di un'altra competizione.
+        val toks = channelTokens(channels)
+        channels.forEachIndexed { i, c ->
+            val t = toks[i]
+            val team = keys.indexOfFirst { has(t, it) }
+            if (team < 0) return@forEachIndexed
             val comps = t.filter { it in ALL_COMP }
-            if (comps.isNotEmpty() && comps.none { it in own }) return@forEach
-            offer(Pick(c, "", false, 100 + (if (comps.isNotEmpty()) 50 else 0) + quality(c.name)))
+            if (comps.isNotEmpty() && comps.none { it in own }) return@forEachIndexed
+            offer(Pick(c, "", false, 2000 - team * 1000 + (if (comps.isNotEmpty()) 100 else 0) + quality(c.name)))
         }
         return out.values.sortedWith(compareByDescending<Pick> { it.score }.thenBy { it.channel.name }).take(40)
     }

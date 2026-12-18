@@ -77,15 +77,16 @@ class FootballRepository(
             val all = coroutineScope {
                 (if (settings.current.footballTeams.isNotEmpty()) LEAGUES else activeLeagues()).map { code ->
                     async {
-                        // Mese corrente e successivo (ESPN non accetta più gli intervalli di giorni): poi si tengono da ieri a 3 settimane.
+                        // Mese precedente, corrente e successivo (ESPN non accetta più gli intervalli di giorni): la pagina Sport mostra anche le giornate passate.
                         val now = System.currentTimeMillis()
                         val got = scoreboardUrls(code, now).map { u -> runCatching { parseScoreboard(json.parseToJsonElement(get(u)), code) }.getOrNull() }
                         if (got.all { it == null }) null
-                        else got.filterNotNull().flatten().filter { it.startMs in (now - 86_400_000L)..(now + 21 * 86_400_000L) }
+                        else got.filterNotNull().flatten().filter { it.startMs in (now - 35 * 86_400_000L)..(now + 35 * 86_400_000L) }
                     }
                 }.awaitAll()
             }
             if (all.all { it == null }) throw IOException("nessuna competizione raggiungibile")
+            android.util.Log.i("ron1n", "I/Calcio: " + all.mapIndexed { i, l -> "${(if (settings.current.footballTeams.isNotEmpty()) LEAGUES else activeLeagues()).getOrNull(i)}=${l?.size ?: "errore"}" }.joinToString(", "))
             all.filterNotNull().flatten().distinctBy { it.id }
         }
     }
@@ -147,13 +148,13 @@ class FootballRepository(
         )
 
         /**
-         * Le partite del mese corrente e del successivo (non solo la «giornata attuale»), così la prossima della preferita c'è sempre.
+         * Le partite del mese precedente, corrente e successivo (non solo la «giornata attuale»), così la prossima della preferita c'è sempre.
          * ESPN dal dicembre 2026 risponde 400 agli intervalli di giorni (`20261217-20270108`) ma accetta il mese (`202612`).
          */
         fun scoreboardUrls(code: String, now: Long = System.currentTimeMillis()): List<String> {
             val f = SimpleDateFormat("yyyyMM", Locale.US).apply { timeZone = TimeZone.getTimeZone("UTC") }
-            val next = java.util.Calendar.getInstance(TimeZone.getTimeZone("UTC")).apply { timeInMillis = now; set(java.util.Calendar.DAY_OF_MONTH, 1); add(java.util.Calendar.MONTH, 1) }.timeInMillis
-            return listOf(now, next).map { "https://site.api.espn.com/apis/site/v2/sports/soccer/$code/scoreboard?limit=300&dates=${f.format(it)}" }
+            fun month(delta: Int) = java.util.Calendar.getInstance(TimeZone.getTimeZone("UTC")).apply { timeInMillis = now; set(java.util.Calendar.DAY_OF_MONTH, 1); add(java.util.Calendar.MONTH, delta) }.timeInMillis
+            return listOf(month(-1), now, month(1)).map { "https://site.api.espn.com/apis/site/v2/sports/soccer/$code/scoreboard?limit=300&dates=${f.format(it)}" }
         }
 
         fun parseScoreboard(root: JsonElement, code: String): List<Match> {

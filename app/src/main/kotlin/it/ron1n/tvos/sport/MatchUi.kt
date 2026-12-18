@@ -142,8 +142,9 @@ object MatchUi {
     fun dayKey(m: Match): String = SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date(m.startMs))
 
     /**
-     * Il popup dei canali di una partita (ADR 0039): dalla guida TV e dai canali IPTV delle squadre, il migliore per primo.
-     * OK su un canale lo apre nel player live; Su e giù nel player passano agli altri canali dell'elenco.
+     * Il popup dei canali di una partita (ADR 0039, 0040): prima la guida TV, poi i canali della squadra preferita (o di casa) e poi
+     * dell'altra, ciascuno col suo logo. Mentre li cerca la schermata si sfoca e gira un cerchio (la ricerca può durare un attimo).
+     * OK su un canale lo apre nel player live; su e giù nel player passano agli altri canali dell'elenco.
      */
     fun openChannels(a: Activity, scope: CoroutineScope, iptv: IptvRepository, m: Match) {
         val title = "${m.home} – ${m.away}"
@@ -154,28 +155,67 @@ object MatchUi {
             }))
             return
         }
+        val teams = runCatching { org.koin.java.KoinJavaComponent.get<it.ron1n.tvos.settings.AppSettings>(it.ron1n.tvos.settings.AppSettings::class.java).current.footballTeams }.getOrDefault(emptyList())
+        val first = teams.firstOrNull { FootballRepository.isFavorite(m, listOf(it)) }
+        val loader = showLoader(a)
         scope.launch {
-            val picks = withContext(Dispatchers.IO) {
-                val keys = listOf(MatchChannels.teamKey(m.home), MatchChannels.teamKey(m.away))
-                // Il programma deve essere in onda dal calcio d'inizio (con qualche minuto di margine) per almeno mezz'ora.
-                val guide = runCatching { iptv.epg.search(m.startMs + 30 * 60_000L, m.startMs + 10 * 60_000L, keys) }.getOrDefault(emptyList())
-                MatchChannels.find(m, iptv.all(), guide)
-            }
-            if (picks.isEmpty()) {
-                a.glassMenu(title, sub, listOf(MenuItem(a.getString(R.string.sport_no_channels), R.drawable.ic_live_tv) {
-                    a.startActivity(Intent(a, it.ron1n.tvos.iptv.LiveTvActivity::class.java))
-                }))
-                return@launch
-            }
-            val channels = picks.map { it.channel }
-            a.glassMenu(title, sub, picks.mapIndexed { i, p ->
-                val why = if (p.fromGuide) a.getString(R.string.sport_from_guide, p.why) else a.getString(R.string.sport_team_channel)
-                MenuItem("${p.channel.name}  ·  $why", R.drawable.ic_live_tv) {
-                    LiveSession.channels = channels; LiveSession.index = i
-                    a.startActivity(Intent(a, PlayerActivity::class.java).putExtra(PlayerActivity.EXTRA_LIVE, true))
+            val picks = runCatching {
+                withContext(Dispatchers.IO) {
+                    val keys = listOf(MatchChannels.teamKey(m.home), MatchChannels.teamKey(m.away))
+                    // Il programma deve essere in onda dal calcio d'inizio (con qualche minuto di margine) per almeno mezz'ora.
+                    val guide = runCatching { iptv.epg.search(m.startMs + 30 * 60_000L, m.startMs + 10 * 60_000L, keys) }.getOrDefault(emptyList())
+                    MatchChannels.find(m, iptv.all(), guide, first)
                 }
-            })
+            }.getOrDefault(emptyList())
+            val dialog = if (picks.isEmpty()) a.glassMenu(title, sub, listOf(MenuItem(a.getString(R.string.sport_no_channels), R.drawable.ic_live_tv) {
+                a.startActivity(Intent(a, it.ron1n.tvos.iptv.LiveTvActivity::class.java))
+            }))
+            else {
+                val channels = picks.map { it.channel }
+                a.glassMenu(title, sub, picks.mapIndexed { i, p ->
+                    // Il canale col suo logo; per quelli della guida anche il titolo del programma.
+                    MenuItem(if (p.fromGuide) "${p.channel.name}  ·  ${p.why}" else p.channel.name, R.drawable.ic_live_tv, p.channel.logo) {
+                        LiveSession.channels = channels; LiveSession.index = i
+                        a.startActivity(Intent(a, PlayerActivity::class.java).putExtra(PlayerActivity.EXTRA_LIVE, true))
+                    }
+                })
+            }
+            // Il velo resta sotto il popup e se ne va con lui.
+            dialog.setOnDismissListener { hideLoader(loader) }
         }
+    }
+
+    /**
+     * La schermata sfocata con il cerchio che gira. Subito un velo scuro con il cerchio; la copia dello schermo (PixelCopy: le
+     * immagini di Coil sono bitmap hardware e non si ridisegnano su una tela normale) arriva un attimo dopo, sfocata, sotto il velo.
+     */
+    private fun showLoader(a: Activity): View? = runCatching {
+        val decor = a.window.decorView as android.view.ViewGroup
+        // Ricorda dov'era il focus: tornerà lì quando il velo va via.
+        val overlay = FrameLayout(a).apply { isClickable = true; isFocusable = true; isFocusableInTouchMode = false; tag = a.currentFocus }
+        val blur = ImageView(a).apply { scaleType = ImageView.ScaleType.FIT_XY; alpha = 0f }
+        overlay.addView(blur, FrameLayout.LayoutParams(MATCH, MATCH))
+        overlay.addView(View(a).apply { setBackgroundColor(0x40000000) }, FrameLayout.LayoutParams(MATCH, MATCH))
+        overlay.addView(it.ron1n.tvos.player.SpinnerView(a), FrameLayout.LayoutParams(a.dp(56), a.dp(56), Gravity.CENTER))
+        val w = (decor.width / 4).coerceAtLeast(1); val h = (decor.height / 4).coerceAtLeast(1)
+        val shot = android.graphics.Bitmap.createBitmap(w, h, android.graphics.Bitmap.Config.ARGB_8888)
+        android.view.PixelCopy.request(a.window, shot, { result ->
+            if (result != android.view.PixelCopy.SUCCESS) return@request
+            blur.setImageBitmap(it.ron1n.tvos.ui.Blur.soft(shot, radius = 10, factor = 1))
+            blur.animate().alpha(1f).setDuration(120).start()
+        }, android.os.Handler(android.os.Looper.getMainLooper()))
+        decor.addView(overlay, FrameLayout.LayoutParams(MATCH, MATCH))
+        overlay.alpha = 0f
+        overlay.animate().alpha(1f).setDuration(120).start()
+        // Il focus sul velo: i tasti premuti mentre carica non spostano niente sotto.
+        overlay.requestFocus()
+        overlay
+    }.getOrNull()
+
+    private fun hideLoader(v: View?) {
+        v ?: return
+        (v.tag as? View)?.takeIf { it.isAttachedToWindow }?.requestFocus()
+        v.animate().alpha(0f).setDuration(150).withEndAction { (v.parent as? android.view.ViewGroup)?.removeView(v) }.start()
     }
 
     /** Le prossime partite delle squadre preferite (anche in corso), entro [days] giorni. */

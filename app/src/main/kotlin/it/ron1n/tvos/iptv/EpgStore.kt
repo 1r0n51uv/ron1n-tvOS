@@ -57,8 +57,10 @@ class EpgStore(context: Context) : SQLiteOpenHelper(context, "guida.db", null, 1
         val w = words.filter { it.length >= 3 }.distinct()
         if (w.isEmpty()) return emptyList()
         val like = w.joinToString(" OR ") { "title LIKE ?" }
-        return readableDatabase.rawQuery("SELECT ch, title, start, stop FROM prog WHERE start <= ? AND stop >= ? AND ($like) LIMIT 300",
-            arrayOf(to.toString(), from.toString()) + w.map { "%$it%" }).use {
+        // Un indice sull'inizio (creato la prima volta) e un limite in basso: si leggono solo i programmi di quelle ore, non tutta la settimana.
+        runCatching { writableDatabase.execSQL("CREATE INDEX IF NOT EXISTS prog_start ON prog(start)") }
+        return readableDatabase.rawQuery("SELECT ch, title, start, stop FROM prog WHERE start <= ? AND start >= ? AND stop >= ? AND ($like) LIMIT 300",
+            arrayOf(to.toString(), (from - 8 * 3_600_000L).toString(), from.toString()) + w.map { "%$it%" }).use {
             buildList { while (it.moveToNext()) add(it.getString(0) to EpgEntry(it.getString(1), it.getLong(2), it.getLong(3))) }
         }
     }

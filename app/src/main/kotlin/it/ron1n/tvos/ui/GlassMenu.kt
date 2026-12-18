@@ -1,5 +1,6 @@
 package it.ron1n.tvos.ui
 
+import coil3.load
 import android.app.Activity
 import android.app.Dialog
 import android.graphics.Color
@@ -16,7 +17,7 @@ import android.widget.LinearLayout
 import android.widget.ScrollView
 
 /** Una voce del popup: titolo, icona facoltativa, azione. */
-class MenuItem(val text: String, val icon: Int = 0, val action: () -> Unit)
+class MenuItem(val text: String, val icon: Int = 0, val iconUrl: String = "", val action: () -> Unit)
 
 /**
  * Il popup che si apre tenendo premuto OK su una card (al posto del dialogo modale di sistema):
@@ -40,12 +41,15 @@ fun Activity.glassMenu(title: String, subtitle: String = "", items: List<MenuIte
     var first: View? = null
     items.forEach { item ->
         val name = label(item.text, 18f).apply { setSingleLine(); ellipsize = android.text.TextUtils.TruncateAt.END; setShadowLayer(0f, 0f, 0f, 0) }
-        val glyph = ImageView(this).apply { if (item.icon != 0) setImageResource(item.icon) else visibility = View.GONE }
+        // Un logo (es. del canale) al posto dell'icona, se c'è: largo, senza tinta.
+        val logo = item.iconUrl.isNotEmpty()
+        val glyph = ImageView(this).apply { scaleType = ImageView.ScaleType.FIT_CENTER; if (logo) load(item.iconUrl) else if (item.icon != 0) setImageResource(item.icon) else visibility = View.GONE }
         val row = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
             setPadding(dp(14), dp(13), dp(14), dp(13))
-            if (item.icon != 0) addView(glyph, LinearLayout.LayoutParams(dp(24), dp(24)).apply { rightMargin = dp(14) })
+            if (logo) addView(glyph, LinearLayout.LayoutParams(dp(52), dp(30)).apply { rightMargin = dp(14) })
+            else if (item.icon != 0) addView(glyph, LinearLayout.LayoutParams(dp(24), dp(24)).apply { rightMargin = dp(14) })
             addView(name, LinearLayout.LayoutParams(0, WRAP, 1f))
             contentDescription = item.text
             isFocusable = true
@@ -53,7 +57,7 @@ fun Activity.glassMenu(title: String, subtitle: String = "", items: List<MenuIte
         fun paint(has: Boolean) {
             row.background = GradientDrawable().apply { cornerRadius = dp(16f).toFloat(); setColor(if (has) Tv.FOCUS_FILL else 0) }
             name.setTextColor(Tv.ink(has))
-            glyph.imageTintList = android.content.res.ColorStateList.valueOf(Tv.ink(has))
+            if (!logo) glyph.imageTintList = android.content.res.ColorStateList.valueOf(Tv.ink(has))
         }
         paint(false)
         row.setOnFocusChangeListener { _, has -> paint(has) }

@@ -45,5 +45,6 @@ Tutte le decisioni qui sotto sono state prese il 2026-12-16 con un giro di doman
 | [0037](0037-pagina-sport.md) | Pagina Sport: aspetto di ron1n-tv, dati del widget di tvOS-Launcher | 0.18.0 |
 | [0038](0038-widget-calcio.md) | Widget calcio con più informazioni e i colori delle squadre | 0.18.1 |
 | [0039](0039-canali-delle-partite.md) | Pagina Sport con classifica e canali delle partite | 0.18.2 |
+| [0040](0040-giornate-e-turni.md) | Le partite per giornata o turno | 0.18.3 |
 
 Escluso di proposito: debrid, Usenet, VPN, registrazioni, multiview, debloater, mappatura tasti, App Lock, Trakt, Simkl, watch party, account Stremio, temi colorati (dopo l'MVP).

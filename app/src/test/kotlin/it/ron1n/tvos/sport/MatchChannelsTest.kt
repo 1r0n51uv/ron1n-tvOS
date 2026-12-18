@@ -16,13 +16,14 @@ class MatchChannelsTest {
     private val serieA = Match("1", "Serie A", "Atalanta", "Napoli", state = "pre", startMs = 1_000_000, code = "ita.1")
     private val champions = serieA.copy(code = "uefa.champions", league = "UCL")
 
-    @Test fun `campionato - i canali delle squadre per qualità, senza quelli di Champions`() {
-        val names = MatchChannels.find(serieA, list, emptyList()).map { it.channel.name }
-        assertEquals(listOf("Napoli FHD", "Atalanta HD", "Napoli HD", "Napoli SD"), names)
+    @Test fun `campionato - prima una squadra poi l'altra, per qualità, senza i canali di Champions`() {
+        assertEquals(listOf("Atalanta HD", "Napoli FHD", "Napoli HD", "Napoli SD"), MatchChannels.find(serieA, list, emptyList()).map { it.channel.name })
+        // La preferita per prima anche se gioca fuori casa.
+        assertEquals(listOf("Napoli FHD", "Napoli HD", "Napoli SD", "Atalanta HD"), MatchChannels.find(serieA, list, emptyList(), first = "Napoli").map { it.channel.name })
     }
 
     @Test fun `Champions - prima il canale della competizione`() {
-        val names = MatchChannels.find(champions, list, emptyList()).map { it.channel.name }
+        val names = MatchChannels.find(champions, list, emptyList(), first = "Napoli").map { it.channel.name }
         assertEquals("Champions Napoli HD", names.first())
     }
 
