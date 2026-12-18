@@ -113,6 +113,8 @@ data class Settings(
     val heroSource: String = "mix",
     /** Il carosello delle pagine Film e Serie (chiave "MOVIE"/"SERIES"): la chiave di un catalogo di un addon; assente = in tendenza su TMDB. */
     val carousels: Map<String, String> = emptyMap(),
+    /** Il layout del widget calcio della Home (vedi [it.ron1n.tvos.home.SportWidget]). */
+    val footballStyle: String = "hero",
     /** Zoom dell'interfaccia in percentuale (card, testi, loghi più grandi): 100 = normale. */
     val uiZoom: Int = 100,
     /** La configurazione guidata è stata completata (o saltata). */

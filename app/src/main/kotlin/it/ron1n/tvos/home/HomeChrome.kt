@@ -39,6 +39,8 @@ class HomeChrome(c: Context, private val actions: HomeActions, private val selec
     private val greeting: TextView = c.label(sizeSp = 24f, bold = true).apply { setSingleLine() }
     private val weather = WeatherWidget(c, compact = true, onClick = { actions.refreshWeather() }, onLongClick = { actions.comingSoon() })
     private val football = FootballWidget(c, rowsShown = 3, onClick = { actions.refreshFootball() }, onLongClick = { actions.comingSoon() })
+    /** Il widget calcio nuovo (più informazioni e colori); quello di prima resta come stile «classico». OK apre la pagina Sport. */
+    private val sport = SportWidget(c, onClick = { actions.openSport() }, onLongClick = { actions.refreshFootball() })
     private val memory = MemoryWidget(c)
     var userName = ""
     private lateinit var homeItem: View
@@ -60,6 +62,11 @@ class HomeChrome(c: Context, private val actions: HomeActions, private val selec
     fun bind(state: HomeState) {
         weather.bind(state.weather)
         football.bind(state.matches)
+        val classic = state.footballStyle == SportWidget.STYLE_CLASSIC
+        football.visibility = if (classic) View.VISIBLE else View.GONE
+        sport.visibility = if (classic) View.GONE else View.VISIBLE
+        if (!classic) { sport.setStyle(state.footballStyle); sport.bind(state.matches, state.footballTeams, state.footballTable) }
+        (sport.layoutParams as? LinearLayout.LayoutParams)?.let { lp -> val h = dp(SportWidget.heightDp(state.footballStyle)); if (lp.height != h) { lp.height = h; sport.layoutParams = lp } }
         memory.refresh()
         greeting.text = greetingText(greeting.context)
     }
@@ -232,6 +239,7 @@ class HomeChrome(c: Context, private val actions: HomeActions, private val selec
             addView(memory, LinearLayout.LayoutParams(0, dp(84), 1f))
         }, LinearLayout.LayoutParams(MATCH, WRAP).apply { bottomMargin = dp(8) })
         right.addView(football, LinearLayout.LayoutParams(MATCH, dp(104)))
+        right.addView(sport, LinearLayout.LayoutParams(MATCH, dp(SportWidget.heightDp(SportWidget.STYLE_HERO))))
         box.addView(right, FrameLayout.LayoutParams(dp(250), WRAP, Gravity.TOP or Gravity.END))
         widgetsBlock = right
         box.layoutParams = FrameLayout.LayoutParams(MATCH, WRAP, Gravity.TOP)

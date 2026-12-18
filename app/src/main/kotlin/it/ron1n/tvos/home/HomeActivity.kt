@@ -342,6 +342,7 @@ open class HomeActivity : Activity(), HomeActions {
         scope.launch {
             football.cache.state.collect {
                 state.matches = football.pick(it?.data.orEmpty(), MATCHES)
+                loadFootballTable()
                 chrome.bind(state)
             }
         }
@@ -356,8 +357,23 @@ open class HomeActivity : Activity(), HomeActions {
         list.post { refreshQueued = false; loadContent(); showRows() }
     }
 
+    /** La riga di classifica delle squadre preferite (per il widget calcio), dal campionato della loro prossima partita. */
+    private fun loadFootballTable() {
+        val teams = settings.current.footballTeams
+        val codes = football.cache.state.value?.data.orEmpty().filter { FootballRepository.isFavorite(it, teams) && it.code.endsWith(".1") }.map { it.code }.distinct()
+        if (codes.isEmpty()) return
+        scope.launch {
+            val rows = codes.flatMap { runCatching { football.standings(it) }.getOrDefault(emptyList()) }
+            state.footballTable = rows.filter { r -> teams.any { r.team.contains(it, true) } }.associateBy { it.team.lowercase() }
+            chrome.bind(state)
+        }
+    }
+
     private fun applySettings(s: Settings) {
         val old = shown
+        state.footballStyle = s.footballStyle
+        state.footballTeams = s.footballTeams
+        if (old != null && old.footballStyle != s.footballStyle) chrome.bind(state)
         shown = s
         state.cardDelayMs = s.cardDelayMs
         state.trailerAuto = s.trailerAuto
