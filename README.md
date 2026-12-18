@@ -13,6 +13,7 @@ Obiettivo: **un MVP con un po' di tutto**, veloce su una TV da 2 GB di RAM.
 
 - [Decisioni (ADR)](docs/adr/README.md): ogni scelta di progetto, con il perché.
 - [Piano a fasi](docs/fasi/README.md): cosa si costruisce, in che ordine, e quando una fase è finita.
+- [Flussi](docs/flussi.md): schermate, passaggi e stati del player; il giro col telecomando si rifà con `tools/esplora.py`.
 
 ## Build
 

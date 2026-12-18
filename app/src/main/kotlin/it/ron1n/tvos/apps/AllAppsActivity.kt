@@ -70,6 +70,8 @@ class AllAppsActivity : Activity() {
         root.addView(label(getString(R.string.all_apps_hint), 14f, color = 0x99FFFFFF.toInt()),
             LinearLayout.LayoutParams(WRAP, WRAP).apply { topMargin = dp(6); bottomMargin = dp(12) })
         val grid = RecyclerView(this).apply {
+            // Vuoto (in caricamento o senza dati) non deve prendere il focus: sarebbe un focus invisibile; i suoi elementi sì.
+            isFocusable = false
             layoutManager = GridLayoutManager(this@AllAppsActivity, COLUMNS)
             adapter = this@AllAppsActivity.adapter
             clipToPadding = false

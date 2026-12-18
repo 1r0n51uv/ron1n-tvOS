@@ -101,7 +101,7 @@ class WizardActivity : Activity() {
             startActivity(Intent(this, SettingsActivity::class.java).putExtra(SettingsActivity.EXTRA_NUVIO_LOGIN, true))
         }
         val iptvOn = iptv.configured()
-        step(R.string.wizard_iptv, getString(if (iptvOn) R.string.on else R.string.iptv_not_configured)) { web() }
+        step(R.string.wizard_iptv, getString(if (iptvOn) R.string.on else R.string.iptv_off_short)) { web() }
         step(R.string.wizard_addons, "${addons.installedAll().size} · ${plugins.repos().size}") { web() }
         list.addView(glassPill(getString(R.string.wizard_done), R.drawable.ic_check, 52) {
             settings.edit { it.copy(wizardDone = true) }; finish()
@@ -114,7 +114,7 @@ class WizardActivity : Activity() {
     private fun step(title: Int, value: String, action: () -> Unit) {
         val row = GlassButton(this, 18f)
         val name = label(getString(title), 19f, bold = true).apply { setShadowLayer(0f, 0f, 0f, 0) }
-        val v = label(value, 17f, color = Palette.TEXT_DIM).apply { maxLines = 1; gravity = Gravity.END; setShadowLayer(0f, 0f, 0f, 0) }
+        val v = label(value, 17f, color = Palette.TEXT_DIM).apply { maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.END; gravity = Gravity.END; setShadowLayer(0f, 0f, 0f, 0) }
         row.addView(LinearLayout(this).apply {
             gravity = Gravity.CENTER_VERTICAL
             setPadding(dp(24), dp(16), dp(24), dp(16))

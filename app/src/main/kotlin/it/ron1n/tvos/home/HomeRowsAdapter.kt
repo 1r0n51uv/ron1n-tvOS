@@ -425,6 +425,8 @@ class HomeRowsAdapter(
     inner class PosterHolder(c: Context, private val type: RowType, private val titleText: () -> String, private val items: () -> List<Title>) :
         RowHolder(LinearLayout(c)) {
         private val list = RecyclerView(c).apply {
+            // Vuoto (in caricamento o senza dati) non deve prendere il focus: sarebbe un focus invisibile; i suoi elementi sì.
+            isFocusable = false
             layoutManager = LinearLayoutManager(c, LinearLayoutManager.HORIZONTAL, false)
             clipChildren = false
             clipToPadding = false
@@ -615,6 +617,8 @@ class HomeRowsAdapter(
 
     inner class AppsHolder(c: Context) : RowHolder(LinearLayout(c)) {
         private val list = RecyclerView(c).apply {
+            // Vuoto (in caricamento o senza dati) non deve prendere il focus: sarebbe un focus invisibile; i suoi elementi sì.
+            isFocusable = false
             layoutManager = LinearLayoutManager(c, LinearLayoutManager.HORIZONTAL, false)
             clipChildren = false
             clipToPadding = false

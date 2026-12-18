@@ -64,6 +64,8 @@ private fun Activity.browseRoot(): Pair<FrameLayout, LinearLayout> {
 private class PosterGrid(private val c: Context, private val onOpen: (Title) -> Unit, private val onEnd: () -> Unit) {
     val items = mutableListOf<Title>()
     val view = RecyclerView(c).apply {
+        // Vuoto (in caricamento o senza dati) non deve prendere il focus: sarebbe un focus invisibile; i suoi elementi sì.
+        isFocusable = false
         layoutManager = GridLayoutManager(c, COLUMNS)
         clipChildren = false
         clipToPadding = false

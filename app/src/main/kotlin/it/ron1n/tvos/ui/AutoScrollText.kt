@@ -14,7 +14,11 @@ import android.widget.TextView
  */
 class AutoScrollText(context: Context, private val lines: Int = 3, private val sizeSp: Float = 16f) : FrameLayout(context) {
     // Il ScrollView sta dentro un FrameLayout che ritaglia: se il genitore non ritaglia (clipChildren = false) il testo non esce dal riquadro.
-    private val sv = ScrollView(context).apply { isVerticalScrollBarEnabled = false; isFocusable = false; overScrollMode = OVER_SCROLL_NEVER }
+    // Mentre scorre le righe sui bordi sfumano: prima comparivano tagliate a metà di netto e sembrava un errore.
+    private val sv = ScrollView(context).apply {
+        isVerticalScrollBarEnabled = false; isFocusable = false; overScrollMode = OVER_SCROLL_NEVER
+        isVerticalFadingEdgeEnabled = true; setFadingEdgeLength(context.dp(18))
+    }
     /** Altezza del riquadro in pixel: [lines] righe (con l'interlinea 1,15 e un po' d'aria). */
     fun boxHeight(): Int = tv.lineHeight * lines + dp(2)
 

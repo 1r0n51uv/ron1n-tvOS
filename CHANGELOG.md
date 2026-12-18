@@ -2,6 +2,16 @@
 
 Una sezione per versione, la più nuova in alto (ADR 0011).
 
+## [0.16.0] - 2026-12-18
+
+Giro completo dell'app col telecomando: mappa dei flussi e degli stati del player in `docs/flussi.md`, nuovo `tools/esplora.py` (al posto di `a11y_test.py`, che usava percorsi superati).
+
+- Player: «Fonti», la scelta di un episodio dal pannello e la fonte predefinita che non parte facevano crashare l'app (si tornava alla Home); succedeva anche passando al prossimo episodio senza fonte pronta né predefinita. Ora aprono la selezione fonti.
+- TV: senza account IPTV c'è «Configura IPTV», che apre Impostazioni → IPTV (prima solo un messaggio); → non porta più il focus sulla lista vuota.
+- Impostazioni → IPTV e Configurazione guidata: «Non configurata» al posto del messaggio della schermata TV («aggiungilo in Impostazioni → IPTV», troncato).
+- Elenchi (Applicazioni, Film/Serie, Cerca, TV, righe della Home): una lista vuota non prende più il focus.
+- Home: la trama dell'hero che scorre sfuma in alto e in basso invece di tagliare le righe a metà.
+
 ## [0.15.8] - 2026-12-18
 
 - «Continua a guardare» riparte subito dalla fonte usata l'ultima volta (prima rifaceva ogni volta la ricerca, anche 20-30 s). Se l'indirizzo è scaduto si cerca nella fonte predefinita, nella stessa schermata; senza predefinita si apre la lista delle fonti.
