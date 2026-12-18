@@ -1,5 +1,7 @@
 package it.ron1n.tvos.iptv
 
+import it.ron1n.tvos.settings.SettingsActivity
+import it.ron1n.tvos.ui.glassPill
 import it.ron1n.tvos.ui.railInset
 import android.app.Activity
 import android.content.Context
@@ -54,6 +56,7 @@ class LiveTvActivity : Activity() {
     private lateinit var list: RecyclerView
     private lateinit var epg: TextView
     private lateinit var status: TextView
+    private lateinit var setupButton: View
     private var shown: List<IptvChannel> = emptyList()
     private var group = FAVORITES
     private var epgJob: Job? = null
@@ -79,7 +82,14 @@ class LiveTvActivity : Activity() {
         right.addView(label(getString(R.string.nav_tv), 30f, bold = true))
         status = label("", 15f, color = Palette.TEXT_DIM)
         right.addView(status, LinearLayout.LayoutParams(WRAP, WRAP).apply { topMargin = dp(4); bottomMargin = dp(6) })
+        // Senza account la schermata era un vicolo cieco («aggiungilo in Impostazioni → IPTV»): un pulsante porta lì.
+        setupButton = glassPill(getString(R.string.iptv_open_settings), R.drawable.ic_settings, 46) {
+            startActivity(Intent(this, SettingsActivity::class.java).putExtra(SettingsActivity.EXTRA_SECTION, SettingsActivity.SECTION_IPTV))
+        }.apply { visibility = View.GONE }
+        right.addView(setupButton, LinearLayout.LayoutParams(WRAP, dp(46)).apply { topMargin = dp(12) })
         list = RecyclerView(this).apply {
+            // Vuoto (in caricamento o senza dati) non deve prendere il focus: sarebbe un focus invisibile; i suoi elementi sì.
+            isFocusable = false
             layoutManager = LinearLayoutManager(this@LiveTvActivity)
             adapter = this@LiveTvActivity.adapter
             // Le righe non devono uscire dalla lista: sotto c'è il programma in onda e verrebbero disegnate sopra.
@@ -136,6 +146,7 @@ class LiveTvActivity : Activity() {
             ALL -> all
             else -> all.filter { it.group.ifEmpty { getString(R.string.iptv_other) } == g }
         }
+        setupButton.visibility = if (repo.configured()) View.GONE else View.VISIBLE
         status.text = if (!repo.configured()) getString(R.string.iptv_not_configured)
         else if (shown.isEmpty() && g == FAVORITES) getString(R.string.iptv_no_favorites) else getString(R.string.iptv_count, shown.size)
         adapter.notifyDataSetChanged()

@@ -386,7 +386,7 @@ class PlayerActivity : Activity(), PlayerControls {
         val S = it.ron1n.tvos.content.SourcesActivity
         // Subito lo sfondo con il logo che pulsa: niente dissolvenza tra le due schermate.
         overridePendingTransition(0, 0)
-        startActivity(Intent(this, S::class.java)
+        startActivity(Intent(this, it.ron1n.tvos.content.SourcesActivity::class.java)
             .putExtra(S.EXTRA_TYPE, mediaType.name)
             .putExtra(S.EXTRA_TITLE, "$show · S${ns}E$ne")
             .putExtra(S.EXTRA_VIDEO_ID, "$imdb:$ns:$ne")
@@ -446,7 +446,7 @@ class PlayerActivity : Activity(), PlayerControls {
     private fun openSourcesCurrent() {
         savePosition()
         val S = it.ron1n.tvos.content.SourcesActivity
-        startActivity(Intent(this, S::class.java)
+        startActivity(Intent(this, it.ron1n.tvos.content.SourcesActivity::class.java)
             .putExtra(S.EXTRA_TYPE, mediaType.name).putExtra(S.EXTRA_TITLE, title)
             .putExtra(S.EXTRA_VIDEO_ID, intent.getStringExtra(EXTRA_VIDEO_ID).orEmpty()).putExtra(S.EXTRA_TMDB_ID, intent.getIntExtra(EXTRA_TMDB_ID, 0))
             .putExtra(S.EXTRA_SEASON, season ?: -1).putExtra(S.EXTRA_EPISODE, episode ?: -1)

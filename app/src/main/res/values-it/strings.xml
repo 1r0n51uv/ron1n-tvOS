@@ -173,6 +173,8 @@
     <string name="set_iptv_phone">Configura l\'IPTV dal telefono (QR)</string>
     <string name="set_iptv_refresh">Ricarica i canali</string>
     <string name="set_iptv_remove">Togli l\'account IPTV</string>
+    <string name="iptv_open_settings">Configura IPTV</string>
+    <string name="iptv_off_short">Non configurata</string>
     <string name="iptv_not_configured">Nessun account IPTV: aggiungilo in Impostazioni → IPTV</string>
     <string name="iptv_saved">Salvato. Puoi chiudere questa pagina.</string>
     <string name="iptv_failed">Con questi dati non riesco ad accedere</string>

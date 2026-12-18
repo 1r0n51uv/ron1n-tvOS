@@ -93,6 +93,7 @@ class SettingsActivity : Activity() {
     private lateinit var sections: LinearLayout
     private val sectionPainters = HashMap<Section, (Boolean) -> Unit>()
     private var current = Section.QUICK
+    /** Sezione da aprire (es. IPTV dalla schermata TV senza account): nome di [Section]. */
     private val sectionViews = mutableMapOf<Section, View>()
     private var afterPermission: (() -> Unit)? = null
 
@@ -156,6 +157,9 @@ class SettingsActivity : Activity() {
         setContentView(outer)
         scope.launch { settings.state.collect { applyStyle(it); render() } }
         if (intent.getBooleanExtra(EXTRA_NUVIO_LOGIN, false) && !nuvio.linked) root.post { nuvioLogin() }
+        intent.getStringExtra(EXTRA_SECTION)?.let { name -> Section.entries.firstOrNull { it.name == name } }?.let { sec ->
+            current = sec; render(); root.post { sectionViews[sec]?.requestFocus(); enterPane() }
+        }
     }
 
     private fun applyStyle(s: Settings) {
@@ -702,7 +706,7 @@ class SettingsActivity : Activity() {
     /** IPTV (ADR 0023): account Xtream o playlist M3U, dal telefono o dall'indirizzo. La password resta solo sulla TV. */
     private fun iptvSection() {
         val a = iptvRepo.account()
-        val summary = when { a != null -> "Xtream · ${a.host.removePrefix("http://")} · ${a.user}"; iptvRepo.m3uUrl() != null -> "M3U"; else -> getString(R.string.iptv_not_configured) }
+        val summary = when { a != null -> "Xtream · ${a.host.removePrefix("http://")} · ${a.user}"; iptvRepo.m3uUrl() != null -> "M3U"; else -> getString(R.string.iptv_off_short) }
         item("iptvState", R.string.set_iptv_account, summary) { }
         item("iptvPhone", R.string.set_iptv_phone, "") { openWebPanel() }
         if (iptvRepo.configured()) {
@@ -1028,6 +1032,9 @@ class SettingsActivity : Activity() {
 
     companion object {
         const val EXTRA_NUVIO_LOGIN = "nuvioLogin"
+        /** Apre direttamente una sezione: «IPTV». */
+        const val EXTRA_SECTION = "section"
+        const val SECTION_IPTV = "IPTV"
         private const val REQ_STORAGE = 7
         private const val SYNC_FILE = "ron1n-tvos-sync.json"
     }

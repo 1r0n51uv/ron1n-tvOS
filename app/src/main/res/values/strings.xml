@@ -175,6 +175,8 @@
     <string name="set_iptv_phone">Set up IPTV from your phone (QR)</string>
     <string name="set_iptv_refresh">Reload channels</string>
     <string name="set_iptv_remove">Remove the IPTV account</string>
+    <string name="iptv_open_settings">Set up IPTV</string>
+    <string name="iptv_off_short">Not set up</string>
     <string name="iptv_not_configured">No IPTV account: add one in Settings → IPTV</string>
     <string name="iptv_saved">Saved. You can close this page.</string>
     <string name="iptv_failed">Could not sign in with these details</string>
