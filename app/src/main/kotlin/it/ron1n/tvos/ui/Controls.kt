@@ -241,6 +241,10 @@ fun View.posterFocus(style: () -> FocusStyle, normalWidthPx: Int, wideWidthPx: I
             if (to == normalWidthPx) addListener(object : android.animation.AnimatorListenerAdapter() {
                 override fun onAnimationEnd(animation: android.animation.Animator) { if (!v.hasFocus()) onWide(false) }
             })
+            // Allargata, la card resta tutta sullo schermo: la riga scorre quanto serve (prima l'ultima visibile usciva dal bordo destro).
+            else addListener(object : android.animation.AnimatorListenerAdapter() {
+                override fun onAnimationEnd(animation: android.animation.Animator) { if (v.hasFocus()) v.requestRectangleOnScreen(android.graphics.Rect(0, 0, v.width, v.height), false) }
+            })
             start()
         }
     }

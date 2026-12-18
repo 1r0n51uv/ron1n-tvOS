@@ -22,6 +22,10 @@ Home senza carosello, Film e Serie come la Home (ADR 0036), pagina Sport (ADR 00
 - Sport (ADR 0037): la voce della barra apre la pagina (prima «in arrivo»). In apertura la griglia delle partite in corso e in arrivo con i colori delle squadre, poi le squadre seguite, i risultati e la classifica.
 - Calcio: ESPN non accetta più gli intervalli di giorni e il widget restava vuoto («Nessuna partita in programma»); ora si chiedono il mese corrente e il successivo.
 - Impostazioni → Home → Cataloghi degli addon: una tendina per addon, con l'interruttore di tutti i suoi cataloghi e di ciascuno (prima 131 righe di seguito).
+- Giro col telecomando su tutte le pagine (`tools/esplora.py`, ora anche Sport):
+  - Film e Serie: arrivando i cataloghi le righe non si ricostruiscono più tutte (restava una card col bordo bianco del focus sotto la barra); l'ultima card visibile, allargata, non esce più dal bordo destro.
+  - TV e Sport: le righe a metà in alto e in basso sfumano invece di essere tagliate di netto.
+  - Fonti: tra i segnaposto e le prime fonti il pannello non resta più vuoto per un attimo.
 - Impostazioni → Aspetto: «Zoom dell'interfaccia» (90-130%) ingrandisce card, testi e loghi in tutta l'app.
 
 ## [0.17.0] - 2026-12-18

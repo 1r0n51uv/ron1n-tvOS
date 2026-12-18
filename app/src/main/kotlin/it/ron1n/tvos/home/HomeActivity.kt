@@ -821,8 +821,8 @@ open class HomeActivity : Activity(), HomeActions {
     private fun showRows() {
         val changed = adapter.submit(if (page != null) listOf(RowType.BANNER) + HomeLayouts.RECS.take(pageSections.size)
             else HomeLayouts.visibleRows(state.layout, settings.current.rows[state.layout.id]))
-        // Se l'elenco delle righe è lo stesso, i dati dentro le righe si aggiornano comunque.
-        if (!changed) adapter.refreshData()
+        // I dati dentro le righe si aggiornano comunque (le righe che restano non vengono ricostruite).
+        adapter.refreshData()
         rowAlpha.clear()
         list.post { fadeRowsAbove() }
     }

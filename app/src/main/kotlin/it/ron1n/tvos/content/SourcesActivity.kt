@@ -330,6 +330,8 @@ class SourcesActivity : Activity() {
         val focusedRow = (0 until list.childCount).map { list.getChildAt(it) }.firstOrNull { it.hasFocus() }
         val wanted = all.filter { filter == null || (if (filter == FAV) it.addon == defaultName else it.addon == filter) }
         val views = wanted.map { s -> rowViews.getOrPut(keyOf(s)) { row(s) } }
+        // Finché la ricerca non è finita, senza fonti restano i segnaposto (prima per un attimo il pannello restava vuoto).
+        if (views.isEmpty() && !loadingDone) return
         // Le righe tolte dalla lista (segnaposto, altro filtro) vanno via; quelle che restano non si staccano se non serve.
         (0 until list.childCount).map { list.getChildAt(it) }.filter { it !in views }.forEach { list.removeView(it) }
         views.forEachIndexed { i, v ->

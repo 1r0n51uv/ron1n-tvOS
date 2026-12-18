@@ -146,8 +146,16 @@ class HomeRowsAdapter(
                 (it != RowType.ON_AIR || state.onAir.isNotEmpty()) && (it != RowType.UPCOMING || state.upcoming.isNotEmpty()) && (it != RowType.CONTINUE || state.continueItems.isNotEmpty() || state.continueLoading)
         }
         if (filtered == rows) return false
+        // Solo le righe aggiunte o tolte (prima notifyDataSetChanged ricostruiva tutte le righe, anche quella col focus: la card
+        // staccata non perdeva mai il focus e restava col bordo bianco; nelle pagine succedeva a ogni catalogo arrivato).
+        val old = rows
         rows = filtered
-        notifyDataSetChanged()
+        androidx.recyclerview.widget.DiffUtil.calculateDiff(object : androidx.recyclerview.widget.DiffUtil.Callback() {
+            override fun getOldListSize() = old.size
+            override fun getNewListSize() = filtered.size
+            override fun areItemsTheSame(o: Int, n: Int) = old[o] == filtered[n]
+            override fun areContentsTheSame(o: Int, n: Int) = true
+        }, false).dispatchUpdatesTo(this)
         return true
     }
 

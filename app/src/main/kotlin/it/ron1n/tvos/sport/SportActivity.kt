@@ -78,7 +78,7 @@ class SportActivity : Activity() {
             clipChildren = false; clipToPadding = false
             setPadding(left, (dm.heightPixels * 48 / 1080f).toInt(), safeX, dp(80))
         }
-        root.addView(MarginScrollView(this).apply { clipChildren = false; clipToPadding = false; isVerticalScrollBarEnabled = false; addView(body) }, FrameLayout.LayoutParams(MATCH, MATCH))
+        root.addView(MarginScrollView(this).apply { clipChildren = false; clipToPadding = false; isVerticalScrollBarEnabled = false; isVerticalFadingEdgeEnabled = true; setFadingEdgeLength(dp(48)); addView(body) }, FrameLayout.LayoutParams(MATCH, MATCH))
         sidebar = AppSidebar(this, root, 5)
         setContentView(root)
         header()
