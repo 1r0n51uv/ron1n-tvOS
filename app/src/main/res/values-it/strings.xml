@@ -483,4 +483,6 @@
     <string name="sub_shadow">Ombra</string>
     <string name="sub_box">Riquadro trasparente</string>
     <string name="sub_box_solid">Riquadro pieno</string>
+    <string name="addon_unreachable">Non risponde</string>
+    <string name="player_prev_episode">Episodio precedente</string>
 </resources>

@@ -93,6 +93,13 @@ class AddonRepository(
         got.any { it != null }
     }
 
+    /** Se ogni addon risponde ora (manifest scaricato entro 8 s): per i badge dei servizi nelle impostazioni. */
+    suspend fun check(): Map<String, Boolean> = withContext(Dispatchers.IO) {
+        coroutineScope {
+            urls().map { u -> async { u to (kotlinx.coroutines.withTimeoutOrNull(8_000) { runCatching { client.manifest(u) }.isSuccess } ?: false) } }.awaitAll().toMap()
+        }
+    }
+
     /** Aggiunge un addon dall'indirizzo: scarica il manifest per controllarlo, poi lo salva. */
     suspend fun add(url: String): Result<AddonManifest> = runCatching {
         val m = client.manifest(url).copy(fetchedAt = System.currentTimeMillis(), schema = AddonManifest.SCHEMA)

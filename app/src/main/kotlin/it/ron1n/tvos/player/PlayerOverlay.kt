@@ -41,6 +41,7 @@ interface PlayerControls {
     fun subtitles()
     fun sources()
     fun nextEpisode()
+    fun previousEpisode()
     fun episodes()
     fun aspect()
 }
@@ -70,6 +71,7 @@ class PlayerOverlay(private val c: Context, private val cb: PlayerControls) {
         private set
     private lateinit var playGlyph: ImageView
     private var nextButton: View? = null
+    private var prevButton: View? = null
     private var sourcesButton: View? = null
     private var episodesButton: View? = null
 
@@ -166,6 +168,7 @@ class PlayerOverlay(private val c: Context, private val cb: PlayerControls) {
         episodesButton = roundButton(R.drawable.ic_list, R.string.player_episodes, size) { cb.episodes() }.first.also { it.visibility = View.GONE; add(left, it) }
         sourcesButton = roundButton(R.drawable.ic_swap, R.string.player_sources, size) { cb.sources() }.first.also { it.visibility = View.GONE; add(left, it) }
         add(left, roundButton(R.drawable.ic_aspect, R.string.player_aspect, size) { cb.aspect() }.first)
+        prevButton = roundButton(R.drawable.ic_skip_previous, R.string.player_prev_episode, size) { cb.previousEpisode() }.first.also { it.visibility = View.GONE; add(right, it) }
         nextButton = roundButton(R.drawable.ic_skip_next, R.string.player_next_episode, size) { cb.nextEpisode() }.first.also { it.visibility = View.GONE; add(right, it) }
         add(right, roundButton(R.drawable.ic_cc, R.string.player_subtitles, size) { cb.subtitles() }.first)
         add(right, roundButton(R.drawable.ic_audio, R.string.player_audio, size) { cb.audio() }.first)
@@ -223,6 +226,7 @@ class PlayerOverlay(private val c: Context, private val cb: PlayerControls) {
         else { pauseLogo.visibility = View.GONE; pauseTitle.visibility = View.VISIBLE }
     }
 
+    fun setPrevVisible(on: Boolean) { val v = if (on) View.VISIBLE else View.GONE; if (prevButton?.visibility != v) { prevButton?.visibility = v; balance() } }
     fun setNextVisible(on: Boolean) { nextButton?.visibility = if (on) View.VISIBLE else View.GONE; balance() }
     fun setSourcesVisible(on: Boolean) { sourcesButton?.visibility = if (on) View.VISIBLE else View.GONE; balance() }
     fun setEpisodesVisible(on: Boolean) { episodesButton?.visibility = if (on) View.VISIBLE else View.GONE; balance() }

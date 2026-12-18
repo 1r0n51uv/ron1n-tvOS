@@ -19,6 +19,8 @@ Una sezione per versione, la più nuova in alto (ADR 0011).
 - Aspetto: «Stile dei pannelli» con tre scelte, Liquid Glass chiaro (il predefinito, quello di prima), Liquid Glass scuro (lo stesso vetro velato di nero) e Pannelli scuri; via rifrazione, bordo e tinta da regolare una per una.
 - Player: nella lista degli episodi ogni riga ha l'immagine dell'episodio (sfocata se non visto, con «Sfoca le anteprime non viste») e il numero.
 - Sottotitoli: oltre alla dimensione si scelgono colore (bianco, giallo, ciano, verde, grigio chiaro) e sfondo (contorno, ombra, riquadro trasparente o pieno), nel pannello Sottotitoli del player (← →) e in Impostazioni → Player.
+- Impostazioni → Addon: sotto ogni addon i servizi a cui è collegato (TMDB, Trakt, MDBList, RPDB, Real-Debrid, AllDebrid, Premiumize, TorBox e altri), letti dalla configurazione nell'indirizzo e dal nome; badge verde se la chiave c'è e l'addon risponde, rosso se manca o l'addon non risponde. Un addon senza servizi che non risponde mostra «Non risponde» in rosso.
+- Player: tasto ⏮ «Episodio precedente» accanto a ⏭ (lo stesso della stagione o l'ultimo della precedente); parte con la fonte predefinita o apre le fonti.
 
 ## [0.18.4] - 2026-12-18
 

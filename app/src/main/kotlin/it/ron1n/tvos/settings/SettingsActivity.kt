@@ -658,6 +658,8 @@ class SettingsActivity : Activity() {
             }
         }
         scope.launch { if (addonRepo.refresh()) render() }
+        // Una volta per schermata: chi risponde e chi no (es. un addon con l'abbonamento scaduto risponde 401).
+        if (addonHealth == null && !healthChecking) { healthChecking = true; scope.launch { addonHealth = addonRepo.check(); healthChecking = false; render() } }
         addonRepo.installedAll().forEachIndexed { n, m ->
             val default = addonRepo.isDefault(m.baseUrl)
             val on = addonRepo.isEnabled(m.baseUrl)
@@ -676,7 +678,38 @@ class SettingsActivity : Activity() {
                     render()
                 } else addonRepo.setEnabled(m.baseUrl, !on)
             }
+            serviceBadges(m.baseUrl, m.name)
         }
+    }
+
+    private var addonHealth: Map<String, Boolean>? = null
+    private var healthChecking = false
+
+    /**
+     * Sotto il nome dell'addon i servizi a cui è collegato (TMDB, Trakt, un debrid…): verde se la chiave c'è e l'addon risponde,
+     * rosso se manca la chiave o l'addon non risponde. Senza servizi riconosciuti, solo se non risponde («Non risponde» in rosso).
+     */
+    private fun serviceBadges(baseUrl: String, name: String) {
+        val row = content.getChildAt(content.childCount - 1) as? FrameLayout ?: return
+        val line = row.getChildAt(0) as? LinearLayout ?: return
+        val title = line.getChildAt(0) ?: return
+        val ok = addonHealth?.get(it.ron1n.tvos.core.content.StremioAddonClient.normalize(baseUrl))
+        val services = it.ron1n.tvos.core.content.AddonServices.detect(baseUrl, name)
+        val badges = services.map { s -> s.name to (s.configured && ok != false) } + if (services.isEmpty() && ok == false) listOf(getString(R.string.addon_unreachable) to false) else emptyList()
+        if (badges.isEmpty()) return
+        line.removeView(title)
+        val col = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        col.addView(title, LinearLayout.LayoutParams(MATCH, WRAP))
+        val chips = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        badges.forEach { (text, good) ->
+            chips.addView(label(text, 12f, bold = true, color = if (good) 0xFF7CF29A.toInt() else 0xFFFF8A80.toInt()).apply {
+                setShadowLayer(0f, 0f, 0f, 0); setPadding(dp(8), dp(2), dp(8), dp(2))
+                background = GradientDrawable().apply { cornerRadius = dp(8f).toFloat(); setColor(if (good) 0x3322C55E else 0x33EF4444); setStroke(dp(1), if (good) 0x9922C55E.toInt() else 0x99EF4444.toInt()) }
+            }, LinearLayout.LayoutParams(WRAP, WRAP).apply { rightMargin = dp(6) })
+        }
+        if (ok == null) chips.addView(label("…", 12f, color = Palette.TEXT_DIM))
+        col.addView(chips, LinearLayout.LayoutParams(WRAP, WRAP).apply { topMargin = dp(6) })
+        line.addView(col, 0, LinearLayout.LayoutParams(0, WRAP, 1f))
     }
 
     private fun itemTextLong(tag: String, title: String, on: Boolean, onLong: () -> Unit, deferred: Boolean = false, onToggle: () -> Unit) {

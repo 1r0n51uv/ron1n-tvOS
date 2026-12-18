@@ -485,4 +485,6 @@
     <string name="sub_shadow">Shadow</string>
     <string name="sub_box">Translucent box</string>
     <string name="sub_box_solid">Solid box</string>
+    <string name="addon_unreachable">Not responding</string>
+    <string name="player_prev_episode">Previous episode</string>
 </resources>

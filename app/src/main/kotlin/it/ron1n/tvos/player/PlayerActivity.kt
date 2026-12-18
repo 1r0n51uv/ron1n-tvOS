@@ -133,6 +133,8 @@ class PlayerActivity : Activity(), PlayerControls {
     private var skipShownAt = 0L
     private var skipDone = false
     private var next: Pair<Int, Int>? = null          // prossimo episodio (stagione, episodio)
+    /** L'episodio prima di questo (stessa stagione o ultimo della precedente), per il tasto ⏮. */
+    private var prev: Pair<Int, Int>? = null
     private var nextStream: it.ron1n.tvos.core.content.AddonStream? = null
     private var nextCountdownAt = 0L
     private var nextCancelled = false
@@ -376,6 +378,15 @@ class PlayerActivity : Activity(), PlayerControls {
 
     override fun nextEpisode() { if (next != null) startNext() }
 
+    /** L'episodio prima: della stessa stagione o l'ultimo della precedente; parte con la fonte predefinita o apre le fonti. */
+    override fun previousEpisode() {
+        val (ps, pe) = prev ?: return
+        scope.launch {
+            val e = runCatching { content.episodes(intent.getIntExtra(EXTRA_TMDB_ID, 0), ps).firstOrNull { it.number == pe } }.getOrNull()
+            openSourcesFor(ps, pe, e?.name.orEmpty(), e?.stillLarge.orEmpty(), manual = false)
+        }
+    }
+
     /** La scena dopo i titoli di coda [seg], se IntroDB la conosce e cade dentro questo file (come in ron1n-tv). */
     private fun sceneAfter(seg: it.ron1n.tvos.core.content.SkipSegment, durMs: Long) =
         if (!seg.isCredits) null else segments.filter { it.kind == "post-credits" && it.start >= seg.end - 1 && (durMs <= 0 || it.start * 1000 < durMs) }.minByOrNull { it.start }
@@ -613,6 +624,7 @@ class PlayerActivity : Activity(), PlayerControls {
         if (mediaType == it.ron1n.tvos.core.content.MediaType.SERIES && tmdb > 0 && s != null && e != null) scope.launch {
             val seasons = runCatching { content.detail(mediaType, tmdb).seasons }.getOrDefault(emptyList())
             next = content.nextEpisode(tmdb, s, e, seasons)
+            prev = if (e > 1) s to e - 1 else seasons.filter { it.number in 1 until s && it.episodeCount > 0 }.maxByOrNull { it.number }?.let { it.number to it.episodeCount }
             log.i(TAG, "prossimo: $next")
             // La ricerca è una sola richiesta mirata (fonte preferita o in riproduzione): parte poco dopo l'inizio, non solo negli ultimi minuti.
             delay(15_000)
@@ -961,6 +973,7 @@ class PlayerActivity : Activity(), PlayerControls {
         val pos = p.currentPosition
         overlay.update(pos, dur, p.bufferedPosition, p.playWhenReady)
         overlay.setNextVisible(next != null)
+        overlay.setPrevVisible(prev != null)
         val posS = pos / 1000.0
         // Se due tratti si sovrappongono (es. l'intro di una fonte che comprende il riassunto di un'altra) vale quello iniziato dopo, il più preciso: il riassunto non resta nascosto sotto l'intro.
         // La scena dopo i titoli non si salta: è il contenuto da vedere (prima compariva «Salta i titoli» anche lì).
