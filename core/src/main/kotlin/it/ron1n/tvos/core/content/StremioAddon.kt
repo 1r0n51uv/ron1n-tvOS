@@ -74,6 +74,8 @@ data class AddonStream(
     val audioDelayMs: Int = 0,
     /** Per quale lingua vale il ritardo (`audioDelayLanguage`); vuoto = per tutte. */
     val audioDelayLanguage: String = "",
+    /** Il peso del file in byte (`behaviorHints.videoSize`, o calcolato dal provider IPTV); 0 = non detto (lo si cerca nel testo). */
+    val sizeBytes: Long = 0,
 )
 
 /**
@@ -166,6 +168,7 @@ class StremioAddonClient(private val http: OkHttpClient, private val json: Json)
                 url = url, infoHash = hash, fileIdx = it["fileIdx"]?.jsonPrimitive?.contentOrNull?.toIntOrNull(),
                 audioDelayMs = (it["behaviorHints"] as? JsonObject)?.get("audioDelayMs")?.jsonPrimitive?.contentOrNull?.toDoubleOrNull()?.toInt() ?: 0,
                 audioDelayLanguage = (it["behaviorHints"] as? JsonObject)?.get("audioDelayLanguage")?.jsonPrimitive?.contentOrNull.orEmpty(),
+                sizeBytes = (it["behaviorHints"] as? JsonObject)?.get("videoSize")?.jsonPrimitive?.contentOrNull?.toDoubleOrNull()?.toLong() ?: 0,
             )
         }
     }

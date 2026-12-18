@@ -72,7 +72,7 @@ class XtreamClient(private val http: OkHttpClient, private val json: Json, priva
         return ids.take(3).flatMap { (id, ext, name) ->
             if (!series) {
                 val info = runCatching { (json.parseToJsonElement(get(api(a, "get_vod_info", "&vod_id=$id"))) as? JsonObject)?.get("info") as? JsonObject }.getOrNull()
-                listOf(AddonStream("On Demand", "On Demand", describe(name, ext, info), url = "${a.base}/movie/${a.user}/${a.password}/$id.$ext"))
+                listOf(AddonStream("On Demand", "On Demand", describe(name, ext, info), url = "${a.base}/movie/${a.user}/${a.password}/$id.$ext", sizeBytes = sizeOf(info)))
             }
             else episodeStreams(a, id, season, episode, absolute)
         }
@@ -89,21 +89,39 @@ class XtreamClient(private val http: OkHttpClient, private val json: Json, priva
         }
         return list.map {
             val ext = it.str("container_extension").ifEmpty { "mkv" }
-            AddonStream("On Demand", "On Demand", describe(it.str("title"), ext, it["info"] as? JsonObject), url = "${a.base}/series/${a.user}/${a.password}/${it.str("id")}.$ext")
+            AddonStream("On Demand", "On Demand", describe(it.str("title"), ext, it["info"] as? JsonObject), url = "${a.base}/series/${a.user}/${a.password}/${it.str("id")}.$ext", sizeBytes = sizeOf(it["info"] as? JsonObject))
         }
     }
 
-    /** Le righe di dettaglio come nelle altre fonti: nome, risoluzione e codec, audio, durata e contenitore. */
+    /**
+     * Le righe di dettaglio come Nuvio, con tutto quello che il provider dice: nome; risoluzione, codec, 10 bit, HDR, fps e contenitore;
+     * audio (codec, canali, lingua); bitrate e durata.
+     */
     private fun describe(name: String, ext: String, info: JsonObject?): String {
         val video = info?.get("video") as? JsonObject
         val audio = info?.get("audio") as? JsonObject
         val w = video?.str("width").orEmpty(); val h = video?.str("height").orEmpty()
         val fromName = Regex("(2160p|4k|1080p|720p|480p)", RegexOption.IGNORE_CASE).find(name)?.value?.let { if (it.equals("4k", true) || it == "2160p") "4K" else it.lowercase() }.orEmpty()
         val res = when { h.toIntOrNull() ?: 0 >= 2000 || (w.toIntOrNull() ?: 0) >= 3000 -> "4K"; (h.toIntOrNull() ?: 0) >= 1000 -> "1080p"; (h.toIntOrNull() ?: 0) >= 700 -> "720p"; else -> fromName }
-        val line2 = listOfNotNull(res.ifEmpty { null }, video?.str("codec_name")?.uppercase()?.ifEmpty { null }, ext.uppercase()).joinToString(" · ")
-        val ch = audio?.str("channels").orEmpty()
-        val line3 = listOfNotNull(audio?.str("codec_name")?.uppercase()?.ifEmpty { null }, ch.toIntOrNull()?.let { if (it > 2) "${it}ch" else null }, info?.str("duration")?.ifEmpty { null }).joinToString(" · ")
-        return listOf(name, line2, line3).filter { it.isNotEmpty() }.joinToString("\n")
+        val size = if (w.isNotEmpty() && h.isNotEmpty()) "${w}×$h" else ""
+        val bits = video?.str("pix_fmt").orEmpty().let { if ("10" in it) "10 bit" else "" }.ifEmpty { if (video?.str("profile").orEmpty().contains("10")) "10 bit" else "" }
+        val hdr = when (video?.str("color_transfer").orEmpty()) { "smpte2084" -> "HDR10"; "arib-std-b67" -> "HLG"; else -> "" }
+        val fps = video?.str("r_frame_rate").orEmpty().let { r -> val p = r.split('/'); val f = if (p.size == 2) (p[0].toDoubleOrNull() ?: 0.0) / (p[1].toDoubleOrNull() ?: 1.0) else r.toDoubleOrNull() ?: 0.0; if (f > 1) "${"%.0f".format(f)} fps" else "" }
+        val line2 = listOf(listOf(res, size).filter { it.isNotEmpty() }.joinToString(" "), video?.str("codec_name")?.uppercase().orEmpty(), bits, hdr, fps, ext.uppercase()).filter { it.isNotEmpty() }.joinToString(" · ")
+        val ch = audio?.str("channels")?.toIntOrNull()
+        val layout = audio?.str("channel_layout").orEmpty().substringBefore('(').ifEmpty { ch?.let { if (it > 2) "${it}ch" else if (it == 2) "stereo" else "mono" }.orEmpty() }
+        val lang = (audio?.get("tags") as? JsonObject)?.str("language").orEmpty().uppercase()
+        val line3 = listOf(audio?.str("codec_name")?.uppercase().orEmpty(), layout, lang).filter { it.isNotEmpty() }.joinToString(" · ")
+        val kbps = info?.str("bitrate")?.toLongOrNull() ?: 0
+        val line4 = listOf(if (kbps > 0) "%.1f Mbps".format(kbps / 1000.0) else "", info?.str("duration").orEmpty()).filter { it.isNotEmpty() }.joinToString(" · ")
+        return listOf(name, line2, line3, line4).filter { it.isNotEmpty() }.joinToString("\n")
+    }
+
+    /** Il peso stimato dal bitrate (kbps) e dalla durata in secondi che il provider dà; 0 se mancano. */
+    private fun sizeOf(info: JsonObject?): Long {
+        val kbps = info?.str("bitrate")?.toLongOrNull() ?: return 0
+        val secs = info.str("duration_secs").toLongOrNull() ?: return 0
+        return kbps * 1000 / 8 * secs
     }
 
     private fun indexFile(series: Boolean) = File(dir, if (series) "xtream-serie.tsv" else "xtream-film.tsv")
