@@ -69,7 +69,7 @@ class WizardActivity : Activity() {
         col.addView(label(getString(R.string.wizard_title), 34f, bold = true))
         col.addView(label(getString(R.string.wizard_sub), 17f, color = Palette.TEXT_DIM), LinearLayout.LayoutParams(WRAP, WRAP).apply { topMargin = dp(8); bottomMargin = dp(18) })
         list = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; clipChildren = false; clipToPadding = false; setPadding(dp(8), dp(4), dp(8), dp(8)) }
-        col.addView(ScrollView(this).apply { clipChildren = false; clipToPadding = false; isVerticalScrollBarEnabled = false; addView(list) }, LinearLayout.LayoutParams(MATCH, 0, 1f))
+        col.addView(ScrollView(this).apply { isFocusable = false; clipChildren = false; clipToPadding = false; isVerticalScrollBarEnabled = false; addView(list) }, LinearLayout.LayoutParams(MATCH, 0, 1f))
         root.addView(col, FrameLayout.LayoutParams(MATCH, MATCH))
         setContentView(root)
         render()

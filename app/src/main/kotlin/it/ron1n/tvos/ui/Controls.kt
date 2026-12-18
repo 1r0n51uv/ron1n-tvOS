@@ -178,6 +178,13 @@ fun GlassButton.setPillText(text: String) {
     contentDescription = text
 }
 
+/** Cambia (o toglie, con 0) l'icona di una pillola fatta da [glassPill]: es. la spunta sulla scelta attiva. */
+fun GlassButton.setPillIcon(icon: Int) {
+    val row = getChildAt(0) as? LinearLayout ?: return
+    (row.getChildAt(0) as? ImageView)?.apply { if (icon != 0) { setImageResource(icon); visibility = View.VISIBLE } else visibility = View.GONE }
+    row.setPadding(dp(if (icon != 0) 22 else 28), 0, dp(28), 0)
+}
+
 /** Pulsante rotondo in vetro con sola icona (player, dettaglio). */
 fun Context.glassRound(icon: Int, description: String, sizeDp: Int = 52, onClick: () -> Unit): GlassButton {
     val b = GlassButton(this, sizeDp / 2f)

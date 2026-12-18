@@ -528,7 +528,7 @@ class HomeRowsAdapter(
         private val box = LinearLayout(c).apply { orientation = LinearLayout.HORIZONTAL; clipChildren = false; clipToPadding = false; setPadding(state.inset, dp(10), state.inset, dp(14)) }
 
         init {
-            val scroll = android.widget.HorizontalScrollView(c).apply { isHorizontalScrollBarEnabled = false; clipChildren = false; clipToPadding = false; addView(box) }
+            val scroll = android.widget.HorizontalScrollView(c).apply { isFocusable = false; isHorizontalScrollBarEnabled = false; clipChildren = false; clipToPadding = false; addView(box) }
             titled(itemView as LinearLayout, if (onAir) R.string.row_on_air else R.string.row_channels, scroll)
         }
 
@@ -582,7 +582,7 @@ class HomeRowsAdapter(
         private val box = LinearLayout(c).apply { orientation = LinearLayout.HORIZONTAL; clipChildren = false; clipToPadding = false; setPadding(state.inset, dp(10), state.inset, dp(14)) }
 
         init {
-            val scroll = android.widget.HorizontalScrollView(c).apply { isHorizontalScrollBarEnabled = false; clipChildren = false; clipToPadding = false; addView(box) }
+            val scroll = android.widget.HorizontalScrollView(c).apply { isFocusable = false; isHorizontalScrollBarEnabled = false; clipChildren = false; clipToPadding = false; addView(box) }
             titled(itemView as LinearLayout, R.string.row_upcoming, scroll)
         }
 
@@ -784,6 +784,7 @@ class HomeRowsAdapter(
 
         init {
             val scroll = android.widget.HorizontalScrollView(c).apply {
+                isFocusable = false
                 isHorizontalScrollBarEnabled = false
                 clipChildren = false
                 clipToPadding = false
@@ -858,6 +859,7 @@ class HomeRowsAdapter(
 
         init {
             val scroll = android.widget.HorizontalScrollView(c).apply {
+                isFocusable = false
                 isHorizontalScrollBarEnabled = false
                 clipChildren = false
                 clipToPadding = false

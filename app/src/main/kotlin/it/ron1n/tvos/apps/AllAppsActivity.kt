@@ -3,6 +3,7 @@ package it.ron1n.tvos.apps
 // Idea presa da tvOS-Launcher (AllAppsOverlay.java): tutte le app in griglia, OK tenuto premuto
 // per metterle o toglierle dal dock. Qui è un'Activity semplice invece di un overlay.
 
+import it.ron1n.tvos.ui.railInset
 import android.app.Activity
 import android.content.Context
 import android.graphics.drawable.GradientDrawable
@@ -59,8 +60,10 @@ class AllAppsActivity : Activity() {
         }
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
+            // L'icona col focus si ingrandisce oltre il margine: senza questi due veniva tagliata a sinistra.
+            clipChildren = false; clipToPadding = false
             // Area sicura di tvOS: 90 px ai lati, 60 px sopra.
-            setPadding((dm.widthPixels * 130 / 1920f).toInt(), (dm.heightPixels * 72 / 1080f).toInt(), (dm.widthPixels * 130 / 1920f).toInt(), 0)
+            setPadding(railInset(), (dm.heightPixels * 72 / 1080f).toInt(), (dm.widthPixels * 130 / 1920f).toInt(), 0)
         }
         frame.addView(root, FrameLayout.LayoutParams(MATCH, MATCH))
         root.addView(label(getString(R.string.nav_apps), 28f, bold = true))
@@ -71,7 +74,8 @@ class AllAppsActivity : Activity() {
             adapter = this@AllAppsActivity.adapter
             clipToPadding = false
             clipChildren = false
-            setPadding(dp(8), dp(12), dp(8), dp(48))
+            // La prima colonna parte sotto il titolo (prima le icone erano centrate nelle celle, più a destra del titolo).
+            setPadding(0, dp(12), 0, dp(48))
             itemAnimator = null
         }
         root.addView(grid, LinearLayout.LayoutParams(MATCH, 0, 1f))
@@ -106,7 +110,7 @@ class AllAppsActivity : Activity() {
             private val pin = View(c).apply {
                 background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(0xFF6EA8FE.toInt()) }
             }
-            private val name = c.label(sizeSp = 13f).apply { gravity = Gravity.CENTER; maxLines = 1 }
+            private val name = c.label(sizeSp = 13f).apply { gravity = Gravity.CENTER; maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.END }
             private var app: AppEntry? = null
 
             init {
@@ -114,8 +118,8 @@ class AllAppsActivity : Activity() {
                     orientation = LinearLayout.VERTICAL
                     clipChildren = false
                     layoutParams = RecyclerView.LayoutParams(MATCH, WRAP).apply { bottomMargin = c.dp(18) }
-                    addView(tile, LinearLayout.LayoutParams(c.dp(160), c.dp(90)).apply { gravity = Gravity.CENTER_HORIZONTAL })
-                    addView(name, LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = c.dp(8) })
+                    addView(tile, LinearLayout.LayoutParams(c.dp(160), c.dp(90)))
+                    addView(name, LinearLayout.LayoutParams(c.dp(160), WRAP).apply { topMargin = c.dp(8) })
                 }
                 tile.clipToOutline = true
                 tile.outlineProvider = object : android.view.ViewOutlineProvider() {

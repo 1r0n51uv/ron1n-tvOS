@@ -1,5 +1,7 @@
 package it.ron1n.tvos.content
 
+import it.ron1n.tvos.ui.safeX
+import it.ron1n.tvos.ui.railInset
 import android.app.Activity
 import android.content.Context
 import android.content.Intent
@@ -26,6 +28,7 @@ import it.ron1n.tvos.ui.Tv
 import it.ron1n.tvos.ui.WRAP
 import it.ron1n.tvos.ui.dp
 import it.ron1n.tvos.ui.focusScale
+import it.ron1n.tvos.ui.setPillIcon
 import it.ron1n.tvos.ui.glassMenu
 import it.ron1n.tvos.ui.glassPill
 import it.ron1n.tvos.ui.glassRound
@@ -69,7 +72,7 @@ class CalendarActivity : Activity() {
         val root = FrameLayout(this).apply { setBackgroundColor(0xFF000000.toInt()) }
         val body = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL; clipChildren = false; clipToPadding = false
-            setPadding((dm.widthPixels * 130 / 1920f).toInt(), (dm.heightPixels * 72 / 1080f).toInt(), (dm.widthPixels * 130 / 1920f).toInt(), 0)
+            setPadding(railInset(), (dm.heightPixels * 72 / 1080f).toInt(), (dm.widthPixels * 130 / 1920f).toInt(), 0)
         }
         root.addView(body, FrameLayout.LayoutParams(MATCH, MATCH))
 
@@ -81,8 +84,10 @@ class CalendarActivity : Activity() {
         monthBar.addView(monthLabel)
         monthBar.addView(glassRound(R.drawable.ic_chevron_right, getString(R.string.cal_next), 42) { shift(1) }.also { (it.layoutParams as? LinearLayout.LayoutParams)?.leftMargin = dp(8) })
         header.addView(monthBar, LinearLayout.LayoutParams(WRAP, WRAP).apply { rightMargin = dp(24) })
-        header.addView(glassPill(getString(R.string.cal_list), heightDp = 44) { setMode(false) }.also { (it.layoutParams as? LinearLayout.LayoutParams)?.rightMargin = dp(10) })
-        header.addView(glassPill(getString(R.string.cal_month), heightDp = 44) { setMode(true) })
+        // La vista attiva ha la spunta: prima le due pillole erano uguali e non si capiva quale fosse scelta.
+        listBtn = glassPill(getString(R.string.cal_list), heightDp = 44) { setMode(false) }.also { (it.layoutParams as? LinearLayout.LayoutParams)?.rightMargin = dp(10) }
+        monthBtn = glassPill(getString(R.string.cal_month), heightDp = 44) { setMode(true) }
+        header.addView(listBtn); header.addView(monthBtn)
         body.addView(header)
 
         content = FrameLayout(this).apply { clipChildren = false; clipToPadding = false }
@@ -108,8 +113,12 @@ class CalendarActivity : Activity() {
 
     private fun shift(by: Int) { month.add(Calendar.MONTH, by); render(focusFirst = false) }
 
+    private lateinit var listBtn: it.ron1n.tvos.ui.GlassButton
+    private lateinit var monthBtn: it.ron1n.tvos.ui.GlassButton
+
     private fun render(focusFirst: Boolean) {
         monthBar.visibility = if (monthMode) View.VISIBLE else View.GONE
+        listBtn.setPillIcon(if (monthMode) 0 else R.drawable.ic_check); monthBtn.setPillIcon(if (monthMode) R.drawable.ic_check else 0)
         content.removeAllViews(); focusTarget = null
         if (monthMode) renderMonth() else renderList()
         if (focusFirst) content.post { (focusTarget ?: firstFocusable(content))?.requestFocus() }
@@ -135,10 +144,11 @@ class CalendarActivity : Activity() {
         if (upcoming.isEmpty()) { content.addView(label(getString(R.string.cal_empty), 18f, color = Palette.TEXT_DIM), FrameLayout.LayoutParams(WRAP, WRAP, Gravity.CENTER)); return }
         val col = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; clipChildren = false; clipToPadding = false; setPadding(0, dp(4), 0, dp(120)) }
         upcoming.forEach { (date, list) ->
-            col.addView(label(dayName(date, today), 20f, bold = true), LinearLayout.LayoutParams(WRAP, WRAP).apply { topMargin = dp(14); bottomMargin = dp(6); leftMargin = dp(8) })
-            val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; clipChildren = false; clipToPadding = false; setPadding(dp(8), dp(10), dp(8), dp(12)) }
+            // Giorno e card alla stessa x del titolo «Calendario» (prima 8 dp più a destra).
+            col.addView(label(dayName(date, today), 20f, bold = true), LinearLayout.LayoutParams(WRAP, WRAP).apply { topMargin = dp(14); bottomMargin = dp(6) })
+            val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; clipChildren = false; clipToPadding = false; setPadding(0, dp(10), dp(8), dp(12)) }
             list.forEach { row.addView(card(it), LinearLayout.LayoutParams(dp(250), dp(140)).apply { rightMargin = dp(14) }) }
-            col.addView(HorizontalScrollView(this).apply { isHorizontalScrollBarEnabled = false; clipChildren = false; clipToPadding = false; addView(row) })
+            col.addView(HorizontalScrollView(this).apply { isFocusable = false; isHorizontalScrollBarEnabled = false; clipChildren = false; clipToPadding = false; addView(row) })
         }
         content.addView(ScrollView(this).apply { isVerticalScrollBarEnabled = false; clipChildren = false; clipToPadding = false; isSmoothScrollingEnabled = true; addView(col) }, FrameLayout.LayoutParams(MATCH, MATCH))
     }
@@ -178,10 +188,10 @@ class CalendarActivity : Activity() {
     private fun renderMonth() {
         monthLabel.text = SimpleDateFormat("LLLL yyyy", Locale.getDefault()).format(month.time).replaceFirstChar { it.uppercase() }
         val dm = resources.displayMetrics
-        val usableW = dm.widthPixels - 2 * (dm.widthPixels * 130 / 1920f).toInt() - dp(16)
+        val usableW = dm.widthPixels - railInset() - safeX() - dp(16)
         val cellW = usableW / 7
         val cellH = ((dm.heightPixels - (dm.heightPixels * 72 / 1080f).toInt() - dp(150)) / 6).coerceAtMost(dp(118))
-        val col = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; clipChildren = false; clipToPadding = false; setPadding(dp(8), 0, dp(8), 0) }
+        val col = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; clipChildren = false; clipToPadding = false; setPadding(0, 0, dp(16), 0) }
         // Intestazione dei giorni: da lunedì.
         val head = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
         val names = SimpleDateFormat("EEE", Locale.getDefault())

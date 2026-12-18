@@ -1,5 +1,6 @@
 package it.ron1n.tvos.content
 
+import it.ron1n.tvos.ui.railInset
 import android.app.Activity
 import android.content.Context
 import android.content.Intent
@@ -53,7 +54,7 @@ private fun Activity.browseRoot(): Pair<FrameLayout, LinearLayout> {
         orientation = LinearLayout.VERTICAL
         clipChildren = false
         clipToPadding = false
-        setPadding((dm.widthPixels * 130 / 1920f).toInt(), (dm.heightPixels * 72 / 1080f).toInt(), (dm.widthPixels * 130 / 1920f).toInt(), 0)
+        setPadding(railInset(), (dm.heightPixels * 72 / 1080f).toInt(), (dm.widthPixels * 130 / 1920f).toInt(), 0)
     }
     root.addView(body, FrameLayout.LayoutParams(MATCH, MATCH))
     return root to body
@@ -66,7 +67,8 @@ private class PosterGrid(private val c: Context, private val onOpen: (Title) -> 
         layoutManager = GridLayoutManager(c, COLUMNS)
         clipChildren = false
         clipToPadding = false
-        setPadding(c.dp(8), c.dp(12), c.dp(8), c.dp(60))
+        // La prima colonna parte alla x del titolo e del campo di ricerca (prima 16 dp più a destra).
+        setPadding(0, c.dp(12), 0, c.dp(60))
         itemAnimator = null
     }
 
@@ -79,7 +81,7 @@ private class PosterGrid(private val c: Context, private val onOpen: (Title) -> 
                 val image = ImageView(c).apply { scaleType = ImageView.ScaleType.CENTER_CROP }
                 frame.addView(image, FrameLayout.LayoutParams(MATCH, MATCH))
                 frame.posterFocus({ it.ron1n.tvos.settings.FocusStyle.APPLE }, 0, 0)
-                frame.layoutParams = RecyclerView.LayoutParams(c.dp(CARD_W), c.dp(CARD_H)).apply { setMargins(c.dp(8), c.dp(8), c.dp(8), c.dp(8)) }
+                frame.layoutParams = RecyclerView.LayoutParams(c.dp(CARD_W), c.dp(CARD_H)).apply { setMargins(0, c.dp(8), c.dp(16), c.dp(8)) }
                 frame.tag = image
                 return object : RecyclerView.ViewHolder(frame) {}
             }
@@ -176,14 +178,15 @@ class CatalogActivity : Activity() {
             addView(heroOverview, LinearLayout.LayoutParams(dp(720), WRAP).apply { topMargin = dp(10) })
             // Come nella home: Riproduci e Altre info sul titolo mostrato.
             addView(LinearLayout(context).apply {
-                orientation = LinearLayout.HORIZONTAL; clipChildren = false; clipToPadding = false; setPadding(dp(10), dp(10), dp(10), dp(8))
+                orientation = LinearLayout.HORIZONTAL; clipChildren = false; clipToPadding = false; setPadding(0, dp(10), dp(10), dp(8))
                 addView(glassPill(getString(R.string.detail_play), R.drawable.ic_play, 46) { heroTitle?.let(::openTitle) })
                 addView(glassRound(R.drawable.ic_info, getString(R.string.more_info), 46) { heroTitle?.let(::openTitle) }, LinearLayout.LayoutParams(dp(46), dp(46)).apply { leftMargin = dp(16) })
             })
         }
         // Stessa posizione della home: a sinistra dopo la barra, appoggiato sopra le righe.
         val inset = dp(84) + dp(28)
-        root.addView(hero, FrameLayout.LayoutParams(WRAP, WRAP, Gravity.BOTTOM or Gravity.START).apply { setMargins(inset - dp(10), 0, 0, (dm.heightPixels * 0.5f).toInt() + dp(6)) })
+        // Nome, dati e pulsanti allineati tra loro e con le righe (prima il testo stava 10 dp più a sinistra dei pulsanti).
+        root.addView(hero, FrameLayout.LayoutParams(WRAP, WRAP, Gravity.BOTTOM or Gravity.START).apply { setMargins(inset, 0, 0, (dm.heightPixels * 0.5f).toInt() + dp(6)) })
         page = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; clipChildren = false; clipToPadding = false; setPadding(dp(84) + dp(20), 0, 0, dp(80)) }
         scroll = android.widget.ScrollView(this).apply { clipChildren = false; clipToPadding = false; isVerticalScrollBarEnabled = false; isSmoothScrollingEnabled = true; addView(page) }
         root.addView(scroll, FrameLayout.LayoutParams(MATCH, (dm.heightPixels * 0.50f).toInt(), Gravity.BOTTOM))
@@ -212,7 +215,7 @@ class CatalogActivity : Activity() {
         val root = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; clipChildren = false; clipToPadding = false }
         root.addView(label(getString(sec.name), 18f, bold = true), LinearLayout.LayoutParams(WRAP, WRAP).apply { leftMargin = dp(8) })
         val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; clipChildren = false; clipToPadding = false; setPadding(dp(0), dp(8), dp(0), dp(10)) }
-        val hs = android.widget.HorizontalScrollView(this).apply { isHorizontalScrollBarEnabled = false; clipChildren = false; clipToPadding = false; addView(row) }
+        val hs = android.widget.HorizontalScrollView(this).apply { isFocusable = false; isHorizontalScrollBarEnabled = false; clipChildren = false; clipToPadding = false; addView(row) }
         root.addView(hs)
         repeat(9) { row.addView(SkeletonView(this, 12f), LinearLayout.LayoutParams(dp(CARD_W), dp(CARD_H)).apply { setMargins(dp(8), 0, dp(8), 0) }) }
         var first: View? = null
@@ -392,9 +395,9 @@ class SearchActivity : Activity() {
         channelsLabel = label(getString(R.string.search_channels), 16f, bold = true, color = Palette.TEXT_DIM).apply { visibility = View.GONE }
         body.addView(channelsLabel, LinearLayout.LayoutParams(WRAP, WRAP).apply { topMargin = dp(6) })
         channelsBox = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; clipChildren = false; setPadding(dp(8), dp(8), dp(8), dp(8)) }
-        channelsScroll = android.widget.HorizontalScrollView(this).apply { isHorizontalScrollBarEnabled = false; clipChildren = false; clipToPadding = false; visibility = View.GONE; addView(channelsBox) }
+        channelsScroll = android.widget.HorizontalScrollView(this).apply { isFocusable = false; isHorizontalScrollBarEnabled = false; clipChildren = false; clipToPadding = false; visibility = View.GONE; addView(channelsBox) }
         body.addView(channelsScroll, LinearLayout.LayoutParams(MATCH, WRAP))
-        searchSkeleton = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; visibility = View.GONE; setPadding(dp(8), dp(8), 0, 0); repeat(7) { addView(SkeletonView(context, 12f), LinearLayout.LayoutParams(dp(128), dp(192)).apply { rightMargin = dp(16) }) } }
+        searchSkeleton = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; visibility = View.GONE; setPadding(0, dp(20), 0, 0); repeat(7) { addView(SkeletonView(context, 12f), LinearLayout.LayoutParams(dp(128), dp(192)).apply { rightMargin = dp(16) }) } }
         body.addView(searchSkeleton)
         grid = PosterGrid(this, ::openTitle) {}
         body.addView(grid.view, LinearLayout.LayoutParams(MATCH, 0, 1f))

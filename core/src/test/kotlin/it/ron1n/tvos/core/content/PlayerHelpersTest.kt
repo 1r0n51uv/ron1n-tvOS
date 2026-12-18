@@ -2,6 +2,8 @@ package it.ron1n.tvos.core.content
 
 import kotlinx.serialization.json.Json
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Assert.assertNull
 import org.junit.Test
 
@@ -39,5 +41,30 @@ class PlayerHelpersTest {
         )
         assertEquals("u3", NextEpisode.pick(s, "b", StreamRank.Quality.HD)?.url)
         assertEquals("u2", NextEpisode.pick(s, "zzz", StreamRank.Quality.HD)?.url)
+    }
+
+    @Test fun `prossimo episodio dall'inizio dei titoli di coda`() {
+        val segs = listOf(SkipSegment(0.0, 50.0, "recap"), SkipSegment(2_600.0, 2_700.0, "outro"))
+        val dur = 2_760_000L
+        assertFalse(NextEpisode.inEndWindow(segs, 2_590_000, dur))
+        assertTrue(NextEpisode.inEndWindow(segs, 2_600_000, dur))
+        // Mezzo secondo prima: il tick del player è ogni 500 ms, il pulsante non arriva in ritardo.
+        assertTrue(NextEpisode.inEndWindow(segs, 2_599_600, dur))
+    }
+
+    @Test fun `titoli di un'altra versione oltre la fine o nella prima metà non contano`() {
+        val dur = 2_400_000L
+        val beyond = listOf(SkipSegment(2_500.0, 2_600.0, "outro"))
+        assertFalse(NextEpisode.inEndWindow(beyond, 2_200_000, dur))
+        assertTrue(NextEpisode.inEndWindow(beyond, 2_320_000, dur))   // ultimi 90 s
+        val early = listOf(SkipSegment(100.0, 160.0, "outro"))
+        assertFalse(NextEpisode.inEndWindow(early, 120_000, dur))
+    }
+
+    @Test fun `senza titoli negli ultimi 90 secondi o nell'ultimo 6 per cento`() {
+        assertFalse(NextEpisode.inEndWindow(emptyList(), 0, 0))
+        assertTrue(NextEpisode.inEndWindow(emptyList(), 1_311_000, 1_400_000))
+        assertFalse(NextEpisode.inEndWindow(emptyList(), 1_300_000, 1_400_000))
+        assertTrue(NextEpisode.inEndWindow(emptyList(), 3_400_000, 3_600_000))  // 6% di 60 min = 216 s
     }
 }

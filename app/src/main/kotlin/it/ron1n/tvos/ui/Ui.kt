@@ -13,6 +13,15 @@ fun View.dp(v: Float): Int = context.dp(v)
 fun Context.dp(v: Int): Int = dp(v.toFloat())
 fun View.dp(v: Int): Int = context.dp(v.toFloat())
 
+/** Margine ai lati delle schermate a tutto schermo (area sicura di tvOS: 130 px su 1920). */
+fun Context.safeX(): Int = (resources.displayMetrics.widthPixels * 130 / 1920f).toInt()
+
+/**
+ * Dove partono i contenuti nelle schermate con la barra laterale: subito dopo la colonna di icone, come nella Home.
+ * Una sola misura per tutte (prima Home 149 px, le altre 130 px, attaccate alle icone).
+ */
+fun Context.railInset(): Int = dp(it.ron1n.tvos.home.HomeChrome.RAIL_W + 28)
+
 val MATCH = ViewGroup.LayoutParams.MATCH_PARENT
 val WRAP = ViewGroup.LayoutParams.WRAP_CONTENT
 

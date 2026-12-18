@@ -89,7 +89,7 @@ object GlassDialog {
                 if (on && focusAt < 0) focusAt = i
             }
             view?.let { v -> (v.parent as? android.view.ViewGroup)?.removeView(v); list.addView(v, LinearLayout.LayoutParams(-1, -2)) }
-            if (list.childCount > 0) col.addView(ScrollView(a).apply { isVerticalScrollBarEnabled = false; addView(list) }, LinearLayout.LayoutParams(-1, -2))
+            if (list.childCount > 0) col.addView(ScrollView(a).apply { isFocusable = false; isVerticalScrollBarEnabled = false; addView(list) }, LinearLayout.LayoutParams(-1, -2))
             val buttons = listOfNotNull(neu, neg, pos)
             if (buttons.isNotEmpty()) {
                 val row = LinearLayout(a).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.END; setPadding(0, a.dp(10), 0, 0); clipChildren = false }

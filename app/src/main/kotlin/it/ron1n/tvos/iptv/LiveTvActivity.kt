@@ -1,5 +1,6 @@
 package it.ron1n.tvos.iptv
 
+import it.ron1n.tvos.ui.railInset
 import android.app.Activity
 import android.content.Context
 import android.content.Intent
@@ -68,11 +69,11 @@ class LiveTvActivity : Activity() {
         val cols = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             clipChildren = false
-            setPadding((dm.widthPixels * 130 / 1920f).toInt(), (dm.heightPixels * 72 / 1080f).toInt(), (dm.widthPixels * 130 / 1920f).toInt(), (dm.heightPixels * 40 / 1080f).toInt())
+            setPadding(railInset(), (dm.heightPixels * 72 / 1080f).toInt(), (dm.widthPixels * 130 / 1920f).toInt(), (dm.heightPixels * 40 / 1080f).toInt())
         }
         val left = GlassFrame(this, 24f)
         cats = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; clipChildren = false; clipToPadding = false; setPadding(dp(12), dp(14), dp(12), dp(14)) }
-        left.addView(android.widget.ScrollView(this).apply { isVerticalScrollBarEnabled = false; clipChildren = false; clipToPadding = false; addView(cats) }, FrameLayout.LayoutParams(MATCH, MATCH))
+        left.addView(android.widget.ScrollView(this).apply { isFocusable = false; isVerticalScrollBarEnabled = false; clipChildren = false; clipToPadding = false; addView(cats) }, FrameLayout.LayoutParams(MATCH, MATCH))
         cols.addView(left, LinearLayout.LayoutParams(dp(280), MATCH).apply { rightMargin = dp(24) })
         val right = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; clipChildren = false }
         right.addView(label(getString(R.string.nav_tv), 30f, bold = true))

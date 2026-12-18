@@ -377,6 +377,7 @@
     <string name="episodes_mark_season_watched">Mark season watched</string>
     <string name="episodes_mark_previous_watched">Mark previous as watched</string>
     <string name="set_home_rows">Home rows</string>
+    <string name="player_skip_to_post_credits">Skip to post-credits scene</string>
     <string name="player_skip_recap">Skip recap</string>
     <string name="sources_favorite">Preferred</string>
     <string name="sources_default_playing">Trying the default source: %1$s…</string>

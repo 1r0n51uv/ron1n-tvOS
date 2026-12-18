@@ -1,5 +1,6 @@
 package it.ron1n.tvos.content
 
+import it.ron1n.tvos.ui.railInset
 import android.app.Activity
 import android.content.Context
 import android.content.Intent
@@ -100,7 +101,7 @@ class DetailActivity : Activity() {
             clipToPadding = false
             // Il titolo parte a un terzo dello schermo, come in Nuvio; sotto c'è spazio per scorrere.
             val anchor = intent.getIntArrayExtra(EXTRA_LOGO_RECT)?.takeIf { it.size == 4 && !intent.getStringExtra(EXTRA_LOGO_URL).isNullOrEmpty() }
-            setPadding(anchor?.get(0) ?: (dm.widthPixels * 130 / 1920f).toInt(), anchor?.get(1) ?: (dm.heightPixels * 0.17f).toInt(),
+            setPadding(anchor?.get(0) ?: railInset(), anchor?.get(1) ?: (dm.heightPixels * 0.17f).toInt(),
                 (dm.widthPixels * 130 / 1920f).toInt(), dp(260))
         }
         status = label("", 18f, color = Palette.TEXT_DIM).apply { visibility = View.GONE }
@@ -494,7 +495,7 @@ class DetailActivity : Activity() {
     }
 
     /** Fila orizzontale scorrevole; il margine serve alla scala del focus, che altrimenti verrebbe tagliata. */
-    private fun strip(cards: List<View>, gap: Int = 14): View = HorizontalScrollView(this).apply {
+    private fun strip(cards: List<View>, gap: Int = 14): View = HorizontalScrollView(this).apply { isFocusable = false
         isHorizontalScrollBarEnabled = false
         clipChildren = false
         clipToPadding = false

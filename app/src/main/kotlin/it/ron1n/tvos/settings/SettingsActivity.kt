@@ -147,6 +147,7 @@ class SettingsActivity : Activity() {
         columns.addView(pane, LinearLayout.LayoutParams(0, MATCH, 1f))
         root.addView(columns, FrameLayout.LayoutParams(MATCH, MATCH))
         val bar = it.ron1n.tvos.ui.UpdateBar(this, updates)
+        updateBar = bar
         bar.bind(scope)
         // La barra degli aggiornamenti si prende il suo spazio in alto e spinge giù il resto.
         val outer = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setBackgroundColor(0xFF000000.toInt()) }
@@ -241,6 +242,8 @@ class SettingsActivity : Activity() {
                     val at = rows.indexOf(row)
                     val to = (at + if (event.keyCode == KeyEvent.KEYCODE_DPAD_UP) -1 else 1).coerceIn(0, rows.lastIndex)
                     if (at >= 0 && to != at) rows[to].requestFocus()
+                    // Dalla prima riga, ↑ porta alla barra degli aggiornamenti (prima «Installa» e «Più tardi» non si raggiungevano).
+                    else if (event.keyCode == KeyEvent.KEYCODE_DPAD_UP && at == 0) updateBar?.takeIf { it.visibility == View.VISIBLE && it.height > 0 }?.requestFocus()
                     return true
                 }
                 KeyEvent.KEYCODE_DPAD_LEFT -> if (inPane) { sectionViews[current]?.requestFocus(); return true }
@@ -254,6 +257,7 @@ class SettingsActivity : Activity() {
     }
 
     private var swallowBackUp = false
+    private var updateBar: View? = null
 
     @Deprecated("Deprecated in Java")
     override fun onBackPressed() {
