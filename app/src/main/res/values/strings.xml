@@ -108,6 +108,7 @@
     <string name="nav_sport">Sport</string>
     <string name="nav_calendar">Calendar</string>
     <string name="nav_search">Search</string>
+    <string name="sec_home">Home</string>
     <string name="sec_look">Appearance</string>
     <string name="sec_glass">Liquid Glass</string>
     <string name="sec_widgets">Widgets</string>
@@ -149,7 +150,7 @@
     <string name="player_off">Off</string>
     <string name="player_track">Track %1$d</string>
     <string name="player_error">Cannot play this source</string>
-    <string name="sec_content">Content</string>
+    <string name="sec_content">Account</string>
     <string name="set_add_addon_phone">Add an add-on from your phone (QR)</string>
     <string name="set_add_addon_url">Add an add-on from its address</string>
     <string name="set_addon_remove">Remove “%1$s”?</string>
@@ -305,6 +306,7 @@
     <string name="sec_top_rated">Top rated</string>
     <string name="sec_upcoming">Coming soon</string>
     <string name="sec_on_air">On the air</string>
+    <string name="catalogs_none_type">No addon catalogs of this type: add an addon (Settings → Addon).</string>
     <string name="see_all">See all</string>
     <string name="genre_action">Action</string>
     <string name="genre_comedy">Comedy</string>

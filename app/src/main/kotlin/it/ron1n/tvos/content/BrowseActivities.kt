@@ -109,33 +109,38 @@ private class PosterGrid(private val c: Context, private val onOpen: (Title) -> 
 }
 
 private fun Activity.openTitle(t: Title) = startActivity(
-    Intent(this, DetailActivity::class.java).putExtra(DetailActivity.EXTRA_TYPE, t.type.name).putExtra(DetailActivity.EXTRA_ID, t.id),
+    Intent(this, DetailActivity::class.java).putExtra(DetailActivity.EXTRA_TYPE, t.type.name).putExtra(DetailActivity.EXTRA_ID, t.id)
+        .apply { if (t.imdbId.isNotEmpty()) putExtra(DetailActivity.EXTRA_IMDB, t.imdbId) },
 )
 
-/** Una sezione delle pagine Film e Serie: titolo, elenco TMDB e (per i generi) l'id del genere. */
-private data class Section(val name: Int, val kind: String, val genre: Int = 0)
+/** Gli elementi di un catalogo di un addon come titoli: locandina dall'addon, dettaglio da TMDB tramite l'id IMDb. */
+private fun List<it.ron1n.tvos.core.content.AddonItem>.asTitles() = filter { it.poster.isNotEmpty() }.map {
+    Title(id = 0, type = it.type, name = it.name, year = it.year, poster = it.poster, backdrop = it.background, imdbId = it.id)
+}
 
-private val MOVIE_SECTIONS = listOf(
-    Section(R.string.sec_popular, "popular"), Section(R.string.sec_now_playing, "now_playing"), Section(R.string.sec_top_rated, "top_rated"), Section(R.string.sec_upcoming, "upcoming"),
-    Section(R.string.genre_action, "discover", 28), Section(R.string.genre_comedy, "discover", 35), Section(R.string.genre_animation, "discover", 16),
-    Section(R.string.genre_scifi, "discover", 878), Section(R.string.genre_horror, "discover", 27), Section(R.string.genre_thriller, "discover", 53),
-    Section(R.string.genre_drama, "discover", 18), Section(R.string.genre_family, "discover", 10751), Section(R.string.genre_adventure, "discover", 12), Section(R.string.genre_docs, "discover", 99),
-)
-private val SERIES_SECTIONS = listOf(
-    Section(R.string.sec_popular, "popular"), Section(R.string.sec_on_air, "on_the_air"), Section(R.string.sec_top_rated, "top_rated"),
-    Section(R.string.genre_drama, "discover", 18), Section(R.string.genre_comedy, "discover", 35), Section(R.string.genre_animation, "discover", 16),
-    Section(R.string.genre_crime, "discover", 80), Section(R.string.genre_mystery, "discover", 9648), Section(R.string.genre_scifi_fantasy, "discover", 10765),
-    Section(R.string.genre_action_adventure, "discover", 10759), Section(R.string.genre_docs, "discover", 99), Section(R.string.genre_family, "discover", 10751),
-)
+/**
+ * I cataloghi di un tipo per le pagine Film e Serie, come in ron1n-tv: tutti quelli degli addon attivi di quel tipo (anche se
+ * spenti in Home), tranne quelli che chiedono un parametro; nell'ordine delle righe scelto nelle Impostazioni.
+ */
+private fun typeCatalogs(addons: AddonRepository, rows: CatalogRows, type: MediaType): List<CatalogRef> {
+    val all = addons.installed().flatMap { m ->
+        m.catalogs.filter { !it.needsExtra && it.id.isNotEmpty() && MediaType.fromStremio(it.type) == type }.map { CatalogRef(m.baseUrl, m.name, it.type, it.id, it.name) }
+    }.distinctBy { it.key }
+    val order = rows.ordered().map { it.key }
+    return all.sortedBy { r -> order.indexOf(r.key).let { if (it < 0) Int.MAX_VALUE else it } }
+}
 
 /**
  * Le pagine Film e Serie con lo stesso layout della home: in alto lo sfondo del titolo col focus con
- * logo, dati, voti e trama; sotto le righe dei cataloghi e dei generi, come in Nuvio. L'ultima card di
- * ogni riga è «Vedi tutto» e apre la griglia completa.
+ * logo, dati, voti e trama; sotto le righe dei cataloghi degli addon di quel tipo, come in ron1n-tv (prima erano sezioni
+ * fisse di TMDB, diverse da Nuvio). L'ultima card di ogni riga è «Vedi tutto» e apre la griglia completa.
  */
 class CatalogActivity : Activity() {
     private val content: ContentRepository by inject()
     private val cinemeta: it.ron1n.tvos.core.content.Cinemeta by inject()
+    private val addons: AddonRepository by inject()
+    private val rows: CatalogRows by inject()
+    private val client: it.ron1n.tvos.core.content.StremioAddonClient by inject()
     private val scope = MainScope()
     private lateinit var type: MediaType
     private val column = it.ron1n.tvos.ui.ColumnFocus()
@@ -194,34 +199,49 @@ class CatalogActivity : Activity() {
         root.addView(scroll, FrameLayout.LayoutParams(MATCH, (dm.heightPixels * 0.50f).toInt(), Gravity.BOTTOM))
         sidebar = it.ron1n.tvos.ui.AppSidebar(this, root, if (type == MediaType.MOVIE) 2 else 3)
         setContentView(root)
-        val sections = if (type == MediaType.MOVIE) MOVIE_SECTIONS else SERIES_SECTIONS
-        val holders = sections.map { sec -> sectionView(sec).also { page.addView(it.root, LinearLayout.LayoutParams(MATCH, WRAP)) } }
         scope.launch {
-            val gate = kotlinx.coroutines.sync.Semaphore(2)
+            runCatching { addons.refresh() }
+            val sections = typeCatalogs(addons, rows, type)
+            if (sections.isEmpty()) { page.addView(label(getString(R.string.catalogs_none_type), 18f, color = it.ron1n.tvos.ui.Palette.TEXT_DIM)); return@launch }
+            val holders = sections.map { sec -> sectionView(sec).also { page.addView(it.root, LinearLayout.LayoutParams(MATCH, WRAP)) } }
+            val manifests = addons.installed().associateBy { it.baseUrl }
+            var focused = false
+            // Il focus va sulla prima riga in alto che ha qualcosa, appena quelle sopra sono pronte (prima andava su quella che finiva prima).
+            val loaded = arrayOfNulls<List<Title>>(holders.size)
+            fun focusTop() {
+                if (focused) return
+                for (i in holders.indices) {
+                    val l = loaded[i] ?: return
+                    if (l.isNotEmpty()) { focused = true; page.post { holders[i].firstTile()?.requestFocus() }; return }
+                }
+            }
+            val gate = kotlinx.coroutines.sync.Semaphore(3)
             holders.forEachIndexed { idx, h ->
                 launch {
                     gate.acquire()
                     try {
-                        val list = runCatching { content.tmdb.browse(type, sections[idx].kind, 1, sections[idx].genre) }.getOrDefault(emptyList()).filter { it.poster.isNotEmpty() }
-                        h.fill(list.take(SECTION_ITEMS), sections[idx])
-                        if (idx == 0) page.post { h.firstTile()?.requestFocus() }
+                        val ref = sections[idx]
+                        val list = manifests[ref.addonBase]?.let { m -> runCatching { client.catalog(m, ref.type, ref.id).asTitles() }.getOrDefault(emptyList()) }.orEmpty()
+                        h.fill(list.take(SECTION_ITEMS), ref)
+                        loaded[idx] = list
+                        focusTop()
                     } finally { gate.release() }
                 }
             }
         }
     }
 
-    private class SectionHolder(val root: LinearLayout, val fill: (List<Title>, Section) -> Unit, val firstTile: () -> View?)
+    private class SectionHolder(val root: LinearLayout, val fill: (List<Title>, CatalogRef) -> Unit, val firstTile: () -> View?)
 
-    private fun sectionView(sec: Section): SectionHolder {
+    private fun sectionView(sec: CatalogRef): SectionHolder {
         val root = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; clipChildren = false; clipToPadding = false }
-        root.addView(label(getString(sec.name), 18f, bold = true), LinearLayout.LayoutParams(WRAP, WRAP).apply { leftMargin = dp(8) })
+        root.addView(label(sec.title, 18f, bold = true), LinearLayout.LayoutParams(WRAP, WRAP).apply { leftMargin = dp(8) })
         val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; clipChildren = false; clipToPadding = false; setPadding(dp(0), dp(8), dp(0), dp(10)) }
         val hs = android.widget.HorizontalScrollView(this).apply { isFocusable = false; isHorizontalScrollBarEnabled = false; clipChildren = false; clipToPadding = false; addView(row) }
         root.addView(hs)
         repeat(9) { row.addView(SkeletonView(this, 12f), LinearLayout.LayoutParams(dp(CARD_W), dp(CARD_H)).apply { setMargins(dp(8), 0, dp(8), 0) }) }
         var first: View? = null
-        val fill = { list: List<Title>, s: Section ->
+        val fill = { list: List<Title>, s: CatalogRef ->
             row.removeAllViews()
             if (list.isEmpty()) root.visibility = View.GONE
             else {
@@ -263,15 +283,19 @@ class CatalogActivity : Activity() {
         heroJob?.cancel()
         heroJob = scope.launch {
             kotlinx.coroutines.delay(300)
-            val d = runCatching { content.detail(t.type, t.id) }.getOrNull() ?: return@launch
+            // I titoli degli addon hanno solo l'id IMDb: si trova quello TMDB per logo, generi e voti.
+            val tmdbId = if (t.id > 0) t.id else runCatching { content.tmdb.findByImdb(t.imdbId, t.type)?.id }.getOrNull() ?: return@launch
+            val d = runCatching { content.detail(t.type, tmdbId) }.getOrNull() ?: return@launch
             if (d.logo.isNotEmpty()) { heroLogo.visibility = View.VISIBLE; heroName.visibility = View.GONE; heroLogo.load(d.logo) { crossfade(true) } }
+            // I titoli degli addon non hanno la trama: arriva dal dettaglio.
+            if (heroOverview.text.isNullOrEmpty()) heroOverview.text = d.title.overview
             fun parts() = listOf(getString(if (t.type == MediaType.MOVIE) R.string.kind_movie else R.string.kind_series), d.genres.take(2).joinToString(", "), prettyRuntime(d.runtimeMin), prettyDate(d.releaseDate).ifEmpty { t.year })
             heroMeta.set(parts(), cinemeta.cached(d.imdbId).orEmpty(), d.title.rating, d.certification)
             if (d.imdbId.isNotEmpty() && cinemeta.cached(d.imdbId) == null) { val r = cinemeta.imdbRating(t.type, d.imdbId); if (r.isNotEmpty()) heroMeta.set(parts(), r, d.title.rating, d.certification) }
         }
     }
 
-    private fun seeAllTile(s: Section): View {
+    private fun seeAllTile(s: CatalogRef): View {
         val frame = it.ron1n.tvos.ui.GlassButton(this, 16f)
         val txt = label(getString(R.string.see_all), 16f, bold = true).apply { gravity = Gravity.CENTER; setShadowLayer(0f, 0f, 0f, 0) }
         val icon = ImageView(this).apply { setImageResource(R.drawable.ic_chevron_right) }
@@ -287,7 +311,8 @@ class CatalogActivity : Activity() {
         frame.contentDescription = getString(R.string.see_all)
         frame.setOnClickListener {
             startActivity(Intent(this, CatalogGridActivity::class.java).putExtra(EXTRA_TYPE, type.name)
-                .putExtra(CatalogGridActivity.EXTRA_KIND, s.kind).putExtra(CatalogGridActivity.EXTRA_GENRE, s.genre).putExtra(CatalogGridActivity.EXTRA_NAME, getString(s.name)))
+                .putExtra(CatalogGridActivity.EXTRA_ADDON, s.addonBase).putExtra(CatalogGridActivity.EXTRA_CATALOG, s.id)
+                .putExtra(CatalogGridActivity.EXTRA_CATALOG_TYPE, s.type).putExtra(CatalogGridActivity.EXTRA_NAME, s.title))
         }
         return frame
     }
@@ -308,22 +333,20 @@ class CatalogGridActivity : Activity() {
 
     override fun dispatchKeyEvent(event: android.view.KeyEvent) = sidebar.handleKey(event) || super.dispatchKeyEvent(event)
 
-    private val content: ContentRepository by inject()
+    private val addons: AddonRepository by inject()
+    private val client: it.ron1n.tvos.core.content.StremioAddonClient by inject()
     private val scope = MainScope()
-    private var page = 0
+    private var skip = 0
     private var loading = false
+    private var ended = false
     private lateinit var grid: PosterGrid
     private lateinit var type: MediaType
-    private var kind = "popular"
-    private var genre = 0
 
     override fun attachBaseContext(newBase: Context) = super.attachBaseContext(AppLocale.wrap(newBase))
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         type = runCatching { MediaType.valueOf(intent.getStringExtra(CatalogActivity.EXTRA_TYPE).orEmpty()) }.getOrDefault(MediaType.MOVIE)
-        kind = intent.getStringExtra(EXTRA_KIND) ?: "popular"
-        genre = intent.getIntExtra(EXTRA_GENRE, 0)
         val (root, body) = browseRoot()
         body.addView(label(intent.getStringExtra(EXTRA_NAME).orEmpty(), 30f, bold = true))
         grid = PosterGrid(this, ::openTitle, ::more)
@@ -333,23 +356,27 @@ class CatalogGridActivity : Activity() {
         more()
     }
 
+    /** La pagina dopo del catalogo (`skip=N`, come Stremio); finisce quando l'addon non manda più niente di nuovo. */
     private fun more() {
-        if (loading || page >= 25) return
+        if (loading || ended) return
+        val m = addons.installedAll().firstOrNull { it.baseUrl == intent.getStringExtra(EXTRA_ADDON) } ?: return
         loading = true
         scope.launch {
-            runCatching { content.tmdb.browse(type, kind, page + 1, genre) }.onSuccess {
-                page++
+            runCatching { client.catalog(m, intent.getStringExtra(EXTRA_CATALOG_TYPE).orEmpty(), intent.getStringExtra(EXTRA_CATALOG).orEmpty(), if (skip > 0) "skip=$skip" else "") }.onSuccess { raw ->
+                val before = grid.items.size
+                skip += raw.size
                 val first = grid.items.isEmpty()
-                grid.add(it)
+                grid.add(raw.asTitles())
+                if (raw.isEmpty() || grid.items.size == before) ended = true
                 if (first) grid.view.post { grid.view.getChildAt(0)?.requestFocus() }
-            }
+            }.onFailure { ended = true }
             loading = false
         }
     }
 
     override fun onDestroy() { scope.cancel(); super.onDestroy() }
 
-    companion object { const val EXTRA_KIND = "kind"; const val EXTRA_GENRE = "genre"; const val EXTRA_NAME = "name" }
+    companion object { const val EXTRA_ADDON = "addon"; const val EXTRA_CATALOG = "catalog"; const val EXTRA_CATALOG_TYPE = "catalogType"; const val EXTRA_NAME = "name" }
 }
 
 /** Ricerca di film e serie su TMDB (la ricerca negli addon e nei canali arriva dopo). */

@@ -60,24 +60,20 @@ class RecommendationsRepository(
         changed
     }
 
-    /**
-     * Il titolo di una riga. Due cataloghi con lo stesso nome si distinguono con l'addon o, se l'addon è lo stesso (es. «New» di
-     * Cinemeta per film e per serie), col tipo: prima comparivano due righe «New · Cinemeta» uguali.
-     */
-    private fun rowTitle(ref: CatalogRef, chosen: List<CatalogRef>): String {
-        val name = ref.name.ifEmpty { ref.id }
-        val same = chosen.filter { it.name == ref.name && it.key != ref.key }
-        if (same.isEmpty()) return name
-        val kind = when (ref.type) { "movie" -> context.getString(it.ron1n.tvos.R.string.kind_movie); "series" -> context.getString(it.ron1n.tvos.R.string.kind_series); else -> ref.type }
-        return if (same.any { it.addonName == ref.addonName }) "$name · $kind" else "$name · ${ref.addonName}"
-    }
+    /** Il titolo di una riga come in ron1n-tv («Popolari - Film»); se due addon hanno lo stesso, si aggiunge l'addon. */
+    private fun rowTitle(ref: CatalogRef, chosen: List<CatalogRef>): String =
+        if (chosen.any { it.key != ref.key && it.title == ref.title }) "${ref.title} · ${ref.addonName}" else ref.title
 
     /** Gli elementi di una riga come titoli; la locandina viene dall'addon, il dettaglio da TMDB. */
     fun titles(i: Int): List<Title> = slots[i].state.value?.data?.items.orEmpty().filter { it.poster.isNotEmpty() }.map {
         Title(id = 0, type = it.type, name = it.name, year = it.year, poster = it.poster, backdrop = it.background, imdbId = it.id)
     }
 
-    fun title(i: Int): String = slots[i].state.value?.data?.title.orEmpty()
+    /** Il titolo si calcola ora dal catalogo assegnato (quello salvato con la riga poteva essere di una versione precedente). */
+    fun title(i: Int): String {
+        val chosen = assigned()
+        return chosen.getOrNull(i)?.let { rowTitle(it, chosen) } ?: slots[i].state.value?.data?.title.orEmpty()
+    }
 
-    companion object { const val SLOTS = 12; const val REFRESH_MS = 3 * 3_600_000L }
+    companion object { const val SLOTS = 30; const val REFRESH_MS = 3 * 3_600_000L }
 }

@@ -2,6 +2,19 @@
 
 Una sezione per versione, la più nuova in alto (ADR 0011).
 
+## [0.17.0] - 2026-12-18
+
+Allineamento a ron1n-tv di Home, Film e Serie (ADR 0035), impostazioni semplificate, componenti tagliati.
+
+- Home: una riga per ogni catalogo degli addon, tutte accese finché non se ne spegne qualcuna (prima solo le prime 6: i cataloghi di un addon aggiunto dopo, come Recommendr, non comparivano). Titoli come ron1n-tv: «Popolari - Film», «Novità - Serie». Fino a 30 righe.
+- Cataloghi: un parametro obbligatorio con opzioni prende la prima, come Nuvio («Novità» di Cinemeta compare); esclusi quelli che chiedono la ricerca o id da passare («Last videos», «Search») e quelli con `showInHome: false`.
+- Addon: i manifest si riscaricano ogni 12 ore (prima una volta sola: cataloghi nuovi o cambiati non arrivavano mai); la Home li aggiorna per prima cosa.
+- Film e Serie: come in ron1n-tv, hero in alto e i cataloghi degli addon di quel tipo (prima sezioni fisse di TMDB); «Vedi tutto» apre il catalogo completo a pagine; il focus parte dalla prima riga in alto; trama e logo dell'hero dal dettaglio.
+- Home: tolte le righe «Film/Serie in tendenza» di TMDB, che duplicavano i cataloghi.
+- Impostazioni: 10 sezioni invece di 12. Via «Rapide» (solo doppioni; «Sincronizza ora» di Nuvio è in Account), Liquid Glass dentro Aspetto, Info dentro Sistema, righe e cataloghi in una sezione Home; «Contenuti» diventa «Account»; tolti «Sfondo» (non si vedeva più) e il pannello web doppione; etichette degli addon corrette.
+- Tagli: nelle pagine che scorrono (dettaglio, calendario, impostazioni) l'elemento col focus resta a 48 dp dal bordo (prima cast e date finivano contro il fondo dello schermo); episodi del dettaglio allineati al titolo della sezione.
+- Home: lo sfondo non si scarica più (cartelle e Reddit) dato che non si vede.
+
 ## [0.16.0] - 2026-12-18
 
 Giro completo dell'app col telecomando: mappa dei flussi e degli stati del player in `docs/flussi.md`, nuovo `tools/esplora.py` (al posto di `a11y_test.py`, che usava percorsi superati).

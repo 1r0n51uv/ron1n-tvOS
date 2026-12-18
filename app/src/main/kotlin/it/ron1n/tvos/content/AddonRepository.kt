@@ -74,23 +74,28 @@ class AddonRepository(
         }
     }
 
-    /** Scarica i manifest che mancano o, con [force], tutti. Un addon che non risponde si salta. */
+    /**
+     * Scarica i manifest che mancano, quelli vecchi (più di 12 ore, o letti con una versione precedente) o, con [force], tutti.
+     * Prima si scaricavano una volta sola: i cataloghi nuovi o cambiati di un addon (es. Recommendr) non arrivavano mai.
+     * Un addon che non risponde si salta e resta quello salvato.
+     */
     suspend fun refresh(force: Boolean = false): Boolean = mutex.withLock {
-        val todo = urls().filter { force || it !in manifests }
+        val now = System.currentTimeMillis()
+        val todo = urls().filter { u -> val m = manifests[u]; force || m == null || m.schema < AddonManifest.SCHEMA || now - m.fetchedAt > MANIFEST_MAX_AGE_MS }
         if (todo.isEmpty()) return@withLock false
         val got = withContext(Dispatchers.IO) {
             coroutineScope {
                 todo.map { u -> async { runCatching { client.manifest(u) }.onFailure { log.w(TAG, "manifest $u: ${it.message}") }.getOrNull() } }.awaitAll()
             }
         }
-        manifests = manifests + got.filterNotNull().associateBy { it.baseUrl }
+        manifests = manifests + got.filterNotNull().map { it.copy(fetchedAt = now, schema = AddonManifest.SCHEMA) }.associateBy { it.baseUrl }
         write()
         got.any { it != null }
     }
 
     /** Aggiunge un addon dall'indirizzo: scarica il manifest per controllarlo, poi lo salva. */
     suspend fun add(url: String): Result<AddonManifest> = runCatching {
-        val m = client.manifest(url)
+        val m = client.manifest(url).copy(fetchedAt = System.currentTimeMillis(), schema = AddonManifest.SCHEMA)
         manifests = manifests + (m.baseUrl to m)
         write()
         settings.edit { it.copy(addons = (it.addons + m.baseUrl).distinct()) }
@@ -140,3 +145,6 @@ class AddonRepository(
         )
     }
 }
+
+/** Dopo quanto un manifest salvato si riscarica (in background, all'apertura della Home). */
+private const val MANIFEST_MAX_AGE_MS = 12 * 3_600_000L

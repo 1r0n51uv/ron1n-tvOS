@@ -91,6 +91,7 @@ class HomeActivity : Activity(), HomeActions {
     private val weather: WeatherRepository by inject()
     private val football: FootballRepository by inject()
     private val wallpapers: WallpaperRepository by inject()
+    private val addonsRepo: it.ron1n.tvos.content.AddonRepository by inject()
     private val content: ContentRepository by inject()
     private val recs: RecommendationsRepository by inject()
     private val favorites: FavoritesRepository by inject()
@@ -355,7 +356,6 @@ class HomeActivity : Activity(), HomeActions {
             showRows()
             list.post { updateHeader() }
         }
-        if (old != null && old.wallpaper != s.wallpaper) scope.launch { wallpapers.refresh(); loadWallpaper() }
         if (old != null && old.weatherPlace != s.weatherPlace) scope.launch { weather.refresh(force = true) }
         if (old != null && old.leagues != s.leagues) scope.launch { runCatching { football.refresh(force = true) } }
         if (old != null && old.footballTeams != s.footballTeams) {
@@ -750,16 +750,17 @@ class HomeActivity : Activity(), HomeActions {
     /** Finché la home è visibile: meteo, calcio e sfondo si rinfrescano quando sono vecchi. */
     private suspend fun refreshLoop() {
         while (scope.isActive) {
+            // Prima i manifest degli addon (quelli vecchi si riscaricano) e le righe dei cataloghi: sono il contenuto principale.
+            runCatching { addonsRepo.refresh() }.onFailure { log.w(TAG, "addon: ${it.message}") }
+            runCatching { recs.refresh() }.onFailure { log.w(TAG, "consigli: ${it.message}") }
             runCatching { weather.refresh() }.onFailure { log.w(TAG, "meteo: ${it.message}") }
             runCatching { football.refresh() }.onFailure { log.w(TAG, "calcio: ${it.message}") }
             runCatching { upcoming.refresh() }.onFailure { log.w(TAG, "in arrivo: ${it.message}") }
             runCatching { if (iptv.configured()) { iptv.refresh(); iptv.refreshGuide(); loadContent(); showRows() } }.onFailure { log.w(TAG, "iptv: ${it.message}") }
             runCatching { nuvio.syncIfDue(5 * 60_000L)?.getOrNull()?.let { loadContent(); showRows() } }.onFailure { log.w(TAG, "nuvio: ${it.message}") }
             runCatching { if (nuvio.syncProgressIfDue() > 0) { loadContent(); showRows() } }.onFailure { log.w(TAG, "nuvio progressi: ${it.message}") }
-            runCatching { recs.refresh() }.onFailure { log.w(TAG, "consigli: ${it.message}") }
             runCatching { content.refresh() }.onFailure { log.w(TAG, "contenuti: ${it.message}") }
             content.warmUp()
-            if (wallpapers.refresh()) loadWallpaper()
             delay(60_000)
         }
     }

@@ -83,7 +83,13 @@ class AllAppsActivity : Activity() {
         root.addView(grid, LinearLayout.LayoutParams(MATCH, 0, 1f))
         sidebar = it.ron1n.tvos.ui.AppSidebar(this, frame, 7)
         setContentView(frame)
-        scope.launch { repo.apps.collect { adapter.items = it; adapter.notifyDataSetChanged() } }
+        scope.launch {
+            repo.apps.collect {
+                adapter.items = it; adapter.notifyDataSetChanged()
+                // La griglia non prende il focus da vuota: appena ci sono le app, il focus va sulla prima.
+                if (currentFocus == null) grid.post { grid.getChildAt(0)?.requestFocus() }
+            }
+        }
         scope.launch { settings.state.collect { adapter.notifyDataSetChanged() } }
     }
 
