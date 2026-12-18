@@ -12,6 +12,7 @@ Pagina Sport rifatta e canali delle partite (ADR 0039).
 - Home: i widget col focus (memoria, calcio) non si tagliano più a destra e in basso.
 - Barra degli aggiornamenti: da bordo a bordo, senza spazi ai lati e in alto; il download la riempie tutta da sinistra, in blu con il testo bianco sempre leggibile (prima bianco, e il testo cambiava colore a ogni disegno e lampeggiava).
 - «Continua a guardare»: l'anteprima non va più a tutto schermo se nel frattempo il focus si è spostato (es. sulla barra degli aggiornamenti).
+- «Continua a guardare»: l'icona della fonte salvata è solo l'icona, senza il cerchio scuro dietro.
 
 ## [0.18.1] - 2026-12-18
 

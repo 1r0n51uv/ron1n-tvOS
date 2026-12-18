@@ -857,11 +857,11 @@ class HomeRowsAdapter(
                 card.addView(nameBox, FrameLayout.LayoutParams(MATCH, WRAP, Gravity.BOTTOM).apply { setMargins(c.dp(14), 0, c.dp(14), c.dp(24)) })
                 // In alto a sinistra la fonte salvata: l'emoji del fornitore (🏮 AnimeUnity) o, senza, le sue iniziali.
                 providerMark(e.addon)?.let { mark ->
-                    card.addView(c.label(mark, if (mark.any { ch -> ch.isLetterOrDigit() }) 12f else 15f, bold = true).apply {
-                        gravity = Gravity.CENTER; setShadowLayer(0f, 0f, 0f, 0)
-                        background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(0xB3000000.toInt()) }
+                    // Solo l'icona, senza cerchio dietro; un'ombra la tiene leggibile su qualsiasi immagine.
+                    card.addView(c.label(mark, if (mark.any { ch -> ch.isLetterOrDigit() }) 14f else 20f, bold = true).apply {
+                        gravity = Gravity.CENTER; setShadowLayer(c.dp(4).toFloat(), 0f, c.dp(1).toFloat(), 0xCC000000.toInt())
                         contentDescription = e.addon
-                    }, FrameLayout.LayoutParams(c.dp(30), c.dp(30), Gravity.TOP or Gravity.START).apply { setMargins(c.dp(10), c.dp(10), 0, 0) })
+                    }, FrameLayout.LayoutParams(WRAP, WRAP, Gravity.TOP or Gravity.START).apply { setMargins(c.dp(12), c.dp(10), 0, 0) })
                 }
                 // Come Nuvio: quanto manca in un'etichetta in alto a destra.
                 card.addView(c.chip(if (e.positionMs > 0) c.getString(R.string.minutes_left, e.minutesLeft) else c.getString(R.string.next_episode), fill = 0xB3000000.toInt()),
