@@ -176,24 +176,35 @@ class XtreamClient(private val http: OkHttpClient, private val json: Json, priva
         fun year(name: String, y: String, release: String): String =
             y.take(4).takeIf { it.length == 4 } ?: release.take(4).takeIf { it.length == 4 && it.all(Char::isDigit) } ?: Regex("""\b(19|20)\d{2}\b""").find(name)?.value.orEmpty()
 
-        /** Le righe dell'indice che corrispondono: per id TMDB, altrimenti per titolo e (se c'è) anno. */
+        /**
+         * Le righe dell'indice che corrispondono: per id TMDB, altrimenti per titolo e (se c'è) anno. I nomi si confrontano anche senza
+         * spazi («WALL·E», «Wall-E» e «WallE» sono lo stesso film); una riga con un id TMDB diverso vale solo se anche l'anno coincide
+         * (i provider sbagliano spesso l'id), e solo se non c'è niente di meglio.
+         */
         fun scanIndex(file: File, tmdbId: Int, title: String, year: String): List<Triple<String, String, String>> {
             val target = norm(title)
+            val compact = target.replace(" ", "")
             val byId = mutableListOf<Triple<String, String, String>>()
             val byName = mutableListOf<Triple<String, String, String>>()
+            val otherId = mutableListOf<Triple<String, String, String>>()
+            if (compact.isEmpty()) return emptyList()
+            fun sameName(n: String) = n == target || n.replace(" ", "") == compact
             file.forEachLine { line ->
                 val p = line.split('\t')
                 if (p.size < 6) return@forEachLine
                 if (tmdbId > 0 && p[0] == tmdbId.toString()) byId += Triple(p[3], p[4], p[5])
-                // Per nome solo se la riga non ha un suo id TMDB diverso: quello è un altro titolo con lo stesso nome.
-                else if (p[1] == target && (p[0].isEmpty() || p[0] == tmdbId.toString()) && (year.isEmpty() || p[2].isEmpty() || p[2] == year)) byName += Triple(p[3], p[4], p[5])
+                else if (sameName(p[1])) {
+                    val noId = p[0].isEmpty() || p[0] == tmdbId.toString()
+                    if (noId && (year.isEmpty() || p[2].isEmpty() || p[2] == year)) byName += Triple(p[3], p[4], p[5])
+                    else if (!noId && year.isNotEmpty() && p[2] == year && otherId.size < 3) otherId += Triple(p[3], p[4], p[5])
+                }
             }
             // Ultimo ripiego: il nome del provider comincia col titolo (es. «One Piece (Sub ITA)»).
-            if (byId.isEmpty() && byName.isEmpty() && target.length >= 4) file.forEachLine { line ->
+            if (byId.isEmpty() && byName.isEmpty() && otherId.isEmpty() && compact.length >= 4) file.forEachLine { line ->
                 val p = line.split('\t')
-                if (p.size >= 6 && p[1].startsWith(target) && (p[0].isEmpty() || p[0] == tmdbId.toString()) && byName.size < 3) byName += Triple(p[3], p[4], p[5])
+                if (p.size >= 6 && (p[1].startsWith(target) || p[1].replace(" ", "").startsWith(compact)) && (p[0].isEmpty() || p[0] == tmdbId.toString()) && byName.size < 3) byName += Triple(p[3], p[4], p[5])
             }
-            return byId.ifEmpty { byName }
+            return byId.ifEmpty { byName }.ifEmpty { otherId }
         }
 
         fun parseChannels(e: JsonElement, a: XtreamAccount, cats: Map<String, String>): List<IptvChannel> =

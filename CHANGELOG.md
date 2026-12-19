@@ -2,6 +2,12 @@
 
 Una sezione per versione, la più nuova in alto (ADR 0011).
 
+## [0.19.6] - 2026-12-19
+
+- On Demand: trova più film del provider IPTV. I nomi si confrontano anche senza spazi («WALL·E», «Wall-E» e «WallE» sono lo stesso titolo) e, se il provider ha messo un id TMDB sbagliato, vale il titolo con lo stesso anno.
+- Barra degli aggiornamenti: le scritte centrate in verticale (sopra c'era quasi il doppio dello spazio che sotto), anche durante il download.
+- Fonti: scorrendo i filtri in orizzontale quelli col focus non si disegnano più sopra il pulsante di ricarica e sopra i vicini (ingranditi ma non più «alzati»).
+
 ## [0.19.5] - 2026-12-19
 
 - Widget dei dispositivi HDMI: se non c'è niente collegato non si vede. Sulle TV MediaTek le porte vuote risultano «in standby»: ora un ingresso in standby compare solo se il dispositivo è nell'elenco CEC attuale, non per un messaggio rimasto nella cronologia (la Switch staccata giorni fa restava sull'HDMI 3).

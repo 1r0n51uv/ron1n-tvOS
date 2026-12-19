@@ -20,8 +20,8 @@ import kotlinx.coroutines.launch
 class UpdateBar(context: Context, private val coordinator: UpdateCoordinator) : FrameLayout(context) {
     /** Un rettangolo senza bordi né angoli tondi; durante il download si riempie di bianco da sinistra (testo scuro sopra la parte piena). */
     private val panel = FillRect(context)
-    private val title = context.label("", 20f, bold = true).apply { setSingleLine(); setShadowLayer(0f, 0f, 0f, 0) }
-    private val notes = context.label("", 14f, color = Palette.TEXT_DIM).apply { setSingleLine(); ellipsize = android.text.TextUtils.TruncateAt.END; setShadowLayer(0f, 0f, 0f, 0) }
+    private val title = context.label("", 20f, bold = true).apply { setSingleLine(); setShadowLayer(0f, 0f, 0f, 0); includeFontPadding = false }
+    private val notes = context.label("", 14f, color = Palette.TEXT_DIM).apply { setSingleLine(); ellipsize = android.text.TextUtils.TruncateAt.END; setShadowLayer(0f, 0f, 0f, 0); includeFontPadding = false }
     private val buttons = LinearLayout(context).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
     private var returnTo: View? = null
     private var shown = false
@@ -32,11 +32,13 @@ class UpdateBar(context: Context, private val coordinator: UpdateCoordinator) : 
         // La barra va da bordo a bordo (il riempimento del download copre tutta la fascia); il contenuto resta nell'area sicura.
         val dm = context.resources.displayMetrics
         val safeX = dm.widthPixels * 130 / 1920
-        val row = LinearLayout(context).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; setPadding(safeX, dm.heightPixels * 24 / 1080 + dp(10), safeX, dp(14)) }
-        val text = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
+        // Stesso spazio sopra e sotto: le scritte stanno al centro della fascia (prima sopra c'era quasi il doppio).
+        val padY = dm.heightPixels * 12 / 1080 + dp(10)
+        val row = LinearLayout(context).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; setPadding(safeX, padY, safeX, padY); minimumHeight = dp(42) + 2 * padY }
+        val text = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER_VERTICAL }
         text.addView(title)
         text.addView(notes, LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = dp(4) })
-        row.addView(text, LinearLayout.LayoutParams(0, WRAP, 1f))
+        row.addView(text, LinearLayout.LayoutParams(0, WRAP, 1f).apply { gravity = Gravity.CENTER_VERTICAL })
         row.addView(buttons, LinearLayout.LayoutParams(WRAP, WRAP).apply { leftMargin = dp(24) })
         panel.addView(row, LayoutParams(MATCH, WRAP))
         addView(panel, LayoutParams(MATCH, WRAP))
