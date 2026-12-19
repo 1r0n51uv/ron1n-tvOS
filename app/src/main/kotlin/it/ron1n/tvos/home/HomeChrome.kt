@@ -263,7 +263,7 @@ class HomeChrome(c: Context, private val actions: HomeActions, private val selec
             addView(weather, LinearLayout.LayoutParams(0, dp(84), 1f).apply { rightMargin = dp(8) })
             addView(memory, LinearLayout.LayoutParams(0, dp(84), 1f))
         }, LinearLayout.LayoutParams(MATCH, WRAP).apply { bottomMargin = dp(8) })
-        right.addView(football, LinearLayout.LayoutParams(MATCH, dp(104)))
+        right.addView(football, LinearLayout.LayoutParams(MATCH, dp(SportWidget.COLLAPSED_DP)))
         right.addView(sport, LinearLayout.LayoutParams(MATCH, dp(SportWidget.heightDp(SportWidget.STYLE_HERO))))
         // Sotto il calcio i dispositivi collegati all'HDMI, due per riga (0.19.2).
         right.addView(inputsBox, LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = dp(8) })

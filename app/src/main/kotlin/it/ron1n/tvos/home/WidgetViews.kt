@@ -292,31 +292,66 @@ class MemoryWidget(c: Context) : GlassFrame(c, 26f, lensDp = 12f) {
  * il nome e la porta; attenuato se è in standby. OK passa a quell'ingresso.
  */
 class InputTile(c: Context, val device: it.ron1n.tvos.inputs.HdmiInputs.Device, onClick: () -> Unit, onLongClick: () -> Unit) : GlassFrame(c, 22f, lensDp = 10f) {
+    /** L'immagine (o l'icona): senza focus al centro, col focus sale e lascia posto al nome. */
+    private val art: View
+    /** Quanto è alta l'immagine rispetto al centro, in frazione dell'altezza (le immagini hanno il logo nella parte alta). */
+    private val artRise: Float
+    /** Il nome e la porta con la sfumatura scura dietro: compaiono solo col focus. */
+    private val caption = mutableListOf<View>()
+
     init {
         clipToOutline = true
         isFocusable = true
         val asset = device.kind.asset
         val bmp = asset?.let { a -> cache.getOrPut(a) { runCatching { c.assets.open(a).use { android.graphics.BitmapFactory.decodeStream(it) } }.getOrNull() } }
-        if (bmp != null) addView(ImageView(c).apply { scaleType = ImageView.ScaleType.CENTER_CROP; setImageBitmap(bmp) }, FrameLayout.LayoutParams(MATCH, MATCH))
-        else {
+        if (bmp != null) {
+            // Dietro, il colore dell'angolo in alto dell'immagine: quando scende al centro, sopra non resta una striscia scura.
+            addView(android.view.View(c).apply { setBackgroundColor(bmp.getPixel(bmp.width / 2, 2)) }, FrameLayout.LayoutParams(MATCH, MATCH))
+            art = ImageView(c).apply { scaleType = ImageView.ScaleType.CENTER_CROP; setImageBitmap(bmp) }
+            addView(art, FrameLayout.LayoutParams(MATCH, MATCH))
+            // Nelle immagini quadrate il logo sta tra l'8% e il 58% dell'altezza: centro al 33%.
+            artRise = 0.17f
+        } else {
             // Senza foto: il colore del marchio e l'icona del tipo (console, PC, decoder…).
             val k = device.kind
             addView(android.view.View(c).apply { background = android.graphics.drawable.GradientDrawable(android.graphics.drawable.GradientDrawable.Orientation.TL_BR, intArrayOf(k.color, (k.color and 0x00FFFFFF) or 0x99000000.toInt())) },
                 FrameLayout.LayoutParams(MATCH, MATCH))
-            addView(ImageView(c).apply { setImageResource(k.icon); alpha = 0.95f }, FrameLayout.LayoutParams(dp(46), dp(46), Gravity.CENTER).apply { bottomMargin = dp(16) })
+            art = ImageView(c).apply { setImageResource(k.icon); alpha = 0.95f }
+            addView(art, FrameLayout.LayoutParams(dp(46), dp(46), Gravity.CENTER).apply { bottomMargin = dp(32) })
+            artRise = 0f
         }
-        addView(android.view.View(c).apply { background = android.graphics.drawable.GradientDrawable(android.graphics.drawable.GradientDrawable.Orientation.TOP_BOTTOM, intArrayOf(0x00000000, 0xCC000000.toInt())) },
-            FrameLayout.LayoutParams(MATCH, dp(52), Gravity.BOTTOM))
-        addView(LinearLayout(c).apply {
+        caption += android.view.View(c).apply { background = android.graphics.drawable.GradientDrawable(android.graphics.drawable.GradientDrawable.Orientation.TOP_BOTTOM, intArrayOf(0x00000000, 0xCC000000.toInt())) }
+            .also { addView(it, FrameLayout.LayoutParams(MATCH, dp(52), Gravity.BOTTOM)) }
+        caption += LinearLayout(c).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(10), 0, dp(10), dp(8))
             addView(c.label(device.name, 13f, bold = true).apply { maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.END })
             addView(c.label(device.portLabel + if (device.standby) "  ·  " + c.getString(R.string.input_standby) else "", 10f, color = Palette.TEXT_DIM).apply { maxLines = 1 })
-        }, FrameLayout.LayoutParams(MATCH, WRAP, Gravity.BOTTOM))
+        }.also { addView(it, FrameLayout.LayoutParams(MATCH, WRAP, Gravity.BOTTOM)) }
         alpha = if (device.standby) 0.6f else 1f
+        caption.forEach { it.alpha = 0f }
+        setOnFocusChangeListener { _, has -> showCaption(has, animate = true) }
         focusScale(1.06f)
         setOnClickListener { onClick() }
         setOnLongClickListener { onLongClick(); true }
+    }
+
+    override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
+        super.onSizeChanged(w, h, oldw, oldh)
+        showCaption(hasFocus(), animate = false)
+    }
+
+    /** Senza focus l'immagine al centro e niente scritte; col focus sale e compaiono nome e porta. */
+    private fun showCaption(on: Boolean, animate: Boolean) {
+        val down = if (on) 0f else if (artRise > 0f) height * artRise else dp(16).toFloat()
+        val a = if (on) 1f else 0f
+        if (animate) {
+            art.animate().translationY(down).setDuration(220).start()
+            caption.forEach { it.animate().alpha(a).setDuration(220).start() }
+        } else {
+            art.animate().cancel(); art.translationY = down
+            caption.forEach { it.animate().cancel(); it.alpha = a }
+        }
     }
 
     private companion object { val cache = HashMap<String, android.graphics.Bitmap?>() }
