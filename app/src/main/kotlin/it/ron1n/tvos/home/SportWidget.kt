@@ -112,7 +112,7 @@ class SportWidget(c: Context, onClick: () -> Unit, onLongClick: () -> Unit) : Gl
         val fav = teams.firstOrNull { FootballRepository.isFavorite(first, listOf(it)) }
         val standing = fav?.let { f -> table.entries.firstOrNull { it.key.contains(f, true) || f.contains(it.key, true) }?.value }
         box.addView(when (style) {
-            STYLE_BANDS -> bands(first, list.drop(1).take(2), teams)
+            STYLE_BANDS -> bands(first, list.drop(1).take(1), teams)
             STYLE_BOARD -> board(list.take(3), teams)
             STYLE_POSTER -> poster(first, fav, standing)
             else -> hero(first, list.getOrNull(1), fav, standing)
@@ -130,14 +130,14 @@ class SportWidget(c: Context, onClick: () -> Unit, onLongClick: () -> Unit) : Gl
         head.addView(c.label(m.league, 11f, bold = true, color = 0xCCFFFFFF.toInt()).apply { setSingleLine(); ellipsize = TextUtils.TruncateAt.END }, LinearLayout.LayoutParams(0, WRAP, 1f))
         head.addView(badge(m))
         top.addView(head, FrameLayout.LayoutParams(MATCH, WRAP, Gravity.TOP))
-        val mid = LinearLayout(c).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; setPadding(dp(10), dp(16), dp(10), 0) }
+        val mid = LinearLayout(c).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; setPadding(dp(10), dp(14), dp(10), 0) }
         mid.addView(side(m.home, m.homeLogo, 30), LinearLayout.LayoutParams(0, WRAP, 1f))
         mid.addView(c.label(centerText(m), if (m.live || m.finished) 24f else 17f, bold = true).apply { gravity = Gravity.CENTER; setSingleLine() }, LinearLayout.LayoutParams(dp(70), WRAP))
         mid.addView(side(m.away, m.awayLogo, 30), LinearLayout.LayoutParams(0, WRAP, 1f))
         top.addView(mid, FrameLayout.LayoutParams(MATCH, WRAP, Gravity.CENTER_VERTICAL))
         col.addView(top, LinearLayout.LayoutParams(MATCH, 0, 1f))
-        // Sotto: classifica della preferita e la partita successiva.
-        val info = listOfNotNull(st?.let { c.getString(R.string.sw_rank, it.rank, it.points) } ?: fav, next?.let { "${c.getString(R.string.sw_then)} ${it.home} – ${it.away} · ${whenShort(it)}" })
+        // Sotto: solo la partita (quando e dove), come nella card «In arrivo»; niente partita successiva.
+        val info = listOf(whenShort(m), m.venue).filter { it.isNotEmpty() }
         col.addView(c.label(info.joinToString("  ·  "), 11f, color = Palette.TEXT_DIM).apply { setSingleLine(); ellipsize = TextUtils.TruncateAt.END; setPadding(dp(14), 0, dp(14), 0); gravity = Gravity.CENTER_VERTICAL },
             LinearLayout.LayoutParams(MATCH, dp(26)))
         return col
@@ -219,7 +219,7 @@ class SportWidget(c: Context, onClick: () -> Unit, onLongClick: () -> Unit) : Gl
         val root = FrameLayout(c).apply { background = GradientDrawable(GradientDrawable.Orientation.TL_BR, intArrayOf(shade(mine.third, 0xF2), shade(mine.third, 0x66), 0x33000000)) }
         // Il logo grande della preferita, tutto dentro il riquadro (niente tagliato).
         root.addView(logoView(mine.second, 72), FrameLayout.LayoutParams(dp(72), dp(72), Gravity.START or Gravity.CENTER_VERTICAL).apply { leftMargin = dp(12) })
-        val right = LinearLayout(c).apply { orientation = LinearLayout.VERTICAL; gravity = Gravity.END; setPadding(0, dp(10), dp(14), dp(10)) }
+        val right = LinearLayout(c).apply { orientation = LinearLayout.VERTICAL; gravity = Gravity.END or Gravity.CENTER_VERTICAL; setPadding(0, dp(6), dp(14), dp(6)) }
         right.addView(badge(m))
         right.addView(c.label(if (m.live || m.finished) "${m.homeScore} – ${m.awayScore}" else countdown(m.startMs), 22f, bold = true).apply { setSingleLine(); gravity = Gravity.END }, LinearLayout.LayoutParams(WRAP, WRAP).apply { topMargin = dp(4) })
         right.addView(LinearLayout(c).apply {
@@ -229,7 +229,7 @@ class SportWidget(c: Context, onClick: () -> Unit, onLongClick: () -> Unit) : Gl
             addView(c.label(other.first, 13f, bold = true).apply { setSingleLine(); ellipsize = TextUtils.TruncateAt.END })
         }, LinearLayout.LayoutParams(WRAP, WRAP).apply { topMargin = dp(2) })
         right.addView(c.label(listOf(whenShort(m), m.league).joinToString(" · "), 11f, color = 0xCCFFFFFF.toInt()).apply { setSingleLine(); ellipsize = TextUtils.TruncateAt.END; gravity = Gravity.END }, LinearLayout.LayoutParams(WRAP, WRAP).apply { topMargin = dp(4) })
-        st?.let { right.addView(c.label(c.getString(R.string.sw_rank_full, it.rank, it.points, it.wins, it.draws, it.losses), 11f, bold = true, color = GOLD).apply { setSingleLine(); gravity = Gravity.END }, LinearLayout.LayoutParams(WRAP, WRAP).apply { topMargin = dp(4) }) }
+        st?.let { right.addView(c.label(c.getString(R.string.sw_rank_full, it.rank, it.points, it.wins, it.draws, it.losses), 11f, bold = true, color = GOLD).apply { setSingleLine(); gravity = Gravity.END }, LinearLayout.LayoutParams(WRAP, WRAP).apply { topMargin = dp(2) }) }
         root.addView(right, FrameLayout.LayoutParams(dp(170), MATCH, Gravity.END))
         return root
     }
@@ -341,7 +341,9 @@ class SportWidget(c: Context, onClick: () -> Unit, onLongClick: () -> Unit) : Gl
         const val EXPANDED_ROWS = 7
 
         /** Altezza del widget per stile, in dp (il classico resta com'era). */
-        fun heightDp(style: String) = when (style) { STYLE_CLASSIC -> 104; STYLE_BOARD -> 132; else -> 150 }
+        /** Chiuso, ogni stile ha la stessa altezza (anche il classico): cambiando stile la colonna dei widget non si sposta. */
+        const val COLLAPSED_DP = 132
+        fun heightDp(@Suppress("UNUSED_PARAMETER") style: String) = COLLAPSED_DP
 
         /** Il colore di una squadra (esadecimale ESPN) con l'opacità data; quasi bianchi diventano grigi e i troppo chiari si scuriscono, per leggere il testo bianco. */
         fun shade(hex: String, alpha: Int): Int {

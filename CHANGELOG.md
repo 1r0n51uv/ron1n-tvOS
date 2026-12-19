@@ -2,6 +2,11 @@
 
 Una sezione per versione, la più nuova in alto (ADR 0011).
 
+## [0.19.8] - 2026-12-19
+
+- Widget dei dispositivi HDMI: senza focus il logo sta al centro e non ci sono scritte; col focus il logo sale e compaiono nome e porta.
+- Widget sport: chiuso ha la stessa altezza in ogni stile (anche il classico), così cambiando stile la colonna non si sposta. «Squadra del cuore» sotto mostra solo la partita, quando e dove (come la card «In arrivo»), senza la classifica e la partita successiva; «Fasce» con una partita in meno sotto per stare nella stessa altezza.
+
 ## [0.19.7] - 2026-12-19
 
 - Widget dei dispositivi HDMI: immagini quadrate che riempiono il riquadro. PlayStation 5 e PlayStation 4 con il logo PlayStation intero (prima la PS5 era un logo largo tagliato), la Switch con il simbolo dei Joy-Con, il PC con il logo Windows; gli altri tipi per ora con il colore del marchio e l'icona.
