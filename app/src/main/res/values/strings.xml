@@ -570,4 +570,7 @@
     <string name="skip_delay_end_saved">Next episode delay: %1$s</string>
     <string name="skip_delay_intro_hint">Intro and recap. Positive: they come later</string>
     <string name="skip_delay_end_hint">Credits and «Next episode». Positive: they come later</string>
+    <string name="set_player_layout">Player controls</string>
+    <string name="player_layout_left">Left, time on the right</string>
+    <string name="player_layout_center">Centered, times in the glass</string>
 </resources>

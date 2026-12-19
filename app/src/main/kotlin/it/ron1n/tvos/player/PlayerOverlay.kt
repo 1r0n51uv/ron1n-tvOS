@@ -51,7 +51,13 @@ interface PlayerControls {
  * in una capsula di Liquid Glass, tempo sotto; ora e «Finisce alle» in alto. Lo stile Apple TV è stato tolto.
  * In pausa, dopo qualche secondo, compare «Stai guardando» con logo e trama (come Nuvio).
  */
-class PlayerOverlay(private val c: Context, private val cb: PlayerControls) {
+/**
+ * [layout]: [LAYOUT_LEFT] capsula a sinistra e tempo a destra sotto la barra (come all'inizio); [LAYOUT_CENTER] capsula al centro con
+ * i due tempi alla fine del vetro. In tutti e due la capsula è larga quanto i pulsanti, senza spazi vuoti.
+ */
+class PlayerOverlay(private val c: Context, private val cb: PlayerControls, private val layout: Int = LAYOUT_LEFT) {
+    companion object { const val LAYOUT_LEFT = 0; const val LAYOUT_CENTER = 1 }
+
 
     val root = FrameLayout(c).apply { clipChildren = false; clipToPadding = false }
     private val controls = FrameLayout(c).apply { clipChildren = false; clipToPadding = false; visibility = View.GONE }
@@ -64,8 +70,8 @@ class PlayerOverlay(private val c: Context, private val cb: PlayerControls) {
     private val subtitle = c.label(sizeSp = 15f, color = Palette.TEXT_DIM).apply { maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.END }
     // Dentro la capsula dei comandi: trascorso a sinistra, rimanente a destra (stessa larghezza, così Play resta al centro).
     // Nella capsula sotto il Play.
-    private val elapsed = c.label(sizeSp = 15f, bold = true, color = Palette.TEXT).apply { gravity = Gravity.END; minWidth = c.dp(64); setShadowLayer(0f, 0f, 0f, 0) }
-    private val remaining = c.label(sizeSp = 15f, color = Palette.TEXT_DIM).apply { gravity = Gravity.START; minWidth = c.dp(64); setShadowLayer(0f, 0f, 0f, 0) }
+    private val elapsed = c.label(sizeSp = 15f, bold = true, color = Palette.TEXT).apply { setSingleLine() }
+    private val remaining = c.label(sizeSp = 15f, color = Palette.TEXT_DIM).apply { setSingleLine() }
     private val timeSep = c.label("·", 15f, color = Palette.TEXT_DIM).apply { setPadding(c.dp(6), 0, c.dp(6), 0); setShadowLayer(0f, 0f, 0f, 0) }
     val bar = SeekBarView(c)
     private val buttons = LinearLayout(c).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; clipChildren = false; clipToPadding = false }
@@ -143,21 +149,33 @@ class PlayerOverlay(private val c: Context, private val cb: PlayerControls) {
             knob.translationX = c.dp(5f) + inner * f - c.dp(17f)
         }
         col.addView(barBox, LinearLayout.LayoutParams(MATCH, c.dp(24)).apply { topMargin = c.dp(14) })
-        // I comandi in una capsula di vetro larga quanto serve, Play/Pausa al centro; dentro il vetro, sotto il Play, il tempo trascorso e quello che manca.
+        // I comandi in una capsula di vetro larga quanto i pulsanti (niente spazi vuoti).
         val capsule = GlassFrame(c, 32f, lensDp = 10f).apply { clipChildren = false; clipToPadding = false }
-        buttons.setPadding(c.dp(6), c.dp(6), c.dp(6), c.dp(2))
-        val inner = LinearLayout(c).apply { orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER_HORIZONTAL; clipChildren = false; clipToPadding = false; setPadding(0, 0, 0, c.dp(8)) }
-        inner.addView(buttons, LinearLayout.LayoutParams(WRAP, WRAP))
-        inner.addView(LinearLayout(c).apply {
-            orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER
+        buttons.setPadding(c.dp(6), c.dp(6), c.dp(6), c.dp(6))
+        capsule.addView(buttons, FrameLayout.LayoutParams(WRAP, WRAP))
+        addButtons()
+        balance()
+        val times = LinearLayout(c).apply {
+            orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
             addView(elapsed, LinearLayout.LayoutParams(WRAP, WRAP))
             addView(timeSep, LinearLayout.LayoutParams(WRAP, WRAP))
             addView(remaining, LinearLayout.LayoutParams(WRAP, WRAP))
-        }, LinearLayout.LayoutParams(WRAP, WRAP))
-        capsule.addView(inner, FrameLayout.LayoutParams(WRAP, WRAP))
-        addButtons()
-        balance()
-        col.addView(capsule, LinearLayout.LayoutParams(WRAP, WRAP).apply { topMargin = c.dp(14); gravity = Gravity.CENTER_HORIZONTAL })
+        }
+        if (layout == LAYOUT_CENTER) {
+            // Al centro: i due tempi (trascorso · rimanente) alla fine del vetro, dopo l'audio.
+            listOf(elapsed, remaining, timeSep).forEach { it.setShadowLayer(0f, 0f, 0f, 0) }
+            buttons.addView(times, LinearLayout.LayoutParams(WRAP, WRAP).apply { leftMargin = c.dp(14); rightMargin = c.dp(14) })
+            col.addView(capsule, LinearLayout.LayoutParams(WRAP, WRAP).apply { topMargin = c.dp(14); gravity = Gravity.CENTER_HORIZONTAL })
+        } else {
+            // A sinistra: la capsula sotto l'inizio della barra, il tempo (trascorso / durata) a destra sotto la fine della barra.
+            timeSep.text = "/"
+            col.addView(LinearLayout(c).apply {
+                orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; clipChildren = false; clipToPadding = false
+                addView(capsule, LinearLayout.LayoutParams(WRAP, WRAP))
+                addView(View(c), LinearLayout.LayoutParams(0, 1, 1f))
+                addView(times, LinearLayout.LayoutParams(WRAP, WRAP).apply { rightMargin = c.dp(4) })
+            }, LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = c.dp(14) })
+        }
         controls.addView(col, FrameLayout.LayoutParams(MATCH, WRAP, Gravity.BOTTOM).apply { setMargins(safeX, 0, safeX, safeY) })
     }
 
@@ -243,13 +261,10 @@ class PlayerOverlay(private val c: Context, private val cb: PlayerControls) {
     private var leftGroup: LinearLayout? = null
     private var rightGroup: LinearLayout? = null
 
-    /** La capsula è larga quanto serve: i due lati hanno la stessa larghezza (quella del lato più pieno) così Play/Pausa resta al centro, senza spazio dove non ci sono icone. */
+    /** La capsula è larga quanto i pulsanti che si vedono: nessun lato viene allargato per tenere Play al centro (lasciava spazi vuoti). */
     private fun balance() {
         val l = leftGroup ?: return; val r = rightGroup ?: return
-        fun count(g: LinearLayout) = (0 until g.childCount).count { g.getChildAt(it).visibility != View.GONE }
-        val n = maxOf(count(l), count(r))
-        val w = if (n == 0) 0 else n * c.dp(52) + (n - 1) * c.dp(6)
-        l.minimumWidth = w; r.minimumWidth = w
+        l.minimumWidth = 0; r.minimumWidth = 0
         l.requestLayout(); r.requestLayout()
     }
     /** In diretta non c'è barra da scorrere. */
@@ -262,7 +277,7 @@ class PlayerOverlay(private val c: Context, private val cb: PlayerControls) {
     fun update(posMs: Long, durMs: Long, bufferedMs: Long, playing: Boolean) {
         bar.set(posMs, durMs, bufferedMs)
         elapsed.text = fmt(posMs)
-        remaining.text = "-" + fmt((durMs - posMs).coerceAtLeast(0))
+        remaining.text = if (layout == LAYOUT_CENTER) "-" + fmt((durMs - posMs).coerceAtLeast(0)) else fmt(durMs)
         if (::playGlyph.isInitialized) playGlyph.setImageResource(if (playing) R.drawable.ic_pause else R.drawable.ic_play)
         if (::playButton.isInitialized) playButton.contentDescription = c.getString(if (playing) R.string.player_pause else R.string.player_play)
         val end = Date(System.currentTimeMillis() + (durMs - posMs).coerceAtLeast(0))

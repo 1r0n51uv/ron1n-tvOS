@@ -214,7 +214,7 @@ class PlayerActivity : Activity(), PlayerControls {
         root.addView(stateText, FrameLayout.LayoutParams(WRAP, WRAP, Gravity.CENTER))
 
         // I comandi in stile Nuvio con capsula di Liquid Glass (ADR 0032): l'unico stile.
-        overlay = PlayerOverlay(this, this)
+        overlay = PlayerOverlay(this, this, prefs.current.playerLayout)
         overlay.bar.onSeek = { seekBy(it) }
         overlay.bar.onOk = { playPause() }
         overlay.onShown = { on ->
