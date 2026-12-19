@@ -2,6 +2,10 @@
 
 Una sezione per versione, la più nuova in alto (ADR 0011).
 
+## [0.19.5] - 2026-12-19
+
+- Widget dei dispositivi HDMI: se non c'è niente collegato non si vede. Sulle TV MediaTek le porte vuote risultano «in standby»: ora un ingresso in standby compare solo se il dispositivo è nell'elenco CEC attuale, non per un messaggio rimasto nella cronologia (la Switch staccata giorni fa restava sull'HDMI 3).
+
 ## [0.19.4] - 2026-12-19
 
 - Home: niente più blocchi (ANR) e rallentamenti. A ogni aggiornamento della home i titoli delle 60 righe dei cataloghi ricalcolavano ciascuno da capo l'elenco dei cataloghi accesi (oltre 130 con Recommendr), rileggendo per ogni catalogo quelli spenti: circa un milione di stringhe per volta nel thread principale, fino a 10 secondi di interfaccia ferma. Ora si calcola una volta sola.

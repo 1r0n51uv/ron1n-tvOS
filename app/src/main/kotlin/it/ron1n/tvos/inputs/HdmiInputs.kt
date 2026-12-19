@@ -49,10 +49,16 @@ object HdmiInputs {
 
     fun overrideKind(c: Context, inputId: String): Kind? = prefs(c).getString("kind:$inputId", null)?.let { n -> Kind.entries.firstOrNull { it.name == n } }
 
-    /** Le porte HDMI con qualcosa collegato, in ordine di porta. */
+    /**
+     * Le porte HDMI con qualcosa collegato, in ordine di porta. Le TV MediaTek (Fire TV Edition) danno «standby» anche alle porte
+     * vuote: un ingresso in standby si mostra solo se il dispositivo è nell'elenco CEC attuale (non basta la cronologia dei messaggi,
+     * che ricorda anche quelli staccati da giorni).
+     */
     fun connected(c: Context): List<Device> {
         val tm = c.getSystemService(Context.TV_INPUT_SERVICE) as? TvInputManager ?: return emptyList()
-        val cec = runCatching { cecDevices(c) }.getOrDefault(emptyMap())
+        val dump = runCatching { cecDump(c) }.getOrDefault("")
+        val cec = parseCec(dump)
+        val live = liveCecPorts(dump)
         // Un ingresso che non si legge (eccezioni dei servizi del produttore) si salta, non fa fallire l'elenco.
         return runCatching { tm.tvInputList }.getOrDefault(emptyList()).mapNotNull { info -> runCatching {
             if (info.type != TvInputInfo.TYPE_HDMI || !info.isPassthroughInput || info.parentId != null || runCatching { info.isHidden(c) }.getOrDefault(false)) return@runCatching null
@@ -60,6 +66,7 @@ object HdmiInputs {
             if (state == TvInputManager.INPUT_STATE_DISCONNECTED) return@runCatching null
             val label = (runCatching { info.loadCustomLabel(c) }.getOrNull()?.toString()?.takeIf { it.isNotBlank() } ?: info.loadLabel(c)?.toString().orEmpty()).trim()
             val port = portOf(info.id, label)
+            if (state == TvInputManager.INPUT_STATE_CONNECTED_STANDBY && port !in live) return@runCatching null
             val dev = cec[port]
             val auto = dev?.name?.takeIf { it.isNotBlank() } ?: label.ifEmpty { "HDMI $port" }
             val kind = overrideKind(c, info.id) ?: kindOf(auto, label, dev?.vendor ?: -1)
@@ -106,16 +113,23 @@ object HdmiInputs {
      * Dal registro HDMI-CEC (`dumpsys hdmi_control`, serve il permesso DUMP): per porta il nome del dispositivo (<Set Osd Name>) e il
      * produttore (<Device Vendor Id>), dall'indirizzo fisico (<Report Physical Address>: 0x3000 = porta 3). Senza permesso: niente.
      */
-    fun cecDevices(c: Context): Map<Int, Cec> {
-        if (c.checkSelfPermission("android.permission.DUMP") != PackageManager.PERMISSION_GRANTED) return emptyMap()
-        val text = Runtime.getRuntime().exec(arrayOf("dumpsys", "hdmi_control")).inputStream.bufferedReader().use { it.readText() }
-        return parseCec(text)
+    fun cecDump(c: Context): String {
+        if (c.checkSelfPermission("android.permission.DUMP") != PackageManager.PERMISSION_GRANTED) return ""
+        return Runtime.getRuntime().exec(arrayOf("dumpsys", "hdmi_control")).inputStream.bufferedReader().use { it.readText() }
     }
+
+    private val deviceLine = Regex("""logical_address: 0x([0-9a-fA-F]+).*?vendor_id: (\d+) display_name: (.*?) power_status.*?physical_address: 0x([0-9a-fA-F]+)""")
+
+    /** Le porte con un dispositivo nell'elenco CEC attuale («CEC devices»), esclusa la TV. */
+    fun liveCecPorts(text: String): Set<Int> = deviceLine.findAll(text).mapNotNull { m ->
+        val la = m.groupValues[1].toInt(16); val pa = m.groupValues[4].toInt(16)
+        if (la == 0 || pa == 0) null else pa shr 12
+    }.toSet()
 
     fun parseCec(text: String): Map<Int, Cec> {
         val portByLogical = HashMap<Int, Int>(); val name = HashMap<Int, String>(); val vendor = HashMap<Int, Int>()
         // L'elenco dei dispositivi: «CEC: logical_address: 0x04 … vendor_id: 2495 display_name: Nintendo Switch … physical_address: 0x3000».
-        Regex("""logical_address: 0x([0-9a-fA-F]+).*?vendor_id: (\d+) display_name: (.*?) power_status.*?physical_address: 0x([0-9a-fA-F]+)""").findAll(text).forEach { m ->
+        deviceLine.findAll(text).forEach { m ->
             val la = m.groupValues[1].toInt(16); val pa = m.groupValues[4].toInt(16)
             if (la == 0 || pa == 0) return@forEach
             portByLogical[la] = pa shr 12; vendor[la] = m.groupValues[2].toInt(); name[la] = m.groupValues[3].trim()

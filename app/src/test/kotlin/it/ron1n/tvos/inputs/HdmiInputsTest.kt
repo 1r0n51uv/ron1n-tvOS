@@ -30,4 +30,16 @@ class HdmiInputsTest {
         assertEquals(1, HdmiInputs.portOf("com.mediatek.tis/.HdmiInputService/HW2", ""))
         assertEquals(3, HdmiInputs.portOf("x", "HDMI 3"))
     }
+
+    @Test fun `in standby conta solo l'elenco CEC attuale, non la cronologia`() {
+        val dump = """
+    CEC devices:
+      CEC: logical_address: 0x00 device_type: 0 vendor_id: 7173227 display_name: Fire TV power_status: 0 physical_address: 0x0000 port_id: -1
+      CEC: logical_address: 0x04 device_type: 4 vendor_id: 2495 display_name: Nintendo Switch power_status: 1 physical_address: 0x2000 port_id: 2
+  CEC message history:
+    [R] time=2026-12-17 23:18:58 message=<Report Physical Address> 4F:84:30:00:04
+"""
+        assertEquals(setOf(2), HdmiInputs.liveCecPorts(dump))
+        assertEquals(emptySet<Int>(), HdmiInputs.liveCecPorts("[R] time=x message=<Report Physical Address> 4F:84:30:00:04\n"))
+    }
 }

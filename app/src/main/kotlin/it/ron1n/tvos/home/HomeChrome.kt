@@ -43,16 +43,18 @@ class HomeChrome(c: Context, private val actions: HomeActions, private val selec
     // Tenendo premuto si sceglie lo stile del widget.
     private val sport = SportWidget(c, onClick = { actions.openSport() }, onLongClick = { actions.chooseFootballStyle() })
     private val memory = MemoryWidget(c)
-    private val inputsBox = LinearLayout(c).apply { orientation = LinearLayout.VERTICAL; clipChildren = false }
-    private var inputsShown: List<it.ron1n.tvos.inputs.HdmiInputs.Device> = emptyList()
+    private val inputsBox = LinearLayout(c).apply { orientation = LinearLayout.VERTICAL; clipChildren = false; visibility = View.GONE }
+    private var inputsShown: List<it.ron1n.tvos.inputs.HdmiInputs.Device>? = null
     /** Dopo una modifica a mano i quadrati si ridisegnano anche se l'elenco sembra uguale. */
-    fun resetInputs() { inputsShown = emptyList() }
+    fun resetInputs() { inputsShown = null }
 
     /** I dispositivi collegati all'HDMI come quadrati, due per riga; si ridisegnano solo se cambiano. */
     fun bindInputs(list: List<it.ron1n.tvos.inputs.HdmiInputs.Device>, open: (it.ron1n.tvos.inputs.HdmiInputs.Device) -> Unit, configure: (it.ron1n.tvos.inputs.HdmiInputs.Device) -> Unit) {
         if (list == inputsShown) return
         inputsShown = list
         inputsBox.removeAllViews()
+        // Niente collegato: il widget sparisce (anche il suo margine).
+        inputsBox.visibility = if (list.isEmpty()) View.GONE else View.VISIBLE
         val c = inputsBox.context
         list.chunked(2).forEachIndexed { r, pair ->
             inputsBox.addView(LinearLayout(c).apply {
