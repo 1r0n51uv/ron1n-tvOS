@@ -250,6 +250,7 @@ class DetailActivity : Activity() {
             // Serie: il ritardo dei salti (intro, riassunto, titoli) quando i tempi forniti non combaciano con le fonti che si guardano.
             if (type == MediaType.SERIES) {
                 items += MenuItem(getString(R.string.skip_delay_intro_item, skipDelayText(defaults.skipDelay(type, d.title.id, DefaultSources.START))), R.drawable.ic_fast_forward) { skipDelayMenu(d.title.name, d.title.id, DefaultSources.START) }
+                items += MenuItem(getString(R.string.skip_delay_recap_item, skipDelayText(defaults.skipDelay(type, d.title.id, DefaultSources.RECAP))), R.drawable.ic_fast_forward) { skipDelayMenu(d.title.name, d.title.id, DefaultSources.RECAP) }
                 items += MenuItem(getString(R.string.skip_delay_end_item, skipDelayText(defaults.skipDelay(type, d.title.id, DefaultSources.END))), R.drawable.ic_fast_forward) { skipDelayMenu(d.title.name, d.title.id, DefaultSources.END) }
             }
             glassMenu(d.title.name, def?.let { getString(R.string.default_source_is, it) }.orEmpty(), items)
@@ -342,12 +343,12 @@ class DetailActivity : Activity() {
     private fun skipDelayMenu(name: String, tmdbId: Int, part: Int) {
         val now = defaults.skipDelay(MediaType.SERIES, tmdbId, part)
         val steps = listOf(-30, -25, -20, -15, -10, -5, -3, -2, -1, 0, 1, 2, 3, 5, 10, 15, 20, 25, 30)
-        val saved = if (part == DefaultSources.END) R.string.skip_delay_end_saved else R.string.skip_delay_intro_saved
+        val saved = when (part) { DefaultSources.END -> R.string.skip_delay_end_saved; DefaultSources.RECAP -> R.string.skip_delay_recap_saved; else -> R.string.skip_delay_intro_saved }
         val items = steps.map { v -> MenuItem(skipDelayText(v), if (v == now) R.drawable.ic_check else 0) {
             defaults.setSkipDelay(MediaType.SERIES, tmdbId, part, v)
             Toast.makeText(this, getString(saved, skipDelayText(v)), Toast.LENGTH_SHORT).show()
         } }
-        glassMenu(name, getString(if (part == DefaultSources.END) R.string.skip_delay_end_hint else R.string.skip_delay_intro_hint), items)
+        glassMenu(name, getString(when (part) { DefaultSources.END -> R.string.skip_delay_end_hint; DefaultSources.RECAP -> R.string.skip_delay_recap_hint; else -> R.string.skip_delay_intro_hint }), items)
     }
     private var targetEp: Pair<Int, Int>? = null
     private lateinit var pageScroll: ScrollView

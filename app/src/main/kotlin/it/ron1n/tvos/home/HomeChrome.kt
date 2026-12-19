@@ -131,7 +131,7 @@ class HomeChrome(c: Context, private val actions: HomeActions, private val selec
     // ------------------------------------------------------------------ colonna di icone a sinistra
 
     private val labels = mutableListOf<TextView>()
-    private lateinit var appName: TextView
+    private lateinit var brand: it.ron1n.tvos.ui.SidebarBrand
     var expanded = false
         private set
 
@@ -150,13 +150,9 @@ class HomeChrome(c: Context, private val actions: HomeActions, private val selec
         panel.clipChildren = false
         // Le voci stanno al centro in verticale, a tutta altezza la barra fa solo da sfondo.
         panel.addView(bar, FrameLayout.LayoutParams(MATCH, WRAP, Gravity.CENTER_VERTICAL))
-        appName = c.label(c.getString(R.string.app_name), 18f, bold = true).apply {
-            setSingleLine()
-            setPadding(dp((RAIL_W - 44) / 2 + 10), dp(2), 0, dp(10))
-            setShadowLayer(0f, 0f, 0f, 0)
-            visibility = View.GONE
-        }
-        bar.addView(appName)
+        // In cima il logo di ron1n (marchio, e aperta anche il nome), come in ron1n-tv.
+        brand = it.ron1n.tvos.ui.SidebarBrand(c)
+        panel.addView(brand, it.ron1n.tvos.ui.SidebarBrand.layoutParams(c))
         // Le stesse voci di ron1n-tv, più le Applicazioni; Impostazioni in fondo.
         val soon = { actions.comingSoon() }
         homeItem = item(c, R.drawable.ic_home, R.string.nav_home, selected = selected == 0) { onHome() }
@@ -189,7 +185,7 @@ class HomeChrome(c: Context, private val actions: HomeActions, private val selec
             v.requestLayout()
         }
         repaint.forEach { it() }
-        appName.visibility = if (on) View.VISIBLE else View.GONE
+        brand.setOpen(on)
         val lp = sidebar.layoutParams ?: return
         val from = lp.width
         val to = it.ron1n.tvos.ui.SidebarPanel.widthFor(sidebar.context, if (on) 1f else 0f)

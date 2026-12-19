@@ -16,28 +16,37 @@ class DefaultSources(context: Context) {
 
     /**
      * I ritardi dei salti di una serie, in secondi (positivo: arrivano dopo), da aggiungere ai tempi di IntroDB e AniSkip quando sono
-     * segnati su un'altra versione del video. Due separati (0.20.1): [START] per intro e riassunto, [END] per i titoli di coda e il
-     * «Prossimo episodio». Prima ce n'era uno solo («salti:»): vale per tutti e due finché non se ne cambia uno.
+     * segnati su un'altra versione del video. Tre separati: [START] la sigla, [RECAP] il riassunto (0.20.4; finché non lo si cambia
+     * segue la sigla, come prima) e [END] i titoli di coda e il «Prossimo episodio». Il ritardo unico di prima («salti:») vale per
+     * tutti finché non se ne cambia uno.
      */
     fun skipDelay(type: MediaType, tmdbId: Int, part: Int): Int {
         if (tmdbId <= 0) return 0
         val k = key(type, tmdbId)
         val old = prefs.getInt("salti:$k", 0)
-        return prefs.getInt((if (part == END) "salti_fine:" else "salti_inizio:") + k, old)
+        val start = prefs.getInt("salti_inizio:$k", old)
+        return when (part) {
+            END -> prefs.getInt("salti_fine:$k", old)
+            RECAP -> prefs.getInt("salti_riassunto:$k", start)
+            else -> start
+        }
     }
 
     fun setSkipDelay(type: MediaType, tmdbId: Int, part: Int, seconds: Int) {
         if (tmdbId <= 0) return
         val k = key(type, tmdbId)
-        val other = if (part == END) START else END
-        val keep = skipDelay(type, tmdbId, other)
+        // Quelli che non si toccano tengono il valore che avevano (anche se ereditato dal ritardo unico o dalla sigla).
+        val now = mutableMapOf(START to skipDelay(type, tmdbId, START), END to skipDelay(type, tmdbId, END))
+        val recapOwn = prefs.contains("salti_riassunto:$k")
+        now[part] = seconds
         prefs.edit().apply {
-            // Dal ritardo unico di prima ai due separati: quello non toccato tiene il valore che aveva.
             remove("salti:$k")
-            putInt((if (other == END) "salti_fine:" else "salti_inizio:") + k, keep)
-            putInt((if (part == END) "salti_fine:" else "salti_inizio:") + k, seconds)
+            putInt("salti_inizio:$k", now.getValue(START))
+            putInt("salti_fine:$k", now.getValue(END))
+            // Il riassunto ha un valore suo solo quando lo si sceglie: fino ad allora segue la sigla.
+            if (part == RECAP || recapOwn) putInt("salti_riassunto:$k", if (part == RECAP) seconds else skipDelay(type, tmdbId, RECAP))
         }.apply()
     }
 
-    companion object { const val START = 0; const val END = 1 }
+    companion object { const val START = 0; const val END = 1; const val RECAP = 2 }
 }
