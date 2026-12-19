@@ -317,7 +317,8 @@ class PlayerOverlay(private val c: Context, private val cb: PlayerControls) {
         closePanel()
         hide()
         val glass = GlassFrame(c, 28f, lensDp = 12f).apply { shade = 0x8C000000.toInt() }
-        val col = LinearLayout(c).apply { orientation = LinearLayout.VERTICAL; clipChildren = false; clipToPadding = false; setPadding(c.dp(18), c.dp(22), c.dp(18), c.dp(22)) }
+        // clipChildren vero: lo ScrollView sotto si ritaglia ai suoi bordi solo se lo fa questo contenitore (prima la lista scorreva fuori, sovrapposta).
+        val col = LinearLayout(c).apply { orientation = LinearLayout.VERTICAL; clipChildren = true; clipToPadding = false; setPadding(c.dp(18), c.dp(22), c.dp(18), c.dp(22)) }
         col.addView(c.label(titleText, 24f, bold = true).apply { setPadding(c.dp(10), 0, 0, c.dp(14)); setShadowLayer(0f, 0f, 0f, 0) })
         // Margine di 10 dp: la riga col focus si ingrandisce del 3% e con 4 dp i bordi finivano tagliati dallo ScrollView.
         val list = LinearLayout(c).apply { orientation = LinearLayout.VERTICAL; clipChildren = false; clipToPadding = false; setPadding(c.dp(10), c.dp(6), c.dp(10), c.dp(6)) }
