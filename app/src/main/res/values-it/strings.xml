@@ -533,4 +533,6 @@
         <item>ようこそ</item>
         <item>환영합니다</item>
     </string-array>
+    <string name="set_hero_preview">Anteprima dell\'episodio nell\'hero</string>
+    <string name="set_hero_auto_player">Passa al player dopo 10 s di anteprima</string>
 </resources>

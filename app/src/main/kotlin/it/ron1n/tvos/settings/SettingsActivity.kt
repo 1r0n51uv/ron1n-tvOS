@@ -357,6 +357,9 @@ class SettingsActivity : Activity() {
             }
             item("trailerSound", R.string.set_trailer_sound, "", s.trailerSound) { settings.edit { it.copy(trailerSound = !it.trailerSound) } }
         }
+        // L'episodio di «Continua a guardare» nell'hero: anteprima sì/no e, se sì, passaggio al player dopo 10 s.
+        item("heroPreview", R.string.set_hero_preview, "", s.heroEpisodePreview) { settings.edit { it.copy(heroEpisodePreview = !it.heroEpisodePreview) } }
+        if (s.heroEpisodePreview) item("heroAutoPlayer", R.string.set_hero_auto_player, "", s.heroAutoPlayer) { settings.edit { it.copy(heroAutoPlayer = !it.heroAutoPlayer) } }
         item("screensaver", R.string.set_screensaver, "", s.screensaver) { settings.edit { it.copy(screensaver = !it.screensaver) } }
         if (s.screensaver) item("screensaverMin", R.string.set_screensaver_min, getString(R.string.minutes_n, s.screensaverMinutes)) {
             val opts = listOf(1, 2, 5, 10, 15, 30)

@@ -114,6 +114,10 @@ data class Settings(
     val screensaverMinutes: Int = 5,
     /** Dimensione dei sottotitoli in percentuale (100 = normale). */
     val subtitleSize: Int = 100,
+    /** «Continua a guardare» nell'hero: dopo qualche secondo riprende l'episodio in anteprima (al posto del trailer). */
+    val heroEpisodePreview: Boolean = true,
+    /** Dopo 10 s di anteprima senza tasti l'episodio passa al player a tutto schermo. */
+    val heroAutoPlayer: Boolean = true,
     /** Colore del testo dei sottotitoli: indice in [SubtitleStyle.COLORS] (bianco, giallo, ciano, verde, grigio chiaro). */
     val subtitleColor: Int = 0,
     /** Sfondo dei sottotitoli: indice in [SubtitleStyle.BACKGROUNDS] (contorno, ombra, riquadro trasparente, riquadro pieno). */

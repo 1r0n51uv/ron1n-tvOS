@@ -535,4 +535,6 @@
         <item>ようこそ</item>
         <item>환영합니다</item>
     </string-array>
+    <string name="set_hero_preview">Play the episode preview in the hero</string>
+    <string name="set_hero_auto_player">Open the player after 10 s of preview</string>
 </resources>

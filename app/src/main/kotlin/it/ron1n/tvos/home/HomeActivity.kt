@@ -618,13 +618,16 @@ open class HomeActivity : Activity(), HomeActions {
     private fun scheduleTrailer(key: String, youtubeId: String, resume: it.ron1n.tvos.player.WatchEntry? = null) {
         trailerJob?.cancel()
         val s = settings.current
-        if (!s.trailerAuto || (youtubeId.isEmpty() && resume == null)) return
+        // L'anteprima dell'episodio ha il suo interruttore (Impostazioni → Trailer e salvaschermo), indipendente dai trailer.
+        val preview = resume != null && s.heroEpisodePreview
+        val withTrailer = s.trailerAuto && youtubeId.isNotEmpty()
+        if (!preview && !withTrailer) return
         trailerJob = scope.launch {
             delay(s.trailerDelaySec * 1000L)
             if (heroKey != key || !heroOn || !foreground || sidebarOpen) return@launch
             // «Continua a guardare»: al posto del trailer riprende lo streaming qualche secondo prima; se non parte, il trailer.
-            if (resume != null) trailer.playStream(http, resume.url, resume.headers, resume.positionMs - 8_000, s.trailerSound,
-                onFail = { trailerOnScreen(false); if (youtubeId.isNotEmpty() && heroKey == key && heroOn) playTrailer(youtubeId) },
+            if (preview && resume != null) trailer.playStream(http, resume.url, resume.headers, resume.positionMs - 8_000, s.trailerSound,
+                onFail = { trailerOnScreen(false); if (withTrailer && heroKey == key && heroOn) playTrailer(youtubeId) },
                 onPlaying = { trailerOnScreen(true); armAutoPlay(resume, key) })
             else playTrailer(youtubeId)
         }
@@ -635,6 +638,7 @@ open class HomeActivity : Activity(), HomeActions {
 
     private fun armAutoPlay(e: WatchEntry, key: String) {
         autoPlay?.let(list::removeCallbacks)
+        if (!settings.current.heroAutoPlayer) return
         autoPlay = Runnable {
             autoPlay = null
             // Solo se il focus è ancora sulle righe (non, ad esempio, sulla barra degli aggiornamenti comparsa nel frattempo).
