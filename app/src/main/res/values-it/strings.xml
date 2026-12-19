@@ -562,4 +562,13 @@
     <string name="net_none">Nessuna rete</string>
     <string name="net_ethernet">Ethernet</string>
     <string name="net_wifi">Wi-Fi, segnale %1$d su 4</string>
+    <string name="skip_delay_intro_item">Ritardo intro: %1$s</string>
+    <string name="skip_delay_end_item">Ritardo prossimo episodio: %1$s</string>
+    <string name="skip_delay_intro_saved">Ritardo intro: %1$s</string>
+    <string name="skip_delay_end_saved">Ritardo prossimo episodio: %1$s</string>
+    <string name="skip_delay_intro_hint">Intro e riassunto. Positivo: arrivano dopo</string>
+    <string name="skip_delay_end_hint">Titoli di coda e «Prossimo episodio». Positivo: arrivano dopo</string>
+    <string name="set_player_layout">Comandi del player</string>
+    <string name="player_layout_left">A sinistra, tempo a destra</string>
+    <string name="player_layout_center">Al centro, tempi nel vetro</string>
 </resources>

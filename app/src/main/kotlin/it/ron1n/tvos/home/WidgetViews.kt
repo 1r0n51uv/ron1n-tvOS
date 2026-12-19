@@ -307,34 +307,27 @@ class MemoryWidget(c: Context) : GlassFrame(c, 26f, lensDp = 12f) {
  */
 /** [compact]: piccolo, tre per riga dentro il rettangolo delle sorgenti (quando ce n'è più d'una). */
 class InputTile(c: Context, val device: it.ron1n.tvos.inputs.HdmiInputs.Device, onClick: () -> Unit, onLongClick: () -> Unit, private val compact: Boolean = false) : GlassFrame(c, if (compact) 16f else 22f, lensDp = 10f) {
-    /** L'immagine (o l'icona): senza focus al centro, col focus sale e lascia posto al nome. */
+    /** Il logo (o l'icona), sempre al centro: col focus si ingrandisce. */
     private val art: View
-    /** Quanto è alta l'immagine rispetto al centro, in frazione dell'altezza (le immagini hanno il logo nella parte alta). */
-    private val artRise: Float
     /** Il nome e la porta con la sfumatura scura dietro: compaiono solo col focus. */
     private val caption = mutableListOf<View>()
 
     init {
         clipToOutline = true
         isFocusable = true
-        val asset = device.kind.asset
-        val bmp = asset?.let { a -> cache.getOrPut(a) { runCatching { c.assets.open(a).use { android.graphics.BitmapFactory.decodeStream(it) } }.getOrNull() } }
-        if (bmp != null) {
-            // Dietro, il colore dell'angolo in alto dell'immagine: quando scende al centro, sopra non resta una striscia scura.
-            addView(android.view.View(c).apply { setBackgroundColor(bmp.getPixel(bmp.width / 2, 2)) }, FrameLayout.LayoutParams(MATCH, MATCH))
-            art = ImageView(c).apply { scaleType = ImageView.ScaleType.CENTER_CROP; setImageBitmap(bmp) }
-            addView(art, FrameLayout.LayoutParams(MATCH, MATCH))
-            // Nelle immagini quadrate il logo sta tra l'8% e il 58% dell'altezza: centro al 33%.
-            artRise = 0.17f
-        } else {
-            // Senza foto: il colore del marchio e l'icona del tipo (console, PC, decoder…).
-            val k = device.kind
-            addView(android.view.View(c).apply { background = android.graphics.drawable.GradientDrawable(android.graphics.drawable.GradientDrawable.Orientation.TL_BR, intArrayOf(k.color, (k.color and 0x00FFFFFF) or 0x99000000.toInt())) },
-                FrameLayout.LayoutParams(MATCH, MATCH))
-            art = ImageView(c).apply { setImageResource(k.icon); alpha = 0.95f }
-            val icon = if (compact) 30 else 46
-            addView(art, FrameLayout.LayoutParams(dp(icon), dp(icon), Gravity.CENTER).apply { bottomMargin = dp(if (compact) 22 else 32) })
-            artRise = 0f
+        val k = device.kind
+        // Il fondo è il colore del tipo (sfumato), uguale in tutto il riquadro: niente bordi di un altro colore.
+        addView(android.view.View(c).apply { background = android.graphics.drawable.GradientDrawable(android.graphics.drawable.GradientDrawable.Orientation.TL_BR, intArrayOf(k.color, (k.color and 0x00FFFFFF) or 0x99000000.toInt())) },
+            FrameLayout.LayoutParams(MATCH, MATCH))
+        val bmp = k.asset?.let { a -> cache.getOrPut(a) { runCatching { c.assets.open(a).use { android.graphics.BitmapFactory.decodeStream(it) } }.getOrNull() } }
+        // Un .jpg è un'immagine intera (riempie il riquadro); un .png è solo il logo, al centro sul colore del tipo.
+        val full = bmp != null && k.asset!!.endsWith(".jpg")
+        art = if (bmp != null) ImageView(c).apply { scaleType = if (full) ImageView.ScaleType.CENTER_CROP else ImageView.ScaleType.FIT_CENTER; setImageBitmap(bmp) }
+            else ImageView(c).apply { setImageResource(k.icon); alpha = 0.95f }
+        if (full) addView(art, FrameLayout.LayoutParams(MATCH, MATCH))
+        else {
+            val size = if (bmp != null) (if (compact) 40 else 62) else (if (compact) 30 else 46)
+            addView(art, FrameLayout.LayoutParams(dp(size), dp(size), Gravity.CENTER))
         }
         caption += android.view.View(c).apply { background = android.graphics.drawable.GradientDrawable(android.graphics.drawable.GradientDrawable.Orientation.TOP_BOTTOM, intArrayOf(0x00000000, 0xCC000000.toInt())) }
             .also { addView(it, FrameLayout.LayoutParams(MATCH, dp(if (compact) 38 else 52), Gravity.BOTTOM)) }
@@ -346,28 +339,17 @@ class InputTile(c: Context, val device: it.ron1n.tvos.inputs.HdmiInputs.Device, 
         }.also { addView(it, FrameLayout.LayoutParams(MATCH, WRAP, Gravity.BOTTOM)) }
         alpha = if (device.standby) 0.6f else 1f
         caption.forEach { it.alpha = 0f }
-        setOnFocusChangeListener { _, has -> showCaption(has, animate = true) }
+        setOnFocusChangeListener { _, has -> showCaption(has) }
         focusScale(1.06f)
         setOnClickListener { onClick() }
         setOnLongClickListener { onLongClick(); true }
     }
 
-    override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
-        super.onSizeChanged(w, h, oldw, oldh)
-        showCaption(hasFocus(), animate = false)
-    }
-
-    /** Senza focus l'immagine al centro e niente scritte; col focus sale e compaiono nome e porta. */
-    private fun showCaption(on: Boolean, animate: Boolean) {
-        val down = if (on) 0f else if (artRise > 0f) height * artRise else dp(if (compact) 11 else 16).toFloat()
-        val a = if (on) 1f else 0f
-        if (animate) {
-            art.animate().translationY(down).setDuration(220).start()
-            caption.forEach { it.animate().alpha(a).setDuration(220).start() }
-        } else {
-            art.animate().cancel(); art.translationY = down
-            caption.forEach { it.animate().cancel(); it.alpha = a }
-        }
+    /** Senza focus il logo al centro e niente scritte; col focus il logo si ingrandisce e compaiono nome e porta. */
+    private fun showCaption(on: Boolean) {
+        val z = if (on) (if ((art.layoutParams?.width ?: 0) == MATCH) 1.12f else 1.18f) else 1f
+        art.animate().scaleX(z).scaleY(z).setDuration(220).start()
+        caption.forEach { it.animate().alpha(if (on) 1f else 0f).setDuration(220).start() }
     }
 
     private companion object { val cache = HashMap<String, android.graphics.Bitmap?>() }
@@ -384,7 +366,7 @@ class NetworkWidget(c: Context) : GlassFrame(c, 21f, lensDp = 10f) {
     private val tick = object : Runnable { override fun run() { refresh(); postDelayed(this, 5_000) } }
 
     init {
-        addView(icon, FrameLayout.LayoutParams(dp(24), dp(24), Gravity.CENTER))
+        addView(icon, FrameLayout.LayoutParams(dp(24), dp(24), Gravity.CENTER).apply { topMargin = dp(2) })
         focusScale(1.08f)
         setOnClickListener {
             runCatching { c.startActivity(android.content.Intent(android.provider.Settings.ACTION_WIFI_SETTINGS)) }
@@ -436,8 +418,9 @@ class WifiBars(c: Context) : View(c) {
 
     override fun onDraw(canvas: android.graphics.Canvas) {
         val w = width.toFloat(); val h = height.toFloat()
-        val cx = w / 2; val cy = h * 0.86f
-        val stroke = w * 0.11f
+        // Archi tutti dentro il riquadro (prima il più grande usciva in alto ed era tagliato).
+        val stroke = w * 0.10f
+        val cx = w / 2; val cy = h * 0.84f
         paint.strokeWidth = stroke
         val on = color(); val off = 0x40FFFFFF
         // Tacche accese: il punto da 1, poi un arco ogni livello (4 = tutti).
@@ -445,7 +428,7 @@ class WifiBars(c: Context) : View(c) {
         dot.color = if (lit >= 1 || (kind == WIFI && level == 0)) on else off
         canvas.drawCircle(cx, cy - stroke * 0.3f, stroke * 0.85f, dot)
         for (i in 1..3) {
-            val r = h * (0.24f + 0.22f * i)
+            val r = h * (0.08f + 0.215f * i)
             paint.color = if (lit >= i + 1) on else off
             canvas.drawArc(cx - r, cy - r, cx + r, cy + r, 225f, 90f, false, paint)
         }

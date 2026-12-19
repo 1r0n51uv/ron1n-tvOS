@@ -9,8 +9,9 @@ Il codice di ron1n-tvOS è distribuito sotto GPL-3.0 (vedi `LICENSE`).
 
 ## Immagini dei dispositivi HDMI (`app/src/main/assets/sources/`)
 
-Quadrate, con lo spazio in basso per il nome del riquadro.
+Solo i loghi, su sfondo trasparente: il riquadro mette sotto il colore del tipo.
 
-- `playstation.jpg` (PS5 e PS4): il logo PlayStation (Sony Interactive Entertainment), marchio dei rispettivi proprietari.
-- `switch.jpg`: il simbolo Nintendo Switch (Nintendo), marchio dei rispettivi proprietari.
-- `pc.jpg`: il logo Windows (Microsoft), marchio dei rispettivi proprietari.
+- `ps5.jpg`: il logo PlayStation su uno sfondo con le palme (immagine intera, ritagliata in quadrato), marchio dei rispettivi proprietari.
+- `playstation.png` (PS4): il logo PlayStation (Sony Interactive Entertainment), marchio dei rispettivi proprietari.
+- `switch.png`: il simbolo Nintendo Switch (Nintendo), marchio dei rispettivi proprietari.
+- `windows.png`: il logo Windows (Microsoft), marchio dei rispettivi proprietari.

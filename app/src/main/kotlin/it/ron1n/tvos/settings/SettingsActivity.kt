@@ -311,6 +311,8 @@ class SettingsActivity : Activity() {
                 }
                 item("autoNext", R.string.set_auto_next, "", s.autoNext) { settings.edit { it.copy(autoNext = !it.autoNext) } }
                 item("liveBlur", R.string.set_live_blur, "", s.liveBlur) { settings.edit { it.copy(liveBlur = !it.liveBlur) } }
+                item("playerLayout", R.string.set_player_layout, getString(if (s.playerLayout == 1) R.string.player_layout_center else R.string.player_layout_left)) {
+                    settings.edit { it.copy(playerLayout = if (it.playerLayout == 1) 0 else 1) } }
             }
             Section.MEDIA -> media(s)
             Section.IPTV -> iptvSection()

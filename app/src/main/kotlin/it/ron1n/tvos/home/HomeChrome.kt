@@ -36,7 +36,7 @@ class HomeChrome(c: Context, private val actions: HomeActions, private val selec
     lateinit var widgetsBlock: View
     val header: FrameLayout
 
-    private val greeting: TextView = c.label(sizeSp = 24f, bold = true).apply { setSingleLine() }
+    private val greeting: TextView = c.label(sizeSp = 30f, bold = true).apply { setSingleLine() }
     private val weather = WeatherWidget(c, compact = true, onClick = { actions.refreshWeather() }, onLongClick = { actions.comingSoon() })
     private val football = FootballWidget(c, rowsShown = 3, onClick = { actions.refreshFootball() }, onLongClick = { actions.chooseFootballStyle() })
     /** Il widget calcio nuovo (più informazioni e colori); quello di prima resta come stile «classico». OK apre la pagina Sport. */
@@ -254,12 +254,13 @@ class HomeChrome(c: Context, private val actions: HomeActions, private val selec
                 format24Hour = date
                 format12Hour = date
                 setTextColor(Palette.TEXT_DIM)
-                textSize = 15f
+                textSize = 18f
                 setShadowLayer(dp(4f).toFloat(), 0f, 0f, 0x99000000.toInt())
             }, LinearLayout.LayoutParams(WRAP, WRAP).apply { topMargin = dp(4) })
         }
         // Larghezza fissa: con WRAP il saluto restava largo quanto la data e veniva tagliato.
-        box.addView(left, FrameLayout.LayoutParams(dp(640), WRAP, Gravity.TOP or Gravity.START))
+        // Un po' più in basso, all'altezza del meteo (0.20.1).
+        box.addView(left, FrameLayout.LayoutParams(dp(640), WRAP, Gravity.TOP or Gravity.START).apply { topMargin = dp(22) })
         greetingBlock = left
 
         val right = LinearLayout(c).apply {
