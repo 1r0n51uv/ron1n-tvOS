@@ -2,6 +2,11 @@
 
 Una sezione per versione, la più nuova in alto (ADR 0011).
 
+## [0.20.2] - 2026-12-19
+
+- Widget delle sorgenti più piccolo: con un dispositivo solo un quadrato piccolo (82 dp, prima 121) invece di mezzo widget.
+- «Continua a guardare»: l'icona della fonte salvata in alto a sinistra più piccola e non più tagliata in basso.
+
 ## [0.20.1] - 2026-12-19
 
 - Riquadri dei dispositivi HDMI: solo il logo sul colore del tipo, uguale in tutto il riquadro (prima in alto si vedeva una fascia di un altro colore); col focus il logo non sale più ma si ingrandisce, e compaiono nome e porta. PS5 con la nuova immagine (logo PlayStation sulle palme) a tutto riquadro.

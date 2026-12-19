@@ -49,7 +49,7 @@ class HomeChrome(c: Context, private val actions: HomeActions, private val selec
     fun resetInputs() { inputsShown = null }
 
     /**
-     * I dispositivi collegati all'HDMI; si ridisegnano solo se cambiano. Uno solo: un quadrato. Più d'uno: un rettangolo di vetro
+     * I dispositivi collegati all'HDMI; si ridisegnano solo se cambiano. Uno solo: un quadrato piccolo. Più d'uno: un rettangolo di vetro
      * con tre quadrati per riga, tra cui ci si sposta col focus.
      */
     fun bindInputs(list: List<it.ron1n.tvos.inputs.HdmiInputs.Device>, open: (it.ron1n.tvos.inputs.HdmiInputs.Device) -> Unit, configure: (it.ron1n.tvos.inputs.HdmiInputs.Device) -> Unit) {
@@ -60,12 +60,11 @@ class HomeChrome(c: Context, private val actions: HomeActions, private val selec
         inputsBox.visibility = if (list.isEmpty()) View.GONE else View.VISIBLE
         val c = inputsBox.context
         if (list.size == 1) {
+            // Uno solo: un quadrato piccolo (come quelli del rettangolo), a sinistra.
             val d = list[0]
             inputsBox.addView(LinearLayout(c).apply {
                 orientation = LinearLayout.HORIZONTAL; clipChildren = false
-                addView(InputTile(c, d, { open(d) }, { configure(d) }), LinearLayout.LayoutParams(0, dp(121), 1f).apply { rightMargin = dp(8) })
-                // Resta quadrato, non si allarga.
-                addView(View(c), LinearLayout.LayoutParams(0, dp(121), 1f))
+                addView(InputTile(c, d, { open(d) }, { configure(d) }, compact = true), LinearLayout.LayoutParams(dp(82), dp(82)))
             }, LinearLayout.LayoutParams(MATCH, WRAP))
             return
         }
