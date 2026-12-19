@@ -2,6 +2,11 @@
 
 Una sezione per versione, la più nuova in alto (ADR 0011).
 
+## [0.18.9] - 2026-12-19
+
+- Configurazione guidata rifatta a passi, come in tvOS-Launcher: benvenuto (in più lingue), nome, aspetto (Liquid Glass chiaro, scuro o pannelli scuri, si vede subito), meteo (posizione o città cercata), calcio (campionati, poi squadre del cuore con le preferite in cima), Nuvio, contenuti dal telefono (IPTV, addon, plugin con lo stato), tasto Home (su Fire TV lo stato del servizio di accessibilità e come accenderlo), fine. Pagine con titolo e sottotitolo al centro, scelte in pillole di vetro con ✓, puntini dell'avanzamento, scorrimento tra le pagine e Indietro per tornare al passo prima; «Salta» dal primo.
+- Player: il pannello dei sottotitoli (e quello degli episodi) ritaglia davvero la lista ai suoi bordi: uno ScrollView si ritaglia solo se lo fa il contenitore, che non lo faceva, e scorrendo la lista usciva sotto le regolazioni.
+
 ## [0.18.8] - 2026-12-18
 
 - Fonti come Nuvio: sotto la qualità il peso del file (`behaviorHints.videoSize` degli addon, il peso scritto dal plugin o nel testo della fonte; per l'On Demand stimato da bitrate e durata). Tutte le righe di dettaglio (prima al più 4), le ripetute una volta sola.

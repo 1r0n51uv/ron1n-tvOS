@@ -1,38 +1,46 @@
 package it.ron1n.tvos.wizard
 
 import android.app.Activity
-import it.ron1n.tvos.ui.GlassDialog
-import android.app.Dialog
+import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.graphics.drawable.GradientDrawable
 import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
+import android.provider.Settings as SystemSettings
 import android.view.Gravity
+import android.view.View
 import android.widget.EditText
 import android.widget.FrameLayout
+import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.ScrollView
+import android.widget.TextView
 import android.widget.Toast
 import it.ron1n.tvos.AppLocale
 import it.ron1n.tvos.R
 import it.ron1n.tvos.content.AddonRepository
 import it.ron1n.tvos.content.SourcesRepository
+import it.ron1n.tvos.core.device.DeviceProfile
+import it.ron1n.tvos.firetv.HomeFixService
 import it.ron1n.tvos.iptv.IptvRepository
 import it.ron1n.tvos.phone.PhoneLink
 import it.ron1n.tvos.phone.WebPanel
 import it.ron1n.tvos.plugins.PluginManager
 import it.ron1n.tvos.settings.AppSettings
+import it.ron1n.tvos.settings.GlassPrefs
 import it.ron1n.tvos.settings.SettingsActivity
-import it.ron1n.tvos.ui.GlassButton
-import it.ron1n.tvos.ui.GlassFrame
+import it.ron1n.tvos.settings.SurfaceKind
+import it.ron1n.tvos.ui.GlassDialog
 import it.ron1n.tvos.ui.MATCH
 import it.ron1n.tvos.ui.Palette
+import it.ron1n.tvos.ui.Surfaces
 import it.ron1n.tvos.ui.Tv
 import it.ron1n.tvos.ui.WRAP
 import it.ron1n.tvos.ui.dp
-import it.ron1n.tvos.ui.focusScale
-import it.ron1n.tvos.ui.glassPill
 import it.ron1n.tvos.ui.label
+import it.ron1n.tvos.widgets.FootballRepository
 import it.ron1n.tvos.widgets.WeatherRepository
 import kotlinx.coroutines.MainScope
 import kotlinx.coroutines.cancel
@@ -40,97 +48,343 @@ import kotlinx.coroutines.launch
 import org.koin.android.ext.android.inject
 
 /**
- * La configurazione guidata: un elenco di passaggi (nome, città, squadre, Nuvio, IPTV, addon e plugin)
- * ciascuno con il suo valore e un'azione. Per scrivere molto si usa il pannello web dal telefono
- * (la pagina di Nuvio). Parte da sola la prima volta e si riapre da Impostazioni → Contenuti.
+ * La configurazione guidata a passi, come quella di tvOS-Launcher: una pagina per volta con titolo e sottotitolo al centro,
+ * le scelte in pillole di vetro (bianche col focus, ✓ verde su quella attiva), i puntini dell'avanzamento in basso e lo
+ * scorrimento tra le pagine; Indietro torna al passo prima. Passi: benvenuto, nome, aspetto, meteo, calcio (campionati e
+ * squadre), Nuvio, contenuti dal telefono (IPTV, addon, plugin), tasto Home, fine. Parte da sola la prima volta e si riapre
+ * da Impostazioni → Account. Per scrivere molto si usa il pannello web dal telefono.
  */
 class WizardActivity : Activity() {
     private val settings: AppSettings by inject()
     private val weather: WeatherRepository by inject()
+    private val football: FootballRepository by inject()
     private val sources: SourcesRepository by inject()
     private val addons: AddonRepository by inject()
     private val plugins: PluginManager by inject()
     private val iptv: IptvRepository by inject()
+    private val profile: DeviceProfile by inject()
     private val nuvio: it.ron1n.tvos.nuvio.NuvioLink by inject()
     private val scope = MainScope()
-    private lateinit var list: LinearLayout
-    private val panel by lazy { WebPanel(this, plugins, settings, weather, sources, addons, iptv) { runOnUiThread { render() } } }
+    private val handler = Handler(Looper.getMainLooper())
+    private val panel by lazy { WebPanel(this, plugins, settings, weather, sources, addons, iptv) { runOnUiThread { show(index, 0) } } }
+
+    private lateinit var page: LinearLayout
+    private var index = 0
+    /** Sotto-pagina del calcio: 0 campionati, 1 squadre. */
+    private var footballSub = 0
+    /** Le città trovate cercando, mostrate come scelte nella pagina del meteo. */
+    private var cityResults: List<it.ron1n.tvos.settings.Place> = emptyList()
+    private var teams: List<String>? = null
+
+    private val steps: List<() -> Unit> by lazy {
+        listOfNotNull(::hello, ::name, ::look, ::city, ::footballPage, ({ nuvioPage() }).takeIf { nuvio.available }, ::content, ::homeKey, ::done)
+    }
 
     override fun attachBaseContext(newBase: Context) = super.attachBaseContext(AppLocale.wrap(newBase))
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        val root = FrameLayout(this).apply { background = GradientDrawable(GradientDrawable.Orientation.TL_BR, intArrayOf(0xFF0E1222.toInt(), 0xFF151020.toInt())) }
-        val dm = resources.displayMetrics
-        val col = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding((dm.widthPixels * 0.2f).toInt(), (dm.heightPixels * 0.09f).toInt(), (dm.widthPixels * 0.2f).toInt(), dp(30))
+        val root = FrameLayout(this).apply { setBackgroundColor(0xFF000000.toInt()) }
+        // Lo sfondo dell'app sfocato (come nelle impostazioni), con un velo scuro; senza sfondo, il gradiente di sempre.
+        val back = ImageView(this).apply { scaleType = ImageView.ScaleType.CENTER_CROP }
+        Surfaces.backdrop?.let { back.setImageBitmap(it) } ?: back.setBackgroundDrawable(GradientDrawable(GradientDrawable.Orientation.TL_BR, intArrayOf(0xFF0E1222.toInt(), 0xFF151020.toInt())))
+        root.addView(back, FrameLayout.LayoutParams(MATCH, MATCH))
+        root.addView(View(this).apply { setBackgroundColor(0x99000000.toInt()) }, FrameLayout.LayoutParams(MATCH, MATCH))
+        page = LinearLayout(this).apply {
+            // Ritaglia i figli: un ScrollView si ritaglia ai suoi bordi solo se lo fa il contenitore (altrimenti la lista usciva sotto i puntini).
+            orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER_HORIZONTAL; clipChildren = true; clipToPadding = false
+            val dm = resources.displayMetrics
+            setPadding(0, (dm.heightPixels * 0.11f).toInt(), 0, (dm.heightPixels * 0.06f).toInt())
         }
-        col.addView(label(getString(R.string.wizard_title), 34f, bold = true))
-        col.addView(label(getString(R.string.wizard_sub), 17f, color = Palette.TEXT_DIM), LinearLayout.LayoutParams(WRAP, WRAP).apply { topMargin = dp(8); bottomMargin = dp(18) })
-        list = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; clipChildren = false; clipToPadding = false; setPadding(dp(8), dp(4), dp(8), dp(8)) }
-        col.addView(ScrollView(this).apply { isFocusable = false; clipChildren = false; clipToPadding = false; isVerticalScrollBarEnabled = false; addView(list) }, LinearLayout.LayoutParams(MATCH, 0, 1f))
-        root.addView(col, FrameLayout.LayoutParams(MATCH, MATCH))
+        root.addView(page, FrameLayout.LayoutParams(MATCH, MATCH))
         setContentView(root)
-        render()
+        show(0, 0)
     }
 
-    override fun onResume() { super.onResume(); render() }
-    override fun onDestroy() { scope.cancel(); super.onDestroy() }
+    override fun onResume() {
+        super.onResume()
+        // Tornando dalle impostazioni di sistema o da Nuvio lo stato (✓) va riletto.
+        if (::page.isInitialized && index > 0) show(index, 0)
+    }
 
-    private fun render() {
-        if (!::list.isInitialized) return
-        val keep = (0 until list.childCount).firstOrNull { list.getChildAt(it).hasFocus() } ?: 0
-        list.removeAllViews()
-        val s = settings.current
-        step(R.string.wizard_name, s.userName.ifEmpty { "—" }) { edit(R.string.wizard_name, s.userName) { n -> settings.edit { it.copy(userName = n.trim()) } } }
-        step(R.string.wizard_city, s.weatherPlace?.name ?: getString(R.string.city_auto)) {
-            edit(R.string.wizard_city, "") { q ->
-                if (q.isBlank()) { settings.edit { it.copy(weatherPlace = null) }; render() }
-                else scope.launch {
+    override fun onDestroy() { handler.removeCallbacksAndMessages(null); scope.cancel(); super.onDestroy() }
+
+    // ------------------------------------------------------------------ navigazione
+
+    private fun show(i: Int, dir: Int) {
+        handler.removeCallbacksAndMessages(null)
+        index = i.coerceIn(0, steps.size - 1)
+        page.animate().cancel()
+        page.removeAllViews()
+        steps[index]()
+        page.alpha = if (dir == 0) 0.6f else 0f
+        page.translationX = dp(30).toFloat() * dir
+        page.animate().alpha(1f).translationX(0f).setDuration(if (dir == 0) 120 else 320).start()
+    }
+
+    private fun next() { footballSub = 0; cityResults = emptyList(); show(index + 1, 1) }
+
+    override fun onBackPressed() {
+        when {
+            steps[index] == ::footballPage && footballSub == 1 -> { footballSub = 0; show(index, -1) }
+            cityResults.isNotEmpty() -> { cityResults = emptyList(); show(index, -1) }
+            index > 0 -> show(index - 1, -1)
+            // Il primo passo non ha un prima: si esce solo finendo o saltando.
+        }
+    }
+
+    // ------------------------------------------------------------------ mattoni
+
+    private fun title(text: String, sizeSp: Float = 34f): TextView = label(text, sizeSp, bold = true).apply {
+        gravity = Gravity.CENTER; setShadowLayer(0f, 0f, 0f, 0)
+        page.addView(this, LinearLayout.LayoutParams(WRAP, WRAP))
+    }
+
+    private fun subtitle(text: String) = label(text, 16f, color = 0xB3FFFFFF.toInt()).apply {
+        gravity = Gravity.CENTER; setLineSpacing(0f, 1.15f); setShadowLayer(0f, 0f, 0f, 0)
+        page.addView(this, LinearLayout.LayoutParams(dp(620), WRAP).apply { topMargin = dp(10); bottomMargin = dp(26) })
+    }
+
+    /** La colonna delle scelte (larga come in tvOS-Launcher), che scorre se sono tante. */
+    private fun list(): LinearLayout {
+        val l = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; clipChildren = false; clipToPadding = false; setPadding(dp(26), dp(8), dp(26), dp(8)) }
+        page.addView(ScrollView(this).apply {
+            isFocusable = false; isVerticalScrollBarEnabled = false; clipChildren = true; clipToPadding = true
+            isVerticalFadingEdgeEnabled = true; setFadingEdgeLength(dp(24))
+            addView(l)
+        }, LinearLayout.LayoutParams(dp(600), 0, 1f))
+        return l
+    }
+
+    /** Una scelta: titolo, dettaglio facoltativo e ✓; vetro chiaro, bianca col testo scuro quando ha il focus. */
+    private fun option(list: LinearLayout, text: String, detail: String? = null, checked: Boolean = false, action: () -> Unit): View {
+        val bg = GradientDrawable().apply { cornerRadius = dp(16f).toFloat(); setColor(0x26FFFFFF) }
+        val name = label(text, 18f, bold = true).apply { setSingleLine(); ellipsize = android.text.TextUtils.TruncateAt.END; setShadowLayer(0f, 0f, 0f, 0) }
+        val det = detail?.takeIf { it.isNotEmpty() }?.let { label(it, 14f, color = 0x99FFFFFF.toInt()).apply { setSingleLine(); ellipsize = android.text.TextUtils.TruncateAt.END; setShadowLayer(0f, 0f, 0f, 0) } }
+        val tick = label(if (checked) "✓" else "", 20f, bold = true, color = 0xFF30D158.toInt()).apply { setShadowLayer(0f, 0f, 0f, 0) }
+        val row = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; isFocusable = true; isClickable = true
+            background = bg; setPadding(dp(22), dp(12), dp(20), dp(12)); minimumHeight = dp(if (det == null) 58 else 70)
+            addView(LinearLayout(context).apply {
+                orientation = LinearLayout.VERTICAL
+                addView(name)
+                det?.let { addView(it, LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = dp(2) }) }
+            }, LinearLayout.LayoutParams(0, WRAP, 1f))
+            addView(tick, LinearLayout.LayoutParams(WRAP, WRAP).apply { leftMargin = dp(12) })
+        }
+        row.setOnFocusChangeListener { v, has ->
+            bg.setColor(if (has) Tv.FOCUS_FILL else 0x26FFFFFF)
+            name.setTextColor(Tv.ink(has)); det?.setTextColor(if (has) 0x99111114.toInt() else 0x99FFFFFF.toInt())
+            tick.setTextColor(if (has) 0xFF1E9E48.toInt() else 0xFF30D158.toInt())
+            v.animate().scaleX(if (has) 1.04f else 1f).scaleY(if (has) 1.04f else 1f).setDuration(180).start()
+        }
+        row.setOnClickListener { action() }
+        list.addView(row, LinearLayout.LayoutParams(MATCH, WRAP).apply { bottomMargin = dp(10) })
+        if (list.childCount == 1) row.post { row.requestFocus() }
+        return row
+    }
+
+    private fun continueRow(list: LinearLayout, text: Int = R.string.wizard_continue) = option(list, getString(text) + "  ›") { next() }
+
+    /** I puntini dell'avanzamento (senza benvenuto e fine), quello attuale bianco. */
+    private fun dots() {
+        val d = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER }
+        for (i in 1 until steps.size - 1) d.addView(View(this).apply {
+            background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(if (i == index) 0xFFFFFFFF.toInt() else 0x59FFFFFF) }
+        }, LinearLayout.LayoutParams(dp(8), dp(8)).apply { leftMargin = dp(5); rightMargin = dp(5) })
+        page.addView(d, LinearLayout.LayoutParams(WRAP, WRAP).apply { topMargin = dp(14) })
+    }
+
+    private fun edit(title: Int, value: String, hint: Int? = null, then: (String) -> Unit) {
+        val input = EditText(this).apply { setText(value); setSingleLine(); hint?.let { setHint(it) }; setSelection(text.length) }
+        GlassDialog.Builder(this).setTitle(title).setView(input)
+            .setPositiveButton(android.R.string.ok) { _, _ -> then(input.text.toString()) }.setNegativeButton(android.R.string.cancel, null).show()
+    }
+
+    // ------------------------------------------------------------------ pagine
+
+    /** Benvenuto, in più lingue una dopo l'altra (come tvOS-Launcher), poi Inizia o Salta. */
+    private fun hello() {
+        val hi = title(getString(R.string.wizard_welcome), 56f).apply { alpha = 0f; translationY = dp(12).toFloat(); animate().alpha(1f).translationY(0f).setDuration(700).start() }
+        val words = resources.getStringArray(R.array.wizard_greetings)
+        var k = 0
+        val cycle = object : Runnable {
+            override fun run() {
+                k = (k + 1) % words.size
+                hi.animate().alpha(0f).setDuration(350).withEndAction { hi.text = words[k]; hi.animate().alpha(1f).setDuration(450).start() }.start()
+                handler.postDelayed(this, 2200)
+            }
+        }
+        handler.postDelayed(cycle, 2400)
+        subtitle(getString(R.string.wizard_hello_sub))
+        val l = list()
+        option(l, getString(R.string.wizard_start) + "  ›") { next() }
+        option(l, getString(R.string.wizard_skip), getString(R.string.wizard_skip_hint)) { finishWizard() }
+    }
+
+    private fun name() {
+        title(getString(R.string.wizard_name_title))
+        subtitle(getString(R.string.wizard_name_sub))
+        val l = list()
+        val n = settings.current.userName
+        option(l, n.ifEmpty { getString(R.string.wizard_name_set) }, if (n.isEmpty()) null else getString(R.string.wizard_tap_to_change), n.isNotEmpty()) {
+            edit(R.string.wizard_name, n) { v -> settings.edit { it.copy(userName = v.trim()) }; show(index, 0) }
+        }
+        continueRow(l)
+        dots()
+    }
+
+    /** Stile dei pannelli: le tre scelte delle impostazioni, il cambio si vede subito qui. */
+    private fun look() {
+        title(getString(R.string.wizard_look_title))
+        subtitle(getString(R.string.wizard_look_sub))
+        val l = list()
+        val cur = settings.current.surface
+        listOf(SurfaceKind.GLASS to R.string.surface_glass, SurfaceKind.GLASS_DARK to R.string.surface_glass_dark, SurfaceKind.DARK to R.string.surface_dark).forEachIndexed { i, (k, label) ->
+            option(l, getString(label), if (k == SurfaceKind.GLASS) getString(R.string.wizard_default) else null, cur == k) {
+                settings.edit { it.copy(surface = k, glass = GlassPrefs()) }; Surfaces.use(k); show(index, 0); focusRow(l, i)
+            }
+        }
+        continueRow(l)
+        dots()
+    }
+
+    /** Meteo: posizione automatica o una città cercata; i risultati compaiono come scelte qui sotto. */
+    private fun city() {
+        title(getString(R.string.wizard_city_title))
+        subtitle(getString(R.string.wizard_city_sub))
+        val l = list()
+        val place = settings.current.weatherPlace
+        if (cityResults.isNotEmpty()) {
+            cityResults.forEach { p -> option(l, p.name, null, place?.name == p.name) { settings.edit { it.copy(weatherPlace = p) }; cityResults = emptyList(); show(index, 0) } }
+            dots(); return
+        }
+        option(l, getString(R.string.city_auto), null, place == null) { settings.edit { it.copy(weatherPlace = null) }; show(index, 0) }
+        option(l, place?.name ?: getString(R.string.wizard_city_search), if (place != null) getString(R.string.wizard_tap_to_change) else null, place != null) {
+            edit(R.string.wizard_city, "", R.string.city_hint) { q ->
+                if (q.isBlank()) return@edit
+                scope.launch {
                     val found = runCatching { weather.search(q) }.getOrDefault(emptyList())
                     if (found.isEmpty()) Toast.makeText(this@WizardActivity, R.string.city_not_found, Toast.LENGTH_SHORT).show()
-                    else GlassDialog.Builder(this@WizardActivity).setTitle(R.string.wizard_city).setItems(found.map { it.name }.toTypedArray()) { _, i -> settings.edit { it.copy(weatherPlace = found[i]) }; render() }.show()
+                    else { cityResults = found; show(index, 0) }
                 }
             }
         }
-        step(R.string.wizard_team, s.footballTeams.joinToString(", ")) {
-            edit(R.string.wizard_team, s.footballTeams.joinToString(", ")) { t -> settings.edit { it.copy(footballTeams = t.split(',').map { x -> x.trim() }.filter { x -> x.isNotEmpty() }) } }
+        continueRow(l)
+        dots()
+    }
+
+    /** Calcio: prima i campionati (si accendono e spengono), poi le squadre del cuore tra quelle dei campionati scelti. */
+    private fun footballPage() {
+        if (footballSub == 0) {
+            title(getString(R.string.wizard_leagues_title))
+            subtitle(getString(R.string.wizard_leagues_sub))
+            val l = list()
+            val on = football.activeLeagues().toSet()
+            FootballRepository.LEAGUES.forEachIndexed { i, code ->
+                option(l, FootballRepository.LEAGUE_NAMES[code] ?: code, null, code in on) {
+                    val now = football.activeLeagues().toMutableSet()
+                    if (code in now) { if (now.size > 1) now -= code } else now += code
+                    settings.edit { it.copy(leagues = if (now.size == FootballRepository.LEAGUES.size) emptySet() else now) }
+                    teams = null; show(index, 0); focusRow(l, i)
+                }
+            }
+            option(l, getString(R.string.wizard_teams_next) + "  ›") { footballSub = 1; show(index, 1) }
+            dots(); return
         }
-        if (nuvio.available) step(R.string.wizard_nuvio, getString(if (nuvio.linked) R.string.nuvio_linked else R.string.nuvio_not_linked)) {
+        title(getString(R.string.wizard_teams_title))
+        subtitle(getString(R.string.wizard_teams_sub))
+        val l = list()
+        val list = teams
+        if (list == null) {
+            option(l, getString(R.string.widget_refreshing)) { }
+            scope.launch {
+                val fav = settings.current.footballTeams
+                // Le preferite in cima, poi le altre in ordine alfabetico.
+                teams = (runCatching { football.teams() }.getOrDefault(emptyList()) + fav).distinct()
+                    .sortedWith(compareBy<String> { t -> if (fav.any { t.contains(it, true) || it.contains(t, true) }) 0 else 1 }.thenBy { it })
+                show(index, 0)
+            }
+            dots(); return
+        }
+        continueRow(l)
+        val fav = settings.current.footballTeams
+        list.forEachIndexed { i, t ->
+            option(l, t, null, fav.any { t.contains(it, true) || it.contains(t, true) }) {
+                val cur = settings.current.footballTeams
+                val has = cur.any { t.contains(it, true) || it.contains(t, true) }
+                settings.edit { it.copy(footballTeams = if (has) cur.filterNot { x -> t.contains(x, true) || x.contains(t, true) } else cur + t) }
+                show(index, 0); focusRow(l, i + 1)
+            }
+        }
+        dots()
+    }
+
+    private fun nuvioPage() {
+        title(getString(R.string.wizard_nuvio_title))
+        subtitle(getString(R.string.wizard_nuvio_sub))
+        val l = list()
+        option(l, getString(if (nuvio.linked) R.string.nuvio_linked else R.string.wizard_nuvio_link), null, nuvio.linked) {
             startActivity(Intent(this, SettingsActivity::class.java).putExtra(SettingsActivity.EXTRA_NUVIO_LOGIN, true))
         }
-        val iptvOn = iptv.configured()
-        step(R.string.wizard_iptv, getString(if (iptvOn) R.string.on else R.string.iptv_off_short)) { web() }
-        step(R.string.wizard_addons, "${addons.installedAll().size} · ${plugins.repos().size}") { web() }
-        list.addView(glassPill(getString(R.string.wizard_done), R.drawable.ic_check, 52) {
-            settings.edit { it.copy(wizardDone = true) }; finish()
-        }, LinearLayout.LayoutParams(WRAP, dp(52)).apply { topMargin = dp(18); leftMargin = dp(8) })
-        list.getChildAt(keep.coerceAtMost(list.childCount - 1))?.requestFocus()
+        continueRow(l, if (nuvio.linked) R.string.wizard_continue else R.string.wizard_not_now)
+        dots()
     }
+
+    /** IPTV, addon e plugin: dal telefono col codice QR (il pannello web), con lo stato di ciascuno. */
+    private fun content() {
+        title(getString(R.string.wizard_content_title))
+        subtitle(getString(R.string.wizard_content_sub))
+        val l = list()
+        option(l, getString(R.string.wizard_iptv), getString(if (iptv.configured()) R.string.on else R.string.iptv_off_short), iptv.configured()) { web() }
+        option(l, getString(R.string.wizard_addons_only), getString(R.string.wizard_count, addons.installedAll().size), addons.installedAll().size > 3) { web() }
+        option(l, getString(R.string.wizard_plugins_only), getString(R.string.wizard_count, plugins.repos().size), plugins.repos().isNotEmpty()) { web() }
+        continueRow(l)
+        dots()
+    }
+
+    /** Il tasto Home: su Fire TV il servizio di accessibilità che lo riporta qui (ADR 0041), con lo stato e come accenderlo. */
+    private fun homeKey() {
+        title(getString(R.string.wizard_home_title))
+        subtitle(getString(if (profile.isFireTv) R.string.wizard_home_sub_fire else R.string.wizard_home_sub))
+        val l = list()
+        if (profile.isFireTv) {
+            val on = homeFixEnabled()
+            option(l, getString(R.string.homefix_service), getString(if (on) R.string.on else R.string.wizard_home_off), on) {
+                if (on) return@option
+                GlassDialog.Builder(this).setTitle(R.string.set_homefix)
+                    .setMessage(getString(R.string.homefix_how, "$packageName/${HomeFixService::class.java.name}"))
+                    .setPositiveButton(R.string.open_accessibility) { _, _ -> runCatching { startActivity(Intent(SystemSettings.ACTION_ACCESSIBILITY_SETTINGS)) } }
+                    .setNegativeButton(android.R.string.ok, null).show()
+            }
+        } else {
+            option(l, getString(R.string.wizard_home_default)) {
+                runCatching { startActivity(Intent(SystemSettings.ACTION_HOME_SETTINGS)) }.onFailure { runCatching { startActivity(Intent(SystemSettings.ACTION_SETTINGS)) } }
+            }
+        }
+        continueRow(l)
+        dots()
+    }
+
+    private fun done() {
+        title(getString(R.string.wizard_done_title), 44f)
+        subtitle(getString(R.string.wizard_done_sub))
+        val l = list()
+        option(l, getString(R.string.wizard_finish) + "  ›") { finishWizard() }
+    }
+
+    // ------------------------------------------------------------------ varie
+
+    private fun finishWizard() { settings.edit { it.copy(wizardDone = true) }; finish() }
+
+    private fun focusRow(l: LinearLayout, i: Int) { l.post { l.getChildAt(i.coerceIn(0, l.childCount - 1))?.requestFocus() } }
 
     private fun web() = PhoneLink.show(this, R.string.set_web_panel, R.string.phone_hint) { req -> panel.handle(req) to false }
 
-    private fun step(title: Int, value: String, action: () -> Unit) {
-        val row = GlassButton(this, 18f)
-        val name = label(getString(title), 19f, bold = true).apply { setShadowLayer(0f, 0f, 0f, 0) }
-        val v = label(value, 17f, color = Palette.TEXT_DIM).apply { maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.END; gravity = Gravity.END; setShadowLayer(0f, 0f, 0f, 0) }
-        row.addView(LinearLayout(this).apply {
-            gravity = Gravity.CENTER_VERTICAL
-            setPadding(dp(24), dp(16), dp(24), dp(16))
-            addView(name, LinearLayout.LayoutParams(0, WRAP, 1f))
-            addView(v, LinearLayout.LayoutParams(0, WRAP, 1f))
-        })
-        row.focusScale(1.02f)
-        val prev = row.onFocusChangeListener
-        row.setOnFocusChangeListener { x, has -> prev?.onFocusChange(x, has); name.setTextColor(Tv.ink(has)); v.setTextColor(if (has) 0xB3101218.toInt() else Palette.TEXT_DIM); x.invalidate() }
-        row.setOnClickListener { action() }
-        list.addView(row, LinearLayout.LayoutParams(MATCH, WRAP).apply { bottomMargin = dp(10) })
+    private fun homeFixEnabled(): Boolean {
+        val enabled = SystemSettings.Secure.getString(contentResolver, SystemSettings.Secure.ENABLED_ACCESSIBILITY_SERVICES).orEmpty()
+        val me = ComponentName(this, HomeFixService::class.java)
+        return enabled.split(':').any { ComponentName.unflattenFromString(it) == me }
     }
 
-    private fun edit(title: Int, value: String, then: (String) -> Unit) {
-        val input = EditText(this).apply { setText(value); setSingleLine(); setSelection(text.length) }
-        GlassDialog.Builder(this).setTitle(title).setView(input)
-            .setPositiveButton(android.R.string.ok) { _, _ -> then(input.text.toString()); render() }.setNegativeButton(android.R.string.cancel, null).show()
-    }
 }

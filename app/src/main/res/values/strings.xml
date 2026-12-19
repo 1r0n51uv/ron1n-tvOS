@@ -487,4 +487,52 @@
     <string name="sub_box_solid">Solid box</string>
     <string name="addon_unreachable">Not responding</string>
     <string name="player_prev_episode">Previous episode</string>
+    <string name="wizard_continue">Continue</string>
+    <string name="wizard_not_now">Not now</string>
+    <string name="wizard_welcome">Welcome</string>
+    <string name="wizard_hello_sub">Let\'s set up ron1n tvOS in a few steps: name, look, weather, football, content and the Home button.</string>
+    <string name="wizard_start">Get started</string>
+    <string name="wizard_skip">Skip setup</string>
+    <string name="wizard_skip_hint">Reopen it from Settings → Account</string>
+    <string name="wizard_name_title">What\'s your name?</string>
+    <string name="wizard_name_sub">Your name appears in the Home greeting.</string>
+    <string name="wizard_name_set">Type your name</string>
+    <string name="wizard_tap_to_change">OK to change</string>
+    <string name="wizard_look_title">Look</string>
+    <string name="wizard_look_sub">The style of panels, widgets and menus. Change it any time in Settings → Look.</string>
+    <string name="wizard_default">Default</string>
+    <string name="wizard_city_title">Weather</string>
+    <string name="wizard_city_sub">The weather widget city: from the TV location or one you pick.</string>
+    <string name="wizard_city_search">Search a city</string>
+    <string name="wizard_leagues_title">Football</string>
+    <string name="wizard_leagues_sub">Leagues for the widget and the Sport page. OK turns them on or off.</string>
+    <string name="wizard_teams_next">Favourite teams</string>
+    <string name="wizard_teams_title">Favourite teams</string>
+    <string name="wizard_teams_sub">Their matches come first, in gold, and appear in Upcoming and the calendar.</string>
+    <string name="wizard_nuvio_title">Nuvio account</string>
+    <string name="wizard_nuvio_sub">Link Nuvio to bring your progress, addons and plugins.</string>
+    <string name="wizard_nuvio_link">Link Nuvio</string>
+    <string name="wizard_content_title">Content</string>
+    <string name="wizard_content_sub">IPTV, addons and plugins are added from your phone: OK opens the web panel QR code.</string>
+    <string name="wizard_addons_only">Addons</string>
+    <string name="wizard_plugins_only">Plugins</string>
+    <string name="wizard_count">%1$d installed</string>
+    <string name="wizard_home_title">Home button</string>
+    <string name="wizard_home_sub_fire">On Fire TV the Home button opens Amazon\'s home: the ron1n tvOS accessibility service brings it back here.</string>
+    <string name="wizard_home_sub">Set ron1n tvOS as the default Home app to open it with the Home button.</string>
+    <string name="wizard_home_off">Off: OK to see how to turn it on</string>
+    <string name="wizard_home_default">Choose the default Home app</string>
+    <string name="wizard_done_title">All set</string>
+    <string name="wizard_done_sub">You can change everything any time in Settings.</string>
+    <string name="wizard_finish">Go to Home</string>
+    <string-array name="wizard_greetings">
+        <item>Welcome</item>
+        <item>Benvenuto</item>
+        <item>Bienvenue</item>
+        <item>Willkommen</item>
+        <item>Bienvenido</item>
+        <item>Bem-vindo</item>
+        <item>ようこそ</item>
+        <item>환영합니다</item>
+    </string-array>
 </resources>
