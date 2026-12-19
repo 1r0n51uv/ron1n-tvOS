@@ -2,6 +2,15 @@
 
 Una sezione per versione, la più nuova in alto (ADR 0011).
 
+## [0.19.2] - 2026-12-19
+
+- Widget dei dispositivi HDMI: sotto il calcio un quadrato per ogni dispositivo collegato (due per riga), che compare e sparisce da solo quando lo si collega o stacca. Che dispositivo è (Switch, PlayStation, Xbox, PC, Apple TV, Shield…) si capisce dal nome dell'ingresso e, con il permesso DUMP dato via adb, dal registro HDMI-CEC (nome e produttore per porta); per Switch, PS5 e PC c'è l'immagine del dispositivo, per gli altri l'icona e il nome. In standby il quadrato è attenuato. OK passa a quell'ingresso (sulla Fire TV in una schermata propria col TvView, come tvOS-Launcher).
+- Widget calcio: si allarga da solo sulle prossime partite poco dopo aver preso il focus, con un'animazione morbida dell'altezza; Impostazioni → Widget → «Allarga il widget calcio»: da solo (col focus) o con OK.
+- Hero delle partite in «In arrivo»: sfondo con i colori delle due squadre come la card, competizione, giorno, ora e stadio, il conto alla rovescia (o risultato e minuto in diretta, o il finale) e la classifica delle squadre preferite.
+- Dettaglio: pulsante ⋮ in fondo alla fila che apre lo stesso menu di «Riproduci» tenuto premuto.
+- Icone: «Segna come non visto» con l'occhio barrato; «Rimuovi da Continua a guardare» (e «Rimuovi» degli addon) con il cerchio col meno.
+- Impostazioni → Player → «Salti automatici» a tendina: «Salta l'inizio (sigla e riassunto)» e «Salta la fine (titoli di coda)», ciascuno per sé.
+
 ## [0.19.1] - 2026-12-19
 
 - Guida TV ridisegnata: a sinistra i canali con numero, logo e programma in onda con la barra dell'avanzamento; il canale scelto sta al centro, allargato, con la fila dei suoi programmi (in onda e dopo) da scorrere con ← →. A destra il dettaglio: logo, canale e LIVE, titolo e sottotitolo, orari con l'avanzamento, trama, divieto · paese · anno · genere, regia e cast; sullo sfondo l'immagine del programma. ↑ ↓ cambiano canale, ↑ dal primo porta alle categorie (in alto), OK guarda, OK tenuto premuto aggiunge ai preferiti; un programma futuro dice a che ora inizia. Senza preferiti si parte da tutti i canali.

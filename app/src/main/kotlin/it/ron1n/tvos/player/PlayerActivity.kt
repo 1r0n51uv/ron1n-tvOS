@@ -975,7 +975,8 @@ class PlayerActivity : Activity(), PlayerControls {
         val seg = segments.filter { it.kind != "post-credits" && posS >= it.start - 0.4 && posS < it.end - 1 }.maxByOrNull { it.start }
         skipTarget = seg
         // Salto automatico (Impostazioni → Player) di intro e riassunto; i titoli solo se non c'è un episodio dopo (lì c'è «Prossimo episodio»).
-        val auto = seg != null && prefs.current.autoSkip && !(seg.isCredits && next != null)
+        // Inizio (sigla, riassunto) e fine (titoli) hanno ciascuno il suo interruttore; i titoli con un episodio dopo li gestisce «Prossimo episodio».
+        val auto = seg != null && (if (seg.isCredits) prefs.current.autoSkipEnd && next == null else prefs.current.autoSkip)
         if (auto && seg != null) { skipTo(seg); skipTarget = null }
         val shownSeg = if (auto) null else seg
         val skipLabel = getString(when {

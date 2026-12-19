@@ -88,6 +88,7 @@ class HomeState {
     var trailerAuto: Boolean = true
     /** Il trailer sta girando: il carosello non cambia titolo. */
     var trailerPlaying: Boolean = false
+    var sportAutoExpand: Boolean = true
     /** Film e Serie: «Vedi tutto» in fondo alle righe dei cataloghi apre la griglia del catalogo [i]. Nella Home è null. */
     var seeAll: ((Int) -> Unit)? = null
 }
@@ -689,13 +690,35 @@ class HomeRowsAdapter(
         }
     }
 
+    /**
+     * L'hero di una partita: sullo sfondo i colori delle due squadre (come la card); competizione, giorno e ora, stadio; in diretta il
+     * risultato e il minuto, prima il conto alla rovescia; sotto la classifica delle squadre (quando ESPN la dà).
+     */
+    private fun matchHero(c: Context, m: it.ron1n.tvos.widgets.Match): HeroInfo {
+        val bg = android.graphics.drawable.GradientDrawable(android.graphics.drawable.GradientDrawable.Orientation.LEFT_RIGHT,
+            intArrayOf(0xFF0B0C10.toInt(), SportWidget.shade(m.homeColor, 0xD9), SportWidget.shade(m.awayColor, 0xD9)))
+        val now = System.currentTimeMillis()
+        val extra = when {
+            m.live -> "● ${m.detail.ifEmpty { "LIVE" }}  ·  ${m.homeScore} - ${m.awayScore}"
+            m.finished -> "${c.getString(R.string.sport_final)}  ·  ${m.homeScore} - ${m.awayScore}"
+            m.startMs > now -> { val mins = (m.startMs - now) / 60_000; val d = mins / 1440; val h = mins / 60 % 24
+                when { d > 0 -> c.getString(R.string.sw_in_days, d.toInt(), h.toInt()); h > 0 -> c.getString(R.string.sw_in_hours, h.toInt()); else -> c.getString(R.string.sw_in_minutes, mins.toInt()) } }
+            else -> ""
+        }
+        val table = state.footballTable
+        fun standing(team: String) = table.entries.firstOrNull { (k, _) -> k.contains(team, true) || team.contains(k, true) }?.value
+        val lines = listOf(m.home, m.away).mapNotNull { t -> standing(t)?.let { s -> c.getString(R.string.hero_standing, t, s.rank, s.points, s.wins, s.draws, s.losses) } }
+        return HeroInfo("${m.home} – ${m.away}", parts = listOf(m.league, it.ron1n.tvos.sport.MatchUi.whenText(c, m), m.venue).filter { s -> s.isNotEmpty() },
+            extra = extra, overview = lines.joinToString("\n"), backdropDrawable = bg)
+    }
+
     /** Una partita della squadra del cuore in «In arrivo»: la card della pagina Sport; OK apre i canali dove vederla. */
     private fun matchCard(c: Context, m: it.ron1n.tvos.widgets.Match): View {
         val card = it.ron1n.tvos.sport.MatchUi.card(c, m, state.footballTeams) { actions.openMatch(it) }
         val prev = card.onFocusChangeListener
         card.setOnFocusChangeListener { v, has ->
             prev?.onFocusChange(v, has)
-            if (has) actions.onHero(HeroInfo("${m.home} – ${m.away}", listOf(m.league, it.ron1n.tvos.sport.MatchUi.whenText(c, m), m.venue).filter { s -> s.isNotEmpty() }.joinToString("  ·  ")))
+            if (has) actions.onHero(matchHero(c, m))
         }
         return card
     }

@@ -266,11 +266,12 @@ class DetailActivity : Activity() {
         if (type == MediaType.MOVIE && d.imdbId.isNotEmpty()) {
             fun watched() = positions.get(d.imdbId)?.let { it.durationMs > 0 && it.fraction >= 0.9f } == true
             lateinit var eye: GlassButton
-            eye = glassRound(if (watched()) R.drawable.ic_check else R.drawable.ic_eye, getString(if (watched()) R.string.detail_unwatched else R.string.detail_watched), 52) {
+            // Visto: l'azione è «segna come non visto», con l'occhio barrato.
+            eye = glassRound(if (watched()) R.drawable.ic_eye_off else R.drawable.ic_eye, getString(if (watched()) R.string.detail_unwatched else R.string.detail_watched), 52) {
                 if (watched()) positions.forget(d.imdbId)
                 else positions.save(it.ron1n.tvos.player.WatchEntry(key = d.imdbId, title = d.title.name, type = type.name, tmdbId = d.title.id,
                     positionMs = 1, durationMs = 1, backdrop = d.title.backdrop))
-                eye.setRoundIcon(if (watched()) R.drawable.ic_check else R.drawable.ic_eye)
+                eye.setRoundIcon(if (watched()) R.drawable.ic_eye_off else R.drawable.ic_eye)
                 eye.contentDescription = getString(if (watched()) R.string.detail_unwatched else R.string.detail_watched)
                 if (watched()) Toast.makeText(this, R.string.detail_watched_done, Toast.LENGTH_SHORT).show()
             }
@@ -281,6 +282,9 @@ class DetailActivity : Activity() {
             runCatching { startActivity(Intent(Intent.ACTION_VIEW, android.net.Uri.parse("https://www.youtube.com/watch?v=${d.trailer}"))) }
                 .onFailure { Toast.makeText(this, R.string.app_open_failed, Toast.LENGTH_SHORT).show() }
         }, LinearLayout.LayoutParams(dp(52), dp(52)).apply { leftMargin = dp(16) })
+        // ⋮: lo stesso menu di «Riproduci» tenuto premuto (riproduci manualmente, sorgente predefinita, ritardo dei salti).
+        buttons.addView(glassRound(R.drawable.ic_more_vert, getString(R.string.detail_more), 52) { play.performLongClick() },
+            LinearLayout.LayoutParams(dp(52), dp(52)).apply { leftMargin = dp(16) })
         body.addView(buttons, LinearLayout.LayoutParams(WRAP, WRAP).apply { topMargin = dp(2); leftMargin = -dp(8) })
 
         if (type == MediaType.SERIES && d.seasons.isNotEmpty()) {
@@ -361,7 +365,7 @@ class DetailActivity : Activity() {
         if (positions.get(key(e.season, e.number)) != null && !seen) items += MenuItem(getString(R.string.cw_start_over), R.drawable.ic_swap) {
             positions.forget(key(e.season, e.number)); openSources("${d.title.name} · S${e.season}E${e.number}", key(e.season, e.number), e.season, e.number, e.stillLarge)
         }
-        items += MenuItem(getString(if (seen) R.string.episodes_mark_unwatched else R.string.episodes_mark_watched), R.drawable.ic_eye) {
+        items += MenuItem(getString(if (seen) R.string.episodes_mark_unwatched else R.string.episodes_mark_watched), if (seen) R.drawable.ic_eye_off else R.drawable.ic_eye) {
             if (seen) positions.forget(key(e.season, e.number)) else mark(e.season, e.number); loadEpisodes(e.season)
         }
         val seasonSeen = currentEps.isNotEmpty() && currentEps.all { positions.isWatched(key(it.season, it.number)) }
@@ -392,7 +396,7 @@ class DetailActivity : Activity() {
         }.also { if (on) positions.markSeen(eps.map { "$imdb:${it.season}:${it.number}" }) }
         val items = listOf(
             MenuItem(getString(R.string.season_mark_watched), R.drawable.ic_check) { scope.launch { mark(runCatching { content.episodes(id, number) }.getOrDefault(emptyList()), true); loadEpisodes(currentSeason) } },
-            MenuItem(getString(R.string.season_mark_unwatched), R.drawable.ic_eye) { scope.launch { mark(runCatching { content.episodes(id, number) }.getOrDefault(emptyList()), false); loadEpisodes(currentSeason) } },
+            MenuItem(getString(R.string.season_mark_unwatched), R.drawable.ic_eye_off) { scope.launch { mark(runCatching { content.episodes(id, number) }.getOrDefault(emptyList()), false); loadEpisodes(currentSeason) } },
             MenuItem(getString(R.string.season_mark_previous), R.drawable.ic_list) {
                 scope.launch { val keys = mutableListOf<String>(); d.seasons.filter { it.number < number }.forEach { sn -> runCatching { content.episodes(id, sn.number) }.getOrDefault(emptyList()).forEach { keys += "$imdb:${it.season}:${it.number}" } }; positions.markSeen(keys); loadEpisodes(currentSeason); Toast.makeText(this@DetailActivity, R.string.detail_watched_done, Toast.LENGTH_SHORT).show() }
             },
