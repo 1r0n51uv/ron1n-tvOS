@@ -1,5 +1,6 @@
 package it.ron1n.tvos.home
 
+import it.ron1n.tvos.firetv.HomeFixService
 import android.app.ActivityManager
 import android.content.Context
 import android.graphics.Canvas
@@ -100,6 +101,19 @@ class WeatherWidget(c: Context, private val compact: Boolean, onClick: () -> Uni
             setOnLongClickListener { onLongClick(); true }
             val scaleL = onFocusChangeListener
             setOnFocusChangeListener { v, has -> scaleL?.onFocusChange(v, has); removeCallbacks(autoOpen); if (!has) setExpanded(false) else if (autoExpand) postDelayed(autoOpen, 450) }
+            // Allargato, la memoria accanto è nascosta: → richiude il meteo e passa alla memoria (prima → non andava da nessuna parte).
+            setOnKeyListener { _, code, e ->
+                if (code != android.view.KeyEvent.KEYCODE_DPAD_RIGHT || !expanded) return@setOnKeyListener false
+                if (e.action == android.view.KeyEvent.ACTION_DOWN) {
+                    val row = parent as? LinearLayout
+                    val other = row?.let { r -> (0 until r.childCount).map { r.getChildAt(it) }.firstOrNull { it !== this } }
+                    removeCallbacks(autoOpen)
+                    setExpanded(false)
+                    // A fine animazione: finché la memoria è larga zero il focus non ci va.
+                    other?.let { o -> o.visibility = View.VISIBLE; o.postDelayed({ if (o.isShown) o.requestFocus() }, 340) }
+                }
+                true
+            }
             return@run
         }
         val top = LinearLayout(c).apply {
@@ -291,7 +305,8 @@ class MemoryWidget(c: Context) : GlassFrame(c, 26f, lensDp = 12f) {
  * Un dispositivo collegato all'HDMI (0.19.2): l'immagine del dispositivo (Switch, PS5, PC; per gli altri l'icona e il nome),
  * il nome e la porta; attenuato se è in standby. OK passa a quell'ingresso.
  */
-class InputTile(c: Context, val device: it.ron1n.tvos.inputs.HdmiInputs.Device, onClick: () -> Unit, onLongClick: () -> Unit) : GlassFrame(c, 22f, lensDp = 10f) {
+/** [compact]: piccolo, tre per riga dentro il rettangolo delle sorgenti (quando ce n'è più d'una). */
+class InputTile(c: Context, val device: it.ron1n.tvos.inputs.HdmiInputs.Device, onClick: () -> Unit, onLongClick: () -> Unit, private val compact: Boolean = false) : GlassFrame(c, if (compact) 16f else 22f, lensDp = 10f) {
     /** L'immagine (o l'icona): senza focus al centro, col focus sale e lascia posto al nome. */
     private val art: View
     /** Quanto è alta l'immagine rispetto al centro, in frazione dell'altezza (le immagini hanno il logo nella parte alta). */
@@ -317,16 +332,17 @@ class InputTile(c: Context, val device: it.ron1n.tvos.inputs.HdmiInputs.Device, 
             addView(android.view.View(c).apply { background = android.graphics.drawable.GradientDrawable(android.graphics.drawable.GradientDrawable.Orientation.TL_BR, intArrayOf(k.color, (k.color and 0x00FFFFFF) or 0x99000000.toInt())) },
                 FrameLayout.LayoutParams(MATCH, MATCH))
             art = ImageView(c).apply { setImageResource(k.icon); alpha = 0.95f }
-            addView(art, FrameLayout.LayoutParams(dp(46), dp(46), Gravity.CENTER).apply { bottomMargin = dp(32) })
+            val icon = if (compact) 30 else 46
+            addView(art, FrameLayout.LayoutParams(dp(icon), dp(icon), Gravity.CENTER).apply { bottomMargin = dp(if (compact) 22 else 32) })
             artRise = 0f
         }
         caption += android.view.View(c).apply { background = android.graphics.drawable.GradientDrawable(android.graphics.drawable.GradientDrawable.Orientation.TOP_BOTTOM, intArrayOf(0x00000000, 0xCC000000.toInt())) }
-            .also { addView(it, FrameLayout.LayoutParams(MATCH, dp(52), Gravity.BOTTOM)) }
+            .also { addView(it, FrameLayout.LayoutParams(MATCH, dp(if (compact) 38 else 52), Gravity.BOTTOM)) }
         caption += LinearLayout(c).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(dp(10), 0, dp(10), dp(8))
-            addView(c.label(device.name, 13f, bold = true).apply { maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.END })
-            addView(c.label(device.portLabel + if (device.standby) "  ·  " + c.getString(R.string.input_standby) else "", 10f, color = Palette.TEXT_DIM).apply { maxLines = 1 })
+            if (compact) setPadding(dp(6), 0, dp(6), dp(5)) else setPadding(dp(10), 0, dp(10), dp(8))
+            addView(c.label(device.name, if (compact) 10f else 13f, bold = true).apply { maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.END })
+            addView(c.label(device.portLabel + if (device.standby) "  ·  " + c.getString(R.string.input_standby) else "", if (compact) 8f else 10f, color = Palette.TEXT_DIM).apply { maxLines = 1 })
         }.also { addView(it, FrameLayout.LayoutParams(MATCH, WRAP, Gravity.BOTTOM)) }
         alpha = if (device.standby) 0.6f else 1f
         caption.forEach { it.alpha = 0f }
@@ -343,7 +359,7 @@ class InputTile(c: Context, val device: it.ron1n.tvos.inputs.HdmiInputs.Device, 
 
     /** Senza focus l'immagine al centro e niente scritte; col focus sale e compaiono nome e porta. */
     private fun showCaption(on: Boolean, animate: Boolean) {
-        val down = if (on) 0f else if (artRise > 0f) height * artRise else dp(16).toFloat()
+        val down = if (on) 0f else if (artRise > 0f) height * artRise else dp(if (compact) 11 else 16).toFloat()
         val a = if (on) 1f else 0f
         if (animate) {
             art.animate().translationY(down).setDuration(220).start()
@@ -355,4 +371,102 @@ class InputTile(c: Context, val device: it.ron1n.tvos.inputs.HdmiInputs.Device, 
     }
 
     private companion object { val cache = HashMap<String, android.graphics.Bitmap?>() }
+}
+
+
+/**
+ * Lo stato della rete accanto all'orologio: il Wi-Fi con le tacche accese secondo il segnale (verde pieno, giallo, arancio, rosso),
+ * il cavo (Ethernet) tutto acceso in azzurro, niente rete in grigio con la barra. Si aggiorna ogni 5 secondi finché si vede.
+ * OK apre le impostazioni di rete.
+ */
+class NetworkWidget(c: Context) : GlassFrame(c, 21f, lensDp = 10f) {
+    private val icon = WifiBars(c)
+    private val tick = object : Runnable { override fun run() { refresh(); postDelayed(this, 5_000) } }
+
+    init {
+        addView(icon, FrameLayout.LayoutParams(dp(24), dp(24), Gravity.CENTER))
+        focusScale(1.08f)
+        setOnClickListener {
+            runCatching { c.startActivity(android.content.Intent(android.provider.Settings.ACTION_WIFI_SETTINGS)) }
+                .onFailure { runCatching { c.startActivity(android.content.Intent(android.provider.Settings.ACTION_SETTINGS)) } }
+        }
+    }
+
+    override fun onAttachedToWindow() { super.onAttachedToWindow(); removeCallbacks(tick); post(tick) }
+    override fun onDetachedFromWindow() { removeCallbacks(tick); super.onDetachedFromWindow() }
+    override fun onWindowVisibilityChanged(v: Int) { super.onWindowVisibilityChanged(v); removeCallbacks(tick); if (v == View.VISIBLE) post(tick) }
+
+    @Suppress("DEPRECATION")
+    fun refresh() {
+        val cm = context.getSystemService(android.net.ConnectivityManager::class.java)
+        val caps = runCatching { cm?.getNetworkCapabilities(cm.activeNetwork) }.getOrNull()
+        val (level, kind) = when {
+            caps == null -> -1 to WifiBars.NONE
+            caps.hasTransport(android.net.NetworkCapabilities.TRANSPORT_ETHERNET) -> 4 to WifiBars.ETHERNET
+            caps.hasTransport(android.net.NetworkCapabilities.TRANSPORT_WIFI) -> {
+                val wm = context.applicationContext.getSystemService(android.net.wifi.WifiManager::class.java)
+                val rssi = runCatching { wm?.connectionInfo?.rssi }.getOrNull() ?: -100
+                android.net.wifi.WifiManager.calculateSignalLevel(rssi, 5) to WifiBars.WIFI
+            }
+            else -> 2 to WifiBars.WIFI
+        }
+        icon.set(level, kind)
+        contentDescription = when (kind) { WifiBars.NONE -> context.getString(R.string.net_none); WifiBars.ETHERNET -> context.getString(R.string.net_ethernet); else -> context.getString(R.string.net_wifi, level) }
+    }
+}
+
+/** Il ventaglio del Wi-Fi: un punto e tre archi; [level] 0..4 dice quanti se ne accendono e di che colore. */
+class WifiBars(c: Context) : View(c) {
+    private var level = -1
+    private var kind = NONE
+    private val paint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply { style = android.graphics.Paint.Style.STROKE; strokeCap = android.graphics.Paint.Cap.ROUND }
+    private val dot = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG)
+
+    fun set(level: Int, kind: Int) { if (this.level != level || this.kind != kind) { this.level = level; this.kind = kind; invalidate() } }
+
+    private fun color(): Int = when {
+        kind == ETHERNET -> 0xFF5AC8FA.toInt()
+        kind == NONE -> 0xFF8E8E93.toInt()
+        level >= 4 -> 0xFF34C759.toInt()
+        level == 3 -> 0xFF8BD450.toInt()
+        level == 2 -> 0xFFFFCC00.toInt()
+        level == 1 -> 0xFFFF9500.toInt()
+        else -> 0xFFFF3B30.toInt()
+    }
+
+    override fun onDraw(canvas: android.graphics.Canvas) {
+        val w = width.toFloat(); val h = height.toFloat()
+        val cx = w / 2; val cy = h * 0.86f
+        val stroke = w * 0.11f
+        paint.strokeWidth = stroke
+        val on = color(); val off = 0x40FFFFFF
+        // Tacche accese: il punto da 1, poi un arco ogni livello (4 = tutti).
+        val lit = when { kind == NONE -> 0; kind == ETHERNET -> 4; else -> level.coerceIn(0, 4) }
+        dot.color = if (lit >= 1 || (kind == WIFI && level == 0)) on else off
+        canvas.drawCircle(cx, cy - stroke * 0.3f, stroke * 0.85f, dot)
+        for (i in 1..3) {
+            val r = h * (0.24f + 0.22f * i)
+            paint.color = if (lit >= i + 1) on else off
+            canvas.drawArc(cx - r, cy - r, cx + r, cy + r, 225f, 90f, false, paint)
+        }
+        if (kind == NONE) {
+            paint.color = 0xFFFF3B30.toInt()
+            canvas.drawLine(w * 0.18f, h * 0.18f, w * 0.82f, h * 0.82f, paint)
+        }
+    }
+
+    companion object { const val NONE = 0; const val WIFI = 1; const val ETHERNET = 2 }
+}
+
+/** Il pulsante tondo accanto all'orologio che apre le Impostazioni della Fire TV (senza che il fix della home le chiuda). */
+class SettingsShortcut(c: Context) : GlassFrame(c, 21f, lensDp = 10f) {
+    init {
+        addView(ImageView(c).apply { setImageResource(R.drawable.ic_settings) }, FrameLayout.LayoutParams(dp(22), dp(22), Gravity.CENTER))
+        contentDescription = c.getString(R.string.set_tv_settings)
+        focusScale(1.08f)
+        setOnClickListener {
+            HomeFixService.allowStockHome(5_000)
+            runCatching { c.startActivity(android.content.Intent(android.provider.Settings.ACTION_SETTINGS)) }
+        }
+    }
 }

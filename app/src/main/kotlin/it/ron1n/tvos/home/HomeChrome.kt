@@ -48,7 +48,10 @@ class HomeChrome(c: Context, private val actions: HomeActions, private val selec
     /** Dopo una modifica a mano i quadrati si ridisegnano anche se l'elenco sembra uguale. */
     fun resetInputs() { inputsShown = null }
 
-    /** I dispositivi collegati all'HDMI come quadrati, due per riga; si ridisegnano solo se cambiano. */
+    /**
+     * I dispositivi collegati all'HDMI; si ridisegnano solo se cambiano. Uno solo: un quadrato. Più d'uno: un rettangolo di vetro
+     * con tre quadrati per riga, tra cui ci si sposta col focus.
+     */
     fun bindInputs(list: List<it.ron1n.tvos.inputs.HdmiInputs.Device>, open: (it.ron1n.tvos.inputs.HdmiInputs.Device) -> Unit, configure: (it.ron1n.tvos.inputs.HdmiInputs.Device) -> Unit) {
         if (list == inputsShown) return
         inputsShown = list
@@ -56,14 +59,30 @@ class HomeChrome(c: Context, private val actions: HomeActions, private val selec
         // Niente collegato: il widget sparisce (anche il suo margine).
         inputsBox.visibility = if (list.isEmpty()) View.GONE else View.VISIBLE
         val c = inputsBox.context
-        list.chunked(2).forEachIndexed { r, pair ->
+        if (list.size == 1) {
+            val d = list[0]
             inputsBox.addView(LinearLayout(c).apply {
                 orientation = LinearLayout.HORIZONTAL; clipChildren = false
-                pair.forEachIndexed { i, d -> addView(InputTile(c, d, { open(d) }, { configure(d) }), LinearLayout.LayoutParams(0, dp(121), 1f).apply { if (i == 0) rightMargin = dp(8) }) }
-                // Uno solo nella riga: resta quadrato, non si allarga.
-                if (pair.size == 1) addView(View(c), LinearLayout.LayoutParams(0, dp(121), 1f))
-            }, LinearLayout.LayoutParams(MATCH, WRAP).apply { if (r > 0) topMargin = dp(8) })
+                addView(InputTile(c, d, { open(d) }, { configure(d) }), LinearLayout.LayoutParams(0, dp(121), 1f).apply { rightMargin = dp(8) })
+                // Resta quadrato, non si allarga.
+                addView(View(c), LinearLayout.LayoutParams(0, dp(121), 1f))
+            }, LinearLayout.LayoutParams(MATCH, WRAP))
+            return
         }
+        val pad = dp(7); val gap = dp(6)
+        // Quadrati: (250 - 2 × 7 - 2 × 6) / 3 = 75 dp.
+        val side = dp(75)
+        val rows = LinearLayout(c).apply { orientation = LinearLayout.VERTICAL; clipChildren = false; clipToPadding = false; setPadding(pad, pad, pad, pad) }
+        list.chunked(3).forEachIndexed { r, three ->
+            rows.addView(LinearLayout(c).apply {
+                orientation = LinearLayout.HORIZONTAL; clipChildren = false
+                three.forEachIndexed { i, d -> addView(InputTile(c, d, { open(d) }, { configure(d) }, compact = true), LinearLayout.LayoutParams(0, side, 1f).apply { if (i < 2) rightMargin = gap }) }
+                // Riga incompleta: i quadrati restano della stessa misura.
+                repeat(3 - three.size) { k -> addView(View(c), LinearLayout.LayoutParams(0, side, 1f).apply { if (three.size + k < 2) rightMargin = gap }) }
+            }, LinearLayout.LayoutParams(MATCH, WRAP).apply { if (r > 0) topMargin = gap })
+        }
+        inputsBox.addView(it.ron1n.tvos.ui.GlassFrame(c, 22f, lensDp = 12f).apply { clipChildren = false; clipToPadding = false; addView(rows, FrameLayout.LayoutParams(MATCH, WRAP)) },
+            LinearLayout.LayoutParams(MATCH, WRAP))
     }
     var userName = ""
     private lateinit var homeItem: View
@@ -248,8 +267,13 @@ class HomeChrome(c: Context, private val actions: HomeActions, private val selec
             clipChildren = false
             gravity = Gravity.END
         }
-        // L'orologio in un widget Liquid Glass: largo quanto un quadrato (meteo, memoria), alto la metà, a destra.
-        right.addView(it.ron1n.tvos.ui.GlassFrame(c, 22f, lensDp = 10f).apply {
+        // L'orologio in un widget Liquid Glass: largo quanto un quadrato (meteo, memoria), alto la metà, a destra; a sinistra il
+        // Wi-Fi (tacche e colore secondo il segnale) e il pulsante delle Impostazioni della Fire TV.
+        val clockRow = LinearLayout(c).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.END or Gravity.CENTER_VERTICAL; clipChildren = false }
+        clockRow.addView(SettingsShortcut(c), LinearLayout.LayoutParams(dp(42), dp(42)).apply { rightMargin = dp(8) })
+        clockRow.addView(NetworkWidget(c), LinearLayout.LayoutParams(dp(42), dp(42)).apply { rightMargin = dp(8) })
+        right.addView(clockRow, LinearLayout.LayoutParams(MATCH, WRAP).apply { bottomMargin = dp(8) })
+        clockRow.addView(it.ron1n.tvos.ui.GlassFrame(c, 22f, lensDp = 10f).apply {
             addView(TextClock(c).apply {
                 typeface = it.ron1n.tvos.ui.Fonts.regular
                 format24Hour = "HH:mm"
@@ -260,7 +284,7 @@ class HomeChrome(c: Context, private val actions: HomeActions, private val selec
                 gravity = Gravity.CENTER
                 setShadowLayer(0f, 0f, 0f, 0)
             }, FrameLayout.LayoutParams(MATCH, MATCH))
-        }, LinearLayout.LayoutParams(dp(121), dp(42)).apply { bottomMargin = dp(8) })
+        }, LinearLayout.LayoutParams(dp(121), dp(42)))
         // Due versioni: quadrati (meteo e memoria, affiancati) e rettangolare (sport, a tutta larghezza).
         right.addView(LinearLayout(c).apply {
             orientation = LinearLayout.HORIZONTAL

@@ -561,4 +561,7 @@
     <string name="input_rename">Rename</string>
     <string name="input_auto">Automatic (from HDMI)</string>
     <string name="set_weather_auto">Expand the weather widget</string>
+    <string name="net_none">No network</string>
+    <string name="net_ethernet">Ethernet</string>
+    <string name="net_wifi">Wi-Fi, signal %1$d of 4</string>
 </resources>

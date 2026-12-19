@@ -2,6 +2,12 @@
 
 Una sezione per versione, la più nuova in alto (ADR 0011).
 
+## [0.20.0] - 2026-12-19
+
+- Widget delle sorgenti: con più dispositivi diventa un rettangolo di vetro con tre quadrati per riga, tra cui ci si sposta col focus (logo al centro; col focus sale e compaiono nome e porta). Con un dispositivo solo resta il quadrato.
+- Accanto all'orologio: l'icona della rete, con le tacche del Wi-Fi accese secondo il segnale e il colore che va dal verde al rosso (azzurra col cavo, grigia e barrata senza rete; OK apre le impostazioni Wi-Fi), e un pulsante che apre le Impostazioni della Fire TV.
+- Widget meteo allargato: → lo richiude e porta il focus sulla memoria (prima la memoria era nascosta e → non andava da nessuna parte).
+
 ## [0.19.9] - 2026-12-19
 
 - Home: l'orologio in alto a destra in un widget Liquid Glass, largo quanto i quadrati di meteo e memoria e alto la metà, con le cifre un po' più grandi.
