@@ -886,10 +886,12 @@ class HomeRowsAdapter(
                 val torrentSrc = e.url.startsWith("http://127.0.0.1") || e.url.startsWith("http://localhost") || e.url.startsWith("magnet:")
                 (if (torrentSrc) "🧲" else providerMark(e.addon))?.let { mark ->
                     // Solo l'icona, senza cerchio dietro; un'ombra la tiene leggibile su qualsiasi immagine.
-                    card.addView(c.label(mark, if (mark.any { ch -> ch.isLetterOrDigit() }) 14f else 20f, bold = true).apply {
-                        gravity = Gravity.CENTER; setShadowLayer(c.dp(4).toFloat(), 0f, c.dp(1).toFloat(), 0xCC000000.toInt())
+                    // Più piccola (0.20.2) e con un po' di spazio sotto: prima l'emoji e la sua ombra erano tagliate in basso.
+                    card.addView(c.label(mark, if (mark.any { ch -> ch.isLetterOrDigit() }) 11f else 14f, bold = true).apply {
+                        gravity = Gravity.CENTER; includeFontPadding = true; setPadding(c.dp(3), c.dp(2), c.dp(3), c.dp(5))
+                        setShadowLayer(c.dp(3).toFloat(), 0f, c.dp(1).toFloat(), 0xCC000000.toInt())
                         contentDescription = e.addon
-                    }, FrameLayout.LayoutParams(WRAP, WRAP, Gravity.TOP or Gravity.START).apply { setMargins(c.dp(12), c.dp(10), 0, 0) })
+                    }, FrameLayout.LayoutParams(WRAP, WRAP, Gravity.TOP or Gravity.START).apply { setMargins(c.dp(9), c.dp(8), 0, 0) })
                 }
                 // Come Nuvio: quanto manca in un'etichetta in alto a destra.
                 card.addView(c.chip(if (e.positionMs > 0) c.getString(R.string.minutes_left, e.minutesLeft) else c.getString(R.string.next_episode), fill = 0xB3000000.toInt()),
