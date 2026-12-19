@@ -53,4 +53,18 @@ http://s/sky.ts
         assertEquals(listOf("10"), XtreamClient.scanIndex(f, 550, "Fight Club", "1999").map { it.first })
         assertEquals(listOf("12"), XtreamClient.scanIndex(f, 0, "Fight Club", "1999").map { it.first })
     }
+
+    @Test fun `trova WALL-E anche scritto in un altro modo o con un id TMDB sbagliato`() {
+        assertEquals("wall e", XtreamClient.norm("WALL·E"))
+        val f = File.createTempFile("idx", ".tsv").apply {
+            writeText("\twalle\t2008\t20\tmkv\tWallE\n")
+            deleteOnExit()
+        }
+        assertEquals(listOf("20"), XtreamClient.scanIndex(f, 10681, "WALL·E", "2008").map { it.first })
+        val g = File.createTempFile("idx", ".tsv").apply {
+            writeText("99999\twall e\t2008\t21\tmp4\tWall-E\n99998\twall e\t1990\t22\tmp4\tWall-E\n")
+            deleteOnExit()
+        }
+        assertEquals(listOf("21"), XtreamClient.scanIndex(g, 10681, "WALL·E", "2008").map { it.first })
+    }
 }

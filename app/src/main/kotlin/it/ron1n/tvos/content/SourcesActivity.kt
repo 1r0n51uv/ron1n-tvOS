@@ -337,9 +337,13 @@ class SourcesActivity : Activity() {
         }
         v.tag = "chip"
         paint(false)
-        v.focusScale(1.06f)
-        val prev = v.onFocusChangeListener
-        v.setOnFocusChangeListener { x, has -> prev?.onFocusChange(x, has); paint(has) }
+        // Solo ingrandito, senza alzarlo (translationZ): un filtro «alzato» si disegnava sopra il pulsante di ricarica e sopra i
+        // filtri vicini mentre la fila scorreva in orizzontale.
+        v.isFocusable = true; v.isFocusableInTouchMode = false
+        v.setOnFocusChangeListener { x, has ->
+            x.animate().scaleX(if (has) 1.06f else 1f).scaleY(if (has) 1.06f else 1f).setDuration(140).start()
+            paint(has)
+        }
         v.setOnClickListener {
             filter = name
             (0 until chips.childCount).forEach { i -> chips.getChildAt(i).let { c -> c.onFocusChangeListener?.onFocusChange(c, c.hasFocus()) } }
