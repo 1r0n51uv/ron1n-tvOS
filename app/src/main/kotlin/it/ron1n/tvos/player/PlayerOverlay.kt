@@ -161,6 +161,12 @@ class PlayerOverlay(private val c: Context, private val cb: PlayerControls, priv
             addView(timeSep, LinearLayout.LayoutParams(WRAP, WRAP))
             addView(remaining, LinearLayout.LayoutParams(WRAP, WRAP))
         }
+        // A sinistra il primo pulsante è Play/Pausa, poi gli altri comandi.
+        if (layout != LAYOUT_CENTER) {
+            buttons.removeView(playButton); buttons.addView(playButton, 0, LinearLayout.LayoutParams(c.dp(52), c.dp(52)).apply { rightMargin = c.dp(6) })
+            // Tra i due gruppi lo stesso passo dei pulsanti (prima li separava Play).
+            (rightGroup?.layoutParams as? LinearLayout.LayoutParams)?.let { it.leftMargin = c.dp(6); rightGroup?.layoutParams = it }
+        }
         if (layout == LAYOUT_CENTER) {
             // Al centro: i due tempi (trascorso · rimanente) alla fine del vetro, dopo l'audio.
             listOf(elapsed, remaining, timeSep).forEach { it.setShadowLayer(0f, 0f, 0f, 0) }

@@ -2,6 +2,11 @@
 
 Una sezione per versione, la più nuova in alto (ADR 0011).
 
+## [0.20.3] - 2026-12-19
+
+- Player, comandi «A sinistra»: il primo pulsante è Play/Pausa, poi gli altri.
+- Aggiornamenti: si controllano ogni volta che si torna alla home (al più una volta al minuto), non più solo all'avvio.
+
 ## [0.20.2] - 2026-12-19
 
 - Widget delle sorgenti più piccolo: con un dispositivo solo un quadrato piccolo (82 dp, prima 121) invece di mezzo widget.

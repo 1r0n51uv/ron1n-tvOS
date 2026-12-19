@@ -30,11 +30,18 @@ class UpdateCoordinator(private val updater: AppUpdater, private val log: Rotati
     private var checkedOnce = false
     private var latest: Release? = null
 
-    /** Controllo automatico: una sola volta per avvio. */
+    private var lastAuto = 0L
+
+    /**
+     * Controllo automatico: ogni volta che si torna alla home (0.20.3; prima una sola volta per avvio), al più una volta al minuto
+     * (GitHub senza account risponde a 60 richieste l'ora). Una versione rimandata con «Più tardi» resta nascosta fino al riavvio.
+     */
     suspend fun autoCheck() {
-        if (checkedOnce) return
+        val now = android.os.SystemClock.elapsedRealtime()
+        if (checkedOnce && now - lastAuto < 60_000L) return
+        lastAuto = now
         checkedOnce = true
-        check()
+        runCatching { check() }.onFailure { log.w("Update", "controllo: ${it.message?.take(80)}") }
     }
 
     /** Controllo a richiesta («Controlla ora»): ripropone anche una versione rimandata. true se c'è una release nuova. */
