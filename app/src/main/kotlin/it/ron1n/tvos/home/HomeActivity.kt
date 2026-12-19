@@ -378,6 +378,7 @@ open class HomeActivity : Activity(), HomeActions {
     private fun applySettings(s: Settings) {
         val old = shown
         state.footballStyle = s.footballStyle
+        state.sportAutoExpand = s.sportAutoExpand
         state.footballTeams = s.footballTeams
         if (old != null && old.footballStyle != s.footballStyle) chrome.bind(state)
         shown = s
@@ -769,6 +770,11 @@ open class HomeActivity : Activity(), HomeActions {
             heroOverview.visibility = if (info.overview.isEmpty()) View.GONE else View.VISIBLE
             showHeroLogo(info)
         }
+        info.backdropDrawable?.let { d ->
+            heroImage.tag = d; heroImage.setImageDrawable(d)
+            if (!state.trailerPlaying) heroImage.animate().alpha(1f).setDuration(220).start()
+            return
+        }
         if (info.backdrop.isEmpty()) {
             // In caricamento resta l'immagine di prima finché non arriva quella giusta.
             if (!heroLoading) { heroImage.animate().alpha(0f).setDuration(220).start(); heroImage.tag = null; wallpaperBlur?.let { Surfaces.setBackdrop(it) } }
@@ -867,9 +873,22 @@ open class HomeActivity : Activity(), HomeActions {
         list.post { fadeRowsAbove() }
     }
 
+    private var stopInputs: (() -> Unit)? = null
+
+    /** I dispositivi HDMI collegati nel widget: letti in un altro thread (il registro CEC passa da dumpsys). */
+    private fun refreshInputs() {
+        if (page != null) return
+        scope.launch {
+            val list = withContext(Dispatchers.IO) { runCatching { it.ron1n.tvos.inputs.HdmiInputs.connected(this@HomeActivity) }.getOrDefault(emptyList()) }
+            chrome.bindInputs(list) { d -> it.ron1n.tvos.inputs.SourcePlayerActivity.open(this@HomeActivity, d) }
+        }
+    }
+
     override fun onResume() {
         super.onResume()
         foreground = true
+        refreshInputs()
+        if (stopInputs == null && page == null) stopInputs = it.ron1n.tvos.inputs.HdmiInputs.watch(this) { refreshInputs() }
         // Le altre schermate cambiano la base del vetro: qui torna quella della home.
         (if (heroOn) heroBlur else bannerBlur ?: wallpaperBlur)?.let { Surfaces.setBackdrop(it) }
         chrome.bind(state)
@@ -1065,7 +1084,7 @@ open class HomeActivity : Activity(), HomeActions {
             val imdb = title.imdbId.ifEmpty { content.cachedDetail(title.type, title.id)?.imdbId.orEmpty() }
             if (title.type == MediaType.MOVIE && imdb.isNotEmpty()) {
                 val seen = positions.isWatched(imdb)
-                items += MenuItem(getString(if (seen) R.string.detail_unwatched else R.string.detail_watched), R.drawable.ic_eye) {
+                items += MenuItem(getString(if (seen) R.string.detail_unwatched else R.string.detail_watched), if (seen) R.drawable.ic_eye_off else R.drawable.ic_eye) {
                     if (seen) positions.forget(imdb) else positions.markWatched(imdb, title.name, "MOVIE", title.id, backdrop = title.backdrop)
                     loadContent(); showRows()
                 }
@@ -1084,7 +1103,7 @@ open class HomeActivity : Activity(), HomeActions {
             items += MenuItem(getString(R.string.detail_watched), R.drawable.ic_eye) {
                 positions.markWatched(entry.key, entry.title, entry.type, entry.tmdbId, entry.show, entry.season, entry.episode, entry.backdrop); loadContent(); showRows()
             }
-            items += MenuItem(getString(R.string.menu_remove_continue), R.drawable.ic_eye) { positions.dismiss(entry); if (PlaybackPositions.resumable(entry)) nuvio.deleteProgress(entry); positions.forget(entry.key); nextCache.remove(entry.key); loadContent(); showRows() }
+            items += MenuItem(getString(R.string.menu_remove_continue), R.drawable.ic_remove_circle) { positions.dismiss(entry); if (PlaybackPositions.resumable(entry)) nuvio.deleteProgress(entry); positions.forget(entry.key); nextCache.remove(entry.key); loadContent(); showRows() }
         }
         if (app != null) {
             items += MenuItem(getString(R.string.menu_app_left), R.drawable.ic_chevron_left) { appsRepo.moveInDock(app.packageName, -1) }
@@ -1254,6 +1273,7 @@ open class HomeActivity : Activity(), HomeActions {
     override fun onBackPressed() = onBack()
 
     override fun onDestroy() {
+        stopInputs?.invoke(); stopInputs = null
         scope.cancel()
         super.onDestroy()
     }

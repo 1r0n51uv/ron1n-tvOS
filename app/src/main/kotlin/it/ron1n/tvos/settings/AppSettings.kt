@@ -84,6 +84,8 @@ data class Settings(
     val glass: GlassPrefs = GlassPrefs(),
     /** Salta da solo intro e titoli, senza premere OK (ADR 0020). */
     val autoSkip: Boolean = false,
+    /** Salto automatico della fine (titoli di coda); [autoSkip] vale per l'inizio (sigla e riassunto). */
+    val autoSkipEnd: Boolean = false,
     /** Passa da solo al prossimo episodio con il conto alla rovescia (ADR 0020). */
     val autoNext: Boolean = true,
     /** Sfocatura del vetro del player che segue il video di continuo (frequenza adattiva); spenta: una copia ogni 3 s. */
@@ -118,6 +120,8 @@ data class Settings(
     val heroEpisodePreview: Boolean = true,
     /** Dopo 10 s di anteprima senza tasti l'episodio passa al player a tutto schermo. */
     val heroAutoPlayer: Boolean = true,
+    /** Il widget calcio si allarga sulle prossime partite da solo col focus (vero) o solo con OK (falso). */
+    val sportAutoExpand: Boolean = true,
     /** Colore del testo dei sottotitoli: indice in [SubtitleStyle.COLORS] (bianco, giallo, ciano, verde, grigio chiaro). */
     val subtitleColor: Int = 0,
     /** Sfondo dei sottotitoli: indice in [SubtitleStyle.BACKGROUNDS] (contorno, ombra, riquadro trasparente, riquadro pieno). */

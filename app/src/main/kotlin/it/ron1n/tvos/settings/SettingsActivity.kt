@@ -302,7 +302,13 @@ class SettingsActivity : Activity() {
                     settings.edit { it.copy(subtitleColor = (it.subtitleColor + 1).mod(5)) } }
                 item("subBg", R.string.player_sub_bg, getString(listOf(R.string.sub_outline, R.string.sub_shadow, R.string.sub_box, R.string.sub_box_solid)[s.subtitleBg.mod(4)])) {
                     settings.edit { it.copy(subtitleBg = (it.subtitleBg + 1).mod(4)) } }
-                item("autoSkip", R.string.set_auto_skip, "", s.autoSkip) { settings.edit { it.copy(autoSkip = !it.autoSkip) } }
+                // I salti automatici in una tendina: l'inizio (sigla e riassunto) e la fine (titoli di coda), ciascuno per sé.
+                group("autoSkip", getString(R.string.set_auto_skip), listOfNotNull(if (s.autoSkip) getString(R.string.skip_start_short) else null, if (s.autoSkipEnd) getString(R.string.skip_end_short) else null).joinToString(" · ").ifEmpty { getString(R.string.off) }) {
+                    item("autoSkipStart", R.string.set_skip_start, "", s.autoSkip) { settings.edit { it.copy(autoSkip = !it.autoSkip) } }
+                    indentLast(18)
+                    item("autoSkipEnd", R.string.set_skip_end, "", s.autoSkipEnd) { settings.edit { it.copy(autoSkipEnd = !it.autoSkipEnd) } }
+                    indentLast(18)
+                }
                 item("autoNext", R.string.set_auto_next, "", s.autoNext) { settings.edit { it.copy(autoNext = !it.autoNext) } }
                 item("liveBlur", R.string.set_live_blur, "", s.liveBlur) { settings.edit { it.copy(liveBlur = !it.liveBlur) } }
             }
@@ -313,6 +319,9 @@ class SettingsActivity : Activity() {
                 item("city", R.string.set_city, s.weatherPlace?.name ?: getString(R.string.city_auto)) { chooseCity() }
                 item("leagues", R.string.set_leagues, football.activeLeagues().joinToString(", ") { FootballRepository.LEAGUE_NAMES[it] ?: it }) { chooseLeagues() }
                 item("teams", R.string.set_teams, s.footballTeams.joinToString(", ")) { chooseTeams() }
+                item("sportAuto", R.string.set_sport_auto, getString(if (s.sportAutoExpand) R.string.sport_auto_focus else R.string.sport_auto_ok)) {
+                    settings.edit { it.copy(sportAutoExpand = !it.sportAutoExpand) }
+                }
                 item("footballStyle", R.string.set_football_style, getString(footballStyleName(s.footballStyle))) {
                     val all = it.ron1n.tvos.home.SportWidget.STYLES
                     GlassDialog.Builder(this).setTitle(R.string.set_football_style)
@@ -672,7 +681,7 @@ class SettingsActivity : Activity() {
                 if (!default && !nuvio.linked) {
                     items += MenuItem(getString(R.string.move_up), R.drawable.ic_chevron_left) { addonRepo.move(m.baseUrl, -1); render() }
                     items += MenuItem(getString(R.string.move_down), R.drawable.ic_chevron_right) { addonRepo.move(m.baseUrl, 1); render() }
-                    items += MenuItem(getString(R.string.remove), R.drawable.ic_eye) { addonRepo.remove(m.baseUrl); render() }
+                    items += MenuItem(getString(R.string.remove), R.drawable.ic_remove_circle) { addonRepo.remove(m.baseUrl); render() }
                 }
                 if (items.isNotEmpty()) glassMenu(m.name, listOf(m.types.joinToString(", "), m.resources.joinToString(", ")).filter { it.isNotEmpty() }.joinToString(" · "), items)
             }, deferred = nuvio.linked) {

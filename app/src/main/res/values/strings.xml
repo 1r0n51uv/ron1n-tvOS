@@ -200,7 +200,7 @@
     <string name="set_backup">Backup, import and log (QR)</string>
     <string name="sync_done">Imported %1$d items</string>
     <string name="sec_player">Player</string>
-    <string name="set_auto_skip">Skip intros and credits automatically</string>
+    <string name="set_auto_skip">Automatic skips</string>
     <string name="set_auto_next">Play the next episode automatically</string>
     <string name="torrent_loading">Connecting to the torrent… %1$d peers · %2$d KB/s</string>
     <string name="torrent_slow">This torrent is slow to start</string>
@@ -543,4 +543,17 @@
     <string name="guide_cast">Cast: %1$s</string>
     <string name="guide_now_range">Now %1$s – %2$s</string>
     <string name="live_guide">TV guide</string>
+    <string name="input_standby">standby</string>
+    <string name="input_switching">Switching…</string>
+    <string name="input_no_signal">No signal</string>
+    <string name="input_cannot_show">This input can\'t be shown</string>
+    <string name="set_sport_auto">Expand the football widget</string>
+    <string name="sport_auto_focus">On its own (with focus)</string>
+    <string name="sport_auto_ok">With OK</string>
+    <string name="detail_more">More options</string>
+    <string name="set_skip_start">Skip the start (intro and recap)</string>
+    <string name="set_skip_end">Skip the end (credits)</string>
+    <string name="skip_start_short">start</string>
+    <string name="skip_end_short">end</string>
+    <string name="hero_standing">%1$s: %2$d° · %3$d pts · %4$dW %5$dD %6$dL</string>
 </resources>

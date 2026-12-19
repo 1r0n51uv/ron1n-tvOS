@@ -228,3 +228,32 @@ class MemoryWidget(c: Context) : GlassFrame(c, 26f, lensDp = 12f) {
         }
     }
 }
+
+/**
+ * Un dispositivo collegato all'HDMI (0.19.2): l'immagine del dispositivo (Switch, PS5, PC; per gli altri l'icona e il nome),
+ * il nome e la porta; attenuato se è in standby. OK passa a quell'ingresso.
+ */
+class InputTile(c: Context, val device: it.ron1n.tvos.inputs.HdmiInputs.Device, onClick: () -> Unit) : GlassFrame(c, 22f, lensDp = 10f) {
+    init {
+        clipToOutline = true
+        isFocusable = true
+        val asset = device.kind.asset
+        val bmp = asset?.let { a -> cache.getOrPut(a) { runCatching { c.assets.open(a).use { android.graphics.BitmapFactory.decodeStream(it) } }.getOrNull() } }
+        if (bmp != null) addView(ImageView(c).apply { scaleType = ImageView.ScaleType.CENTER_CROP; setImageBitmap(bmp) }, FrameLayout.LayoutParams(MATCH, MATCH))
+        else addView(ImageView(c).apply { setImageResource(R.drawable.ic_input); alpha = 0.85f },
+            FrameLayout.LayoutParams(dp(40), dp(40), Gravity.CENTER).apply { bottomMargin = dp(14) })
+        addView(android.view.View(c).apply { background = android.graphics.drawable.GradientDrawable(android.graphics.drawable.GradientDrawable.Orientation.TOP_BOTTOM, intArrayOf(0x00000000, 0xCC000000.toInt())) },
+            FrameLayout.LayoutParams(MATCH, dp(52), Gravity.BOTTOM))
+        addView(LinearLayout(c).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(10), 0, dp(10), dp(8))
+            addView(c.label(device.name, 13f, bold = true).apply { maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.END })
+            addView(c.label(device.portLabel + if (device.standby) "  ·  " + c.getString(R.string.input_standby) else "", 10f, color = Palette.TEXT_DIM).apply { maxLines = 1 })
+        }, FrameLayout.LayoutParams(MATCH, WRAP, Gravity.BOTTOM))
+        alpha = if (device.standby) 0.6f else 1f
+        focusScale(1.06f)
+        setOnClickListener { onClick() }
+    }
+
+    private companion object { val cache = HashMap<String, android.graphics.Bitmap?>() }
+}

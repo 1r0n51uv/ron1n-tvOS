@@ -198,7 +198,7 @@
     <string name="set_backup">Backup, importazione e log (QR)</string>
     <string name="sync_done">Importate %1$d voci</string>
     <string name="sec_player">Player</string>
-    <string name="set_auto_skip">Salta intro e titoli in automatico</string>
+    <string name="set_auto_skip">Salti automatici</string>
     <string name="set_auto_next">Passa da solo al prossimo episodio</string>
     <string name="torrent_loading">Mi collego al torrent… %1$d peer · %2$d KB/s</string>
     <string name="torrent_slow">Questo torrent è lento a partire</string>
@@ -541,4 +541,17 @@
     <string name="guide_cast">Cast: %1$s</string>
     <string name="guide_now_range">Ora %1$s – %2$s</string>
     <string name="live_guide">Guida TV</string>
+    <string name="input_standby">in standby</string>
+    <string name="input_switching">Cambio ingresso…</string>
+    <string name="input_no_signal">Nessun segnale</string>
+    <string name="input_cannot_show">Questo ingresso non si può mostrare</string>
+    <string name="set_sport_auto">Allarga il widget calcio</string>
+    <string name="sport_auto_focus">Da solo (col focus)</string>
+    <string name="sport_auto_ok">Con OK</string>
+    <string name="detail_more">Altre opzioni</string>
+    <string name="set_skip_start">Salta l\'inizio (sigla e riassunto)</string>
+    <string name="set_skip_end">Salta la fine (titoli di coda)</string>
+    <string name="skip_start_short">inizio</string>
+    <string name="skip_end_short">fine</string>
+    <string name="hero_standing">%1$s: %2$d° · %3$d pt · %4$dV %5$dN %6$dP</string>
 </resources>

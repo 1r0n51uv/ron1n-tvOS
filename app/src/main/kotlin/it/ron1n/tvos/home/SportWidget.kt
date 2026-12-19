@@ -52,7 +52,11 @@ class SportWidget(c: Context, onClick: () -> Unit, onLongClick: () -> Unit) : Gl
         focusScale(1.02f)
         setOnClickListener { if (expanded || last?.first.isNullOrEmpty()) onClick() else setExpanded(true) }
         setOnLongClickListener { onLongClick(); true }
-        setOnFocusChangeListener { _, has -> if (!has) setExpanded(false) }
+        // Con «da solo» si allarga poco dopo aver preso il focus; spostandosi si richiude.
+        setOnFocusChangeListener { _, has ->
+            removeCallbacks(autoOpen)
+            if (!has) setExpanded(false) else if (autoExpand) postDelayed(autoOpen, 450)
+        }
         setOnKeyListener { _, code, e ->
             if (code == android.view.KeyEvent.KEYCODE_BACK && expanded) { if (e.action == android.view.KeyEvent.ACTION_UP) setExpanded(false); true } else false
         }
@@ -65,11 +69,26 @@ class SportWidget(c: Context, onClick: () -> Unit, onLongClick: () -> Unit) : Gl
 
     private fun expandedHeightDp(): Int = 40 + (last?.first?.size ?: 0).coerceIn(1, EXPANDED_ROWS) * 38
 
+    /** Si allarga da solo col focus (Impostazioni → Widget), invece che con OK. */
+    var autoExpand = false
+    private val autoOpen = Runnable { if (hasFocus() || isFocused) setExpanded(true) }
+    private var heightAnim: android.animation.ValueAnimator? = null
+
+    /** Allarga o richiude con un'animazione morbida dell'altezza (prima scattava). */
     private fun setExpanded(on: Boolean) {
         if (expanded == on) return
         expanded = on
         last?.let { (l, t, tb) -> bind(l, t, tb) }
-        (layoutParams as? LinearLayout.LayoutParams)?.let { lp -> lp.height = dp(currentHeightDp()); layoutParams = lp }
+        val lp = layoutParams as? LinearLayout.LayoutParams ?: return
+        val from = if (lp.height > 0) lp.height else height
+        val to = dp(currentHeightDp())
+        heightAnim?.cancel()
+        box.alpha = 0f; box.animate().alpha(1f).setDuration(260).start()
+        heightAnim = android.animation.ValueAnimator.ofInt(from, to).apply {
+            duration = 320; interpolator = android.view.animation.DecelerateInterpolator(1.6f)
+            addUpdateListener { a -> lp.height = a.animatedValue as Int; layoutParams = lp }
+            start()
+        }
     }
 
     /** [teams] le squadre preferite; [table] la loro riga di classifica (per nome, minuscolo), quando c'è. */
