@@ -2,6 +2,10 @@
 
 Una sezione per versione, la più nuova in alto (ADR 0011).
 
+## [0.19.9] - 2026-12-19
+
+- Home: l'orologio in alto a destra in un widget Liquid Glass, largo quanto i quadrati di meteo e memoria e alto la metà, con le cifre un po' più grandi.
+
 ## [0.19.8] - 2026-12-19
 
 - Widget dei dispositivi HDMI: senza focus il logo sta al centro e non ci sono scritte; col focus il logo sale e compaiono nome e porta.
