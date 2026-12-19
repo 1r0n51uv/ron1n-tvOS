@@ -615,9 +615,15 @@ class PlayerActivity : Activity(), PlayerControls {
                 log.i(TAG, "AniSkip: durata ${times.length.toInt()} s, video ${dur / 1000} s")
             }
             // Il ritardo scelto per la serie (menu di «Riproduci»), sopra l'allineamento automatico.
-            val delay = if (movie) 0 else defaultSources.skipDelay(mediaType, intent.getIntExtra(EXTRA_TMDB_ID, 0))
-            if (delay != 0) segments = segments.mapNotNull { g -> it.ron1n.tvos.core.content.SkipSegment((g.start + delay).coerceAtLeast(0.0), g.end + delay, g.kind).takeIf { n -> n.end - n.start >= 3 } }
-            log.i(TAG, "salti: ${segments.map { s -> "${s.kind}@${s.start.toInt()}" }}${if (delay != 0) " (ritardo $delay s)" else ""}")
+            // Due ritardi: intro e riassunto da una parte, titoli di coda (e «Prossimo episodio») dall'altra.
+            val tmdbId = intent.getIntExtra(EXTRA_TMDB_ID, 0)
+            val dStart = if (movie) 0 else defaultSources.skipDelay(mediaType, tmdbId, it.ron1n.tvos.content.DefaultSources.START)
+            val dEnd = if (movie) 0 else defaultSources.skipDelay(mediaType, tmdbId, it.ron1n.tvos.content.DefaultSources.END)
+            if (dStart != 0 || dEnd != 0) segments = segments.mapNotNull { g ->
+                val d = if (g.kind == "intro" || g.kind == "recap") dStart else dEnd
+                it.ron1n.tvos.core.content.SkipSegment((g.start + d).coerceAtLeast(0.0), g.end + d, g.kind).takeIf { n -> n.end - n.start >= 3 }
+            }
+            log.i(TAG, "salti: ${segments.map { s -> "${s.kind}@${s.start.toInt()}" }}${if (dStart != 0 || dEnd != 0) " (ritardo intro $dStart s, fine $dEnd s)" else ""}")
         }
         val tmdb = intent.getIntExtra(EXTRA_TMDB_ID, 0)
         val s = season; val e = episode

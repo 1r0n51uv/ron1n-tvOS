@@ -7,6 +7,7 @@ Una sezione per versione, la più nuova in alto (ADR 0011).
 - Riquadri dei dispositivi HDMI: solo il logo sul colore del tipo, uguale in tutto il riquadro (prima in alto si vedeva una fascia di un altro colore); col focus il logo non sale più ma si ingrandisce, e compaiono nome e porta. PS5 con la nuova immagine (logo PlayStation sulle palme) a tutto riquadro.
 - Icona del Wi-Fi: l'arco più grande non è più tagliato in alto.
 - Saluto della home più grande e un po' più in basso.
+- Serie: due ritardi separati nel menu di «Riproduci» (e ⋮ nel dettaglio), «Ritardo intro» per sigla e riassunto e «Ritardo prossimo episodio» per i titoli di coda e il pulsante «Prossimo episodio». Il ritardo unico di prima vale per tutti e due finché non se ne cambia uno.
 
 ## [0.20.0] - 2026-12-19
 

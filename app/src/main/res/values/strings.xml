@@ -564,4 +564,10 @@
     <string name="net_none">No network</string>
     <string name="net_ethernet">Ethernet</string>
     <string name="net_wifi">Wi-Fi, signal %1$d of 4</string>
+    <string name="skip_delay_intro_item">Intro delay: %1$s</string>
+    <string name="skip_delay_end_item">Next episode delay: %1$s</string>
+    <string name="skip_delay_intro_saved">Intro delay: %1$s</string>
+    <string name="skip_delay_end_saved">Next episode delay: %1$s</string>
+    <string name="skip_delay_intro_hint">Intro and recap. Positive: they come later</string>
+    <string name="skip_delay_end_hint">Credits and «Next episode». Positive: they come later</string>
 </resources>

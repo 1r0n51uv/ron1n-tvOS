@@ -15,12 +15,29 @@ class DefaultSources(context: Context) {
     fun clear(type: MediaType, tmdbId: Int) { prefs.edit().remove(key(type, tmdbId)).apply() }
 
     /**
-     * Il ritardo dei salti di una serie, in secondi (positivo: intro, riassunto e titoli arrivano dopo), da aggiungere ai tempi di
-     * IntroDB e AniSkip quando sono segnati su un'altra versione del video. Si sceglie nello stesso menu della sorgente predefinita.
+     * I ritardi dei salti di una serie, in secondi (positivo: arrivano dopo), da aggiungere ai tempi di IntroDB e AniSkip quando sono
+     * segnati su un'altra versione del video. Due separati (0.20.1): [START] per intro e riassunto, [END] per i titoli di coda e il
+     * «Prossimo episodio». Prima ce n'era uno solo («salti:»): vale per tutti e due finché non se ne cambia uno.
      */
-    fun skipDelay(type: MediaType, tmdbId: Int): Int = if (tmdbId <= 0) 0 else prefs.getInt("salti:" + key(type, tmdbId), 0)
-    fun setSkipDelay(type: MediaType, tmdbId: Int, seconds: Int) {
-        if (tmdbId <= 0) return
-        prefs.edit().apply { if (seconds == 0) remove("salti:" + key(type, tmdbId)) else putInt("salti:" + key(type, tmdbId), seconds) }.apply()
+    fun skipDelay(type: MediaType, tmdbId: Int, part: Int): Int {
+        if (tmdbId <= 0) return 0
+        val k = key(type, tmdbId)
+        val old = prefs.getInt("salti:$k", 0)
+        return prefs.getInt((if (part == END) "salti_fine:" else "salti_inizio:") + k, old)
     }
+
+    fun setSkipDelay(type: MediaType, tmdbId: Int, part: Int, seconds: Int) {
+        if (tmdbId <= 0) return
+        val k = key(type, tmdbId)
+        val other = if (part == END) START else END
+        val keep = skipDelay(type, tmdbId, other)
+        prefs.edit().apply {
+            // Dal ritardo unico di prima ai due separati: quello non toccato tiene il valore che aveva.
+            remove("salti:$k")
+            putInt((if (other == END) "salti_fine:" else "salti_inizio:") + k, keep)
+            putInt((if (part == END) "salti_fine:" else "salti_inizio:") + k, seconds)
+        }.apply()
+    }
+
+    companion object { const val START = 0; const val END = 1 }
 }
