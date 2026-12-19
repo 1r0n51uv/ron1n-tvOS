@@ -2,6 +2,11 @@
 
 Una sezione per versione, la più nuova in alto (ADR 0011).
 
+## [0.19.0] - 2026-12-19
+
+- Impostazioni → Trailer e salvaschermo: «Anteprima dell'episodio nell'hero» (l'episodio di «Continua a guardare» che riparte nello sfondo, ora indipendente dai trailer) e «Passa al player dopo 10 s di anteprima».
+- Loghi: si saltano quelli SVG di TMDB, che non si disegnano (WALL·E restava senza logo, su Nuvio no); senza loghi su TMDB si usa quello di Cinemeta (metahub) per l'id IMDb, come Nuvio.
+
 ## [0.18.9] - 2026-12-19
 
 - Configurazione guidata rifatta a passi, come in tvOS-Launcher: benvenuto (in più lingue), nome, aspetto (Liquid Glass chiaro, scuro o pannelli scuri, si vede subito), meteo (posizione o città cercata), calcio (campionati, poi squadre del cuore con le preferite in cima), Nuvio, contenuti dal telefono (IPTV, addon, plugin con lo stato), tasto Home (su Fire TV lo stato del servizio di accessibilità e come accenderlo), fine. Pagine con titolo e sottotitolo al centro, scelte in pillole di vetro con ✓, puntini dell'avanzamento, scorrimento tra le pagine e Indietro per tornare al passo prima; «Salta» dal primo.

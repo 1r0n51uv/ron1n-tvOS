@@ -35,7 +35,14 @@ class TmdbClientTest {
         assertEquals(listOf("Drammatico"), d.genres)
         assertEquals("Marlon Brando", d.cast.single().name)
         assertTrue(d.seasons.isEmpty())
-        assertEquals("", d.logo)
+        // Senza loghi su TMDB: quello di Cinemeta per l'id IMDb.
+        assertEquals("https://images.metahub.space/logo/medium/tt0068646/img", d.logo)
+    }
+
+    @Test fun `il logo SVG si salta`() {
+        val d = TmdbClient.parseDetail(kotlinx.serialization.json.Json.parseToJsonElement("""{"id":10681,"title":"WALL·E","external_ids":{"imdb_id":"tt0910970"},
+            "images":{"logos":[{"iso_639_1":"en","file_path":"/a.svg"},{"iso_639_1":"en","file_path":"/b.png"}]}}""").let { it as kotlinx.serialization.json.JsonObject }, MediaType.MOVIE)
+        assertTrue(d.logo.endsWith("/b.png"))
     }
 
     @Test fun `dettaglio legge data, paesi, regia, divieto italiano e trailer italiano`() {

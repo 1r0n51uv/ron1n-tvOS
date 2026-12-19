@@ -122,9 +122,13 @@ class TmdbClient(
             return vids.filter { it.str("type") in setOf("Trailer", "Teaser") }.minByOrNull(score)?.str("key").orEmpty()
         }
 
-        /** Il logo del titolo: prima quello italiano, poi inglese, poi senza lingua. */
+        /**
+         * Il logo del titolo: prima quello italiano, poi inglese, poi senza lingua. Solo immagini (PNG): gli SVG non si disegnano,
+         * e per WALL·E il primo logo inglese di TMDB è un SVG (il logo non compariva, su Nuvio sì).
+         */
         fun pickLogo(o: JsonObject): String {
             val logos = ((o["images"] as? JsonObject)?.arr("logos") ?: JsonArray(emptyList())).map { it.jsonObject }
+                .filter { !it.str("file_path").endsWith(".svg", true) }
             val rank = { l: JsonObject -> when (l["iso_639_1"]?.jsonPrimitive?.contentOrNull) { "it" -> 0; "en" -> 1; null -> 2; else -> 3 } }
             return logo(logos.filter { rank(it) < 3 }.minByOrNull(rank)?.str("file_path"))
         }
@@ -160,7 +164,8 @@ class TmdbClient(
             return TitleDetail(
                 title = title, imdbId = imdb, tagline = o.str("tagline"),
                 genres = o.arr("genres").map { it.jsonObject.str("name") }.filter { it.isNotEmpty() },
-                runtimeMin = runtime, cast = cast, seasons = seasons, logo = pickLogo(o),
+                // Senza un logo su TMDB, quello di Cinemeta (metahub) per l'id IMDb, come fa Nuvio.
+                runtimeMin = runtime, cast = cast, seasons = seasons, logo = pickLogo(o).ifEmpty { if (imdb.isNotEmpty()) "https://images.metahub.space/logo/medium/$imdb/img" else "" },
                 releaseDate = o.str(if (type == MediaType.MOVIE) "release_date" else "first_air_date"),
                 countries = o.arr("production_countries").map { it.jsonObject.str("iso_3166_1") }.filter { it.isNotEmpty() }
                     .ifEmpty { o.arr("origin_country").mapNotNull { it.jsonPrimitive.contentOrNull } },
