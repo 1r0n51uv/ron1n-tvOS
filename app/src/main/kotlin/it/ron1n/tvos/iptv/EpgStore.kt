@@ -11,6 +11,8 @@ import android.database.sqlite.SQLiteOpenHelper
  * (Room non serve: bastano una tabella e un indice, e non aggiunge dipendenze.)
  */
 class EpgStore(context: Context) : SQLiteOpenHelper(context, "guida.db", null, 2) {
+    // WAL: mentre la guida nuova si scrive (una transazione lunga) le letture vedono quella di prima invece di aspettare.
+    init { setWriteAheadLoggingEnabled(true) }
 
     // Versione 2: anche sottotitolo, trama, immagine, categoria, anno, paese, divieto e cast (la guida si riscarica).
     override fun onCreate(db: SQLiteDatabase) {

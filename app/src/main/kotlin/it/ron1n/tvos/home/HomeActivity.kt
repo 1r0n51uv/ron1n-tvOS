@@ -431,12 +431,14 @@ open class HomeActivity : Activity(), HomeActions {
         state.series = content.series.state.value?.data.orEmpty()
         state.library = favorites.all()
         state.channelsFav = iptv.favorites()
-        state.onAir = iptv.favorites().let { fav -> val now = iptv.nowFor(fav); fav.map { it to now[it.epgId.ifEmpty { it.id }] } }
+        // In onda: la guida si legge in un altro thread (il database può essere occupato dal download); qui l'ultima copia.
+        state.onAir = state.channelsFav.map { it to onAirNow[it.epgId.ifEmpty { it.id }]?.takeIf { e -> e.endMs > System.currentTimeMillis() } }
+        refreshOnAir()
         state.upcoming = upcoming.items.state.value?.data.orEmpty()
         state.favMatches = it.ron1n.tvos.sport.MatchUi.favoriteMatches(football.cache.state.value?.data.orEmpty(), settings.current.footballTeams, 14)
         state.continueItems = continueList()
         state.recs = List(RecommendationsRepository.SLOTS) { recs.titles(it) }
-        state.recTitles = List(RecommendationsRepository.SLOTS) { recs.title(it) }
+        state.recTitles = recs.allTitles()
         state.banner = bannerTitles().map { t ->
             val d = content.cachedDetail(t.type, t.id)
             BannerPick(t.name, t.overview, t.backdrop, t, logo = d?.logo.orEmpty(),
@@ -444,6 +446,24 @@ open class HomeActivity : Activity(), HomeActions {
                 imdb = d?.let { cinemeta.cached(it.imdbId) }.orEmpty(), tmdb = t.rating, certification = d?.certification.orEmpty())
         }
         if (::adapter.isInitialized) { adapter.refresh(RowType.BANNER) }
+    }
+
+    private var onAirNow: Map<String, it.ron1n.tvos.iptv.EpgEntry> = emptyMap()
+    private var onAirAt = 0L
+    private var onAirJob: kotlinx.coroutines.Job? = null
+
+    /** Il programma in onda dei canali preferiti, al più ogni 30 s, fuori dal thread principale. */
+    private fun refreshOnAir() {
+        val fav = state.channelsFav
+        if (fav.isEmpty() || onAirJob?.isActive == true || android.os.SystemClock.uptimeMillis() - onAirAt < 30_000) return
+        onAirAt = android.os.SystemClock.uptimeMillis()
+        onAirJob = scope.launch {
+            val now = withContext(Dispatchers.IO) { runCatching { iptv.nowFor(fav) }.getOrDefault(emptyMap()) }
+            if (now == onAirNow) return@launch
+            onAirNow = now
+            state.onAir = state.channelsFav.map { it to now[it.epgId.ifEmpty { it.id }] }
+            if (::adapter.isInitialized) adapter.refresh(RowType.ON_AIR)
+        }
     }
 
     /** I titoli del carosello in alto, secondo la scelta in Impostazioni → Aspetto (tendenza, solo film, solo serie, libreria, consigli). */
@@ -784,7 +804,7 @@ open class HomeActivity : Activity(), HomeActions {
                 val key = heroKey
                 scope.launch { football.summary(m)?.let { s -> if (heroKey == key && heroMatch.matchId == m.id) heroMatch.setSummary(s) } }
             }
-        } else heroMatch.bind(it.ron1n.tvos.widgets.Match("", "", "", "", state = "pre", startMs = 0), "", "").also { heroMatch.visibility = View.GONE }
+        }
         info.backdropDrawable?.let { d ->
             heroImage.tag = d; heroImage.setImageDrawable(d)
             if (!state.trailerPlaying) heroImage.animate().alpha(1f).setDuration(220).start()
@@ -891,9 +911,14 @@ open class HomeActivity : Activity(), HomeActions {
     private var stopInputs: (() -> Unit)? = null
 
     /** I dispositivi HDMI collegati nel widget: letti in un altro thread (il registro CEC passa da dumpsys). */
+    private var inputsJob: kotlinx.coroutines.Job? = null
+
+    /** Gli avvisi della TV arrivano a raffica (anche per ingressi che non c'entrano): si aspetta un attimo e si legge una volta sola. */
     private fun refreshInputs() {
         if (page != null) return
-        scope.launch {
+        inputsJob?.cancel()
+        inputsJob = scope.launch {
+            delay(400)
             val list = withContext(Dispatchers.IO) { runCatching { it.ron1n.tvos.inputs.HdmiInputs.connected(this@HomeActivity) }.getOrDefault(emptyList()) }
             chrome.bindInputs(list, { d -> it.ron1n.tvos.inputs.SourcePlayerActivity.open(this@HomeActivity, d) }, ::configureInput)
         }

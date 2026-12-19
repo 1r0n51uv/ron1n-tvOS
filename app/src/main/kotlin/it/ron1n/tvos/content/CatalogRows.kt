@@ -33,8 +33,9 @@ class CatalogRows(context: Context, private val addons: AddonRepository) {
         val all = available()
         val saved = prefs.getString("ordine", "").orEmpty().split('\n').filter { it.isNotEmpty() }
         val byKey = all.associateBy { it.key }
-        val first = saved.mapNotNull { byKey[it] }
-        return first + all.filter { it.key !in saved }
+        val first = saved.distinct().mapNotNull { byKey[it] }
+        val savedSet = saved.toHashSet()
+        return first + all.filter { it.key !in savedSet }
     }
 
     /** I cataloghi spenti a mano (si ricorda quello che si toglie, non quello che si mette: i cataloghi nuovi compaiono da soli). */
@@ -43,7 +44,7 @@ class CatalogRows(context: Context, private val addons: AddonRepository) {
     fun isOn(ref: CatalogRef): Boolean = ref.key !in offSet()
 
     /** I cataloghi che diventano righe, nell'ordine scelto. */
-    fun enabled(): List<CatalogRef> = ordered().filter { isOn(it) }
+    fun enabled(): List<CatalogRef> { val off = offSet(); return ordered().filter { it.key !in off } }
 
     fun setOn(ref: CatalogRef, on: Boolean) {
         val off = offSet()

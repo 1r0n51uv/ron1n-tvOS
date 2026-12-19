@@ -96,7 +96,10 @@ class NuvioLink(
     suspend fun syncIfDue(everyMs: Long = 3_600_000L): Result<NuvioSyncResult>? =
         if (linked && System.currentTimeMillis() - lastSyncMs > everyMs) sync() else null
 
-    suspend fun sync(): Result<NuvioSyncResult> = lock.withLock {
+    // Fuori dal thread principale: la sincronizzazione confronta e riscrive addon, plugin, libreria e centinaia di progressi.
+    suspend fun sync(): Result<NuvioSyncResult> = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { syncLocked() }
+
+    private suspend fun syncLocked(): Result<NuvioSyncResult> = lock.withLock {
         runCatching {
             val token = token() ?: error("non collegato")
             val owner = prefs.getString("owner", null) ?: account.owner(token).also { prefs.edit().putString("owner", it).apply() }
@@ -109,6 +112,8 @@ class NuvioLink(
             val library = account.library(token, profile)
             log.i(TAG, "profilo $profile${me?.let { " «${it.name}»" }.orEmpty()} (${profiles.size} profili sull'account): ${remoteAddons.size} addon, ${remotePlugins.size} plugin, ${library.size} in libreria")
 
+            // In ordine, accesi e spenti (solo nome e dominio: gli indirizzi contengono le chiavi).
+            log.i(TAG, "addon su Nuvio: " + remoteAddons.mapIndexed { i, a -> "${i + 1}. ${a.name.ifEmpty { "?" }} [${a.url.substringAfter("//").substringBefore('/')}]${if (a.enabled) "" else " (spento)"}" }.joinToString(", "))
             // Repository di plugin: acceso/spento e ordine come su Nuvio.
             val managedRepos = managed("repos")
             val wantedRepos = remotePlugins.map { it.url.trim() }.toSet()
@@ -217,7 +222,7 @@ class NuvioLink(
     suspend fun syncProgressIfDue(everyMs: Long = 120_000L): Int {
         if (!linked || System.currentTimeMillis() - lastProgressPull < everyMs) return 0
         lastProgressPull = System.currentTimeMillis()
-        return runCatching { lock.withLock { importProgress(token() ?: return 0) } }.onFailure { log.w(TAG, "progressi: ${it.message}") }.getOrDefault(0)
+        return kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { runCatching { lock.withLock { importProgress(token() ?: return@withLock 0) } } }.onFailure { log.w(TAG, "progressi: ${it.message}") }.getOrDefault(0)
     }
 
     private val scope = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.SupervisorJob() + kotlinx.coroutines.Dispatchers.IO)

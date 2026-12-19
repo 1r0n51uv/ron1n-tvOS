@@ -69,6 +69,15 @@ class RecommendationsRepository(
         Title(id = 0, type = it.type, name = it.name, year = it.year, poster = it.poster, backdrop = it.background, imdbId = it.id)
     }
 
+    /** I titoli di tutte le righe in un colpo (i cataloghi assegnati si calcolano una volta sola, non riga per riga). */
+    fun allTitles(): List<String> {
+        val chosen = assigned()
+        val byTitle = chosen.groupingBy { it.title }.eachCount()
+        return List(SLOTS) { i ->
+            chosen.getOrNull(i)?.let { r -> if ((byTitle[r.title] ?: 0) > 1) "${r.title} · ${r.addonName}" else r.title } ?: slots[i].state.value?.data?.title.orEmpty()
+        }
+    }
+
     /** Il titolo si calcola ora dal catalogo assegnato (quello salvato con la riga poteva essere di una versione precedente). */
     fun title(i: Int): String {
         val chosen = assigned()

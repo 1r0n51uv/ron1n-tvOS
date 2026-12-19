@@ -39,8 +39,22 @@ class PlaybackPositions(context: Context, private val json: Json = Json { ignore
     private val prefs = context.getSharedPreferences("continua", Context.MODE_PRIVATE)
     private val serializer = ListSerializer(WatchEntry.serializer())
 
-    private fun read(): List<WatchEntry> = runCatching { json.decodeFromString(serializer, prefs.getString("lista", "[]").orEmpty()) }.getOrDefault(emptyList())
-    private fun write(l: List<WatchEntry>) = prefs.edit().putString("lista", json.encodeToString(serializer, l.sortedByDescending { it.savedAt }.take(MAX))).apply()
+    /** L'ultima lista letta col testo da cui viene: finché il testo salvato è lo stesso non si decodifica di nuovo (prima a ogni get). */
+    @Volatile private var cached: Pair<String, List<WatchEntry>>? = null
+
+    private fun read(): List<WatchEntry> {
+        val raw = prefs.getString("lista", "[]").orEmpty()
+        cached?.let { (r, l) -> if (r === raw || r == raw) return l }
+        val l = runCatching { json.decodeFromString(serializer, raw) }.getOrDefault(emptyList())
+        cached = raw to l
+        return l
+    }
+    private fun write(l: List<WatchEntry>) {
+        val sorted = l.sortedByDescending { it.savedAt }.take(MAX)
+        val raw = json.encodeToString(serializer, sorted)
+        cached = raw to sorted
+        prefs.edit().putString("lista", raw).apply()
+    }
 
     fun save(e: WatchEntry) {
         if (e.key.isEmpty() || e.durationMs <= 0) return
