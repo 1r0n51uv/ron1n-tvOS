@@ -248,14 +248,19 @@ class HomeChrome(c: Context, private val actions: HomeActions, private val selec
             clipChildren = false
             gravity = Gravity.END
         }
-        right.addView(TextClock(c).apply {
-            typeface = it.ron1n.tvos.ui.Fonts.regular
-            format24Hour = "HH:mm"
-            format12Hour = "HH:mm"
-            setTextColor(Palette.TEXT)
-            textSize = 24f
-            setShadowLayer(dp(4f).toFloat(), 0f, 0f, 0x99000000.toInt())
-        }, LinearLayout.LayoutParams(WRAP, WRAP).apply { bottomMargin = dp(12) })
+        // L'orologio in un widget Liquid Glass: largo quanto un quadrato (meteo, memoria), alto la metà, a destra.
+        right.addView(it.ron1n.tvos.ui.GlassFrame(c, 22f, lensDp = 10f).apply {
+            addView(TextClock(c).apply {
+                typeface = it.ron1n.tvos.ui.Fonts.regular
+                format24Hour = "HH:mm"
+                format12Hour = "HH:mm"
+                setTextColor(Palette.TEXT)
+                textSize = 28f
+                includeFontPadding = false
+                gravity = Gravity.CENTER
+                setShadowLayer(0f, 0f, 0f, 0)
+            }, FrameLayout.LayoutParams(MATCH, MATCH))
+        }, LinearLayout.LayoutParams(dp(121), dp(42)).apply { bottomMargin = dp(8) })
         // Due versioni: quadrati (meteo e memoria, affiancati) e rettangolare (sport, a tutta larghezza).
         right.addView(LinearLayout(c).apply {
             orientation = LinearLayout.HORIZONTAL
