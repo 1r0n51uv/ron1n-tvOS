@@ -53,10 +53,11 @@ object HdmiInputs {
     fun connected(c: Context): List<Device> {
         val tm = c.getSystemService(Context.TV_INPUT_SERVICE) as? TvInputManager ?: return emptyList()
         val cec = runCatching { cecDevices(c) }.getOrDefault(emptyMap())
-        return runCatching { tm.tvInputList }.getOrDefault(emptyList()).mapNotNull { info ->
-            if (info.type != TvInputInfo.TYPE_HDMI || !info.isPassthroughInput || info.parentId != null || runCatching { info.isHidden(c) }.getOrDefault(false)) return@mapNotNull null
+        // Un ingresso che non si legge (eccezioni dei servizi del produttore) si salta, non fa fallire l'elenco.
+        return runCatching { tm.tvInputList }.getOrDefault(emptyList()).mapNotNull { info -> runCatching {
+            if (info.type != TvInputInfo.TYPE_HDMI || !info.isPassthroughInput || info.parentId != null || runCatching { info.isHidden(c) }.getOrDefault(false)) return@runCatching null
             val state = runCatching { tm.getInputState(info.id) }.getOrDefault(TvInputManager.INPUT_STATE_CONNECTED)
-            if (state == TvInputManager.INPUT_STATE_DISCONNECTED) return@mapNotNull null
+            if (state == TvInputManager.INPUT_STATE_DISCONNECTED) return@runCatching null
             val label = (runCatching { info.loadCustomLabel(c) }.getOrNull()?.toString()?.takeIf { it.isNotBlank() } ?: info.loadLabel(c)?.toString().orEmpty()).trim()
             val port = portOf(info.id, label)
             val dev = cec[port]
@@ -65,7 +66,7 @@ object HdmiInputs {
             // Senza un nome vero (solo «HDMI 3») si mostra quello del tipo riconosciuto.
             val name = prefs(c).getString("name:${info.id}", null) ?: if (auto.startsWith("HDMI", true) && kind != Kind.OTHER) kind.title else auto
             Device(info.id, port, name, "HDMI $port", kind, state == TvInputManager.INPUT_STATE_CONNECTED_STANDBY)
-        }.sortedBy { it.port }
+        }.getOrNull() }.sortedBy { it.port }
     }
 
     /** «HDMI 3» dal nome; altrimenti dall'id (MediaTek: …/HW2 = HDMI 1). */

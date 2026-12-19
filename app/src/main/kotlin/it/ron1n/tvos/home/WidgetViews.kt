@@ -42,19 +42,33 @@ class WeatherWidget(c: Context, private val compact: Boolean, onClick: () -> Uni
     private val autoOpen = Runnable { if (isFocused) setExpanded(true) }
     private var heightAnim: android.animation.ValueAnimator? = null
 
-    /** Allarga o richiude il quadrato con un'animazione morbida dell'altezza. */
+    /**
+     * Allarga o richiude in orizzontale con un'animazione morbida: il widget accanto (memoria) si stringe e sfuma, questo prende
+     * tutta la riga e mostra i giorni dopo.
+     */
     fun setExpanded(on: Boolean) {
         if (!compact || expanded == on) return
         expanded = on
-        val lp = layoutParams as? LinearLayout.LayoutParams ?: return
-        val from = if (lp.height > 0) lp.height else height
-        val to = dp(if (on) EXPANDED_DP else COMPACT_DP)
+        val row = parent as? LinearLayout ?: return
+        val other = (0 until row.childCount).map { row.getChildAt(it) }.firstOrNull { it !== this } ?: return
+        val olp = other.layoutParams as? LinearLayout.LayoutParams ?: return
+        val mylp = layoutParams as? LinearLayout.LayoutParams ?: return
         details.visibility = if (on) View.VISIBLE else View.GONE
-        if (on) { details.alpha = 0f; details.animate().alpha(1f).setDuration(260).setStartDelay(120).start() }
+        if (on) { details.alpha = 0f; details.animate().alpha(1f).setDuration(240).setStartDelay(140).start() }
+        other.animate().alpha(if (on) 0f else 1f).setDuration(220).start()
         heightAnim?.cancel()
-        heightAnim = android.animation.ValueAnimator.ofInt(from, to).apply {
+        heightAnim = android.animation.ValueAnimator.ofFloat(olp.weight, if (on) 0f else 1f).apply {
             duration = 320; interpolator = android.view.animation.DecelerateInterpolator(1.6f)
-            addUpdateListener { a -> lp.height = a.animatedValue as Int; layoutParams = lp }
+            val gap = mylp.rightMargin.takeIf { it > 0 } ?: dp(8)
+            addUpdateListener { a ->
+                val w = a.animatedValue as Float
+                olp.weight = w; other.layoutParams = olp
+                mylp.rightMargin = (gap * w).toInt(); layoutParams = mylp
+            }
+            addListener(object : android.animation.AnimatorListenerAdapter() {
+                override fun onAnimationEnd(animation: android.animation.Animator) { other.visibility = if (on) View.GONE else View.VISIBLE; if (!on) { mylp.rightMargin = gap; layoutParams = mylp } }
+                override fun onAnimationStart(animation: android.animation.Animator) { other.visibility = View.VISIBLE }
+            })
             start()
         }
     }
@@ -75,13 +89,17 @@ class WeatherWidget(c: Context, private val compact: Boolean, onClick: () -> Uni
                 addView(temp.apply { setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 26f) }, LinearLayout.LayoutParams(WRAP, WRAP).apply { leftMargin = dp(6) })
             })
             box.addView(text.apply { setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 12f); maxLines = 1; gravity = Gravity.CENTER }, LinearLayout.LayoutParams(WRAP, WRAP).apply { topMargin = dp(4) })
-            // Allargato: luogo, massima e minima, domani e i due giorni dopo.
-            box.addView(details.apply { visibility = View.GONE }, LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = dp(8) })
-            addView(box, FrameLayout.LayoutParams(MATCH, MATCH))
+            // Allargato in orizzontale: accanto a oggi, domani e i due giorni dopo (prende il posto del widget memoria).
+            addView(LinearLayout(c).apply {
+                orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER
+                addView(box, LinearLayout.LayoutParams(dp(112), MATCH))
+                addView(details.apply { visibility = View.GONE }, LinearLayout.LayoutParams(0, WRAP, 1f).apply { rightMargin = dp(12) })
+            }, FrameLayout.LayoutParams(MATCH, MATCH))
             focusScale(1.04f)
             setOnClickListener { if (!autoExpand && !expanded) setExpanded(true) else onClick() }
             setOnLongClickListener { onLongClick(); true }
-            setOnFocusChangeListener { _, has -> removeCallbacks(autoOpen); if (!has) setExpanded(false) else if (autoExpand) postDelayed(autoOpen, 450) }
+            val scaleL = onFocusChangeListener
+            setOnFocusChangeListener { v, has -> scaleL?.onFocusChange(v, has); removeCallbacks(autoOpen); if (!has) setExpanded(false) else if (autoExpand) postDelayed(autoOpen, 450) }
             return@run
         }
         val top = LinearLayout(c).apply {
@@ -108,16 +126,15 @@ class WeatherWidget(c: Context, private val compact: Boolean, onClick: () -> Uni
         forecast.removeAllViews()
         details.removeAllViews()
         if (compact && w != null) {
-            details.addView(c.label(c.getString(R.string.weather_place, w.place, w.max, w.min), 11f, color = Palette.TEXT_DIM).apply { maxLines = 2; gravity = Gravity.CENTER })
             val dn = SimpleDateFormat("EEE", Locale.getDefault()); val iso = SimpleDateFormat("yyyy-MM-dd", Locale.US)
             w.days.drop(1).take(3).forEachIndexed { i, d ->
                 val name = if (i == 0) c.getString(R.string.weather_tomorrow) else runCatching { dn.format(iso.parse(d.date)!!) }.getOrDefault("").replaceFirstChar { it.titlecase() }
                 details.addView(LinearLayout(c).apply {
                     orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
-                    addView(c.label(name, 12f, bold = i == 0, color = if (i == 0) Palette.TEXT else Palette.TEXT_DIM).apply { maxLines = 1 }, LinearLayout.LayoutParams(0, WRAP, 1f))
-                    addView(ImageView(c).apply { setImageBitmap(WeatherIcons.get(d.code, true, c.dp(20))) }, LinearLayout.LayoutParams(c.dp(20), c.dp(20)))
+                    addView(c.label(name, 12f, bold = i == 0).apply { maxLines = 1 }, LinearLayout.LayoutParams(0, WRAP, 1f))
+                    addView(ImageView(c).apply { setImageBitmap(WeatherIcons.get(d.code, true, c.dp(18))) }, LinearLayout.LayoutParams(c.dp(18), c.dp(18)))
                     addView(c.label(c.getString(R.string.temp_range, d.max, d.min), 12f).apply { maxLines = 1 }, LinearLayout.LayoutParams(WRAP, WRAP).apply { leftMargin = c.dp(4) })
-                }, LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = c.dp(6) })
+                }, LinearLayout.LayoutParams(MATCH, WRAP).apply { if (i > 0) topMargin = c.dp(4) })
             }
         }
         if (w == null) {
@@ -148,9 +165,6 @@ class WeatherWidget(c: Context, private val compact: Boolean, onClick: () -> Uni
         }
     }
 }
-
-private const val COMPACT_DP = 84
-private const val EXPANDED_DP = 196
 
 /** Widget Calcio (ADR 0015): partite in corso, poi quelle delle squadre preferite, poi le prossime. */
 class FootballWidget(c: Context, private var rowsShown: Int, onClick: () -> Unit, onLongClick: () -> Unit) : GlassFrame(c, 26f, lensDp = 12f) {

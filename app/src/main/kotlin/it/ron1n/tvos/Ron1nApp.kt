@@ -74,6 +74,7 @@ class Ron1nApp : Application() {
                 .crossfade(true)
                 .build()
         }
+        MainWatchdog.start()
         Thread.setDefaultUncaughtExceptionHandler(CrashLogger(log, Thread.getDefaultUncaughtExceptionHandler()))
     }
 }

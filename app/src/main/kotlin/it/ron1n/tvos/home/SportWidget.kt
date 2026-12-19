@@ -53,7 +53,9 @@ class SportWidget(c: Context, onClick: () -> Unit, onLongClick: () -> Unit) : Gl
         setOnClickListener { if (expanded || last?.first.isNullOrEmpty()) onClick() else setExpanded(true) }
         setOnLongClickListener { onLongClick(); true }
         // Con «da solo» si allarga poco dopo aver preso il focus; spostandosi si richiude.
-        setOnFocusChangeListener { _, has ->
+        val scaleL = onFocusChangeListener
+        setOnFocusChangeListener { v, has ->
+            scaleL?.onFocusChange(v, has)
             removeCallbacks(autoOpen)
             if (!has) setExpanded(false) else if (autoExpand) postDelayed(autoOpen, 450)
         }

@@ -2,6 +2,16 @@
 
 Una sezione per versione, la più nuova in alto (ADR 0011).
 
+## [0.19.4] - 2026-12-19
+
+- Home: niente più blocchi (ANR) e rallentamenti. A ogni aggiornamento della home i titoli delle 60 righe dei cataloghi ricalcolavano ciascuno da capo l'elenco dei cataloghi accesi (oltre 130 con Recommendr), rileggendo per ogni catalogo quelli spenti: circa un milione di stringhe per volta nel thread principale, fino a 10 secondi di interfaccia ferma. Ora si calcola una volta sola.
+- Sincronizzazione Nuvio fuori dal thread principale; «Continua a guardare» non ridecodifica più tutta la lista a ogni lettura (l'import dei progressi la rileggeva per ognuna delle centinaia di voci).
+- Guida TV: il database in modalità WAL, così mentre si scarica la guida nuova la home legge quella di prima invece di aspettare; il programma in onda dei preferiti si legge in un altro thread.
+- Sentinella del thread principale: se l'interfaccia resta ferma oltre 0,7 s scrive nel log dove si trova.
+- Player: la capsula dei comandi larga quanto basta, con il tempo trascorso e quello che manca dentro il vetro, sotto i pulsanti.
+- Widget meteo: si allarga in orizzontale (domani e i due giorni dopo accanto alla temperatura), con le scritte leggibili anche sul vetro chiaro col focus.
+- Widget: più robusti (focus e ingrandimento non si sovrascrivono; un ingresso HDMI illeggibile non svuota l'elenco; gli avvisi HDMI a raffica letti una volta sola).
+
 ## [0.19.3] - 2026-12-19
 
 - Dispositivi HDMI: qualunque dispositivo, non solo i tre con la foto. Si riconoscono PS5, PS4, Xbox, Switch, PC, Mac, Apple TV, Shield, Chromecast/Google TV, Fire TV, decoder (Sky, Tivùsat), Blu-ray/DVD e soundbar/amplificatori dal nome CEC o dell'ingresso e dal produttore; Switch, PS5 e PC con la foto, gli altri con il colore del marchio e l'icona del tipo. Tenendo premuto il quadrato: «Tipo di dispositivo» (cambia l'immagine), «Rinomina», «Automatico (dall'HDMI)».
