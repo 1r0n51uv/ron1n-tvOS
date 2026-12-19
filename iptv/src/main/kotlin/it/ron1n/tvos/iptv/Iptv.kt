@@ -13,8 +13,15 @@ data class IptvChannel(
     val epgId: String = "",
 )
 
-/** Un programma della guida (ms dall'epoca). */
-data class EpgEntry(val title: String, val startMs: Long, val endMs: Long) {
+/**
+ * Un programma della guida (ms dall'epoca). Oltre al titolo, quello che la guida XMLTV dice (vuoto se non c'è): sottotitolo,
+ * trama, immagine, categoria, anno, paese, divieto e cast («Regia: …» / «Cast: …»), per il dettaglio della guida.
+ */
+data class EpgEntry(
+    val title: String, val startMs: Long, val endMs: Long,
+    val subTitle: String = "", val desc: String = "", val icon: String = "", val category: String = "",
+    val year: String = "", val country: String = "", val rating: String = "", val directors: String = "", val actors: String = "",
+) {
     fun isNow(now: Long) = now in startMs until endMs
 }
 

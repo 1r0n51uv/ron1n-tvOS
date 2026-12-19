@@ -535,4 +535,10 @@
     </string-array>
     <string name="set_hero_preview">Anteprima dell\'episodio nell\'hero</string>
     <string name="set_hero_auto_player">Passa al player dopo 10 s di anteprima</string>
+    <string name="guide_starts_at">Inizia alle %1$s</string>
+    <string name="guide_no_info">Nessuna informazione nella guida</string>
+    <string name="guide_direction">Regia: %1$s</string>
+    <string name="guide_cast">Cast: %1$s</string>
+    <string name="guide_now_range">Ora %1$s – %2$s</string>
+    <string name="live_guide">Guida TV</string>
 </resources>

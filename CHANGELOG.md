@@ -2,6 +2,12 @@
 
 Una sezione per versione, la più nuova in alto (ADR 0011).
 
+## [0.19.1] - 2026-12-19
+
+- Guida TV ridisegnata: a sinistra i canali con numero, logo e programma in onda con la barra dell'avanzamento; il canale scelto sta al centro, allargato, con la fila dei suoi programmi (in onda e dopo) da scorrere con ← →. A destra il dettaglio: logo, canale e LIVE, titolo e sottotitolo, orari con l'avanzamento, trama, divieto · paese · anno · genere, regia e cast; sullo sfondo l'immagine del programma. ↑ ↓ cambiano canale, ↑ dal primo porta alle categorie (in alto), OK guarda, OK tenuto premuto aggiunge ai preferiti; un programma futuro dice a che ora inizia. Senza preferiti si parte da tutti i canali.
+- Guida XMLTV più ricca: oltre al titolo si salvano sottotitolo, trama, immagine, categorie, anno, paese, divieto, regia e cast (la guida si riscarica una volta); la guida breve Xtream porta anche la trama.
+- Player in diretta: OK apre i canali sopra il video (sfumati a sinistra, il canale scelto al centro con il logo bianco e il programma in onda) e accanto «Guida TV»: ↑ ↓ scorrono, OK cambia canale, → e OK aprono la guida.
+
 ## [0.19.0] - 2026-12-19
 
 - Impostazioni → Trailer e salvaschermo: «Anteprima dell'episodio nell'hero» (l'episodio di «Continua a guardare» che riparte nello sfondo, ora indipendente dai trailer) e «Passa al player dopo 10 s di anteprima».

@@ -537,4 +537,10 @@
     </string-array>
     <string name="set_hero_preview">Play the episode preview in the hero</string>
     <string name="set_hero_auto_player">Open the player after 10 s of preview</string>
+    <string name="guide_starts_at">Starts at %1$s</string>
+    <string name="guide_no_info">No guide information</string>
+    <string name="guide_direction">Director: %1$s</string>
+    <string name="guide_cast">Cast: %1$s</string>
+    <string name="guide_now_range">Now %1$s – %2$s</string>
+    <string name="live_guide">TV guide</string>
 </resources>
