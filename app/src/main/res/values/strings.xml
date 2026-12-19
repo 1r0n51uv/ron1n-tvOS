@@ -556,4 +556,9 @@
     <string name="skip_start_short">start</string>
     <string name="skip_end_short">end</string>
     <string name="hero_standing">%1$s: %2$d° · %3$d pts · %4$dW %5$dD %6$dL</string>
+    <string name="hero_rank">%1$d° · %2$d pts</string>
+    <string name="input_type">Device type</string>
+    <string name="input_rename">Rename</string>
+    <string name="input_auto">Automatic (from HDMI)</string>
+    <string name="set_weather_auto">Expand the weather widget</string>
 </resources>

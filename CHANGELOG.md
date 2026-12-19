@@ -2,6 +2,14 @@
 
 Una sezione per versione, la più nuova in alto (ADR 0011).
 
+## [0.19.3] - 2026-12-19
+
+- Dispositivi HDMI: qualunque dispositivo, non solo i tre con la foto. Si riconoscono PS5, PS4, Xbox, Switch, PC, Mac, Apple TV, Shield, Chromecast/Google TV, Fire TV, decoder (Sky, Tivùsat), Blu-ray/DVD e soundbar/amplificatori dal nome CEC o dell'ingresso e dal produttore; Switch, PS5 e PC con la foto, gli altri con il colore del marchio e l'icona del tipo. Tenendo premuto il quadrato: «Tipo di dispositivo» (cambia l'immagine), «Rinomina», «Automatico (dall'HDMI)».
+- Player: la capsula dei comandi a tutta larghezza come la barra; il tempo trascorso e quello che manca sotto il Play.
+- Widget meteo: si allarga (da solo col focus o con OK, Impostazioni → Widget → «Allarga il widget meteo») con luogo, massima e minima, domani e i due giorni dopo.
+- Widget calcio: tenendo premuto si sceglie lo stile; meno bianco al centro (vetro velato e righe col centro scuro).
+- Hero delle partite: i due loghi grandi con i nomi e in mezzo l'ora (o il risultato, in rosso in diretta), le ultime cinque di ciascuna squadra (V N P colorati), posizione e punti in classifica di entrambe e due notizie (ESPN).
+
 ## [0.19.2] - 2026-12-19
 
 - Widget dei dispositivi HDMI: sotto il calcio un quadrato per ogni dispositivo collegato (due per riga), che compare e sparisce da solo quando lo si collega o stacca. Che dispositivo è (Switch, PlayStation, Xbox, PC, Apple TV, Shield…) si capisce dal nome dell'ingresso e, con il permesso DUMP dato via adb, dal registro HDMI-CEC (nome e produttore per porta); per Switch, PS5 e PC c'è l'immagine del dispositivo, per gli altri l'icona e il nome. In standby il quadrato è attenuato. OK passa a quell'ingresso (sulla Fire TV in una schermata propria col TvView, come tvOS-Launcher).

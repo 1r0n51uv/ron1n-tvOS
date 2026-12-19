@@ -94,6 +94,8 @@ class SportWidget(c: Context, onClick: () -> Unit, onLongClick: () -> Unit) : Gl
     /** [teams] le squadre preferite; [table] la loro riga di classifica (per nome, minuscolo), quando c'è. */
     fun bind(list: List<Match>, teams: List<String>, table: Map<String, FootballRepository.Standing>) {
         last = Triple(list, teams, table)
+        // Il vetro velato di scuro (più da allargato): al centro del widget il chiaro del vetro copriva i colori e i nomi.
+        shade = if (expanded) 0x73000000 else 0x33000000
         box.removeAllViews()
         val c = context
         if (expanded && list.isNotEmpty()) {
@@ -190,7 +192,7 @@ class SportWidget(c: Context, onClick: () -> Unit, onLongClick: () -> Unit) : Gl
             val fav = FootballRepository.isFavorite(m, teams)
             val row = LinearLayout(c).apply {
                 orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; setPadding(dp(8), 0, dp(8), 0)
-                background = GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT, intArrayOf(shade(m.homeColor, 0x99), 0x14FFFFFF, shade(m.awayColor, 0x99))).apply {
+                background = GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT, intArrayOf(shade(m.homeColor, 0x99), 0x40000000, shade(m.awayColor, 0x99))).apply {
                     cornerRadius = dp(10f).toFloat()
                     if (m.live) setStroke(dp(2), Palette.LIVE) else if (fav) setStroke(dp(2), GOLD)
                 }
@@ -240,7 +242,7 @@ class SportWidget(c: Context, onClick: () -> Unit, onLongClick: () -> Unit) : Gl
             val fav = FootballRepository.isFavorite(m, teams)
             val row = LinearLayout(c).apply {
                 orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER_VERTICAL; setPadding(dp(8), 0, dp(8), 0)
-                background = GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT, intArrayOf(shade(m.homeColor, 0x80), 0x14FFFFFF, shade(m.awayColor, 0x80))).apply {
+                background = GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT, intArrayOf(shade(m.homeColor, 0x80), 0x40000000, shade(m.awayColor, 0x80))).apply {
                     cornerRadius = dp(10f).toFloat()
                     if (m.live) setStroke(dp(2), Palette.LIVE) else if (fav) setStroke(dp(2), GOLD)
                 }
@@ -323,6 +325,15 @@ class SportWidget(c: Context, onClick: () -> Unit, onLongClick: () -> Unit) : Gl
         const val STYLE_BOARD = "board"
         const val STYLE_POSTER = "poster"
         val STYLES = listOf(STYLE_HERO, STYLE_BANDS, STYLE_BOARD, STYLE_POSTER, STYLE_CLASSIC)
+
+        /** Il nome di uno stile, per il menu (Impostazioni e OK tenuto premuto sul widget). */
+            fun styleName(id: String) = when (id) {
+            STYLE_BANDS -> R.string.fw_bands
+            STYLE_BOARD -> R.string.fw_board
+            STYLE_POSTER -> R.string.fw_poster
+            STYLE_CLASSIC -> R.string.fw_classic
+            else -> R.string.fw_hero
+        }
         private const val GOLD = 0xFFFFD54F.toInt()
         /** Quante partite nel widget allargato. */
         const val EXPANDED_ROWS = 7

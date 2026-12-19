@@ -89,6 +89,7 @@ class HomeState {
     /** Il trailer sta girando: il carosello non cambia titolo. */
     var trailerPlaying: Boolean = false
     var sportAutoExpand: Boolean = true
+    var weatherAutoExpand: Boolean = true
     /** Film e Serie: «Vedi tutto» in fondo alle righe dei cataloghi apre la griglia del catalogo [i]. Nella Home è null. */
     var seeAll: ((Int) -> Unit)? = null
 }
@@ -107,6 +108,8 @@ interface HomeActions {
     fun openChannel(list: List<it.ron1n.tvos.iptv.IptvChannel>, index: Int)
     fun refreshWeather()
     fun refreshFootball()
+    /** Il menu degli stili del widget calcio (OK tenuto premuto sul widget). */
+    fun chooseFootballStyle()
     /** Per le cose che arrivano nelle fasi dopo (riprendi, dettaglio, ricerca). */
     fun comingSoon()
     fun openCalendar()
@@ -709,7 +712,7 @@ class HomeRowsAdapter(
         fun standing(team: String) = table.entries.firstOrNull { (k, _) -> k.contains(team, true) || team.contains(k, true) }?.value
         val lines = listOf(m.home, m.away).mapNotNull { t -> standing(t)?.let { s -> c.getString(R.string.hero_standing, t, s.rank, s.points, s.wins, s.draws, s.losses) } }
         return HeroInfo("${m.home} – ${m.away}", parts = listOf(m.league, it.ron1n.tvos.sport.MatchUi.whenText(c, m), m.venue).filter { s -> s.isNotEmpty() },
-            extra = extra, overview = lines.joinToString("\n"), backdropDrawable = bg)
+            extra = extra, overview = lines.joinToString("\n"), backdropDrawable = bg, match = m)
     }
 
     /** Una partita della squadra del cuore in «In arrivo»: la card della pagina Sport; OK apre i canali dove vederla. */

@@ -23,7 +23,10 @@ class HdmiInputsTest {
         val dump = "[R] time=x message=<Report Physical Address> 4F:84:20:00:04\n[R] time=x message=<Set Osd Name> 40:47:50:53:35\n"
         val cec = HdmiInputs.parseCec(dump)
         assertEquals("PS5", cec[2]?.name)
-        assertEquals(HdmiInputs.Kind.PLAYSTATION, HdmiInputs.kindOf(cec[2]!!.name, "HDMI 2", -1))
+        assertEquals(HdmiInputs.Kind.PS5, HdmiInputs.kindOf(cec[2]!!.name, "HDMI 2", -1))
+        assertEquals(HdmiInputs.Kind.PS4, HdmiInputs.kindOf("PlayStation 4", "HDMI 1", -1))
+        assertEquals(HdmiInputs.Kind.PC, HdmiInputs.kindOf("PC", "HDMI 1", -1))
+        assertEquals(HdmiInputs.Kind.DECODER, HdmiInputs.kindOf("Sky Q", "HDMI 2", -1))
         assertEquals(1, HdmiInputs.portOf("com.mediatek.tis/.HdmiInputService/HW2", ""))
         assertEquals(3, HdmiInputs.portOf("x", "HDMI 3"))
     }

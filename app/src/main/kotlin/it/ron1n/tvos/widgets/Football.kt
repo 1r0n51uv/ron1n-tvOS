@@ -127,6 +127,19 @@ class FootballRepository(
         list
     }
 
+    /** Il riepilogo di una partita per l'hero: forma (ultime 5), classifica delle due squadre e notizie (ESPN «summary»). */
+    data class Summary(val homeForm: List<String>, val awayForm: List<String>, val homeRank: Standing?, val awayRank: Standing?, val news: List<String>)
+
+    private val summaryCache = HashMap<String, Pair<Long, Summary>>()
+
+    suspend fun summary(m: Match): Summary? = withContext(Dispatchers.IO) {
+        if (m.code.isEmpty() || m.id.isEmpty()) return@withContext null
+        summaryCache[m.id]?.takeIf { System.currentTimeMillis() - it.first < 15 * 60_000L }?.let { return@withContext it.second }
+        val s = runCatching { parseSummary(json.parseToJsonElement(get("https://site.api.espn.com/apis/site/v2/sports/soccer/${m.code}/summary?event=${m.id}")), m) }.getOrNull()
+        if (s != null) summaryCache[m.id] = System.currentTimeMillis() to s
+        s
+    }
+
     private fun get(url: String): String {
         val req = Request.Builder().url(url).header("User-Agent", "ron1n-tvOS (Android TV)").build()
         http.newCall(req).execute().use { r ->
@@ -136,6 +149,24 @@ class FootballRepository(
     }
 
     companion object {
+        /** Forma (V/N/P, la più recente per prima), posizione e punti delle due squadre e i titoli delle notizie. */
+        fun parseSummary(e: kotlinx.serialization.json.JsonElement, m: Match): Summary {
+            val o = e as? kotlinx.serialization.json.JsonObject ?: return Summary(emptyList(), emptyList(), null, null, emptyList())
+            fun kotlinx.serialization.json.JsonElement?.obj() = this as? kotlinx.serialization.json.JsonObject
+            fun kotlinx.serialization.json.JsonElement?.arr() = (this as? kotlinx.serialization.json.JsonArray).orEmpty()
+            fun kotlinx.serialization.json.JsonElement?.str() = (this as? kotlinx.serialization.json.JsonPrimitive)?.content.orEmpty()
+            fun form(team: String) = o["lastFiveGames"].arr().map { it.obj() }.firstOrNull { it?.get("team").obj()?.get("displayName").str().let { n -> n.contains(team, true) || team.contains(n, true) } == true }
+                ?.get("events").arr().map { when (it.obj()?.get("gameResult").str()) { "W" -> "V"; "D" -> "N"; "L" -> "P"; else -> "" } }.filter { it.isNotEmpty() }.take(5).orEmpty()
+            val entries = o["standings"].obj()?.get("groups").arr().flatMap { g -> g.obj()?.get("standings").obj()?.get("entries").arr() }
+            fun rank(team: String): Standing? = entries.map { it.obj() }.firstOrNull { it?.get("team").str().let { n -> n.contains(team, true) || team.contains(n, true) } }?.let { en ->
+                val st = en["stats"].arr().mapNotNull { it.obj() }.associate { it["name"].str() to it["displayValue"].str() }
+                Standing(st["rank"]?.toIntOrNull() ?: 0, en["team"].str(), "", st["gamesPlayed"]?.toIntOrNull() ?: 0, st["wins"]?.toIntOrNull() ?: 0, st["ties"]?.toIntOrNull() ?: 0,
+                    st["losses"]?.toIntOrNull() ?: 0, st["pointDifferential"].orEmpty(), st["points"]?.toIntOrNull() ?: 0)
+            }
+            val news = o["news"].obj()?.get("articles").arr().mapNotNull { it.obj()?.get("headline").str().takeIf { h -> h.isNotEmpty() } }.take(3)
+            return Summary(form(m.home), form(m.away), rank(m.home), rank(m.away), news)
+        }
+
         private const val HOUR = 3_600_000L
         const val LIVE_MS = 5 * 60_000L
         const val IDLE_MS = HOUR

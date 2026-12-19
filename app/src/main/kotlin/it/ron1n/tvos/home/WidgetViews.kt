@@ -34,6 +34,30 @@ class WeatherWidget(c: Context, private val compact: Boolean, onClick: () -> Uni
     private val text = c.label(sizeSp = 14f)
     private val place = c.label(sizeSp = 13f, color = Palette.TEXT_DIM).apply { maxLines = 1 }
     private val forecast = LinearLayout(c).apply { orientation = LinearLayout.HORIZONTAL }
+    private val details = LinearLayout(c).apply { orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER_HORIZONTAL }
+    /** Si allarga da solo col focus (Impostazioni → Widget) invece che con OK. */
+    var autoExpand = true
+    var expanded = false
+        private set
+    private val autoOpen = Runnable { if (isFocused) setExpanded(true) }
+    private var heightAnim: android.animation.ValueAnimator? = null
+
+    /** Allarga o richiude il quadrato con un'animazione morbida dell'altezza. */
+    fun setExpanded(on: Boolean) {
+        if (!compact || expanded == on) return
+        expanded = on
+        val lp = layoutParams as? LinearLayout.LayoutParams ?: return
+        val from = if (lp.height > 0) lp.height else height
+        val to = dp(if (on) EXPANDED_DP else COMPACT_DP)
+        details.visibility = if (on) View.VISIBLE else View.GONE
+        if (on) { details.alpha = 0f; details.animate().alpha(1f).setDuration(260).setStartDelay(120).start() }
+        heightAnim?.cancel()
+        heightAnim = android.animation.ValueAnimator.ofInt(from, to).apply {
+            duration = 320; interpolator = android.view.animation.DecelerateInterpolator(1.6f)
+            addUpdateListener { a -> lp.height = a.animatedValue as Int; layoutParams = lp }
+            start()
+        }
+    }
 
     init { run {
         val box = LinearLayout(c).apply {
@@ -51,10 +75,13 @@ class WeatherWidget(c: Context, private val compact: Boolean, onClick: () -> Uni
                 addView(temp.apply { setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 26f) }, LinearLayout.LayoutParams(WRAP, WRAP).apply { leftMargin = dp(6) })
             })
             box.addView(text.apply { setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 12f); maxLines = 1; gravity = Gravity.CENTER }, LinearLayout.LayoutParams(WRAP, WRAP).apply { topMargin = dp(4) })
+            // Allargato: luogo, massima e minima, domani e i due giorni dopo.
+            box.addView(details.apply { visibility = View.GONE }, LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = dp(8) })
             addView(box, FrameLayout.LayoutParams(MATCH, MATCH))
             focusScale(1.04f)
-            setOnClickListener { onClick() }
+            setOnClickListener { if (!autoExpand && !expanded) setExpanded(true) else onClick() }
             setOnLongClickListener { onLongClick(); true }
+            setOnFocusChangeListener { _, has -> removeCallbacks(autoOpen); if (!has) setExpanded(false) else if (autoExpand) postDelayed(autoOpen, 450) }
             return@run
         }
         val top = LinearLayout(c).apply {
@@ -79,6 +106,20 @@ class WeatherWidget(c: Context, private val compact: Boolean, onClick: () -> Uni
     fun bind(w: WeatherData?) {
         val c = context
         forecast.removeAllViews()
+        details.removeAllViews()
+        if (compact && w != null) {
+            details.addView(c.label(c.getString(R.string.weather_place, w.place, w.max, w.min), 11f, color = Palette.TEXT_DIM).apply { maxLines = 2; gravity = Gravity.CENTER })
+            val dn = SimpleDateFormat("EEE", Locale.getDefault()); val iso = SimpleDateFormat("yyyy-MM-dd", Locale.US)
+            w.days.drop(1).take(3).forEachIndexed { i, d ->
+                val name = if (i == 0) c.getString(R.string.weather_tomorrow) else runCatching { dn.format(iso.parse(d.date)!!) }.getOrDefault("").replaceFirstChar { it.titlecase() }
+                details.addView(LinearLayout(c).apply {
+                    orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
+                    addView(c.label(name, 12f, bold = i == 0, color = if (i == 0) Palette.TEXT else Palette.TEXT_DIM).apply { maxLines = 1 }, LinearLayout.LayoutParams(0, WRAP, 1f))
+                    addView(ImageView(c).apply { setImageBitmap(WeatherIcons.get(d.code, true, c.dp(20))) }, LinearLayout.LayoutParams(c.dp(20), c.dp(20)))
+                    addView(c.label(c.getString(R.string.temp_range, d.max, d.min), 12f).apply { maxLines = 1 }, LinearLayout.LayoutParams(WRAP, WRAP).apply { leftMargin = c.dp(4) })
+                }, LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = c.dp(6) })
+            }
+        }
         if (w == null) {
             icon.setImageBitmap(null)
             temp.text = "--°"
@@ -107,6 +148,9 @@ class WeatherWidget(c: Context, private val compact: Boolean, onClick: () -> Uni
         }
     }
 }
+
+private const val COMPACT_DP = 84
+private const val EXPANDED_DP = 196
 
 /** Widget Calcio (ADR 0015): partite in corso, poi quelle delle squadre preferite, poi le prossime. */
 class FootballWidget(c: Context, private var rowsShown: Int, onClick: () -> Unit, onLongClick: () -> Unit) : GlassFrame(c, 26f, lensDp = 12f) {
@@ -233,15 +277,20 @@ class MemoryWidget(c: Context) : GlassFrame(c, 26f, lensDp = 12f) {
  * Un dispositivo collegato all'HDMI (0.19.2): l'immagine del dispositivo (Switch, PS5, PC; per gli altri l'icona e il nome),
  * il nome e la porta; attenuato se è in standby. OK passa a quell'ingresso.
  */
-class InputTile(c: Context, val device: it.ron1n.tvos.inputs.HdmiInputs.Device, onClick: () -> Unit) : GlassFrame(c, 22f, lensDp = 10f) {
+class InputTile(c: Context, val device: it.ron1n.tvos.inputs.HdmiInputs.Device, onClick: () -> Unit, onLongClick: () -> Unit) : GlassFrame(c, 22f, lensDp = 10f) {
     init {
         clipToOutline = true
         isFocusable = true
         val asset = device.kind.asset
         val bmp = asset?.let { a -> cache.getOrPut(a) { runCatching { c.assets.open(a).use { android.graphics.BitmapFactory.decodeStream(it) } }.getOrNull() } }
         if (bmp != null) addView(ImageView(c).apply { scaleType = ImageView.ScaleType.CENTER_CROP; setImageBitmap(bmp) }, FrameLayout.LayoutParams(MATCH, MATCH))
-        else addView(ImageView(c).apply { setImageResource(R.drawable.ic_input); alpha = 0.85f },
-            FrameLayout.LayoutParams(dp(40), dp(40), Gravity.CENTER).apply { bottomMargin = dp(14) })
+        else {
+            // Senza foto: il colore del marchio e l'icona del tipo (console, PC, decoder…).
+            val k = device.kind
+            addView(android.view.View(c).apply { background = android.graphics.drawable.GradientDrawable(android.graphics.drawable.GradientDrawable.Orientation.TL_BR, intArrayOf(k.color, (k.color and 0x00FFFFFF) or 0x99000000.toInt())) },
+                FrameLayout.LayoutParams(MATCH, MATCH))
+            addView(ImageView(c).apply { setImageResource(k.icon); alpha = 0.95f }, FrameLayout.LayoutParams(dp(46), dp(46), Gravity.CENTER).apply { bottomMargin = dp(16) })
+        }
         addView(android.view.View(c).apply { background = android.graphics.drawable.GradientDrawable(android.graphics.drawable.GradientDrawable.Orientation.TOP_BOTTOM, intArrayOf(0x00000000, 0xCC000000.toInt())) },
             FrameLayout.LayoutParams(MATCH, dp(52), Gravity.BOTTOM))
         addView(LinearLayout(c).apply {
@@ -253,6 +302,7 @@ class InputTile(c: Context, val device: it.ron1n.tvos.inputs.HdmiInputs.Device, 
         alpha = if (device.standby) 0.6f else 1f
         focusScale(1.06f)
         setOnClickListener { onClick() }
+        setOnLongClickListener { onLongClick(); true }
     }
 
     private companion object { val cache = HashMap<String, android.graphics.Bitmap?>() }
