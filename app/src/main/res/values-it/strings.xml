@@ -559,4 +559,7 @@
     <string name="input_rename">Rinomina</string>
     <string name="input_auto">Automatico (dall\'HDMI)</string>
     <string name="set_weather_auto">Allarga il widget meteo</string>
+    <string name="net_none">Nessuna rete</string>
+    <string name="net_ethernet">Ethernet</string>
+    <string name="net_wifi">Wi-Fi, segnale %1$d su 4</string>
 </resources>
