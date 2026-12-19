@@ -38,15 +38,18 @@ class HomeChrome(c: Context, private val actions: HomeActions, private val selec
 
     private val greeting: TextView = c.label(sizeSp = 24f, bold = true).apply { setSingleLine() }
     private val weather = WeatherWidget(c, compact = true, onClick = { actions.refreshWeather() }, onLongClick = { actions.comingSoon() })
-    private val football = FootballWidget(c, rowsShown = 3, onClick = { actions.refreshFootball() }, onLongClick = { actions.comingSoon() })
+    private val football = FootballWidget(c, rowsShown = 3, onClick = { actions.refreshFootball() }, onLongClick = { actions.chooseFootballStyle() })
     /** Il widget calcio nuovo (più informazioni e colori); quello di prima resta come stile «classico». OK apre la pagina Sport. */
-    private val sport = SportWidget(c, onClick = { actions.openSport() }, onLongClick = { actions.refreshFootball() })
+    // Tenendo premuto si sceglie lo stile del widget.
+    private val sport = SportWidget(c, onClick = { actions.openSport() }, onLongClick = { actions.chooseFootballStyle() })
     private val memory = MemoryWidget(c)
     private val inputsBox = LinearLayout(c).apply { orientation = LinearLayout.VERTICAL; clipChildren = false }
     private var inputsShown: List<it.ron1n.tvos.inputs.HdmiInputs.Device> = emptyList()
+    /** Dopo una modifica a mano i quadrati si ridisegnano anche se l'elenco sembra uguale. */
+    fun resetInputs() { inputsShown = emptyList() }
 
     /** I dispositivi collegati all'HDMI come quadrati, due per riga; si ridisegnano solo se cambiano. */
-    fun bindInputs(list: List<it.ron1n.tvos.inputs.HdmiInputs.Device>, open: (it.ron1n.tvos.inputs.HdmiInputs.Device) -> Unit) {
+    fun bindInputs(list: List<it.ron1n.tvos.inputs.HdmiInputs.Device>, open: (it.ron1n.tvos.inputs.HdmiInputs.Device) -> Unit, configure: (it.ron1n.tvos.inputs.HdmiInputs.Device) -> Unit) {
         if (list == inputsShown) return
         inputsShown = list
         inputsBox.removeAllViews()
@@ -54,7 +57,7 @@ class HomeChrome(c: Context, private val actions: HomeActions, private val selec
         list.chunked(2).forEachIndexed { r, pair ->
             inputsBox.addView(LinearLayout(c).apply {
                 orientation = LinearLayout.HORIZONTAL; clipChildren = false
-                pair.forEachIndexed { i, d -> addView(InputTile(c, d) { open(d) }, LinearLayout.LayoutParams(0, dp(121), 1f).apply { if (i == 0) rightMargin = dp(8) }) }
+                pair.forEachIndexed { i, d -> addView(InputTile(c, d, { open(d) }, { configure(d) }), LinearLayout.LayoutParams(0, dp(121), 1f).apply { if (i == 0) rightMargin = dp(8) }) }
                 // Uno solo nella riga: resta quadrato, non si allarga.
                 if (pair.size == 1) addView(View(c), LinearLayout.LayoutParams(0, dp(121), 1f))
             }, LinearLayout.LayoutParams(MATCH, WRAP).apply { if (r > 0) topMargin = dp(8) })
@@ -79,6 +82,7 @@ class HomeChrome(c: Context, private val actions: HomeActions, private val selec
 
     fun bind(state: HomeState) {
         weather.bind(state.weather)
+        weather.autoExpand = state.weatherAutoExpand
         football.bind(state.matches)
         val classic = state.footballStyle == SportWidget.STYLE_CLASSIC
         football.visibility = if (classic) View.VISIBLE else View.GONE

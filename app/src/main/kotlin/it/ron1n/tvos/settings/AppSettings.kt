@@ -122,6 +122,8 @@ data class Settings(
     val heroAutoPlayer: Boolean = true,
     /** Il widget calcio si allarga sulle prossime partite da solo col focus (vero) o solo con OK (falso). */
     val sportAutoExpand: Boolean = true,
+    /** Il meteo si allarga su domani e i giorni dopo da solo col focus (vero) o con OK (falso). */
+    val weatherAutoExpand: Boolean = true,
     /** Colore del testo dei sottotitoli: indice in [SubtitleStyle.COLORS] (bianco, giallo, ciano, verde, grigio chiaro). */
     val subtitleColor: Int = 0,
     /** Sfondo dei sottotitoli: indice in [SubtitleStyle.BACKGROUNDS] (contorno, ombra, riquadro trasparente, riquadro pieno). */

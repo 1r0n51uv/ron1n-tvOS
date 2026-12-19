@@ -129,6 +129,7 @@ open class HomeActivity : Activity(), HomeActions {
     private var trailerJob: Job? = null
     private lateinit var heroShade: View
     private lateinit var heroText: LinearLayout
+    private lateinit var heroMatch: it.ron1n.tvos.sport.MatchHeroView
     private lateinit var heroLogo: ImageView
     private lateinit var heroName: TextView
     private lateinit var heroMeta: MetaRow
@@ -249,9 +250,11 @@ open class HomeActivity : Activity(), HomeActions {
             addView(skeletonLines(listOf(520), heightDp = 16, gapDp = 18))
             addView(skeletonLines(listOf(700, 700, 460), heightDp = 14, gapDp = 10))
         }
+        heroMatch = it.ron1n.tvos.sport.MatchHeroView(this).apply { visibility = View.GONE }
         heroText = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             alpha = 0f
+            addView(heroMatch, LinearLayout.LayoutParams(WRAP, WRAP))
             addView(heroLogo, LinearLayout.LayoutParams(dp(400), dp(120)))
             addView(heroExtra, LinearLayout.LayoutParams(WRAP, WRAP).apply { topMargin = dp(6) })
             addView(heroLogoSkel, LinearLayout.LayoutParams(dp(340), dp(70)).apply { bottomMargin = dp(8) })
@@ -379,6 +382,7 @@ open class HomeActivity : Activity(), HomeActions {
         val old = shown
         state.footballStyle = s.footballStyle
         state.sportAutoExpand = s.sportAutoExpand
+        state.weatherAutoExpand = s.weatherAutoExpand
         state.footballTeams = s.footballTeams
         if (old != null && old.footballStyle != s.footballStyle) chrome.bind(state)
         shown = s
@@ -770,6 +774,17 @@ open class HomeActivity : Activity(), HomeActions {
             heroOverview.visibility = if (info.overview.isEmpty()) View.GONE else View.VISIBLE
             showHeroLogo(info)
         }
+        // Una partita: il pannello coi loghi al posto di logo, nome e dati; forma, classifica e notizie arrivano dopo.
+        val m = info.match
+        heroMatch.visibility = if (m != null) View.VISIBLE else View.GONE
+        if (m != null) {
+            listOf<View>(heroName, heroLogo, heroExtra, heroMeta, heroMeta2, heroOverview, heroLogoSkel).forEach { it.visibility = View.GONE }
+            if (heroMatch.matchId != m.id) {
+                heroMatch.bind(m, info.extra, info.parts.joinToString("  ·  "))
+                val key = heroKey
+                scope.launch { football.summary(m)?.let { s -> if (heroKey == key && heroMatch.matchId == m.id) heroMatch.setSummary(s) } }
+            }
+        } else heroMatch.bind(it.ron1n.tvos.widgets.Match("", "", "", "", state = "pre", startMs = 0), "", "").also { heroMatch.visibility = View.GONE }
         info.backdropDrawable?.let { d ->
             heroImage.tag = d; heroImage.setImageDrawable(d)
             if (!state.trailerPlaying) heroImage.animate().alpha(1f).setDuration(220).start()
@@ -880,8 +895,28 @@ open class HomeActivity : Activity(), HomeActions {
         if (page != null) return
         scope.launch {
             val list = withContext(Dispatchers.IO) { runCatching { it.ron1n.tvos.inputs.HdmiInputs.connected(this@HomeActivity) }.getOrDefault(emptyList()) }
-            chrome.bindInputs(list) { d -> it.ron1n.tvos.inputs.SourcePlayerActivity.open(this@HomeActivity, d) }
+            chrome.bindInputs(list, { d -> it.ron1n.tvos.inputs.SourcePlayerActivity.open(this@HomeActivity, d) }, ::configureInput)
         }
+    }
+
+    /** Tenendo premuto un dispositivo HDMI: che tipo è (cambia l'immagine), il nome, o di nuovo automatico. */
+    private fun configureInput(d: it.ron1n.tvos.inputs.HdmiInputs.Device) {
+        val H = it.ron1n.tvos.inputs.HdmiInputs
+        val cur = H.overrideKind(this, d.inputId)
+        glassMenu(d.name, d.portLabel, listOf(
+            MenuItem(getString(R.string.input_type), R.drawable.ic_gamepad) {
+                glassMenu(getString(R.string.input_type), d.name, it.ron1n.tvos.inputs.HdmiInputs.Kind.entries.map { k: it.ron1n.tvos.inputs.HdmiInputs.Kind ->
+                    MenuItem(k.title, if (k == (cur ?: d.kind)) R.drawable.ic_check else k.icon) { H.setOverride(this, d.inputId, k, getSharedPreferences("hdmi", MODE_PRIVATE).getString("name:${d.inputId}", null)); chrome.resetInputs(); refreshInputs() }
+                })
+            },
+            MenuItem(getString(R.string.input_rename), R.drawable.ic_list) {
+                val input = android.widget.EditText(this).apply { setText(d.name); setSingleLine(); setSelection(text.length) }
+                it.ron1n.tvos.ui.GlassDialog.Builder(this).setTitle(R.string.input_rename).setView(input)
+                    .setPositiveButton(android.R.string.ok) { _, _ -> H.setOverride(this, d.inputId, cur, input.text.toString().trim().ifEmpty { null }); chrome.resetInputs(); refreshInputs() }
+                    .setNegativeButton(android.R.string.cancel, null).show()
+            },
+            MenuItem(getString(R.string.input_auto), R.drawable.ic_swap) { H.setOverride(this, d.inputId, null, null); chrome.resetInputs(); refreshInputs() },
+        ))
     }
 
     override fun onResume() {
@@ -1062,6 +1097,13 @@ open class HomeActivity : Activity(), HomeActions {
     override fun refreshWeather() {
         Toast.makeText(this, R.string.widget_refreshing, Toast.LENGTH_SHORT).show()
         scope.launch { runCatching { weather.refresh(force = true) }.onFailure { toastOffline() } }
+    }
+
+    override fun chooseFootballStyle() {
+        val cur = settings.current.footballStyle
+        glassMenu(getString(R.string.set_football_style), "", SportWidget.STYLES.map { st ->
+            MenuItem(getString(SportWidget.styleName(st)), if (st == cur) R.drawable.ic_check else R.drawable.ic_sport) { settings.edit { it.copy(footballStyle = st) } }
+        })
     }
 
     override fun refreshFootball() {

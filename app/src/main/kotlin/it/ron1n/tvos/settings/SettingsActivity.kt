@@ -319,6 +319,9 @@ class SettingsActivity : Activity() {
                 item("city", R.string.set_city, s.weatherPlace?.name ?: getString(R.string.city_auto)) { chooseCity() }
                 item("leagues", R.string.set_leagues, football.activeLeagues().joinToString(", ") { FootballRepository.LEAGUE_NAMES[it] ?: it }) { chooseLeagues() }
                 item("teams", R.string.set_teams, s.footballTeams.joinToString(", ")) { chooseTeams() }
+                item("weatherAuto", R.string.set_weather_auto, getString(if (s.weatherAutoExpand) R.string.sport_auto_focus else R.string.sport_auto_ok)) {
+                    settings.edit { it.copy(weatherAutoExpand = !it.weatherAutoExpand) }
+                }
                 item("sportAuto", R.string.set_sport_auto, getString(if (s.sportAutoExpand) R.string.sport_auto_focus else R.string.sport_auto_ok)) {
                     settings.edit { it.copy(sportAutoExpand = !it.sportAutoExpand) }
                 }
@@ -434,13 +437,8 @@ class SettingsActivity : Activity() {
         (v.layoutParams as? LinearLayout.LayoutParams)?.let { it.leftMargin = dp(dpLeft); v.layoutParams = it }
     }
 
-    private fun footballStyleName(id: String) = when (id) {
-        it.ron1n.tvos.home.SportWidget.STYLE_BANDS -> R.string.fw_bands
-        it.ron1n.tvos.home.SportWidget.STYLE_BOARD -> R.string.fw_board
-        it.ron1n.tvos.home.SportWidget.STYLE_POSTER -> R.string.fw_poster
-        it.ron1n.tvos.home.SportWidget.STYLE_CLASSIC -> R.string.fw_classic
-        else -> R.string.fw_hero
-    }
+    private fun footballStyleName(id: String) = it.ron1n.tvos.home.SportWidget.styleName(id)
+
 
     private fun rowTitle(row: it.ron1n.tvos.home.RowType) = when (row) {
         it.ron1n.tvos.home.RowType.BANNER -> R.string.row_banner

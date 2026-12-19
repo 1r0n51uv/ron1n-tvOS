@@ -13,10 +13,41 @@ import android.os.Looper
  * ha il permesso DUMP (si dà via adb), dal registro HDMI-CEC: nome del dispositivo e produttore, porta per porta.
  */
 object HdmiInputs {
-    enum class Kind(val asset: String?) { SWITCH("sources/switch.webp"), PLAYSTATION("sources/ps5.jpg"), PC("sources/pc.jpg"), XBOX(null), APPLE_TV(null), SHIELD(null), CHROMECAST(null), OTHER(null) }
+    /**
+     * Che dispositivo è: la foto se c'è ([asset]), altrimenti una tessera col colore del marchio ([color]) e l'icona ([icon]).
+     * [title] è il nome da mostrare nel menu per sceglierlo a mano.
+     */
+    enum class Kind(val asset: String?, val color: Int, val icon: Int, val title: String) {
+        PS5("sources/ps5.jpg", 0xFF0B3D91.toInt(), it.ron1n.tvos.R.drawable.ic_gamepad, "PlayStation 5"),
+        PS4(null, 0xFF003791.toInt(), it.ron1n.tvos.R.drawable.ic_gamepad, "PlayStation 4"),
+        XBOX(null, 0xFF107C10.toInt(), it.ron1n.tvos.R.drawable.ic_gamepad, "Xbox"),
+        SWITCH("sources/switch.webp", 0xFFE60012.toInt(), it.ron1n.tvos.R.drawable.ic_gamepad, "Nintendo Switch"),
+        PC("sources/pc.jpg", 0xFF2D3748.toInt(), it.ron1n.tvos.R.drawable.ic_computer, "PC"),
+        MAC(null, 0xFF4A4F57.toInt(), it.ron1n.tvos.R.drawable.ic_computer, "Mac"),
+        APPLE_TV(null, 0xFF1C1C1E.toInt(), it.ron1n.tvos.R.drawable.ic_tv, "Apple TV"),
+        SHIELD(null, 0xFF76B900.toInt(), it.ron1n.tvos.R.drawable.ic_tv, "NVIDIA Shield"),
+        CHROMECAST(null, 0xFF4285F4.toInt(), it.ron1n.tvos.R.drawable.ic_cast, "Chromecast / Google TV"),
+        FIRE_TV(null, 0xFFFF9900.toInt(), it.ron1n.tvos.R.drawable.ic_tv, "Fire TV"),
+        DECODER(null, 0xFF6B21A8.toInt(), it.ron1n.tvos.R.drawable.ic_satellite, "Decoder (Sky, Tivùsat…)"),
+        BLURAY(null, 0xFF1F4E9C.toInt(), it.ron1n.tvos.R.drawable.ic_disc, "Blu-ray / DVD"),
+        AUDIO(null, 0xFF3F3F46.toInt(), it.ron1n.tvos.R.drawable.ic_speaker, "Soundbar / Amplificatore"),
+        OTHER(null, 0xFF2A2D35.toInt(), it.ron1n.tvos.R.drawable.ic_input, "Altro"),
+    }
 
     /** [standby]: collegato ma spento (CEC); [name]: quello del dispositivo se lo dice, altrimenti dell'ingresso («HDMI 3»). */
     data class Device(val inputId: String, val port: Int, val name: String, val portLabel: String, val kind: Kind, val standby: Boolean)
+
+    private fun prefs(c: Context) = c.getSharedPreferences("hdmi", Context.MODE_PRIVATE)
+
+    /** Il tipo e il nome scelti a mano per un ingresso (tenendo premuto il quadrato); null = automatico. */
+    fun setOverride(c: Context, inputId: String, kind: Kind?, name: String?) {
+        prefs(c).edit().apply {
+            if (kind == null) remove("kind:$inputId") else putString("kind:$inputId", kind.name)
+            if (name == null) remove("name:$inputId") else putString("name:$inputId", name)
+        }.apply()
+    }
+
+    fun overrideKind(c: Context, inputId: String): Kind? = prefs(c).getString("kind:$inputId", null)?.let { n -> Kind.entries.firstOrNull { it.name == n } }
 
     /** Le porte HDMI con qualcosa collegato, in ordine di porta. */
     fun connected(c: Context): List<Device> {
@@ -29,8 +60,11 @@ object HdmiInputs {
             val label = (runCatching { info.loadCustomLabel(c) }.getOrNull()?.toString()?.takeIf { it.isNotBlank() } ?: info.loadLabel(c)?.toString().orEmpty()).trim()
             val port = portOf(info.id, label)
             val dev = cec[port]
-            val name = dev?.name?.takeIf { it.isNotBlank() } ?: label.ifEmpty { "HDMI $port" }
-            Device(info.id, port, name, "HDMI $port", kindOf(name, label, dev?.vendor ?: -1), state == TvInputManager.INPUT_STATE_CONNECTED_STANDBY)
+            val auto = dev?.name?.takeIf { it.isNotBlank() } ?: label.ifEmpty { "HDMI $port" }
+            val kind = overrideKind(c, info.id) ?: kindOf(auto, label, dev?.vendor ?: -1)
+            // Senza un nome vero (solo «HDMI 3») si mostra quello del tipo riconosciuto.
+            val name = prefs(c).getString("name:${info.id}", null) ?: if (auto.startsWith("HDMI", true) && kind != Kind.OTHER) kind.title else auto
+            Device(info.id, port, name, "HDMI $port", kind, state == TvInputManager.INPUT_STATE_CONNECTED_STANDBY)
         }.sortedBy { it.port }
     }
 
@@ -43,17 +77,24 @@ object HdmiInputs {
 
     /** Che dispositivo è, dal nome (del dispositivo o dell'ingresso) e dal produttore CEC. */
     fun kindOf(name: String, label: String, vendor: Int): Kind {
-        val t = "$name $label".lowercase()
+        val t = " ${"$name $label".lowercase()} "
         return when {
+            "ps5" in t || "playstation 5" in t || "playstation5" in t -> Kind.PS5
+            "ps4" in t || "playstation 4" in t || "playstation4" in t || "ps3" in t -> Kind.PS4
+            "playstation" in t -> Kind.PS5
             "switch" in t || "nintendo" in t || vendor == 0x0009BF -> Kind.SWITCH
-            "playstation" in t || "ps5" in t || "ps4" in t || "ps3" in t -> Kind.PLAYSTATION
             "xbox" in t || vendor == 0x0050F2 -> Kind.XBOX
-            "apple" in t || vendor == 0x0010FA -> Kind.APPLE_TV
+            "apple tv" in t || "appletv" in t || vendor == 0x0010FA -> Kind.APPLE_TV
+            "mac" in t.split(' ') || "macbook" in t || "imac" in t -> Kind.MAC
             "shield" in t || vendor == 0x00044B -> Kind.SHIELD
             "chromecast" in t || "google tv" in t -> Kind.CHROMECAST
-            "pc" == t.trim() || " pc" in " $t" || "computer" in t || "windows" in t || "mac" in t -> Kind.PC
+            "fire tv" in t || "firetv" in t -> Kind.FIRE_TV
+            "sky" in t || "decoder" in t || "tivù" in t || "tivu" in t || "stb" in t.split(' ') || "set-top" in t -> Kind.DECODER
+            "blu-ray" in t || "bluray" in t || "dvd" in t || "bdp" in t -> Kind.BLURAY
+            "soundbar" in t || "sonos" in t || "avr" in t.split(' ') || "receiver" in t || "amplif" in t -> Kind.AUDIO
+            " pc " in t || "computer" in t || "windows" in t || "desktop" in t || "laptop" in t -> Kind.PC
             // Sony senza altro: più spesso una PlayStation.
-            vendor == 0x080046 -> Kind.PLAYSTATION
+            vendor == 0x080046 -> Kind.PS5
             else -> Kind.OTHER
         }
     }

@@ -25,6 +25,8 @@ data class HeroInfo(
     val parts: List<String> = emptyList(),
     /** Uno sfondo disegnato al posto dell'immagine (le partite: i colori delle due squadre, come la card). */
     val backdropDrawable: android.graphics.drawable.Drawable? = null,
+    /** Una partita: al posto di logo, nome e dati il pannello coi loghi, la forma, la classifica e le notizie. */
+    val match: it.ron1n.tvos.widgets.Match? = null,
     /** Una riga sotto il logo (es. «Stagione 1 · Episodio 3 · 19 min rimasti» per Continua a guardare). */
     val extra: String = "",
     /** Per «Continua a guardare»: la voce da riprendere; al posto del trailer si vede lo streaming qualche secondo prima del punto in cui eri. */
