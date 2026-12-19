@@ -18,10 +18,10 @@ object HdmiInputs {
      * [title] è il nome da mostrare nel menu per sceglierlo a mano.
      */
     enum class Kind(val asset: String?, val color: Int, val icon: Int, val title: String) {
-        PS5("sources/ps5.jpg", 0xFF0B3D91.toInt(), it.ron1n.tvos.R.drawable.ic_gamepad, "PlayStation 5"),
-        PS4(null, 0xFF003791.toInt(), it.ron1n.tvos.R.drawable.ic_gamepad, "PlayStation 4"),
+        PS5("sources/playstation.jpg", 0xFF0B3D91.toInt(), it.ron1n.tvos.R.drawable.ic_gamepad, "PlayStation 5"),
+        PS4("sources/playstation.jpg", 0xFF003791.toInt(), it.ron1n.tvos.R.drawable.ic_gamepad, "PlayStation 4"),
         XBOX(null, 0xFF107C10.toInt(), it.ron1n.tvos.R.drawable.ic_gamepad, "Xbox"),
-        SWITCH("sources/switch.webp", 0xFFE60012.toInt(), it.ron1n.tvos.R.drawable.ic_gamepad, "Nintendo Switch"),
+        SWITCH("sources/switch.jpg", 0xFFE60012.toInt(), it.ron1n.tvos.R.drawable.ic_gamepad, "Nintendo Switch"),
         PC("sources/pc.jpg", 0xFF2D3748.toInt(), it.ron1n.tvos.R.drawable.ic_computer, "PC"),
         MAC(null, 0xFF4A4F57.toInt(), it.ron1n.tvos.R.drawable.ic_computer, "Mac"),
         APPLE_TV(null, 0xFF1C1C1E.toInt(), it.ron1n.tvos.R.drawable.ic_tv, "Apple TV"),
