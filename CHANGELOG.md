@@ -2,6 +2,12 @@
 
 Una sezione per versione, la più nuova in alto (ADR 0011).
 
+## [0.20.1] - 2026-12-19
+
+- Riquadri dei dispositivi HDMI: solo il logo sul colore del tipo, uguale in tutto il riquadro (prima in alto si vedeva una fascia di un altro colore); col focus il logo non sale più ma si ingrandisce, e compaiono nome e porta. PS5 con la nuova immagine (logo PlayStation sulle palme) a tutto riquadro.
+- Icona del Wi-Fi: l'arco più grande non è più tagliato in alto.
+- Saluto della home più grande e un po' più in basso.
+
 ## [0.20.0] - 2026-12-19
 
 - Widget delle sorgenti: con più dispositivi diventa un rettangolo di vetro con tre quadrati per riga, tra cui ci si sposta col focus (logo al centro; col focus sale e compaiono nome e porta). Con un dispositivo solo resta il quadrato.
