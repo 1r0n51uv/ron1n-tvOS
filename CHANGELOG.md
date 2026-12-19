@@ -2,6 +2,10 @@
 
 Una sezione per versione, la più nuova in alto (ADR 0011).
 
+## [0.19.7] - 2026-12-19
+
+- Widget dei dispositivi HDMI: immagini quadrate che riempiono il riquadro. PlayStation 5 e PlayStation 4 con il logo PlayStation intero (prima la PS5 era un logo largo tagliato), la Switch con il simbolo dei Joy-Con, il PC con il logo Windows; gli altri tipi per ora con il colore del marchio e l'icona.
+
 ## [0.19.6] - 2026-12-19
 
 - On Demand: trova più film del provider IPTV. I nomi si confrontano anche senza spazi («WALL·E», «Wall-E» e «WallE» sono lo stesso titolo) e, se il provider ha messo un id TMDB sbagliato, vale il titolo con lo stesso anno.
