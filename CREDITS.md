@@ -15,3 +15,8 @@ Solo i loghi, su sfondo trasparente: il riquadro mette sotto il colore del tipo.
 - `playstation.png` (PS4): il logo PlayStation (Sony Interactive Entertainment), marchio dei rispettivi proprietari.
 - `switch.png`: il simbolo Nintendo Switch (Nintendo), marchio dei rispettivi proprietari.
 - `windows.png`: il logo Windows (Microsoft), marchio dei rispettivi proprietari.
+
+## Logo e caratteri
+
+- `drawable-nodpi/ron1n_mark.png` e le icone `mipmap-*/ic_launcher.png`: il logo di [ron1n-tv](https://github.com/1r0n51uv/ron1n-tv); i banner `mipmap-*/banner.png` e `docs/logo*.png` sono fatti da quello.
+- `font/chakra_petch_bold.ttf`: [Chakra Petch](https://github.com/m4rc1e/Chakra-Petch) Bold, The Chakra Petch Project Authors, SIL Open Font License 1.1. È il carattere del nome nel logo di ron1n-tv.

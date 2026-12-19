@@ -2,6 +2,13 @@
 
 Una sezione per versione, la più nuova in alto (ADR 0011).
 
+## [0.20.4] - 2026-12-19
+
+- Logo di ron1n: icona dell'app e banner della TV col samurai di ron1n-tv; in cima alla barra laterale il marchio, e aperta anche «ron1n tvOS» nel carattere del logo di ron1n-tv (Chakra Petch).
+- Serie: un terzo ritardo, «Ritardo riassunto», nel menu di «Riproduci» e nel ⋮ del dettaglio. Finché non lo si sceglie segue quello dell'intro, come prima.
+- Widget sport (tutti gli stili tranne il classico, che già lo faceva): chiuso mostra la partita in corso col risultato al posto della prossima; con più partite in corso le mostra una alla volta ogni 5 secondi. Le righe piccole sotto hanno il punteggio delle partite in corso o finite.
+- README con badge, release, funzionalità e screenshot dall'emulatore.
+
 ## [0.20.3] - 2026-12-19
 
 - Player, comandi «A sinistra»: il primo pulsante è Play/Pausa, poi gli altri.

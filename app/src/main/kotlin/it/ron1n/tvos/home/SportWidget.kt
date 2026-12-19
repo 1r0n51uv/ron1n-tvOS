@@ -93,6 +93,11 @@ class SportWidget(c: Context, onClick: () -> Unit, onLongClick: () -> Unit) : Gl
         }
     }
 
+    private var liveIndex = 0
+    private val rotate = Runnable { liveIndex++; last?.let { (l, t, tb) -> if (!expanded) bind(l, t, tb) } }
+
+    override fun onDetachedFromWindow() { removeCallbacks(rotate); super.onDetachedFromWindow() }
+
     /** [teams] le squadre preferite; [table] la loro riga di classifica (per nome, minuscolo), quando c'è. */
     fun bind(list: List<Match>, teams: List<String>, table: Map<String, FootballRepository.Standing>) {
         last = Triple(list, teams, table)
@@ -108,14 +113,20 @@ class SportWidget(c: Context, onClick: () -> Unit, onLongClick: () -> Unit) : Gl
             box.addView(c.label(c.getString(R.string.widget_football_empty), 13f, color = Palette.TEXT_DIM), LayoutParams(WRAP, WRAP, Gravity.CENTER))
             return
         }
-        val first = list.first()
+        // Partite in corso: chiuso, il widget mostra quella col risultato al posto della prossima; se sono più d'una, una alla volta
+        // ogni 5 secondi (prima la partita della preferita di domani copriva quelle in corso, senza punteggio).
+        removeCallbacks(rotate)
+        val live = list.filter { it.live }.sortedByDescending { FootballRepository.isFavorite(it, teams) }
+        val first = if (live.isEmpty()) list.first() else live[liveIndex.mod(live.size)]
+        if (live.size > 1) postDelayed(rotate, 5_000)
+        val rest = list.filter { it !== first }
         val fav = teams.firstOrNull { FootballRepository.isFavorite(first, listOf(it)) }
         val standing = fav?.let { f -> table.entries.firstOrNull { it.key.contains(f, true) || f.contains(it.key, true) }?.value }
         box.addView(when (style) {
-            STYLE_BANDS -> bands(first, list.drop(1).take(1), teams)
-            STYLE_BOARD -> board(list.take(3), teams)
+            STYLE_BANDS -> bands(first, rest.take(1), teams)
+            STYLE_BOARD -> board((listOf(first) + rest).take(3), teams)
             STYLE_POSTER -> poster(first, fav, standing)
-            else -> hero(first, list.getOrNull(1), fav, standing)
+            else -> hero(first, rest.firstOrNull(), fav, standing)
         }, LayoutParams(MATCH, MATCH))
     }
 
@@ -180,7 +191,8 @@ class SportWidget(c: Context, onClick: () -> Unit, onLongClick: () -> Unit) : Gl
         addView(context.label(if (m.live) m.detail else whenShort(m), 10f, bold = m.live, color = if (m.live) Palette.LIVE else Palette.TEXT_DIM).apply { setSingleLine() }, LinearLayout.LayoutParams(dp(62), WRAP))
         addView(logoView(m.homeLogo, 14), LinearLayout.LayoutParams(dp(14), dp(14)).apply { rightMargin = dp(4) })
         val fav = FootballRepository.isFavorite(m, teams)
-        addView(context.label("${m.home} – ${m.away}", 11f, bold = fav, color = if (fav) GOLD else Palette.TEXT).apply { setSingleLine(); ellipsize = TextUtils.TruncateAt.END }, LinearLayout.LayoutParams(0, WRAP, 1f))
+        val vs = if (m.live || m.finished) " ${m.homeScore}-${m.awayScore} " else " – "
+        addView(context.label("${m.home}$vs${m.away}", 11f, bold = fav || m.live, color = if (fav) GOLD else Palette.TEXT).apply { setSingleLine(); ellipsize = TextUtils.TruncateAt.END }, LinearLayout.LayoutParams(0, WRAP, 1f))
         addView(logoView(m.awayLogo, 14), LinearLayout.LayoutParams(dp(14), dp(14)).apply { leftMargin = dp(4) })
     }
 

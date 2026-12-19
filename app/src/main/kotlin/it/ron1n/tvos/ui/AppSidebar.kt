@@ -28,6 +28,7 @@ import it.ron1n.tvos.settings.SettingsActivity
  */
 class AppSidebar(private val activity: Activity, root: FrameLayout, private val selected: Int) {
     private val panel = SidebarPanel(activity)
+    private val brand = SidebarBrand(activity)
     private val items = mutableListOf<View>()
     private val labels = mutableListOf<TextView>()
     private val repaint = mutableListOf<() -> Unit>()
@@ -60,6 +61,7 @@ class AppSidebar(private val activity: Activity, root: FrameLayout, private val 
             Entry(R.drawable.ic_settings, R.string.settings) { go(SettingsActivity::class.java) },
         )
         entries.forEachIndexed { i, e -> bar.addView(item(e, i == selected).also { items += it }) }
+        panel.addView(brand, SidebarBrand.layoutParams(activity))
         panel.descendantFocusability = ViewGroup.FOCUS_BLOCK_DESCENDANTS
         root.addView(panel, FrameLayout.LayoutParams(dp(84), ViewGroup.LayoutParams.MATCH_PARENT, Gravity.START))
     }
@@ -104,6 +106,7 @@ class AppSidebar(private val activity: Activity, root: FrameLayout, private val 
         open = on
         panel.descendantFocusability = if (on) ViewGroup.FOCUS_AFTER_DESCENDANTS else ViewGroup.FOCUS_BLOCK_DESCENDANTS
         labels.forEach { it.visibility = if (on) View.VISIBLE else View.GONE }
+        brand.setOpen(on)
         // Aperta: fasce attaccate al bordo sinistro che sfumano a destra (icone alla stessa x), come nella Home.
         items.forEach { v ->
             (v.layoutParams as LinearLayout.LayoutParams).apply { width = if (on) ViewGroup.LayoutParams.MATCH_PARENT else dp(44); height = dp(if (on) 52 else 44); gravity = if (on) Gravity.NO_GRAVITY else Gravity.CENTER_HORIZONTAL }

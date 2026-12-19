@@ -568,9 +568,12 @@
     <string name="skip_delay_end_item">Next episode delay: %1$s</string>
     <string name="skip_delay_intro_saved">Intro delay: %1$s</string>
     <string name="skip_delay_end_saved">Next episode delay: %1$s</string>
-    <string name="skip_delay_intro_hint">Intro and recap. Positive: they come later</string>
+    <string name="skip_delay_intro_hint">The intro (and the recap, unless it has its own). Positive: it comes later</string>
     <string name="skip_delay_end_hint">Credits and «Next episode». Positive: they come later</string>
     <string name="set_player_layout">Player controls</string>
     <string name="player_layout_left">Left, time on the right</string>
     <string name="player_layout_center">Centered, times in the glass</string>
+    <string name="skip_delay_recap_item">Recap delay: %1$s</string>
+    <string name="skip_delay_recap_saved">Recap delay: %1$s</string>
+    <string name="skip_delay_recap_hint">Recap only. Positive: it comes later</string>
 </resources>

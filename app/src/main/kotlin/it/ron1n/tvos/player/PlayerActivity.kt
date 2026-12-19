@@ -619,11 +619,12 @@ class PlayerActivity : Activity(), PlayerControls {
             val tmdbId = intent.getIntExtra(EXTRA_TMDB_ID, 0)
             val dStart = if (movie) 0 else defaultSources.skipDelay(mediaType, tmdbId, it.ron1n.tvos.content.DefaultSources.START)
             val dEnd = if (movie) 0 else defaultSources.skipDelay(mediaType, tmdbId, it.ron1n.tvos.content.DefaultSources.END)
-            if (dStart != 0 || dEnd != 0) segments = segments.mapNotNull { g ->
-                val d = if (g.kind == "intro" || g.kind == "recap") dStart else dEnd
+            val dRecap = if (movie) 0 else defaultSources.skipDelay(mediaType, tmdbId, it.ron1n.tvos.content.DefaultSources.RECAP)
+            if (dStart != 0 || dEnd != 0 || dRecap != 0) segments = segments.mapNotNull { g ->
+                val d = when (g.kind) { "intro" -> dStart; "recap" -> dRecap; else -> dEnd }
                 it.ron1n.tvos.core.content.SkipSegment((g.start + d).coerceAtLeast(0.0), g.end + d, g.kind).takeIf { n -> n.end - n.start >= 3 }
             }
-            log.i(TAG, "salti: ${segments.map { s -> "${s.kind}@${s.start.toInt()}" }}${if (dStart != 0 || dEnd != 0) " (ritardo intro $dStart s, fine $dEnd s)" else ""}")
+            log.i(TAG, "salti: ${segments.map { s -> "${s.kind}@${s.start.toInt()}" }}${if (dStart != 0 || dEnd != 0 || dRecap != 0) " (ritardo intro $dStart s, riassunto $dRecap s, fine $dEnd s)" else ""}")
         }
         val tmdb = intent.getIntExtra(EXTRA_TMDB_ID, 0)
         val s = season; val e = episode
