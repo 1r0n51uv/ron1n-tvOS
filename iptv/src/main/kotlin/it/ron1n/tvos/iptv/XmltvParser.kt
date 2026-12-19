@@ -5,8 +5,8 @@ import org.xmlpull.v1.XmlPullParser
 import java.io.InputStream
 import java.util.zip.GZIPInputStream
 
-/** Un programma della guida XMLTV: canale (`channel` del file), orari in ms e titolo. */
-data class XmltvProgramme(val channel: String, val startMs: Long, val stopMs: Long, val title: String)
+/** Un programma della guida XMLTV: canale (`channel` del file), orari in ms, titolo e (se ci sono) gli altri dati per il dettaglio. */
+data class XmltvProgramme(val channel: String, val startMs: Long, val stopMs: Long, val title: String, val info: EpgEntry? = null)
 
 /**
  * Guida XMLTV (ADR 0023), letta **a flusso**: il file del provider può pesare decine di MB e non va
@@ -53,18 +53,37 @@ object XmltvParser {
                 val ch = p.getAttributeValue(null, "channel").orEmpty()
                 val a = parseTime(p.getAttributeValue(null, "start").orEmpty())
                 val b = parseTime(p.getAttributeValue(null, "stop").orEmpty())
-                var title = ""
-                // Si legge fino alla chiusura del programma, prendendo il primo <title>.
+                var title = ""; var subTitle = ""; var desc = ""; var icon = ""; var year = ""; var country = ""; var rating = ""
+                val cats = ArrayList<String>(2); val directors = ArrayList<String>(2); val actors = ArrayList<String>(12)
+                var inRating = false
+                // Si legge fino alla chiusura del programma: titolo, sottotitolo, trama, immagine, categorie, anno, paese, divieto e cast.
                 var depth = 1
                 while (depth > 0) {
                     ev = p.next()
                     when (ev) {
-                        XmlPullParser.START_TAG -> { depth++; if (p.name == "title" && title.isEmpty()) title = p.nextText().also { depth-- } }
-                        XmlPullParser.END_TAG -> depth--
+                        XmlPullParser.START_TAG -> {
+                            depth++
+                            fun text() = p.nextText().also { depth-- }.trim()
+                            when (p.name) {
+                                "title" -> if (title.isEmpty()) title = text()
+                                "sub-title" -> if (subTitle.isEmpty()) subTitle = text()
+                                "desc" -> if (desc.isEmpty()) desc = text()
+                                "icon" -> if (icon.isEmpty()) icon = p.getAttributeValue(null, "src").orEmpty()
+                                "category" -> { val t = text(); if (cats.size < 2 && t.isNotEmpty() && t !in cats) cats += t }
+                                "date" -> if (year.isEmpty()) year = text().take(4)
+                                "country" -> if (country.isEmpty()) country = text()
+                                "rating" -> inRating = true
+                                "value" -> if (inRating && rating.isEmpty()) rating = text()
+                                "director" -> { val t = text(); if (directors.size < 2 && t.isNotEmpty()) directors += t }
+                                "actor" -> { val t = text(); if (actors.size < 12 && t.isNotEmpty()) actors += t }
+                            }
+                        }
+                        XmlPullParser.END_TAG -> { depth--; if (p.name == "rating") inRating = false }
                         XmlPullParser.END_DOCUMENT -> depth = 0
                     }
                 }
-                if (a != null && b != null && b > a && title.isNotBlank() && accept(ch, a, b)) onProgramme(XmltvProgramme(ch, a, b, title.trim()))
+                if (a != null && b != null && b > a && title.isNotBlank() && accept(ch, a, b)) onProgramme(XmltvProgramme(ch, a, b, title.trim(),
+                    EpgEntry(title.trim(), a, b, subTitle, desc, icon, cats.joinToString(" · "), year, country, rating, directors.joinToString(", "), actors.joinToString(", "))))
             }
             ev = p.next()
         }

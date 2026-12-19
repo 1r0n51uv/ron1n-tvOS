@@ -667,26 +667,21 @@ class PlayerActivity : Activity(), PlayerControls {
         }
     }
 
-    /** La lista dei canali aperta, in un pannello di vetro: nome, programma in onda e quello dopo. */
+    /** I canali sopra il video (come nel layout di riferimento), con «Guida TV» per aprire la guida completa. */
+    private val channelList by lazy {
+        ChannelListOverlay(this, onPick = { i -> zap(i - it.ron1n.tvos.iptv.LiveSession.index) }, onGuide = {
+            startActivity(Intent(this, it.ron1n.tvos.iptv.LiveTvActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP))
+            finish()
+        }).also { findViewById<android.view.ViewGroup>(android.R.id.content).addView(it, FrameLayout.LayoutParams(MATCH, MATCH)) }
+    }
+
     private fun showChannelList() {
         val list = it.ron1n.tvos.iptv.LiveSession.channels
         if (list.isEmpty()) return
-        scope.launch {
-            val now = System.currentTimeMillis()
-            val hm = java.text.SimpleDateFormat("HH:mm", Locale.getDefault())
-            // In blocco dalla guida salvata il programma in onda; «dopo» solo per i canali vicini a quello aperto.
-            val onAir = runCatching { iptv.nowFor(list) }.getOrDefault(emptyMap())
-            val here = it.ron1n.tvos.iptv.LiveSession.index
-            val names = list.mapIndexed { i, ch ->
-                val cur = onAir[ch.epgId.ifEmpty { ch.id }]
-                val nxt = if (kotlin.math.abs(i - here) <= 6) runCatching { iptv.nowNext(ch) }.getOrDefault(emptyList())
-                    .firstOrNull { it.startMs >= (cur?.endMs ?: now) } else null
-                listOfNotNull(ch.name, cur?.title?.let { getString(R.string.live_now, it) }, nxt?.let { getString(R.string.live_next, hm.format(java.util.Date(it.startMs)), it.title) }).joinToString("\n")
-            }
-            overlay.choose(getString(R.string.nav_tv), names, it.ron1n.tvos.iptv.LiveSession.index.coerceIn(0, list.lastIndex)) { i ->
-                zap(i - it.ron1n.tvos.iptv.LiveSession.index)
-            }
-        }
+        overlay.hide()
+        channelList.show(list, it.ron1n.tvos.iptv.LiveSession.index, emptyMap())
+        // Il programma in onda di tutti i canali con una sola lettura della guida salvata.
+        scope.launch { channelList.updateNow(withContext(Dispatchers.IO) { runCatching { iptv.nowFor(list) }.getOrDefault(emptyMap()) }) }
     }
 
     /** Su e giù cambiano canale (tra quelli della lista aperta). */
@@ -1055,6 +1050,7 @@ class PlayerActivity : Activity(), PlayerControls {
     override fun dispatchKeyEvent(e: KeyEvent): Boolean {
         val p = player
         if (e.action == KeyEvent.ACTION_DOWN) lastKeyAt = System.currentTimeMillis()
+        if (live && channelList.handle(e)) return true
         // Qualsiasi tasto toglie «Stai guardando» e rimostra i comandi.
         if (e.action == KeyEvent.ACTION_DOWN && overlay.pauseShown && e.keyCode != KeyEvent.KEYCODE_BACK) {
             overlay.hidePause(); extend(focus = true); return true

@@ -10,10 +10,12 @@ import android.database.sqlite.SQLiteOpenHelper
  * XMLTV e si interroga solo la finestra che serve, così la memoria non cresce con la guida.
  * (Room non serve: bastano una tabella e un indice, e non aggiunge dipendenze.)
  */
-class EpgStore(context: Context) : SQLiteOpenHelper(context, "guida.db", null, 1) {
+class EpgStore(context: Context) : SQLiteOpenHelper(context, "guida.db", null, 2) {
 
+    // Versione 2: anche sottotitolo, trama, immagine, categoria, anno, paese, divieto e cast (la guida si riscarica).
     override fun onCreate(db: SQLiteDatabase) {
-        db.execSQL("CREATE TABLE prog(ch TEXT NOT NULL, start INTEGER NOT NULL, stop INTEGER NOT NULL, title TEXT NOT NULL)")
+        db.execSQL("CREATE TABLE prog(ch TEXT NOT NULL, start INTEGER NOT NULL, stop INTEGER NOT NULL, title TEXT NOT NULL, " +
+            "sub TEXT, descr TEXT, icon TEXT, cat TEXT, year TEXT, country TEXT, rating TEXT, directors TEXT, actors TEXT)")
         db.execSQL("CREATE INDEX prog_ch_start ON prog(ch, start)")
     }
 
@@ -26,15 +28,18 @@ class EpgStore(context: Context) : SQLiteOpenHelper(context, "guida.db", null, 1
      * Sostituisce la guida con quella che [fill] scrive. Tutto in una transazione: se il download
      * si interrompe resta la guida di prima.
      */
-    fun replace(fill: (insert: (ch: String, start: Long, stop: Long, title: String) -> Unit) -> Unit): Int {
+    fun replace(fill: (insert: (ch: String, e: EpgEntry) -> Unit) -> Unit): Int {
         val db = writableDatabase
         var n = 0
         db.beginTransaction()
         try {
             db.delete("prog", null, null)
-            val cv = ContentValues(4)
-            fill { ch, a, b, t ->
-                cv.clear(); cv.put("ch", ch); cv.put("start", a); cv.put("stop", b); cv.put("title", t)
+            val cv = ContentValues(13)
+            fill { ch, e ->
+                cv.clear(); cv.put("ch", ch); cv.put("start", e.startMs); cv.put("stop", e.endMs); cv.put("title", e.title)
+                fun opt(k: String, v: String) { if (v.isNotEmpty()) cv.put(k, v) }
+                opt("sub", e.subTitle); opt("descr", e.desc); opt("icon", e.icon); opt("cat", e.category); opt("year", e.year)
+                opt("country", e.country); opt("rating", e.rating); opt("directors", e.directors); opt("actors", e.actors)
                 db.insert("prog", null, cv); n++
             }
             // Se non è arrivato niente (download fallito o guida vuota) si tiene quella di prima.
@@ -45,8 +50,10 @@ class EpgStore(context: Context) : SQLiteOpenHelper(context, "guida.db", null, 1
 
     /** I programmi di un canale tra [from] e [to] (ms), in ordine. */
     fun window(ch: String, from: Long, to: Long): List<EpgEntry> =
-        readableDatabase.rawQuery("SELECT title, start, stop FROM prog WHERE ch = ? AND stop > ? AND start < ? ORDER BY start", arrayOf(ch, from.toString(), to.toString())).use {
-            buildList { while (it.moveToNext()) add(EpgEntry(it.getString(0), it.getLong(1), it.getLong(2))) }
+        readableDatabase.rawQuery("SELECT title, start, stop, sub, descr, icon, cat, year, country, rating, directors, actors FROM prog WHERE ch = ? AND stop > ? AND start < ? ORDER BY start",
+            arrayOf(ch, from.toString(), to.toString())).use {
+            fun android.database.Cursor.s(i: Int) = getString(i).orEmpty()
+            buildList { while (it.moveToNext()) add(EpgEntry(it.s(0), it.getLong(1), it.getLong(2), it.s(3), it.s(4), it.s(5), it.s(6), it.s(7), it.s(8), it.s(9), it.s(10), it.s(11))) }
         }
 
     /**

@@ -212,7 +212,8 @@ class XtreamClient(private val http: OkHttpClient, private val json: Json, priva
                 val s = it.str("start_timestamp").toLongOrNull() ?: return@mapNotNull null
                 val t = it.str("stop_timestamp").toLongOrNull() ?: return@mapNotNull null
                 val title = runCatching { String(Base64.getDecoder().decode(it.str("title")), Charsets.UTF_8) }.getOrDefault(it.str("title"))
-                EpgEntry(title, s * 1000, t * 1000)
+                val desc = runCatching { String(Base64.getDecoder().decode(it.str("description")), Charsets.UTF_8) }.getOrDefault("")
+                EpgEntry(title, s * 1000, t * 1000, desc = desc.trim())
             }
     }
 }

@@ -112,7 +112,7 @@ class IptvRepository(
                         http.newCall(Request.Builder().url(u).header("User-Agent", "ron1n-tvOS").build()).execute().use { r ->
                             if (!r.isSuccessful) throw java.io.IOException("HTTP ${r.code}")
                             var seen = 0; var kept = 0
-                            XmltvParser.parse(r.body!!.byteStream(), { ch, a, b -> seen++; (b > now && a < horizon && (wanted.isEmpty() || ch in wanted)) }) { kept++; insert(it.channel, it.startMs, it.stopMs, it.title) }
+                            XmltvParser.parse(r.body!!.byteStream(), { ch, a, b -> seen++; (b > now && a < horizon && (wanted.isEmpty() || ch in wanted)) }) { kept++; insert(it.channel, it.info ?: EpgEntry(it.title, it.startMs, it.stopMs)) }
                             log.i("IPTV", "guida (${u.substringAfter("//").substringBefore('/')}): letti $seen, tenuti $kept")
                         }
                     }.onFailure { log.w("IPTV", "guida (${u.substringAfter("//").substringBefore('/')}): ${it.message?.take(60)}") }
@@ -125,6 +125,12 @@ class IptvRepository(
 
     /** In onda ora per molti canali (dal database della guida). */
     fun nowFor(channels: List<IptvChannel>): Map<String, EpgEntry> = epg.nowFor(channels.map { it.epgId.ifEmpty { it.id } }.distinct())
+
+    /** I programmi di un canale tra [from] e [to] (ms) per la guida: dal database; senza, la guida breve del provider. */
+    suspend fun programs(ch: IptvChannel, from: Long, to: Long): List<EpgEntry> {
+        val fromDb = epg.window(ch.epgId.ifEmpty { ch.id }, from, to)
+        return fromDb.ifEmpty { nowNext(ch) }
+    }
 
     /** Ora e dopo: prima dal database della guida, poi dalla guida breve del provider (copia di 5 minuti). */
     suspend fun nowNext(ch: IptvChannel): List<EpgEntry> {
