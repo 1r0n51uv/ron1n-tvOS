@@ -22,7 +22,8 @@ class UpdateBar(context: Context, private val coordinator: UpdateCoordinator) : 
     private val panel = FillRect(context)
     private val title = context.label("", 20f, bold = true).apply { setSingleLine(); setShadowLayer(0f, 0f, 0f, 0); includeFontPadding = false }
     private val notes = context.label("", 14f, color = Palette.TEXT_DIM).apply { setSingleLine(); ellipsize = android.text.TextUtils.TruncateAt.END; setShadowLayer(0f, 0f, 0f, 0); includeFontPadding = false }
-    private val buttons = LinearLayout(context).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
+    // Non ritaglia: il pulsante col focus si ingrandisce (focusScale) e prima i bordi venivano tagliati dalla fila.
+    private val buttons = LinearLayout(context).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; clipChildren = false; clipToPadding = false }
     private var returnTo: View? = null
     private var shown = false
 
@@ -32,14 +33,21 @@ class UpdateBar(context: Context, private val coordinator: UpdateCoordinator) : 
         // La barra va da bordo a bordo (il riempimento del download copre tutta la fascia); il contenuto resta nell'area sicura.
         val dm = context.resources.displayMetrics
         val safeX = dm.widthPixels * 130 / 1920
-        // Stesso spazio sopra e sotto: le scritte stanno al centro della fascia (prima sopra c'era quasi il doppio).
-        val padY = dm.heightPixels * 12 / 1080 + dp(10)
-        val row = LinearLayout(context).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; setPadding(safeX, padY, safeX, padY); minimumHeight = dp(42) + 2 * padY }
+        // Sopra il contenuto parte dall'area sicura (54 px su 1080): sulle TV con overscan il bordo alto è tagliato e prima scritte e
+        // pulsanti finivano lì. Sotto basta un po' d'aria, più il margine per il pulsante ingrandito dal focus.
+        val padTop = dm.heightPixels * 54 / 1080 + dp(6)
+        val padBottom = dp(16)
+        val row = LinearLayout(context).apply {
+            orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
+            clipChildren = false; clipToPadding = false
+            setPadding(safeX, padTop, safeX, padBottom)
+        }
         val text = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER_VERTICAL }
         text.addView(title)
         text.addView(notes, LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = dp(4) })
         row.addView(text, LinearLayout.LayoutParams(0, WRAP, 1f).apply { gravity = Gravity.CENTER_VERTICAL })
         row.addView(buttons, LinearLayout.LayoutParams(WRAP, WRAP).apply { leftMargin = dp(24) })
+        panel.clipChildren = false
         panel.addView(row, LayoutParams(MATCH, WRAP))
         addView(panel, LayoutParams(MATCH, WRAP))
     }
@@ -49,7 +57,10 @@ class UpdateBar(context: Context, private val coordinator: UpdateCoordinator) : 
     }
 
     private fun pill(text: Int, onClick: () -> Unit) = context.glassPill(context.getString(text), heightDp = 42, onClick = onClick).also {
-        (it.layoutParams as LinearLayout.LayoutParams).leftMargin = dp(10)
+        // Alta almeno 42 dp ma cresce col testo: con il testo di sistema grande la scritta non viene tagliata.
+        it.layoutParams = LinearLayout.LayoutParams(WRAP, WRAP).apply { leftMargin = dp(10) }
+        it.minimumHeight = dp(42)
+        (it.getChildAt(0) as? LinearLayout)?.let { r -> r.setPadding(r.paddingLeft, dp(8), r.paddingRight, dp(8)) }
         // ← dal primo pulsante e → dall'ultimo restano nella barra: prima ← da «Installa» finiva su una card della home.
         it.setOnKeyListener { v, code, e ->
             e.action == android.view.KeyEvent.ACTION_DOWN && (
