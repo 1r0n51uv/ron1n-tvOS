@@ -1,7 +1,6 @@
 package it.ron1n.tvos.wizard
 
 import android.app.Activity
-import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.graphics.drawable.GradientDrawable
@@ -23,7 +22,7 @@ import it.ron1n.tvos.R
 import it.ron1n.tvos.content.AddonRepository
 import it.ron1n.tvos.content.SourcesRepository
 import it.ron1n.tvos.core.device.DeviceProfile
-import it.ron1n.tvos.firetv.HomeFixService
+import it.ron1n.tvos.firetv.HomeKey
 import it.ron1n.tvos.iptv.IptvRepository
 import it.ron1n.tvos.phone.PhoneLink
 import it.ron1n.tvos.phone.WebPanel
@@ -343,21 +342,30 @@ class WizardActivity : Activity() {
         dots()
     }
 
-    /** Il tasto Home: su Fire TV il servizio di accessibilità che lo riporta qui (ADR 0041), con lo stato e come accenderlo. */
+    /**
+     * Il tasto Home (ADR 0041, 0042): «Forza tasto Home» su tutte le TV, col servizio di accessibilità che riporta qui
+     * la home di sistema; fuori da Fire TV anche la scelta dell'app Home predefinita, dove la TV la permette.
+     */
     private fun homeKey() {
         title(getString(R.string.wizard_home_title))
         subtitle(getString(if (profile.isFireTv) R.string.wizard_home_sub_fire else R.string.wizard_home_sub))
         val l = list()
-        if (profile.isFireTv) {
-            val on = homeFixEnabled()
-            option(l, getString(R.string.homefix_service), getString(if (on) R.string.on else R.string.wizard_home_off), on) {
-                if (on) return@option
-                GlassDialog.Builder(this).setTitle(R.string.set_homefix)
-                    .setMessage(getString(R.string.homefix_how, "$packageName/${HomeFixService::class.java.name}"))
-                    .setPositiveButton(R.string.open_accessibility) { _, _ -> runCatching { startActivity(Intent(SystemSettings.ACTION_ACCESSIBILITY_SETTINGS)) } }
-                    .setNegativeButton(android.R.string.ok, null).show()
+        val force = settings.current.forceHome
+        val service = HomeKey.serviceEnabled(this)
+        val detail = getString(when {
+            !force -> R.string.wizard_force_home_off
+            service -> R.string.on
+            else -> R.string.wizard_home_off
+        })
+        option(l, getString(R.string.set_homefix), detail, force && service) {
+            when {
+                !force -> { settings.edit { it.copy(forceHome = true) }; if (!service) HomeKey.showHowTo(this) }
+                !service -> HomeKey.showHowTo(this)
+                else -> settings.edit { it.copy(forceHome = false) }
             }
-        } else {
+            show(index, 0)
+        }
+        if (!profile.isFireTv) {
             option(l, getString(R.string.wizard_home_default)) {
                 runCatching { startActivity(Intent(SystemSettings.ACTION_HOME_SETTINGS)) }.onFailure { runCatching { startActivity(Intent(SystemSettings.ACTION_SETTINGS)) } }
             }
@@ -381,10 +389,5 @@ class WizardActivity : Activity() {
 
     private fun web() = PhoneLink.show(this, R.string.set_web_panel, R.string.phone_hint) { req -> panel.handle(req) to false }
 
-    private fun homeFixEnabled(): Boolean {
-        val enabled = SystemSettings.Secure.getString(contentResolver, SystemSettings.Secure.ENABLED_ACCESSIBILITY_SERVICES).orEmpty()
-        val me = ComponentName(this, HomeFixService::class.java)
-        return enabled.split(':').any { ComponentName.unflattenFromString(it) == me }
-    }
 
 }

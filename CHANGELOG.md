@@ -2,6 +2,10 @@
 
 Una sezione per versione, la più nuova in alto (ADR 0011).
 
+## [Non rilasciato]
+
+- «Forza tasto Home» (prima «Fix tasto Home (Fire TV)»): ora c'è su tutte le TV, nella configurazione guidata e in Impostazioni → Sistema, con un interruttore nell'app. Col servizio di accessibilità acceso il tasto Home riporta a ron1n tvOS anche su Google TV e Android TV, non solo su Fire TV. Nelle Impostazioni OK accende e spegne, tenuto premuto spiega come attivare il servizio.
+
 ## [0.20.4] - 2026-12-19
 
 - Logo di ron1n: icona dell'app e banner della TV col samurai di ron1n-tv; in cima alla barra laterale il marchio, e aperta anche «ron1n tvOS» nel carattere del logo di ron1n-tv (Chakra Petch).

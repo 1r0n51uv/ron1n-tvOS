@@ -14,8 +14,8 @@
     <string name="clock_weather">%1$d° · %2$s · %3$s</string>
     <string name="dock_added">Aggiunta al dock</string>
     <string name="dock_removed">Tolta dal dock</string>
-    <string name="homefix_description">Su Fire TV riporta il tasto Home alla home di ron1n tvOS. Non legge il contenuto delle finestre.</string>
-    <string name="homefix_how">Accendi il servizio \"ron1n tvOS · tasto Home\" in Impostazioni → Accessibilità. Su Fire TV, se non compare, dal computer:\n\nadb shell settings put secure enabled_accessibility_services %1$s\nadb shell settings put secure accessibility_enabled 1</string>
+    <string name="homefix_description">Riporta il tasto Home alla home di ron1n tvOS quando la TV apre la sua (Fire TV, Google TV, Android TV). Non legge il contenuto delle finestre.</string>
+    <string name="homefix_how">Accendi il servizio \"ron1n tvOS · tasto Home\" in Impostazioni → Accessibilità. Se la TV non lo mostra, dal computer:\n\nadb shell settings put secure enabled_accessibility_services %1$s\nadb shell settings put secure accessibility_enabled 1</string>
     <string name="homefix_needs_service">Acceso, servizio da attivare</string>
     <string name="homefix_service">ron1n tvOS · tasto Home</string>
     <string name="match_finished">Finale</string>
@@ -40,7 +40,7 @@
     <string name="section_system">Sistema</string>
     <string name="section_widgets">Widget</string>
     <string name="set_city">Città del meteo</string>
-    <string name="set_homefix">Fix tasto Home (Fire TV)</string>
+    <string name="set_homefix">Forza tasto Home</string>
     <string name="set_rows_reset">Ripristina righe (ordine e nascoste)</string>
     <string name="set_subreddits">Subreddit degli sfondi</string>
     <string name="set_surface">Stile dei pannelli</string>
@@ -517,8 +517,9 @@
     <string name="wizard_count">%1$d installati</string>
     <string name="wizard_home_title">Tasto Home</string>
     <string name="wizard_home_sub_fire">Sulla Fire TV il tasto Home apre la home di Amazon: il servizio di accessibilità di ron1n tvOS lo riporta qui.</string>
-    <string name="wizard_home_sub">Imposta ron1n tvOS come app Home predefinita per aprirla col tasto Home.</string>
+    <string name="wizard_home_sub">Con «Forza tasto Home» il tasto Home apre sempre ron1n tvOS, anche se la TV non lascia cambiare l\'app Home predefinita.</string>
     <string name="wizard_home_off">Spento: OK per sapere come accenderlo</string>
+    <string name="wizard_force_home_off">Spento: OK per accenderlo</string>
     <string name="wizard_home_default">Scegli l\'app Home predefinita</string>
     <string name="wizard_done_title">Tutto pronto</string>
     <string name="wizard_done_sub">Puoi cambiare tutto quando vuoi dalle Impostazioni.</string>
