@@ -91,10 +91,13 @@ object GlassDialog {
             view?.let { v -> (v.parent as? android.view.ViewGroup)?.removeView(v); list.addView(v, LinearLayout.LayoutParams(-1, -2)) }
             if (list.childCount > 0) col.addView(ScrollView(a).apply { isFocusable = false; isVerticalScrollBarEnabled = false; addView(list) }, LinearLayout.LayoutParams(-1, -2))
             val buttons = listOfNotNull(neu, neg, pos)
+            var lastButton: View? = null
             if (buttons.isNotEmpty()) {
                 val row = LinearLayout(a).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.END; setPadding(0, a.dp(10), 0, 0); clipChildren = false }
                 buttons.forEach { (text, l) ->
-                    row.addView(a.glassPill(text.toString(), heightDp = 44) { dialog.dismiss(); l?.onClick(dialog, 0) }, LinearLayout.LayoutParams(-2, a.dp(44)).apply { leftMargin = a.dp(10) })
+                    val b = a.glassPill(text.toString(), heightDp = 44) { dialog.dismiss(); l?.onClick(dialog, 0) }
+                    row.addView(b, LinearLayout.LayoutParams(-2, a.dp(44)).apply { leftMargin = a.dp(10) })
+                    lastButton = b
                 }
                 col.addView(row)
             }
@@ -106,7 +109,9 @@ object GlassDialog {
             dialog.setOnKeyListener { d, code, e -> if (code == KeyEvent.KEYCODE_BACK && e.action == KeyEvent.ACTION_UP) { d.dismiss(); true } else false }
             dialog.setOnDismissListener(dismissListener)
             dialog.setOnShowListener {
-                val target = (if (focusAt >= 0) list.getChildAt(focusAt) else first) ?: view?.let { it } ?: col.findViewWithTag("btn")
+                // Un dialogo con solo testo e pulsanti: il focus va all'ultimo pulsante (quello principale). Prima cercava un tag «btn»
+                // che nessun pulsante ha e l'app si chiudeva (riaccendendo «Forza tasto Home» col servizio spento).
+                val target: View? = (if (focusAt >= 0) list.getChildAt(focusAt) else first) ?: view ?: lastButton
                 target?.requestFocus()
             }
             return dialog
