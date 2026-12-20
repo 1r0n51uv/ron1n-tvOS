@@ -7,6 +7,7 @@ Una sezione per versione, la più nuova in alto (ADR 0011).
 - «Forza tasto Home» (prima «Fix tasto Home (Fire TV)»): ora c'è su tutte le TV, nella configurazione guidata e in Impostazioni → Sistema, con un interruttore nell'app. Col servizio di accessibilità acceso il tasto Home riporta a ron1n tvOS anche su Google TV e Android TV, non solo su Fire TV. Nelle Impostazioni OK accende e spegne, tenuto premuto spiega come attivare il servizio.
 - Film e Serie TV: logo, trama e pulsanti del carosello non escono più dal bordo alto sulle TV che tagliano i bordi (o con lo zoom sopra il 100%); se serve il logo si rimpicciolisce.
 - Barra degli aggiornamenti: scritte e pulsanti stanno nell'area sicura in alto e «Installa» / «Più tardi» col focus non sono più tagliati.
+- Riaccendere «Forza tasto Home» col servizio di accessibilità spento non chiude più l'app: il dialogo che spiega come attivarlo mette il focus su «Apri Accessibilità».
 
 ## [0.20.4] - 2026-12-19
 
