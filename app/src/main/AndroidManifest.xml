@@ -23,6 +23,11 @@
             <action android:name="android.intent.action.MAIN" />
             <category android:name="android.intent.category.LAUNCHER" />
         </intent>
+        <!-- «Forza tasto Home» (ADR 0042): le home di sistema da riconoscere. -->
+        <intent>
+            <action android:name="android.intent.action.MAIN" />
+            <category android:name="android.intent.category.HOME" />
+        </intent>
         <intent>
             <action android:name="android.intent.action.VIEW" />
             <data android:mimeType="vnd.android.cursor.item/channel" />
@@ -58,7 +63,7 @@
                 <category android:name="android.intent.category.LAUNCHER" />
                 <category android:name="android.intent.category.LEANBACK_LAUNCHER" />
             </intent-filter>
-            <!-- La home di sistema (ADR 0008, riaccesa il 2026-12-18, ADR 0041). Sulla Fire TV il tasto Home lo riporta qui HomeFixService. -->
+            <!-- La home di sistema (ADR 0008, riaccesa il 2026-12-18, ADR 0041). Dove il tasto Home apre la home di sistema lo riporta qui HomeFixService. -->
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.HOME" />
@@ -116,7 +121,7 @@
             android:launchMode="singleTask"
             android:screenOrientation="landscape" />
 
-        <!-- Fix del tasto Home su Fire TV (ADR 0007): lavora solo su Fire OS e se acceso. -->
+        <!-- «Forza tasto Home» (ADR 0007, 0042): riporta qui il tasto Home su Fire TV, Google TV e Android TV, se acceso. -->
         <service
             android:name=".firetv.HomeFixService"
             android:exported="true"
