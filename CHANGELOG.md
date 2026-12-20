@@ -2,6 +2,12 @@
 
 Una sezione per versione, la più nuova in alto (ADR 0011).
 
+## [0.20.5] - 2026-12-20
+
+- Tasto Home: «Forza il tasto Home (Fire TV)» nella configurazione guidata e in Impostazioni → Sistema è un interruttore vero. Con il permesso WRITE_SECURE_SETTINGS (una volta via adb: `adb shell pm grant it.ron1n.tvos android.permission.WRITE_SECURE_SETTINGS`) l'app accende e spegne da sola il servizio che riporta il tasto Home su ron1n tvOS; senza, spiega come darlo. Sulle altre TV c'è «Scegli l'app Home predefinita».
+- Barra degli aggiornamenti: sta sopra i contenuti invece di spingere giù la home. Prima la data finiva sopra il logo del banner e in Film e Serie il carosello e le righe in basso si tagliavano.
+- Aggiornamenti: la versione installata si legge da Android, così l'app non propone più la versione che ha già.
+
 ## [0.20.4] - 2026-12-19
 
 - Logo di ron1n: icona dell'app e banner della TV col samurai di ron1n-tv; in cima alla barra laterale il marchio, e aperta anche «ron1n tvOS» nel carattere del logo di ron1n-tv (Chakra Petch).

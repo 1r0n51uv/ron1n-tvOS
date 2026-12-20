@@ -7,6 +7,8 @@
     <uses-permission android:name="android.permission.ACCESS_WIFI_STATE" />
     <!-- Il registro HDMI-CEC (nome e produttore dei dispositivi collegati): si concede via adb, «pm grant it.ron1n.tvos android.permission.DUMP». -->
     <uses-permission android:name="android.permission.DUMP" tools:ignore="ProtectedPermissions" />
+    <!-- Per accendere da sé il servizio del tasto Home (si dà via adb: pm grant … WRITE_SECURE_SETTINGS). -->
+    <uses-permission android:name="android.permission.WRITE_SECURE_SETTINGS" tools:ignore="ProtectedPermissions" />
     <uses-permission android:name="android.permission.KILL_BACKGROUND_PROCESSES" />
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
     <!-- Sfondo da immagine o cartella (ADR 0014). -->

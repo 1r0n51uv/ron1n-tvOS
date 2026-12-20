@@ -893,9 +893,12 @@ class SettingsActivity : Activity() {
         }
         backupRows()
         usbRows()
+        // Il tasto Home sulla nostra home: su Fire TV il servizio (interruttore vero col permesso), altrove la home predefinita di Android.
         if (profile.isFireTv) {
-            val status = getString(if (homeFixEnabled()) R.string.on else R.string.off)
-            item("homefix", R.string.set_homefix, status) { toggleHomeFix() }
+            val status = getString(if (it.ron1n.tvos.firetv.HomeKey.enabled(this)) R.string.on else R.string.off)
+            item("homefix", R.string.set_homefix, status) { it.ron1n.tvos.firetv.HomeKey.toggle(this) { render() } }
+        } else {
+            item("homefix", R.string.wizard_home_default, "") { it.ron1n.tvos.firetv.HomeKey.openDefaultHome(this) }
         }
         item("tv", R.string.set_tv_settings, "") {
             HomeFixService.allowStockHome(5_000)
@@ -1031,26 +1034,7 @@ class SettingsActivity : Activity() {
 
     // ------------------------------------------------------------------ sistema
 
-    private fun homeFixEnabled(): Boolean {
-        val enabled = SystemSettings.Secure.getString(contentResolver, SystemSettings.Secure.ENABLED_ACCESSIBILITY_SERVICES).orEmpty()
-        val me = ComponentName(this, HomeFixService::class.java)
-        return enabled.split(':').any { ComponentName.unflattenFromString(it) == me }
-    }
 
-    private fun toggleHomeFix() {
-        // Il servizio di accessibilità è l'interruttore: da qui si spiega come accenderlo o spegnerlo.
-        run {
-            GlassDialog.Builder(this)
-                .setTitle(R.string.set_homefix)
-                .setMessage(getString(R.string.homefix_how, "$packageName/${HomeFixService::class.java.name}"))
-                .setPositiveButton(R.string.open_accessibility) { _, _ ->
-                    runCatching { startActivity(Intent(SystemSettings.ACTION_ACCESSIBILITY_SETTINGS)) }
-                        .onFailure { Toast.makeText(this, R.string.accessibility_missing, Toast.LENGTH_LONG).show() }
-                }
-                .setNegativeButton(android.R.string.ok, null)
-                .show()
-        }
-    }
 
     companion object {
         const val EXTRA_NUVIO_LOGIN = "nuvioLogin"

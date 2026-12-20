@@ -42,7 +42,7 @@
     <string name="section_system">System</string>
     <string name="section_widgets">Widgets</string>
     <string name="set_city">Weather city</string>
-    <string name="set_homefix">Home button fix (Fire TV)</string>
+    <string name="set_homefix">Force the Home key (Fire TV)</string>
     <string name="set_rows_reset">Reset rows (order and hidden)</string>
     <string name="set_subreddits">Wallpaper subreddits</string>
     <string name="set_surface">Panel style</string>
@@ -576,4 +576,7 @@
     <string name="skip_delay_recap_item">Recap delay: %1$s</string>
     <string name="skip_delay_recap_saved">Recap delay: %1$s</string>
     <string name="skip_delay_recap_hint">Recap only. Positive: it comes later</string>
+    <string name="homefix_now_on">Home key: it now opens ron1n tvOS</string>
+    <string name="homefix_now_off">Home key: back to the Fire TV home</string>
+    <string name="homefix_grant">To switch it on and off from here, allow it once from a computer:\n\nadb shell pm grant %1$s android.permission.WRITE_SECURE_SETTINGS\n\nOr switch on \"ron1n tvOS · Home key\" in Settings → Accessibility; if it is missing:\n\nadb shell settings put secure enabled_accessibility_services %2$s\nadb shell settings put secure accessibility_enabled 1</string>
 </resources>

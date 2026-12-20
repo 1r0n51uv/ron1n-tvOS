@@ -40,7 +40,7 @@
     <string name="section_system">Sistema</string>
     <string name="section_widgets">Widget</string>
     <string name="set_city">Città del meteo</string>
-    <string name="set_homefix">Fix tasto Home (Fire TV)</string>
+    <string name="set_homefix">Forza il tasto Home (Fire TV)</string>
     <string name="set_rows_reset">Ripristina righe (ordine e nascoste)</string>
     <string name="set_subreddits">Subreddit degli sfondi</string>
     <string name="set_surface">Stile dei pannelli</string>
@@ -518,7 +518,7 @@
     <string name="wizard_home_title">Tasto Home</string>
     <string name="wizard_home_sub_fire">Sulla Fire TV il tasto Home apre la home di Amazon: il servizio di accessibilità di ron1n tvOS lo riporta qui.</string>
     <string name="wizard_home_sub">Imposta ron1n tvOS come app Home predefinita per aprirla col tasto Home.</string>
-    <string name="wizard_home_off">Spento: OK per sapere come accenderlo</string>
+    <string name="wizard_home_off">Spento: OK per accenderlo</string>
     <string name="wizard_home_default">Scegli l\'app Home predefinita</string>
     <string name="wizard_done_title">Tutto pronto</string>
     <string name="wizard_done_sub">Puoi cambiare tutto quando vuoi dalle Impostazioni.</string>
@@ -574,4 +574,7 @@
     <string name="skip_delay_recap_item">Ritardo riassunto: %1$s</string>
     <string name="skip_delay_recap_saved">Ritardo riassunto: %1$s</string>
     <string name="skip_delay_recap_hint">Solo il riassunto. Positivo: arriva dopo</string>
+    <string name="homefix_now_on">Tasto Home: ora apre ron1n tvOS</string>
+    <string name="homefix_now_off">Tasto Home: torna alla home della Fire TV</string>
+    <string name="homefix_grant">Per accenderlo e spegnerlo da qui, permettilo una volta dal computer:\n\nadb shell pm grant %1$s android.permission.WRITE_SECURE_SETTINGS\n\nOppure accendi \"ron1n tvOS · tasto Home\" in Impostazioni → Accessibilità; se non compare:\n\nadb shell settings put secure enabled_accessibility_services %2$s\nadb shell settings put secure accessibility_enabled 1</string>
 </resources>

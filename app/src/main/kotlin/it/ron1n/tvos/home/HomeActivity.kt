@@ -316,11 +316,11 @@ open class HomeActivity : Activity(), HomeActions {
         })
         val bar = it.ron1n.tvos.ui.UpdateBar(this, updates)
         bar.bind(scope)
-        // Come Nuvio: la barra degli aggiornamenti si prende il suo spazio in alto e spinge giù il resto (non sta sopra i contenuti).
-        val outer = android.widget.LinearLayout(this).apply { orientation = android.widget.LinearLayout.VERTICAL; setBackgroundColor(0xFF000000.toInt()) }
-        outer.addView(bar, android.widget.LinearLayout.LayoutParams(MATCH, WRAP))
-        outer.addView(root, android.widget.LinearLayout.LayoutParams(MATCH, 0, 1f))
-        setContentView(outer)
+        // La barra degli aggiornamenti sta sopra i contenuti, in alto (0.20.5). Prima spingeva giù la home: tutto è misurato sullo
+        // schermo intero, così la data finiva sopra il logo del banner e in Film e Serie il carosello e le righe in basso si tagliavano.
+        root.addView(bar, FrameLayout.LayoutParams(MATCH, WRAP, Gravity.TOP))
+        bar.elevation = dp(12f).toFloat()
+        setContentView(root)
     }
 
     private fun defaultWallpaper() = GradientDrawable(

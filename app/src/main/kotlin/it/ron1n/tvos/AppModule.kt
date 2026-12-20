@@ -35,7 +35,9 @@ import org.koin.dsl.module
 
 val appModule = module {
     single { PluginConfig(BuildConfig.TMDB_API_KEY, BuildConfig.VERSION_NAME) }
-    single { ReleaseChecker(get(), get(), BuildConfig.VERSION_NAME) }
+    // La versione installata letta da Android, non la costante di BuildConfig (Kotlin la copia nelle classi: con una build
+    // incrementale poteva restare quella di prima, e l'app proponeva di aggiornare alla versione che aveva già).
+    single { ReleaseChecker(get(), get(), runCatching { androidContext().packageManager.getPackageInfo(androidContext().packageName, 0).versionName }.getOrNull() ?: BuildConfig.VERSION_NAME) }
     single { AppUpdater(androidContext(), get(), get(), get()) }
     single { UpdateCoordinator(get(), get()) }
     single { AppSettings(androidContext(), get()) }
