@@ -336,7 +336,7 @@ class HomeRowsAdapter(
                 clipToPadding = false
                 setPadding(dp(8), dp(8), dp(8), dp(8))  // margine per il focus ingrandito dei pulsanti
                 addView(title, LinearLayout.LayoutParams(dp(760), WRAP).apply { topMargin = dp(4) })
-                addView(logo, LinearLayout.LayoutParams(dp(420), dp(120)).apply { topMargin = dp(6) })
+                addView(logo, LinearLayout.LayoutParams(dp(420), dp(LOGO_DP)).apply { topMargin = dp(6) })
                 addView(meta, LinearLayout.LayoutParams(WRAP, WRAP).apply { topMargin = dp(12) })
                 addView(meta2, LinearLayout.LayoutParams(WRAP, WRAP).apply { topMargin = dp(6) })
                 addView(subtitle, LinearLayout.LayoutParams(dp(760), subtitle.boxHeight()).apply { topMargin = dp(8) })
@@ -362,6 +362,8 @@ class HomeRowsAdapter(
                     else -> false
                 }
             }
+            // Il blocco di logo, dati, trama e pulsanti non deve uscire dall'area sicura in alto (sulle TV con overscan il bordo è tagliato).
+            text.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> text.post { fitText() } }
             card.isFocusable = false
             card.flat = true
             frame.addView(card)
@@ -369,6 +371,28 @@ class HomeRowsAdapter(
         }
 
         private fun picks() = state.banner
+
+        /**
+         * Tiene logo, dati, trama e pulsanti sotto l'area sicura in alto (72 px su 1080, come l'Home): sulle TV con overscan, con lo
+         * zoom dell'interfaccia o con il testo di sistema grande prima il logo finiva oltre il bordo e si vedeva tagliato. Prima
+         * rimpicciolisce il logo (fino a [LOGO_MIN_DP]), poi, se non basta, riduce tutto il blocco tenendo fermo il bordo in basso.
+         */
+        private fun fitText() {
+            if (text.height == 0 || text.visibility != View.VISIBLE) return
+            val safeTop = (itemView.resources.displayMetrics.heightPixels * 72 / 1080f).toInt()
+            val avail = text.bottom - safeTop
+            if (avail <= 0) return
+            val overflow = text.height - avail
+            if (logo.visibility == View.VISIBLE) {
+                val lp = logo.layoutParams as LinearLayout.LayoutParams
+                val want = (lp.height - overflow).coerceIn(dp(LOGO_MIN_DP), dp(LOGO_DP))
+                if (want != lp.height) { lp.height = want; logo.layoutParams = lp; return }
+            }
+            val s = if (overflow > 0) avail.toFloat() / text.height else 1f
+            text.pivotX = 0f
+            text.pivotY = text.height.toFloat()
+            if (text.scaleX != s) { text.scaleX = s; text.scaleY = s }
+        }
 
         /** OK tenuto premuto apre il menu della riga; il focus sul carosello toglie lo sfondo dinamico. */
         private fun View.bannerKeys() {
@@ -964,6 +988,10 @@ class HomeRowsAdapter(
     }
 
     companion object {
+        /** Altezza del logo nel carosello e il minimo a cui scende per stare nell'area sicura. */
+        const val LOGO_DP = 120
+        const val LOGO_MIN_DP = 72
+
         /** Il segno del fornitore: l'emoji con cui inizia il nome (es. «🏮 AnimeUnity»), altrimenti le iniziali (al più due); null senza nome. */
         fun providerMark(name: String): String? {
             val n = name.trim()
