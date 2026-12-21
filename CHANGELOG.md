@@ -2,6 +2,16 @@
 
 Una sezione per versione, la più nuova in alto (ADR 0011).
 
+## [0.20.10] - 2026-12-21
+
+- Player: spostandosi avanti o indietro a comandi chiusi, «Salta intro» (e gli altri salti) e «Prossimo episodio» salgono sopra la barra di avanzamento invece di coprirla, e tornano giù quando sparisce.
+- Player: chiudendo un pannello (sottotitoli, audio, episodi, fonti), con Indietro o scegliendo una voce, il focus torna sul pulsante da cui lo si era aperto, non su Play/Pausa.
+- Player: «Fonti» apre l'elenco in un pannello sopra il video, che continua. La fonte in uso è segnata; scegliendone un'altra il player passa a quella dallo stesso punto. Per un torrent il video si ferma mentre si prepara; annullando o se non parte si riprende quello di prima.
+- Player: passando al prossimo episodio non si riparte più dal punto ereditato dall'anteprima dell'hero.
+- Barra laterale: «Liquid Glass» ora è sempre vetro. Con i pannelli «Scuri» restava la fascia sfumata, e il vetro era solo una copia sfocata dello sfondo: chiusa ora è limpida, con i bordi in luce, e si smeriglia aprendosi.
+- Barra laterale: nuova scelta «Liquid Glass scuro». Lo stile non dipende più da quello dei pannelli; chi l'aveva già in vetro mantiene il tono che vedeva.
+- Impostazioni: le voci con più valori aprono un elenco, con quello attuale segnato, invece di cambiare a ogni pressione (stile della barra laterale, timer dei salti, zoom, sottotitoli, trailer, salvaschermo, margini…).
+
 ## [0.20.9] - 2026-12-21
 
 - Dettaglio di film e serie: in fondo la riga «Contenuti simili», come in ron1n-tv: i consigli di TMDB (o i titoli simili, se TMDB non ha consigli). OK apre il loro dettaglio.

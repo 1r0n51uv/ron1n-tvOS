@@ -40,6 +40,10 @@ data class PageRows(val order: List<String> = emptyList(), val hidden: Set<Strin
 @Serializable
 enum class SurfaceKind { GLASS, GLASS_DARK, DARK }
 
+/** La barra laterale: fascia nera sfumata, capsula di Liquid Glass chiaro o scuro. Non dipende dallo stile dei pannelli. */
+@Serializable
+enum class SidebarStyle { FADE, GLASS, GLASS_DARK }
+
 /** Da dove arriva lo sfondo (ADR 0014). */
 @Serializable
 enum class WallpaperMode { DEFAULT, IMAGE, FOLDER, REDDIT }
@@ -90,8 +94,10 @@ data class Settings(
     val autoNext: Boolean = true,
     /** Quanto dura l'animazione (il riempimento) dei pulsanti «Salta» e «Prossimo episodio», in secondi; finita, il salto avviene da solo dove previsto. */
     val skipFillSeconds: Int = 8,
-    /** Barra laterale in Liquid Glass (chiara o scura come i pannelli) invece della fascia nera sfumata. */
+    /** Non più usato (0.20.9): la barra in Liquid Glass, chiara o scura come i pannelli. Ora c'è [sidebarStyle]; serve a [migrated]. */
     val sidebarGlass: Boolean = false,
+    /** Lo stile della barra laterale; `null` solo nelle impostazioni salvate prima della 0.20.10. */
+    val sidebarStyle: SidebarStyle? = null,
     /** «Prossimo episodio» esteso: con l'anteprima e il titolo dell'episodio, non solo stagione ed episodio. */
     val nextExtended: Boolean = false,
     /** Sfocatura del vetro del player che segue il video di continuo (frequenza adattiva); spenta: una copia ogni 3 s. */
@@ -162,7 +168,14 @@ data class Settings(
     val uiZoom: Int = 100,
     /** La configurazione guidata è stata completata (o saltata). */
     val wizardDone: Boolean = false,
-)
+) {
+    /** Le scelte fatte con le versioni di prima, nel formato di adesso: la barra in vetro resta com'era, scura se lo erano i pannelli. */
+    fun migrated(): Settings = if (sidebarStyle != null) this else copy(sidebarStyle = when {
+        !sidebarGlass -> SidebarStyle.FADE
+        surface == SurfaceKind.GLASS -> SidebarStyle.GLASS
+        else -> SidebarStyle.GLASS_DARK
+    })
+}
 
 /**
  * Impostazioni su DataStore (ADR 0006). In memoria c'è sempre la copia attuale, così la home la
@@ -181,15 +194,15 @@ class AppSettings(context: Context, private val json: Json) {
     val current: Settings get() = _state.value
 
     fun edit(change: (Settings) -> Settings) {
-        val next = change(_state.value)
+        val next = change(_state.value).migrated()
         if (next == _state.value) return
         _state.value = next
         scope.launch { store.edit { it[key] = json.encodeToString(Settings.serializer(), next) } }
     }
 
     private suspend fun load(): Settings {
-        val raw = runCatching { store.data.first()[key] }.getOrNull() ?: return Settings()
-        return runCatching { json.decodeFromString(Settings.serializer(), raw) }.getOrDefault(Settings())
+        val raw = runCatching { store.data.first()[key] }.getOrNull() ?: return Settings().migrated()
+        return runCatching { json.decodeFromString(Settings.serializer(), raw) }.getOrDefault(Settings()).migrated()
     }
 }
 

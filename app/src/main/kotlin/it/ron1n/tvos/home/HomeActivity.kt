@@ -391,7 +391,7 @@ open class HomeActivity : Activity(), HomeActions {
         state.cardDelayMs = s.cardDelayMs
         state.trailerAuto = s.trailerAuto
         if (old?.surface != s.surface) Surfaces.use(s.surface)
-        Surfaces.setSidebarGlass(s.sidebarGlass)
+        Surfaces.setSidebar(s.sidebarStyle)
         if (old?.userName != s.userName) { chrome.userName = s.userName; if (old != null) chrome.bind(state) }
         if (old != null && old.widgetsAlways != s.widgetsAlways) chrome.fadeHeader(headerShown, s.widgetsAlways)
         if (old?.dock != s.dock) {

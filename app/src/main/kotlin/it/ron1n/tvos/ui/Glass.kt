@@ -18,6 +18,7 @@ import android.graphics.RectF
 import android.view.View
 import android.view.ViewTreeObserver
 import android.widget.FrameLayout
+import it.ron1n.tvos.settings.SidebarStyle
 import it.ron1n.tvos.settings.SurfaceKind
 
 /**
@@ -64,18 +65,18 @@ object Surfaces {
         if (kind == SurfaceKind.GLASS_DARK) setGlass(3, 1, 1) else setGlass(3, 2, 1)
     }
 
-    /** Barra laterale in Liquid Glass (Impostazioni → Aspetto): una capsula di vetro chiaro o scuro, come i pannelli; spenta, la fascia nera sfumata. */
-    var sidebarGlass = false
+    /** Lo stile della barra laterale (Impostazioni → Aspetto), indipendente da quello dei pannelli. */
+    var sidebar = SidebarStyle.FADE
         private set
 
-    fun setSidebarGlass(on: Boolean) {
-        if (sidebarGlass == on) return
-        sidebarGlass = on
+    fun setSidebar(style: SidebarStyle?) {
+        val to = style ?: SidebarStyle.FADE
+        if (sidebar == to) return
+        sidebar = to
         listeners.toList().forEach { it() }
     }
 
-    /** La barra laterale è di vetro: scelta nelle impostazioni e pannelli non «Scuri». */
-    fun glassSidebar() = sidebarGlass && kind != SurfaceKind.DARK
+    fun glassSidebar() = sidebar != SidebarStyle.FADE
 
     fun setKind(kind: SurfaceKind) {
         if (this.kind == kind) return
@@ -115,7 +116,7 @@ open class GlassFrame(context: Context, private val radiusDp: Float = 22f, priva
     // Quando la lista scorre il pannello si sposta senza ridisegnarsi: si ridisegna se la
     // posizione sullo schermo è cambiata, perché lo sfondo dietro è diverso.
     private val preDraw = ViewTreeObserver.OnPreDrawListener {
-        if (Surfaces.kind != SurfaceKind.DARK) {
+        if (kind != SurfaceKind.DARK) {
             getLocationInWindow(loc)
             if (loc[0] != lastX || loc[1] != lastY) invalidate()
         }
@@ -161,6 +162,13 @@ open class GlassFrame(context: Context, private val radiusDp: Float = 22f, priva
     private var lumX = Int.MIN_VALUE
     private var lumY = Int.MIN_VALUE
     private var tintArgb = 0x1F000000
+    /** Stile proprio di questo pannello; `null` = quello scelto per tutti i pannelli. */
+    var ownKind: SurfaceKind? = null
+        set(v) { if (field != v) { field = v; shapeKey = ""; invalidate() } }
+    private val kind get() = ownKind ?: Surfaces.kind
+    /** Quanto è opaca la copia sfocata dello sfondo: sotto 1 si vede attraverso, nitido, quello che c'è dietro (vetro limpido invece che smerigliato). */
+    var frost = 1f
+        set(v) { if (field != v) { field = v; invalidate() } }
     /** Velatura scura in più per i pannelli grandi con testo (fonti, scelte del player). */
     var shade = 0
     /** Senza vetro né bordo: il pannello fa solo da contenitore (il carosello della home, sotto cui gira il trailer). */
@@ -174,8 +182,9 @@ open class GlassFrame(context: Context, private val radiusDp: Float = 22f, priva
         val h = height.toFloat()
         // Un pannello che contiene il focus (fonti, capsula del player) resta vetro: si schiarisce solo un comando focalizzato.
         val focused = isFocused || (isFocusable && hasFocus())
-        val backdrop = Surfaces.backdrop
-        if (Surfaces.kind == SurfaceKind.DARK || backdrop == null) {
+        // Con uno stile proprio resta vetro anche prima che ci sia uno sfondo.
+        val backdrop = Surfaces.backdrop ?: if (ownKind != null) NEUTRAL else null
+        if (kind == SurfaceKind.DARK || backdrop == null) {
             drawDark(canvas, r, focused)
             return
         }
@@ -196,6 +205,7 @@ open class GlassFrame(context: Context, private val radiusDp: Float = 22f, priva
         val lensW = minOf(dp(lensDp) * rk, minOf(w, h) / 3f)
         if (lensW > 0f) place(lensShader!!, backdrop, screen, 1f + 0.04f * rk)
         rect.set(0f, 0f, w, h)
+        body.alpha = (255 * frost).toInt().coerceIn(0, 255)
         canvas.drawRoundRect(rect, r, r, body)
         if (lensW > 0f && !focused) {
             lens.strokeWidth = lensW
@@ -217,8 +227,8 @@ open class GlassFrame(context: Context, private val radiusDp: Float = 22f, priva
         canvas.drawRoundRect(rect, r, r, fill)
         if (shade != 0 && !focused) { fill.color = shade; canvas.drawRoundRect(rect, r, r, fill) }
         // Liquid glass scuro: lo stesso vetro con un velo nero sopra (il bordo di luce resta).
-        if (Surfaces.kind == SurfaceKind.GLASS_DARK && !focused) { fill.color = 0x8C000000.toInt(); canvas.drawRoundRect(rect, r, r, fill) }
-        val key = "$w×$h·${Surfaces.rim}"
+        if (kind == SurfaceKind.GLASS_DARK && !focused) { fill.color = 0x8C000000.toInt(); canvas.drawRoundRect(rect, r, r, fill) }
+        val key = "$w×$h·${rimK()}"
         if (key != shapeKey) {
             shapeKey = key
             glow.shader = LinearGradient(0f, 0f, 0f, h * 0.5f, 0x1FFFFFFF, 0x00FFFFFF, Shader.TileMode.CLAMP)
@@ -257,7 +267,10 @@ open class GlassFrame(context: Context, private val radiusDp: Float = 22f, priva
         sh.setLocalMatrix(matrix)
     }
 
-    private fun rimA(a: Int) = (minOf(255, Math.round(a * Surfaces.rimK())) shl 24) or 0xFFFFFF
+    /** Con uno stile proprio la luce sul bordo è quella che [Surfaces.use] dà a quello stile. */
+    private fun rimK() = when (ownKind) { null -> Surfaces.rimK(); SurfaceKind.GLASS_DARK -> 1f; else -> 1.6f }
+
+    private fun rimA(a: Int) = (minOf(255, Math.round(a * rimK())) shl 24) or 0xFFFFFF
 
     private fun luminanceBehind(b: Bitmap, screen: View): Float {
         val sx = b.width / screen.width.toFloat()
@@ -285,6 +298,10 @@ open class GlassFrame(context: Context, private val radiusDp: Float = 22f, priva
         }
         val a = Math.round((0.45f - maxOf(lum, 0.05f)) / 0.4f * 0x24)
         return (a shl 24) or 0xFFFFFF
+    }
+
+    private companion object {
+        val NEUTRAL: Bitmap by lazy { Bitmap.createBitmap(4, 4, Bitmap.Config.ARGB_8888).apply { eraseColor(0xFF1A1D2A.toInt()) } }
     }
 
     override fun onFocusChanged(gainFocus: Boolean, direction: Int, previouslyFocusedRect: Rect?) {

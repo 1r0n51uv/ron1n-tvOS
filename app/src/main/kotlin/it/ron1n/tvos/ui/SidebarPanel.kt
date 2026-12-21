@@ -11,13 +11,15 @@ import android.graphics.BitmapShader
 import android.graphics.Matrix
 import android.view.View
 import android.widget.FrameLayout
+import it.ron1n.tvos.settings.SidebarStyle
+import it.ron1n.tvos.settings.SurfaceKind
 
 /**
  * La barra di navigazione a tutta altezza sul bordo sinistro, come in Nuvio: dietro le icone c'è
  * lo sfondo sfocato e scurito che sfuma verso destra (la «sfocatura finale»), così non c'è un
  * bordo netto con i contenuti. Chiusa è stretta (icone), aperta si allarga e il velo con lei.
  * Con «Liquid Glass» ([Surfaces.glassSidebar]) al posto della fascia nera c'è una capsula di vetro staccata dal bordo,
- * chiara o scura come i pannelli, che si allarga con la barra.
+ * chiara o scura secondo la scelta (non dipende dallo stile dei pannelli), che si allarga con la barra.
  */
 class SidebarPanel(context: Context) : FrameLayout(context) {
     private val blur = Paint(Paint.FILTER_BITMAP_FLAG)
@@ -32,12 +34,20 @@ class SidebarPanel(context: Context) : FrameLayout(context) {
     private var tintW = -1
     /** La capsula di vetro (solo con la barra in Liquid Glass): dietro le voci, staccata dai bordi. */
     private val glass = GlassFrame(context, 28f, lensDp = 10f)
-    private val onStyle: () -> Unit = { glass.visibility = if (Surfaces.glassSidebar()) View.VISIBLE else View.GONE; invalidate() }
+    private val onStyle: () -> Unit = {
+        glass.visibility = if (Surfaces.glassSidebar()) View.VISIBLE else View.GONE
+        glass.ownKind = if (Surfaces.sidebar == SidebarStyle.GLASS_DARK) SurfaceKind.GLASS_DARK else SurfaceKind.GLASS
+        invalidate()
+    }
+
+    /** Chiusa il vetro è limpido (dietro le icone si vede lo sfondo nitido); aperta si smeriglia, perché i nomi si leggano sopra i contenuti. */
+    private fun frost() = FROST_CLOSED + (FROST_OPEN - FROST_CLOSED) * openness
 
     /** 0 = chiusa (velo leggero), 1 = aperta (velo pieno). Aperta, a destra delle voci c'è una lunga sfumatura (padding destro). */
     var openness = 0f
         set(v) {
             field = v
+            glass.frost = frost()
             val pad = (dp(FADE_OPEN) * v).toInt()
             if (paddingRight != pad) setPadding(paddingLeft, paddingTop, pad, paddingBottom)
             invalidate()
@@ -79,11 +89,14 @@ class SidebarPanel(context: Context) : FrameLayout(context) {
 
         /** Distanza della capsula di vetro dai bordi, in dp. */
         const val INSET = 10
+        private const val FROST_CLOSED = 0.3f
+        private const val FROST_OPEN = 0.85f
     }
 
     init {
         setWillNotDraw(false); clipChildren = false; clipToPadding = false
         glass.isFocusable = false
+        glass.frost = frost()
         addView(glass, 0, LayoutParams(0, 0))
         onStyle()
     }
@@ -118,7 +131,7 @@ class SidebarPanel(context: Context) : FrameLayout(context) {
         canvas.drawRect(edge, 0f, w, h, fadePaint)
         if (true) return
         val layer = canvas.saveLayer(0f, 0f, w, h, null)
-        if (b != null && Surfaces.kind != it.ron1n.tvos.settings.SurfaceKind.DARK) {
+        if (b != null && Surfaces.kind != SurfaceKind.DARK) {
             if (b !== shaderFor) { shaderFor = b; shader = BitmapShader(b, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP) }
             matrix.reset()
             matrix.setScale(screen.width / b.width.toFloat(), screen.height / b.height.toFloat())

@@ -1,0 +1,20 @@
+package it.ron1n.tvos.settings
+
+import org.junit.Assert.assertEquals
+import org.junit.Test
+
+/** Lo stile della barra laterale scelto con la 0.20.9 (solo acceso o spento) resta quello che si vedeva. */
+class SidebarStyleTest {
+    @Test fun `chi non l'aveva scelta resta sulla sfumata`() = assertEquals(SidebarStyle.FADE, Settings(surface = SurfaceKind.GLASS_DARK).migrated().sidebarStyle)
+
+    @Test fun `il vetro prende il tono che avevano i pannelli`() {
+        assertEquals(SidebarStyle.GLASS, Settings(sidebarGlass = true, surface = SurfaceKind.GLASS).migrated().sidebarStyle)
+        assertEquals(SidebarStyle.GLASS_DARK, Settings(sidebarGlass = true, surface = SurfaceKind.GLASS_DARK).migrated().sidebarStyle)
+        assertEquals(SidebarStyle.GLASS_DARK, Settings(sidebarGlass = true, surface = SurfaceKind.DARK).migrated().sidebarStyle)
+    }
+
+    @Test fun `una scelta fatta non cambia più con i pannelli`() {
+        val s = Settings(sidebarGlass = true).migrated()
+        assertEquals(SidebarStyle.GLASS, s.copy(surface = SurfaceKind.DARK).migrated().sidebarStyle)
+    }
+}
