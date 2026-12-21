@@ -454,9 +454,9 @@ class SeekBarView(c: Context) : View(c) {
     private var dur = 0L
     private var buf = 0L
     var onSeek: ((Long) -> Unit)? = null
-    /** Il salto di ← e → in millisecondi (Impostazioni → Player → Durata dei salti). */
-    var stepMs: Long = 10_000
     var onOk: (() -> Unit)? = null
+    /** Durata di un salto con ← → (Impostazioni → Player). */
+    var stepMs = 10_000L
     /** (frazione già vista, focus): chi sta sopra disegna il progresso in liquid glass. */
     var onFraction: ((Float, Boolean) -> Unit)? = null
     private val buffered = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0x80A8ADB8.toInt() }

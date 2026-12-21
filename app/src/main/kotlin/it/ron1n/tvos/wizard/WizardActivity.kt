@@ -19,14 +19,11 @@ import android.widget.TextView
 import android.widget.Toast
 import it.ron1n.tvos.AppLocale
 import it.ron1n.tvos.R
-import it.ron1n.tvos.content.AddonRepository
-import it.ron1n.tvos.content.SourcesRepository
 import it.ron1n.tvos.core.device.DeviceProfile
 import it.ron1n.tvos.firetv.HomeKey
 import it.ron1n.tvos.iptv.IptvRepository
 import it.ron1n.tvos.phone.PhoneLink
 import it.ron1n.tvos.phone.WebPanel
-import it.ron1n.tvos.plugins.PluginManager
 import it.ron1n.tvos.settings.AppSettings
 import it.ron1n.tvos.settings.GlassPrefs
 import it.ron1n.tvos.settings.SettingsActivity
@@ -50,22 +47,20 @@ import org.koin.android.ext.android.inject
  * La configurazione guidata a passi, come quella di tvOS-Launcher: una pagina per volta con titolo e sottotitolo al centro,
  * le scelte in pillole di vetro (bianche col focus, ✓ verde su quella attiva), i puntini dell'avanzamento in basso e lo
  * scorrimento tra le pagine; Indietro torna al passo prima. Passi: benvenuto, nome, aspetto, meteo, calcio (campionati e
- * squadre), Nuvio, contenuti dal telefono (IPTV, addon, plugin), tasto Home, fine. Parte da sola la prima volta e si riapre
- * da Impostazioni → Account. Per scrivere molto si usa il pannello web dal telefono.
+ * squadre), account Nuvio, lista IPTV, tasto Home, fine. Parte da sola la prima volta e si riapre da Impostazioni → Account.
+ * Nuvio e IPTV vanno configurati: si possono lasciare indietro solo confermandolo. Il link IPTV si incolla dal telefono
+ * (pannello web) o si scrive qui.
  */
 class WizardActivity : Activity() {
     private val settings: AppSettings by inject()
     private val weather: WeatherRepository by inject()
     private val football: FootballRepository by inject()
-    private val sources: SourcesRepository by inject()
-    private val addons: AddonRepository by inject()
-    private val plugins: PluginManager by inject()
     private val iptv: IptvRepository by inject()
     private val profile: DeviceProfile by inject()
     private val nuvio: it.ron1n.tvos.nuvio.NuvioLink by inject()
     private val scope = MainScope()
     private val handler = Handler(Looper.getMainLooper())
-    private val panel by lazy { WebPanel(this, plugins, settings, weather, sources, addons, iptv) { runOnUiThread { show(index, 0) } } }
+    private val panel by lazy { WebPanel(iptv) { runOnUiThread { show(index, 0) } } }
 
     private lateinit var page: LinearLayout
     private var index = 0
@@ -76,7 +71,7 @@ class WizardActivity : Activity() {
     private var teams: List<String>? = null
 
     private val steps: List<() -> Unit> by lazy {
-        listOfNotNull(::hello, ::name, ::look, ::city, ::footballPage, ({ nuvioPage() }).takeIf { nuvio.available }, ::content, ::homeKey, ::done)
+        listOfNotNull(::hello, ::name, ::look, ::city, ::footballPage, ({ nuvioPage() }).takeIf { nuvio.available }, ::iptvPage, ::homeKey, ::done)
     }
 
     override fun attachBaseContext(newBase: Context) = super.attachBaseContext(AppLocale.wrap(newBase))
@@ -128,7 +123,8 @@ class WizardActivity : Activity() {
             steps[index] == ::footballPage && footballSub == 1 -> { footballSub = 0; show(index, -1) }
             cityResults.isNotEmpty() -> { cityResults = emptyList(); show(index, -1) }
             index > 0 -> show(index - 1, -1)
-            // Il primo passo non ha un prima: si esce solo finendo o saltando.
+            // Riaperta dalle impostazioni, dal primo passo Indietro chiude; la prima volta si esce solo finendo (o saltando).
+            settings.current.wizardDone -> finish()
         }
     }
 
@@ -146,20 +142,22 @@ class WizardActivity : Activity() {
 
     /** La colonna delle scelte (larga come in tvOS-Launcher), che scorre se sono tante. */
     private fun list(): LinearLayout {
-        val l = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; clipChildren = false; clipToPadding = false; setPadding(dp(26), dp(8), dp(26), dp(8)) }
+        // Il margine tiene dentro la pillola ingrandita dal focus (1.04): la ScrollView ritaglia ai suoi bordi.
+        val l = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; clipChildren = false; clipToPadding = false; setPadding(dp(30), dp(10), dp(30), dp(10)) }
         page.addView(ScrollView(this).apply {
             isFocusable = false; isVerticalScrollBarEnabled = false; clipChildren = true; clipToPadding = true
             isVerticalFadingEdgeEnabled = true; setFadingEdgeLength(dp(24))
             addView(l)
-        }, LinearLayout.LayoutParams(dp(600), 0, 1f))
+        }, LinearLayout.LayoutParams(dp(608), 0, 1f))
         return l
     }
 
     /** Una scelta: titolo, dettaglio facoltativo e ✓; vetro chiaro, bianca col testo scuro quando ha il focus. */
     private fun option(list: LinearLayout, text: String, detail: String? = null, checked: Boolean = false, action: () -> Unit): View {
         val bg = GradientDrawable().apply { cornerRadius = dp(16f).toFloat(); setColor(0x26FFFFFF) }
-        val name = label(text, 18f, bold = true).apply { setSingleLine(); ellipsize = android.text.TextUtils.TruncateAt.END; setShadowLayer(0f, 0f, 0f, 0) }
-        val det = detail?.takeIf { it.isNotEmpty() }?.let { label(it, 14f, color = 0x99FFFFFF.toInt()).apply { setSingleLine(); ellipsize = android.text.TextUtils.TruncateAt.END; setShadowLayer(0f, 0f, 0f, 0) } }
+        // Fino a due righe invece di una sola coi puntini: con lo zoom o i testi lunghi la scritta non si taglia.
+        val name = label(text, 18f, bold = true).apply { maxLines = 2; ellipsize = android.text.TextUtils.TruncateAt.END; setShadowLayer(0f, 0f, 0f, 0) }
+        val det = detail?.takeIf { it.isNotEmpty() }?.let { label(it, 14f, color = 0x99FFFFFF.toInt()).apply { maxLines = 2; ellipsize = android.text.TextUtils.TruncateAt.END; setShadowLayer(0f, 0f, 0f, 0) } }
         val tick = label(if (checked) "✓" else "", 20f, bold = true, color = 0xFF30D158.toInt()).apply { setShadowLayer(0f, 0f, 0f, 0) }
         val row = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; isFocusable = true; isClickable = true
@@ -218,7 +216,8 @@ class WizardActivity : Activity() {
         subtitle(getString(R.string.wizard_hello_sub))
         val l = list()
         option(l, getString(R.string.wizard_start) + "  ›") { next() }
-        option(l, getString(R.string.wizard_skip), getString(R.string.wizard_skip_hint)) { finishWizard() }
+        // Saltare tutto si può solo con Nuvio e IPTV già configurati (si è riaperta la guida dalle impostazioni).
+        if ((nuvio.linked || !nuvio.available) && iptv.configured()) option(l, getString(R.string.wizard_skip), getString(R.string.wizard_skip_hint)) { finishWizard() }
     }
 
     private fun name() {
@@ -319,27 +318,47 @@ class WizardActivity : Activity() {
         dots()
     }
 
+    /** Account Nuvio: va collegato; senza, si va avanti solo confermando. */
     private fun nuvioPage() {
         title(getString(R.string.wizard_nuvio_title))
         subtitle(getString(R.string.wizard_nuvio_sub))
         val l = list()
-        option(l, getString(if (nuvio.linked) R.string.nuvio_linked else R.string.wizard_nuvio_link), null, nuvio.linked) {
+        option(l, getString(if (nuvio.linked) R.string.nuvio_linked else R.string.wizard_nuvio_link), if (nuvio.linked) null else getString(R.string.wizard_required), nuvio.linked) {
             startActivity(Intent(this, SettingsActivity::class.java).putExtra(SettingsActivity.EXTRA_NUVIO_LOGIN, true))
         }
-        continueRow(l, if (nuvio.linked) R.string.wizard_continue else R.string.wizard_not_now)
+        if (nuvio.linked) continueRow(l)
+        else option(l, getString(R.string.wizard_nuvio_skip)) { confirmSkip(R.string.wizard_nuvio_skip_title, R.string.wizard_nuvio_skip_msg) }
         dots()
     }
 
-    /** IPTV, addon e plugin: dal telefono col codice QR (il pannello web), con lo stato di ciascuno. */
-    private fun content() {
-        title(getString(R.string.wizard_content_title))
-        subtitle(getString(R.string.wizard_content_sub))
+    /** Lista IPTV: il link M3U (o server, utente e password) dal telefono col QR, oppure il link scritto qui. Va configurata come Nuvio. */
+    private fun iptvPage() {
+        title(getString(R.string.wizard_iptv_title))
+        subtitle(getString(R.string.wizard_iptv_sub))
         val l = list()
-        option(l, getString(R.string.wizard_iptv), getString(if (iptv.configured()) R.string.on else R.string.iptv_off_short), iptv.configured()) { web() }
-        option(l, getString(R.string.wizard_addons_only), getString(R.string.wizard_count, addons.installedAll().size), addons.installedAll().size > 3) { web() }
-        option(l, getString(R.string.wizard_plugins_only), getString(R.string.wizard_count, plugins.repos().size), plugins.repos().isNotEmpty()) { web() }
-        continueRow(l)
+        val a = iptv.account()
+        val state = when { a != null -> "Xtream · ${a.host.substringAfter("://")} · ${a.user}"; iptv.m3uUrl() != null -> "M3U"; else -> getString(R.string.wizard_required) }
+        option(l, getString(R.string.wizard_iptv_phone), state, iptv.configured()) { web() }
+        option(l, getString(R.string.wizard_iptv_link), getString(R.string.wizard_iptv_link_hint)) {
+            edit(R.string.wizard_iptv_link, iptv.m3uUrl().orEmpty(), R.string.wizard_iptv_link_example) { link ->
+                if (link.isBlank()) return@edit
+                Toast.makeText(this, R.string.wizard_iptv_checking, Toast.LENGTH_SHORT).show()
+                scope.launch {
+                    val ok = runCatching { iptv.setM3u(link.trim()) }.getOrDefault(false)
+                    if (!ok) Toast.makeText(this@WizardActivity, R.string.wizard_iptv_failed, Toast.LENGTH_LONG).show()
+                    show(index, 0)
+                }
+            }
+        }
+        if (iptv.configured()) continueRow(l)
+        else option(l, getString(R.string.wizard_iptv_skip)) { confirmSkip(R.string.wizard_iptv_skip_title, R.string.wizard_iptv_skip_msg) }
         dots()
+    }
+
+    /** Andare avanti senza un passo obbligatorio: lo si conferma, con dove ritrovarlo. */
+    private fun confirmSkip(title: Int, message: Int) {
+        GlassDialog.Builder(this).setTitle(title).setMessage(message)
+            .setPositiveButton(R.string.wizard_skip_anyway) { _, _ -> next() }.setNegativeButton(android.R.string.cancel, null).show()
     }
 
     /**

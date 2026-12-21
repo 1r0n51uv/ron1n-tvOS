@@ -2,6 +2,17 @@
 
 Una sezione per versione, la più nuova in alto (ADR 0011).
 
+## [0.20.7] - 2026-12-21
+
+- Calcio: la partita in corso della squadra del cuore mostra risultato e minuto nel widget e nella pagina Sport, invece di restare sull'orario d'inizio. Oltre ai tabelloni del mese (che ESPN aggiorna in ritardo) si legge quello del giorno, e per una partita iniziata da meno di 3 ore ma ancora «da giocare» stato e punteggio vengono dal riepilogo dell'evento. La pagina Sport aperta si aggiorna da sola (ogni 5 minuti con una partita in corso).
+- Player: la durata dei salti con ← → (e coi tasti avanti / indietro del telecomando) si sceglie in Impostazioni → Player → «Durata dei salti»: 5, 10, 15, 30 o 60 secondi (prima sempre 10).
+- Configurazione guidata: i pulsanti dei dialoghi (conferme, nome, città, tasto Home) non sono più tagliati a destra quando hanno il focus; le scelte vanno su due righe invece di troncarsi e hanno più margine per l'ingrandimento del focus.
+- Configurazione guidata: account Nuvio e lista IPTV hanno un passo ciascuno e vanno configurati; per andare avanti senza bisogna confermarlo. Il link IPTV si incolla dal telefono (QR) o si scrive col telecomando. «Salta» al primo passo c'è solo se Nuvio e IPTV sono già a posto; riaperta dalle Impostazioni, Indietro dal primo passo la chiude.
+- Pannello web dal telefono: solo la lista IPTV (tolti profilo, addon e repository di plugin, che si gestiscono dalla TV o arrivano da Nuvio).
+- IPTV: basta il link M3U del fornitore. Da un link come `http://server.com/get.php?username=…&password=…&type=m3u_plus&output=ts` si prendono server (schema, host e porta), utente e password e si configura l'account Xtream (con guida, film e serie); il resto del link si scarta. Anche un link così salvato prima diventa l'account Xtream.
+- Barra degli aggiornamenti: scritte e pulsanti al centro della fascia in verticale (prima stavano in basso).
+- Icona e banner con nomi nuovi e dichiarati anche sull'activity della home, così Fire TV (che li tiene in cache) mostra l'icona di ron1n invece di quella vecchia.
+
 ## [0.20.6] - 2026-12-21
 
 - Aggiornamenti: la versione installata si legge da Android invece che da una costante copiata nel codice al momento della compilazione. Con una build incrementale la costante poteva restare quella di prima, e l'app proponeva di aggiornare alla versione che aveva già.

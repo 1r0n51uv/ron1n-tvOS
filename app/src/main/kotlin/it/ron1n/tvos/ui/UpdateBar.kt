@@ -34,9 +34,9 @@ class UpdateBar(context: Context, private val coordinator: UpdateCoordinator) : 
         val dm = context.resources.displayMetrics
         val safeX = dm.widthPixels * 130 / 1920
         // Sopra il contenuto parte dall'area sicura (54 px su 1080): sulle TV con overscan il bordo alto è tagliato e prima scritte e
-        // pulsanti finivano lì. Sotto basta un po' d'aria, più il margine per il pulsante ingrandito dal focus.
-        val padTop = dm.heightPixels * 54 / 1080 + dp(6)
-        val padBottom = dp(16)
+        // pulsanti finivano lì. Sotto lo stesso spazio, così scritte e pulsanti stanno al centro della fascia (prima erano in basso).
+        val padTop = dm.heightPixels * 54 / 1080 + dp(4)
+        val padBottom = padTop
         val row = LinearLayout(context).apply {
             orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
             clipChildren = false; clipToPadding = false

@@ -310,9 +310,7 @@ class SettingsActivity : Activity() {
                     indentLast(18)
                 }
                 item("seekStep", R.string.set_seek_step, "${s.seekSeconds} s") {
-                    val opts = SEEK_STEPS
-                    settings.edit { it.copy(seekSeconds = opts[(opts.indexOf(it.seekSeconds).let { i -> if (i < 0) 1 else i } + 1) % opts.size]) }
-                }
+                    settings.edit { it.copy(seekSeconds = SEEK_STEPS.getOrElse(SEEK_STEPS.indexOf(it.seekSeconds) + 1) { SEEK_STEPS.first() }) } }
                 item("autoNext", R.string.set_auto_next, "", s.autoNext) { settings.edit { it.copy(autoNext = !it.autoNext) } }
                 item("liveBlur", R.string.set_live_blur, "", s.liveBlur) { settings.edit { it.copy(liveBlur = !it.liveBlur) } }
                 item("playerLayout", R.string.set_player_layout, getString(if (s.playerLayout == 1) R.string.player_layout_center else R.string.player_layout_left)) {
@@ -643,13 +641,13 @@ class SettingsActivity : Activity() {
         }
     }
 
-    private val webPanel by lazy { it.ron1n.tvos.phone.WebPanel(this, pluginMgr, settings, weather, sourcesRepo, addonRepo, iptvRepo, { nuvio.linked }) { runOnUiThread { render() } } }
+    private val webPanel by lazy { it.ron1n.tvos.phone.WebPanel(iptvRepo) { runOnUiThread { render() } } }
 
-    /** Il pannello web dal telefono: profilo, addon, plugin e IPTV in un'unica pagina. */
+    /** Il pannello web dal telefono: solo la lista IPTV. */
     private fun openWebPanel() = PhoneLink.show(this, R.string.set_web_panel, R.string.phone_hint) { req -> webPanel.handle(req) to false }
 
     private fun contentSection() {
-        // Il pannello web dal telefono si apre da Addon, Plugin e IPTV (qui era un doppione).
+        // Il pannello web dal telefono si apre da IPTV.
         if (nuvio.available) nuvioRows()
         if (nuvio.linked) item("sync", R.string.nuvio_sync_now, if (nuvio.lastSyncMs == 0L) "" else getString(R.string.nuvio_synced_at, android.text.format.DateFormat.format("d MMM HH:mm", nuvio.lastSyncMs))) { nuvioSync() }
         item("userName", R.string.set_user_name, settings.current.userName.ifEmpty { "—" }) {
@@ -658,11 +656,10 @@ class SettingsActivity : Activity() {
         item("wizard", R.string.set_wizard, "") { startActivity(Intent(this, it.ron1n.tvos.wizard.WizardActivity::class.java)) }
     }
 
-    /** Addon come in Nuvio: aggiungi (telefono o indirizzo), poi l'elenco in ordine di priorità; OK su uno apre le azioni. */
+    /** Addon come in Nuvio: aggiungi dall'indirizzo, poi l'elenco in ordine di priorità; OK su uno apre le azioni. */
     private fun addonsSection() {
         if (nuvio.linked) item("addonsNuvio", R.string.set_managed_by_nuvio, getString(R.string.set_managed_by_nuvio_hint)) { nuvioSync() }
         else {
-            item("addonPhone", R.string.set_add_addon_phone, "") { openWebPanel() }
             item("addonUrl", R.string.set_add_addon_url, "") {
                 editText(R.string.set_add_addon_url, "", hint = R.string.addon_page_label) { url ->
                     scope.launch {
@@ -742,7 +739,6 @@ class SettingsActivity : Activity() {
         }
         if (nuvio.linked) item("reposNuvio", R.string.set_managed_by_nuvio, getString(R.string.set_managed_by_nuvio_hint)) { nuvioSync() }
         else {
-            item("repoPhone", R.string.set_add_repo, "") { openWebPanel() }
             item("repoUrl", R.string.set_add_repo_url, "") {
                 editText(R.string.set_add_repo_url, "", hint = R.string.addon_page_label) { url ->
                     scope.launch {
@@ -1050,10 +1046,10 @@ class SettingsActivity : Activity() {
         const val EXTRA_NUVIO_LOGIN = "nuvioLogin"
         /** Apre direttamente una sezione: «IPTV». */
         const val EXTRA_SECTION = "section"
-        /** Le durate dei salti del player (← →), in secondi. */
-        val SEEK_STEPS = listOf(5, 10, 15, 30, 60)
         const val SECTION_IPTV = "IPTV"
         private const val REQ_STORAGE = 7
         private const val SYNC_FILE = "ron1n-tvos-sync.json"
+        /** Le durate dei salti del player, in secondi: OK passa alla successiva. */
+        val SEEK_STEPS = listOf(5, 10, 15, 30, 60)
     }
 }

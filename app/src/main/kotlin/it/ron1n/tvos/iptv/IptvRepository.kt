@@ -27,6 +27,13 @@ class IptvRepository(
     val channels = CachedData(File(context.filesDir, "iptv/canali-v2.json"), ListSerializer(IptvChannel.serializer()), json)
     private val epgCache = HashMap<String, Pair<Long, List<EpgEntry>>>()
 
+    init {
+        // Un link M3U di Xtream salvato prima (get.php?username=…&password=…) diventa l'account Xtream: la password esce dal link (e dal file di sync).
+        prefs.getString("m3u", null)?.let(XtreamAccount::fromLink)?.takeIf { prefs.getString("host", null) == null }?.let { a ->
+            prefs.edit().putString("host", a.host).putString("user", a.user).putString("pass", a.password).remove("m3u").apply()
+        }
+    }
+
     fun account(): XtreamAccount? {
         val h = prefs.getString("host", null) ?: return null
         return XtreamAccount(h, prefs.getString("user", "").orEmpty(), prefs.getString("pass", "").orEmpty())
@@ -43,6 +50,8 @@ class IptvRepository(
     }
 
     suspend fun setM3u(url: String): Boolean {
+        // Un link M3U di un server Xtream (get.php?username=…&password=…) si configura come Xtream: guida, film e serie compresi.
+        XtreamAccount.fromLink(url)?.let { if (setXtream(it)) return true }
         val list = runCatching { fetchM3u(url) }.getOrDefault(emptyList())
         if (list.isEmpty()) return false
         prefs.edit().putString("m3u", url.trim()).remove("host").remove("user").remove("pass").apply()

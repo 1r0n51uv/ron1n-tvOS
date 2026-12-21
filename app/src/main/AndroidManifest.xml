@@ -45,14 +45,18 @@
         android:usesCleartextTraffic="true"
         android:name=".Ron1nApp"
         android:allowBackup="false"
-        android:banner="@mipmap/banner"
-        android:icon="@mipmap/ic_launcher"
+        android:banner="@mipmap/banner_ron1n"
+        android:icon="@mipmap/ic_ron1n"
         android:label="@string/app_name"
         android:supportsRtl="false"
         android:theme="@style/Theme.Ron1n">
 
+        <!-- Icona e banner anche sull'activity e con nomi nuovi: Fire OS tiene in cache quelli di prima per risorsa e altrimenti
+             mostra ancora la vecchia icona dopo l'aggiornamento. -->
         <activity
             android:name=".home.HomeActivity"
+            android:banner="@mipmap/banner_ron1n"
+            android:icon="@mipmap/ic_ron1n"
             android:exported="true"
             android:launchMode="singleTask"
             android:stateNotNeeded="true"

@@ -2,6 +2,7 @@ package it.ron1n.tvos.widgets
 
 import kotlinx.serialization.json.Json
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -61,5 +62,33 @@ class FootballTest {
         val rows = FootballRepository.parseStandings(Json.parseToJsonElement(table))
         assertEquals(listOf("Lazio", "Napoli"), rows.map { it.team })
         assertEquals(39, rows[0].points); assertEquals(15, rows[0].played); assertEquals("+9", rows[1].diff); assertEquals("https://a/n.png", rows[1].logo)
+    }
+
+    @Test fun `le partite del tabellone di oggi vincono su quelle del mese`() {
+        val month = listOf(Match("1", "A", "Napoli", "Inter", state = "pre", startMs = 1), Match("2", "A", "Roma", "Lazio", state = "post", startMs = 2))
+        val today = listOf(Match("1", "A", "Napoli", "Inter", homeScore = "1", awayScore = "0", state = "in", detail = "23'", startMs = 1), Match("3", "A", "Milan", "Juve", state = "pre", startMs = 3))
+        val merged = FootballRepository.mergeToday(month, today)
+        assertEquals(listOf("1", "2", "3"), merged.map { it.id })
+        assertTrue(merged[0].live)
+        assertEquals("1", merged[0].homeScore)
+        assertEquals("23'", merged[0].detail)
+    }
+
+    @Test fun `una partita iniziata ma ancora da giocare prende stato e punteggio dal riepilogo`() {
+        val now = 1_797_450_300_000L
+        val m = Match("401874777", "Serie A", "Atalanta", "Napoli", state = "pre", startMs = now - 1_800_000, code = "ita.1")
+        assertTrue(FootballRepository.staleLive(m, now))
+        assertFalse(FootballRepository.staleLive(m.copy(startMs = now - 4 * 3_600_000L), now))
+        assertFalse(FootballRepository.staleLive(m.copy(startMs = now + 60_000), now))
+        assertFalse(FootballRepository.staleLive(m.copy(state = "in"), now))
+        val summary = """{"header":{"competitions":[{"status":{"type":{"state":"in","detail":"34'","shortDetail":"34'"}},
+            "competitors":[{"homeAway":"home","score":"0","team":{"shortDisplayName":"Atalanta"}},{"homeAway":"away","score":"2","team":{"shortDisplayName":"Napoli"}}]}]}}"""
+        val live = FootballRepository.applyLiveStatus(m, Json.parseToJsonElement(summary))
+        assertTrue(live.live)
+        assertEquals("0", live.homeScore)
+        assertEquals("2", live.awayScore)
+        assertEquals("34'", live.detail)
+        // Senza header (risposta strana) la partita resta com'era.
+        assertEquals(m, FootballRepository.applyLiveStatus(m, Json.parseToJsonElement("{}")))
     }
 }

@@ -314,7 +314,7 @@ class PlayerActivity : Activity(), PlayerControls {
         extend()
     }
 
-    /** Il salto di ← e → scelto nelle impostazioni (10 s se non c'è). */
+    /** Durata di un salto con ← → e coi tasti avanti / indietro, dalle impostazioni (5 s – 10 min). */
     private fun seekStepMs(): Long = prefs.current.seekSeconds.coerceIn(5, 600) * 1000L
 
     override fun seekBy(ms: Long) {

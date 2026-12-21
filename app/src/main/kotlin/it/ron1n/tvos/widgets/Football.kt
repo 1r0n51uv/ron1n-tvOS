@@ -80,14 +80,21 @@ class FootballRepository(
                         // Mese precedente, corrente e successivo (ESPN non accetta più gli intervalli di giorni): la pagina Sport mostra anche le giornate passate.
                         val now = System.currentTimeMillis()
                         val got = scoreboardUrls(code, now).map { u -> runCatching { parseScoreboard(json.parseToJsonElement(get(u)), code) }.getOrNull() }
-                        if (got.all { it == null }) null
-                        else got.filterNotNull().flatten().filter { it.startMs in (now - 35 * 86_400_000L)..(now + 35 * 86_400_000L) }
+                        // Il tabellone del giorno (senza date) ha lo stato in corso e il punteggio aggiornati: le sue partite vincono su quelle del mese.
+                        val today = runCatching { parseScoreboard(json.parseToJsonElement(get(todayUrl(code))), code) }.getOrNull()
+                        if (got.all { it == null } && today == null) null
+                        else mergeToday(got.filterNotNull().flatten(), today.orEmpty()).filter { it.startMs in (now - 35 * 86_400_000L)..(now + 35 * 86_400_000L) }
                     }
                 }.awaitAll()
             }
             if (all.all { it == null }) throw IOException("nessuna competizione raggiungibile")
             android.util.Log.i("ron1n", "I/Calcio: " + all.mapIndexed { i, l -> "${(if (settings.current.footballTeams.isNotEmpty()) LEAGUES else activeLeagues()).getOrNull(i)}=${l?.size ?: "errore"}" }.joinToString(", "))
-            all.filterNotNull().flatten().distinctBy { it.id }
+            val now = System.currentTimeMillis()
+            // Partite iniziate da meno di 3 ore ma ancora «da giocare»: lo stato vero si legge dal riepilogo dell'evento.
+            all.filterNotNull().flatten().distinctBy { it.id }.map { m ->
+                if (!staleLive(m, now)) m
+                else runCatching { applyLiveStatus(m, json.parseToJsonElement(get(summaryUrl(m)))) }.getOrDefault(m)
+            }
         }
     }
 
@@ -135,7 +142,7 @@ class FootballRepository(
     suspend fun summary(m: Match): Summary? = withContext(Dispatchers.IO) {
         if (m.code.isEmpty() || m.id.isEmpty()) return@withContext null
         summaryCache[m.id]?.takeIf { System.currentTimeMillis() - it.first < 15 * 60_000L }?.let { return@withContext it.second }
-        val s = runCatching { parseSummary(json.parseToJsonElement(get("https://site.api.espn.com/apis/site/v2/sports/soccer/${m.code}/summary?event=${m.id}")), m) }.getOrNull()
+        val s = runCatching { parseSummary(json.parseToJsonElement(get(summaryUrl(m))), m) }.getOrNull()
         if (s != null) summaryCache[m.id] = System.currentTimeMillis() to s
         s
     }
@@ -186,6 +193,36 @@ class FootballRepository(
             val f = SimpleDateFormat("yyyyMM", Locale.US).apply { timeZone = TimeZone.getTimeZone("UTC") }
             fun month(delta: Int) = java.util.Calendar.getInstance(TimeZone.getTimeZone("UTC")).apply { timeInMillis = now; set(java.util.Calendar.DAY_OF_MONTH, 1); add(java.util.Calendar.MONTH, delta) }.timeInMillis
             return listOf(month(-1), now, month(1)).map { "https://site.api.espn.com/apis/site/v2/sports/soccer/$code/scoreboard?limit=300&dates=${f.format(it)}" }
+        }
+
+        /** Il tabellone di oggi: senza `dates` ESPN dà la giornata in corso, con lo stato live e il punteggio. */
+        fun todayUrl(code: String) = "https://site.api.espn.com/apis/site/v2/sports/soccer/$code/scoreboard?limit=300"
+
+        fun summaryUrl(m: Match) = "https://site.api.espn.com/apis/site/v2/sports/soccer/${m.code}/summary?event=${m.id}"
+
+        /** Le partite del mese con quelle del giorno al posto delle stesse (per id). */
+        fun mergeToday(month: List<Match>, today: List<Match>): List<Match> {
+            val byId = today.associateBy { it.id }
+            return month.map { byId[it.id] ?: it } + today.filter { t -> month.none { it.id == t.id } }
+        }
+
+        /** Iniziata da meno di 3 ore ma ancora «pre»: il tabellone non si è aggiornato. */
+        fun staleLive(m: Match, now: Long): Boolean =
+            m.state == "pre" && m.code.isNotEmpty() && m.id.isNotEmpty() && m.startMs in (now - 3 * HOUR)..now
+
+        /** Stato e punteggio dal riepilogo dell'evento (`header.competitions[0]`); la partita com'era se il riepilogo non li ha. */
+        fun applyLiveStatus(m: Match, summary: JsonElement): Match {
+            val comp = ((summary as? JsonObject)?.get("header") as? JsonObject)?.get("competitions").let { it as? JsonArray }?.firstOrNull() as? JsonObject ?: return m
+            val type = (comp["status"] as? JsonObject)?.get("type") as? JsonObject ?: return m
+            val state = type.str("state").ifEmpty { return m }
+            var hs = m.homeScore; var aws = m.awayScore
+            (comp["competitors"] as? JsonArray).orEmpty().forEach { c ->
+                val o = c as? JsonObject ?: return@forEach
+                val score = when (val sc = o["score"]) { is JsonObject -> sc.str("displayValue"); is JsonPrimitive -> sc.contentOrNull.orEmpty(); else -> "" }
+                if (score.isEmpty()) return@forEach
+                if (o.str("homeAway") == "home") hs = score else if (o.str("homeAway") == "away") aws = score
+            }
+            return m.copy(state = state, homeScore = hs, awayScore = aws, detail = type.str("shortDetail").ifEmpty { type.str("detail") }.ifEmpty { m.detail })
         }
 
         fun parseScoreboard(root: JsonElement, code: String): List<Match> {

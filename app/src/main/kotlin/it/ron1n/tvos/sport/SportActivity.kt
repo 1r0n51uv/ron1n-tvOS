@@ -35,6 +35,8 @@ import it.ron1n.tvos.widgets.FootballRepository
 import it.ron1n.tvos.widgets.Match
 import kotlinx.coroutines.MainScope
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import org.koin.android.ext.android.inject
 
@@ -122,6 +124,11 @@ class SportActivity : Activity() {
         scope.launch {
             runCatching { football.refresh(force = true) }
             render(football.cache.state.value?.data.orEmpty())
+            // Finché la pagina è aperta: i risultati in corso si aggiornano (ogni 5 minuti con una partita in corso).
+            while (isActive) {
+                delay(60_000)
+                if (runCatching { football.refresh() }.getOrDefault(false)) render(football.cache.state.value?.data.orEmpty())
+            }
         }
     }
 
