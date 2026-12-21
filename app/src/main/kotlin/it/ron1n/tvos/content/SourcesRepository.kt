@@ -22,6 +22,13 @@ class SourcesRepository(private val addons: AddonRepository, private val plugins
 
     fun remove(url: String) { addons.remove(url); plugins.removeRepo(url) }
 
+    /** Nessun addon acceso dà fonti e nessun plugin è acceso, ma c'è l'IPTV: le fonti sono solo quelle On Demand del provider. */
+    fun onlyIptv(): Boolean = iptv.account() != null && addons.installed().none { it.provides("stream") } && plugins.scrapers().isEmpty()
+
+    /** Le fonti On Demand del provider IPTV per un film o un episodio. */
+    suspend fun iptvVod(tmdbId: Int, title: String, year: String, series: Boolean, season: Int?, episode: Int?, absolute: Int?): List<AddonStream> =
+        if (title.isEmpty()) emptyList() else kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { iptv.vod(tmdbId, title, year, series, season, episode, absolute) }
+
     /**
      * [videoId] è per gli addon (`tt123` o `tt123:1:2`); [tmdbId], [season] ed [episode] per i plugin.
      */

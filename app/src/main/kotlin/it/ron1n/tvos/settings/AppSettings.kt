@@ -90,6 +90,8 @@ data class Settings(
     val autoNext: Boolean = true,
     /** Durata dei salti con ← → nel player, in secondi. */
     val seekSeconds: Int = 10,
+    /** «Prossimo episodio» esteso: con l'anteprima e il titolo dell'episodio, non solo stagione ed episodio. */
+    val nextExtended: Boolean = false,
     /** Sfocatura del vetro del player che segue il video di continuo (frequenza adattiva); spenta: una copia ogni 3 s. */
     val liveBlur: Boolean = true,
     /** Comandi del player: 0 a sinistra con il tempo a destra sotto la barra, 1 al centro con i tempi alla fine del vetro. */

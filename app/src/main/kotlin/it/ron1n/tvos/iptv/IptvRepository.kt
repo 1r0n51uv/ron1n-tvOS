@@ -155,6 +155,9 @@ class IptvRepository(
 
     // ------------------------------------------------------------------ VOD
 
+    /** Prepara gli elenchi On Demand del provider (una volta al giorno), così «Riproduci» e le fonti non li aspettano. */
+    suspend fun warmVod() { account()?.let { a -> runCatching { xtream.warmIndex(a) }.onFailure { log.w("IPTV", "elenco on demand: ${it.message?.take(80)}") } } }
+
     suspend fun vod(tmdbId: Int, title: String, year: String, series: Boolean, season: Int?, episode: Int?, absolute: Int? = null) =
         account()?.let { a -> runCatching { xtream.vodStreams(a, tmdbId, title, year, series, season, episode, absolute) }.onFailure { log.w("IPTV", "vod: ${it.message?.take(80)}") }.getOrDefault(emptyList()) }.orEmpty()
 }

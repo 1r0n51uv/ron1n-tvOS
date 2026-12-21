@@ -2,6 +2,7 @@ package it.ron1n.tvos.iptv
 
 import it.ron1n.tvos.core.content.AddonStream
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
@@ -126,10 +127,18 @@ class XtreamClient(private val http: OkHttpClient, private val json: Json, priva
 
     private fun indexFile(series: Boolean) = File(dir, if (series) "xtream-serie.tsv" else "xtream-film.tsv")
 
+    /** Scarica in anticipo gli elenchi On Demand (film e serie, copia di 24 ore): con un provider lento la prima ricerca non aspetta minuti. */
+    suspend fun warmIndex(a: XtreamAccount) { ensureIndex(a, false); ensureIndex(a, true) }
+
+    /** Un solo scaricamento per elenco: la preparazione in sottofondo e una ricerca non scrivono insieme lo stesso file. */
+    private val indexLock = kotlinx.coroutines.sync.Mutex()
+
     /** Scarica l'elenco VOD (o serie) e lo riduce a una riga per titolo; si rifà dopo un giorno. */
-    private suspend fun ensureIndex(a: XtreamAccount, series: Boolean): File = withContext(Dispatchers.IO) {
+    private suspend fun ensureIndex(a: XtreamAccount, series: Boolean): File = withContext(Dispatchers.IO) { indexLock.withLock { ensureIndexLocked(a, series) } }
+
+    private fun ensureIndexLocked(a: XtreamAccount, series: Boolean): File {
         val f = indexFile(series)
-        if (f.exists() && System.currentTimeMillis() - f.lastModified() < 24 * 3_600_000L) return@withContext f
+        if (f.exists() && System.currentTimeMillis() - f.lastModified() < 24 * 3_600_000L) return f
         dir.mkdirs()
         val action = if (series) "get_series" else "get_vod_streams"
         val tmp = File(f.path + ".tmp")
@@ -149,7 +158,7 @@ class XtreamClient(private val http: OkHttpClient, private val json: Json, priva
             }
         }
         tmp.renameTo(f)
-        f
+        return f
     }
 
     private fun readObject(r: android.util.JsonReader): Map<String, String> {

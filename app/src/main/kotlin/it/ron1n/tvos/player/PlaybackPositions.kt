@@ -59,10 +59,16 @@ class PlaybackPositions(context: Context, private val json: Json = Json { ignore
     fun save(e: WatchEntry) {
         if (e.key.isEmpty() || e.durationMs <= 0) return
         write(read().filterNot { it.key == e.key } + e.copy(savedAt = System.currentTimeMillis()))
+        // Finito: anche tra i «visti», che non hanno limite. Prima restava solo nella lista di 60 voci e, uscito da lì, l'episodio tornava «da vedere».
+        if (finished(e)) markSeen(listOf(e.key))
     }
 
     /** Come [save] ma tenendo il momento dato (le voci che arrivano da Nuvio hanno il loro). */
-    fun saveRaw(e: WatchEntry) { if (e.key.isNotEmpty()) write(read().filterNot { it.key == e.key } + e) }
+    fun saveRaw(e: WatchEntry) {
+        if (e.key.isEmpty()) return
+        write(read().filterNot { it.key == e.key } + e)
+        if (e.durationMs > 0 && finished(e)) markSeen(listOf(e.key))
+    }
 
     fun get(key: String): WatchEntry? = read().firstOrNull { it.key == key }
 
@@ -85,6 +91,12 @@ class PlaybackPositions(context: Context, private val json: Json = Json { ignore
     fun dismiss(e: WatchEntry) { hidden.edit().putLong(showId(e), System.currentTimeMillis()).apply() }
     fun isDismissed(e: WatchEntry) = hidden.getLong(showId(e), 0L) >= e.savedAt && hidden.contains(showId(e))
     fun all(): List<WatchEntry> = read().sortedByDescending { it.savedAt }
+    /** «Rimuovi da Continua a guardare»: la voce esce dalla lista ma, se era finita, resta tra i «visti» (prima [forget] la toglieva anche da lì). */
+    fun removeFromContinue(key: String) {
+        get(key)?.takeIf { finished(it) && it.durationMs > 0 }?.let { markSeen(listOf(key)) }
+        write(read().filterNot { it.key == key })
+    }
+
     fun forget(key: String) { write(read().filterNot { it.key == key }); if (key in seenSet()) seen.edit().putStringSet("chiavi", seenSet() - key).apply() }
     fun export(): String = json.encodeToString(serializer, read())
     fun import(text: String) { runCatching { write(json.decodeFromString(serializer, text) + read()) } }
@@ -94,5 +106,12 @@ class PlaybackPositions(context: Context, private val json: Json = Json { ignore
         /** Come Nuvio: in sospeso appena c'è un progresso (nessuna soglia minima) e non è finito (90%). */
         fun resumable(e: WatchEntry) = e.positionMs > 1 && e.durationMs > 1 && e.fraction < 0.9f
         fun finished(e: WatchEntry) = e.fraction >= 0.9f
+
+        /**
+         * Il punto da salvare: nel finale ([inEnd]: dai titoli di coda, o negli ultimi minuti se non si conoscono) la visione conta come
+         * finita e si salva la fine. Prima valeva solo il 90%: con titoli di coda lunghi (o la sigla finale e l'anteprima degli anime) chi
+         * passava al prossimo episodio o usciva ai titoli lasciava l'episodio «da vedere», qui e su Nuvio.
+         */
+        fun savedPosition(posMs: Long, durMs: Long, inEnd: Boolean): Long = if (inEnd && durMs > 0) durMs else posMs
     }
 }

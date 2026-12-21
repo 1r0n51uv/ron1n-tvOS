@@ -41,6 +41,7 @@ import it.ron1n.tvos.ui.WRAP
 import it.ron1n.tvos.ui.dp
 import it.ron1n.tvos.ui.setPillText
 import it.ron1n.tvos.ui.label
+import coil3.load
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.MainScope
@@ -133,6 +134,10 @@ class PlayerActivity : Activity(), PlayerControls {
     private var skipShownAt = 0L
     private var skipDone = false
     private var next: Pair<Int, Int>? = null          // prossimo episodio (stagione, episodio)
+    /** Titolo e anteprima del prossimo episodio (TMDB), per il pulsante esteso. */
+    private var nextInfo: Pair<String, String>? = null
+    /** I pezzi del pulsante esteso, fatti una volta sola. */
+    private var nextExt: Triple<android.widget.ImageView, android.widget.TextView, android.widget.TextView>? = null
     /** L'episodio prima di questo (stessa stagione o ultimo della precedente), per il tasto ⏮. */
     private var prev: Pair<Int, Int>? = null
     private var nextStream: it.ron1n.tvos.core.content.AddonStream? = null
@@ -312,6 +317,37 @@ class PlayerActivity : Activity(), PlayerControls {
         p.playWhenReady = !p.playWhenReady
         if (!p.playWhenReady) pausedAt = System.currentTimeMillis()
         extend()
+    }
+
+    /**
+     * «Prossimo episodio» esteso (Impostazioni → Player): a sinistra l'anteprima dell'episodio, a destra «Prossimo episodio · S1E2» e il
+     * titolo. Il conto alla rovescia è la barra sul bordo in basso (il riempimento pieno scurirebbe solo la prima scritta).
+     */
+    private fun extendNextCard(heading: String, name: String, still: String) {
+        val parts = nextExt ?: run {
+            nextCard.removeAllViews()
+            val img = android.widget.ImageView(this).apply { scaleType = android.widget.ImageView.ScaleType.CENTER_CROP; setBackgroundColor(0x33FFFFFF); outlineProvider = object : android.view.ViewOutlineProvider() {
+                override fun getOutline(v: View, o: android.graphics.Outline) { o.setRoundRect(0, 0, v.width, v.height, dp(12f).toFloat()) } }; clipToOutline = true }
+            val top = label("", 13f, color = Palette.TEXT_DIM).apply { setSingleLine(); setShadowLayer(0f, 0f, 0f, 0) }
+            val title = label("", 18f, bold = true).apply { maxLines = 2; ellipsize = android.text.TextUtils.TruncateAt.END; setShadowLayer(0f, 0f, 0f, 0); maxWidth = dp(300) }
+            nextCard.addView(android.widget.LinearLayout(this).apply {
+                orientation = android.widget.LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; setPadding(dp(10), dp(10), dp(24), dp(10))
+                addView(img, android.widget.LinearLayout.LayoutParams(dp(128), dp(72)))
+                addView(android.widget.LinearLayout(context).apply { orientation = android.widget.LinearLayout.VERTICAL; addView(top); addView(title, android.widget.LinearLayout.LayoutParams(WRAP, WRAP).apply { topMargin = dp(3) }) },
+                    android.widget.LinearLayout.LayoutParams(WRAP, WRAP).apply { leftMargin = dp(14) })
+            }, FrameLayout.LayoutParams(WRAP, WRAP))
+            nextCard.fullFill = false
+            nextCard.layoutParams = (nextCard.layoutParams as FrameLayout.LayoutParams).apply { height = WRAP }
+            // Col focus il vetro diventa bianco: le scritte si scuriscono.
+            val prev = nextCard.onFocusChangeListener
+            nextCard.setOnFocusChangeListener { v, has -> prev?.onFocusChange(v, has); title.setTextColor(it.ron1n.tvos.ui.Tv.ink(has)); top.setTextColor(if (has) 0x99111114.toInt() else Palette.TEXT_DIM) }
+            Triple(img, top, title).also { nextExt = it }
+        }
+        parts.second.text = heading
+        parts.third.text = name.ifEmpty { intent.getStringExtra(EXTRA_SHOW).orEmpty() }
+        parts.first.visibility = if (still.isEmpty()) View.GONE else View.VISIBLE
+        if (still.isNotEmpty()) parts.first.load(still)
+        nextCard.contentDescription = "$heading · $name"
     }
 
     /** Durata di un salto con ← → e coi tasti avanti / indietro, dalle impostazioni (5 s – 10 min). */
@@ -635,6 +671,8 @@ class PlayerActivity : Activity(), PlayerControls {
         if (mediaType == it.ron1n.tvos.core.content.MediaType.SERIES && tmdb > 0 && s != null && e != null) scope.launch {
             val seasons = runCatching { content.detail(mediaType, tmdb).seasons }.getOrDefault(emptyList())
             next = content.nextEpisode(tmdb, s, e, seasons)
+            // Per «Prossimo episodio» esteso: titolo e anteprima del prossimo.
+            next?.let { (ns, ne) -> runCatching { content.episodes(tmdb, ns).firstOrNull { it.number == ne } }.getOrNull()?.let { ep -> nextInfo = ep.name to ep.still.ifEmpty { ep.stillLarge } } }
             prev = if (e > 1) s to e - 1 else seasons.filter { it.number in 1 until s && it.episodeCount > 0 }.maxByOrNull { it.number }?.let { it.number to it.episodeCount }
             log.i(TAG, "prossimo: $next")
             // La ricerca è una sola richiesta mirata (fonte preferita o in riproduzione): parte poco dopo l'inizio, non solo negli ultimi minuti.
@@ -1023,7 +1061,9 @@ class PlayerActivity : Activity(), PlayerControls {
         }
         val wantNext = next != null && inEnd && !nextStarted && !overlay.pauseShown && !overlay.panelOpen && (!nextHidden || overlay.visible)
         if (wantNext && nextCard.visibility != View.VISIBLE) {
-            nextCard.setPillText(getString(R.string.player_next_label, next?.first ?: 0, next?.second ?: 0))
+            val nextLabel = getString(R.string.player_next_label, next?.first ?: 0, next?.second ?: 0)
+            if (prefs.current.nextExtended) extendNextCard(nextLabel, nextInfo?.first.orEmpty(), nextInfo?.second.orEmpty())
+            else nextCard.setPillText(nextLabel)
             nextCard.visibility = View.VISIBLE
             nextCard.translationZ = dp(40).toFloat(); nextCard.bringToFront()
             // Appena compare prende il focus (a comandi chiusi): OK lo avvia.
@@ -1133,9 +1173,11 @@ class PlayerActivity : Activity(), PlayerControls {
     private fun saveEntry(pos: Long, dur: Long, force: Boolean = false) {
         @Suppress("UNCHECKED_CAST")
         val headers = (intent.getSerializableExtra(EXTRA_HEADERS) as? HashMap<String, String>).orEmpty()
+        // Nel finale (titoli di coda) conta come visto: si salva la fine.
+        val at = PlaybackPositions.savedPosition(pos, dur, it.ron1n.tvos.core.content.NextEpisode.inEndWindow(segments, pos, dur))
         val entry = WatchEntry(
             key = key, title = title, type = intent.getStringExtra(EXTRA_TYPE) ?: "MOVIE", tmdbId = intent.getIntExtra(EXTRA_TMDB_ID, 0),
-            show = intent.getStringExtra(EXTRA_SHOW).orEmpty(), season = season ?: -1, episode = episode ?: -1, positionMs = pos, durationMs = dur,
+            show = intent.getStringExtra(EXTRA_SHOW).orEmpty(), season = season ?: -1, episode = episode ?: -1, positionMs = at, durationMs = dur,
             backdrop = intent.getStringExtra(EXTRA_BACKDROP).orEmpty(), url = intent.getStringExtra(EXTRA_URL).orEmpty(), headers = headers,
             addon = intent.getStringExtra(EXTRA_ADDON).orEmpty(), quality = intent.getStringExtra(EXTRA_QUALITY).orEmpty(),
         )

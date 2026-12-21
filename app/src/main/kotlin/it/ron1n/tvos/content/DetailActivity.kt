@@ -27,6 +27,8 @@ import it.ron1n.tvos.core.content.CastMember
 import it.ron1n.tvos.core.content.Episode
 import it.ron1n.tvos.core.content.MediaType
 import it.ron1n.tvos.core.content.TitleDetail
+import it.ron1n.tvos.core.content.StreamRank
+import it.ron1n.tvos.ui.setPillText
 import it.ron1n.tvos.core.log.RotatingLog
 import it.ron1n.tvos.ui.GlassButton
 import it.ron1n.tvos.ui.MenuItem
@@ -65,7 +67,10 @@ class DetailActivity : Activity() {
     private val positions: it.ron1n.tvos.player.PlaybackPositions by inject()
     private val cinemeta: it.ron1n.tvos.core.content.Cinemeta by inject()
     private val settings: it.ron1n.tvos.settings.AppSettings by inject()
+    private val sourcesRepo: SourcesRepository by inject()
     private val scope = MainScope()
+    /** Solo IPTV: le fonti On Demand già trovate, per video id (`tt1` o `tt1:1:2`). */
+    private val vodCache = HashMap<String, List<it.ron1n.tvos.core.content.AddonStream>>()
     private lateinit var body: LinearLayout
     private lateinit var backdrop: ImageView
     private lateinit var status: TextView
@@ -176,8 +181,36 @@ class DetailActivity : Activity() {
         }, LinearLayout.LayoutParams(WRAP, WRAP).apply { topMargin = dp(30) })
     }
 
-    /** Apre le fonti: [videoId] è `tt123` per un film e `tt123:1:2` per un episodio. */
+    /** Le fonti On Demand dell'IPTV per il film o l'episodio (una volta sola per video id). */
+    private suspend fun onDemand(d: TitleDetail, videoId: String, season: Int?, episode: Int?): List<it.ron1n.tvos.core.content.AddonStream> {
+        vodCache[videoId]?.let { return it }
+        // Numero assoluto dell'episodio, come nella selezione delle fonti (i provider On Demand a volte numerano così le serie lunghe).
+        val absolute = if (season != null && episode != null) d.seasons.filter { it.number in 1 until season }.sumOf { it.episodeCount } + episode else null
+        val list = runCatching { sourcesRepo.iptvVod(d.title.id, d.title.name, d.title.year, type == MediaType.SERIES, season, episode, absolute) }.getOrDefault(emptyList())
+        vodCache[videoId] = list
+        return list
+    }
+
+    /**
+     * Apre le fonti: [videoId] è `tt123` per un film e `tt123:1:2` per un episodio. Con le sole fonti On Demand dell'IPTV (nessun addon
+     * o plugin che dia fonti) la selezione non si apre: parte l'unica fonte o quella con la risoluzione più alta; «Riproduci manualmente» la apre.
+     */
     private fun openSources(label: String, videoId: String?, season: Int? = null, episode: Int? = null, backdropUrl: String = "", manual: Boolean = false, episodeTitle: String = "") {
+        val d = detail ?: return
+        if (!manual && sourcesRepo.onlyIptv()) {
+            val vid = videoId ?: d.imdbId
+            scope.launch {
+                val best = StreamRank.best(onDemand(d, vid, season, episode))
+                if (best == null) Toast.makeText(this@DetailActivity, R.string.sources_none, Toast.LENGTH_SHORT).show()
+                else launchSources(label, videoId, season, episode, backdropUrl, false, episodeTitle, best)
+            }
+            return
+        }
+        launchSources(label, videoId, season, episode, backdropUrl, manual, episodeTitle, null)
+    }
+
+    /** La selezione delle fonti; con [pre] la fonte già scelta parte subito e la selezione non si vede. */
+    private fun launchSources(label: String, videoId: String?, season: Int?, episode: Int?, backdropUrl: String, manual: Boolean, episodeTitle: String, pre: it.ron1n.tvos.core.content.AddonStream?) {
         val d = detail ?: return
         startActivity(Intent(this, SourcesActivity::class.java)
             .putExtra(SourcesActivity.EXTRA_TYPE, type.name).putExtra(SourcesActivity.EXTRA_TITLE, label)
@@ -185,6 +218,7 @@ class DetailActivity : Activity() {
             .putExtra(SourcesActivity.EXTRA_SHOW, d.title.name).putExtra(SourcesActivity.EXTRA_YEAR, d.title.year).putExtra(SourcesActivity.EXTRA_BACKDROP, backdropUrl.ifEmpty { d.title.backdrop })
             .putExtra(SourcesActivity.EXTRA_LOGO, d.logo).putExtra(SourcesActivity.EXTRA_SEASON, season ?: -1).putExtra(SourcesActivity.EXTRA_EPISODE, episode ?: -1)
             .putExtra(SourcesActivity.EXTRA_MANUAL, manual).putExtra(SourcesActivity.EXTRA_EPISODE_TITLE, episodeTitle)
+            .apply { pre?.let { s -> putExtra(SourcesActivity.EXTRA_PRE_URL, s.url).putExtra(SourcesActivity.EXTRA_PRE_ADDON, s.addon).putExtra(SourcesActivity.EXTRA_PRE_HEADERS, HashMap(s.headers)) } }
             .apply { logoImage?.takeIf { it.isShown && it.width > 0 }?.let { v -> val l = IntArray(2).also { v.getLocationOnScreen(it) }; putExtra(SourcesActivity.EXTRA_LOGO_RECT, intArrayOf(l[0], l[1], v.width, v.height)) } })
     }
 
@@ -236,9 +270,21 @@ class DetailActivity : Activity() {
             target.third -> getString(R.string.detail_resume_ep, target.first, target.second)
             else -> getString(R.string.detail_play_ep, target.first, target.second)
         }
+        // Solo IPTV On Demand: Riproduci si attiva quando il provider ha almeno una fonte (prima è attenuato e non fa nulla).
+        val onlyIptv = sourcesRepo.onlyIptv()
+        var ready = !onlyIptv
         val play = glassPill(playLabel, R.drawable.ic_play, 52) {
+            if (!ready) return@glassPill
             if (target == null) openSources(d.title.name, null)
             else openSources("${d.title.name} · S${target.first}E${target.second}", "${d.imdbId}:${target.first}:${target.second}", target.first, target.second)
+        }
+        if (onlyIptv) {
+            play.alpha = 0.5f
+            scope.launch {
+                val found = if (target == null) onDemand(d, d.imdbId, null, null) else onDemand(d, "${d.imdbId}:${target.first}:${target.second}", target.first, target.second)
+                if (StreamRank.best(found) != null) { ready = true; play.animate().alpha(1f).setDuration(200).start() }
+                else play.setPillText(getString(R.string.sources_none))
+            }
         }
         play.setOnLongClickListener {
             val def = defaults.get(type, d.title.id)
