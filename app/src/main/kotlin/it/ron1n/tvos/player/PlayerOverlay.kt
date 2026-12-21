@@ -454,6 +454,8 @@ class SeekBarView(c: Context) : View(c) {
     private var dur = 0L
     private var buf = 0L
     var onSeek: ((Long) -> Unit)? = null
+    /** Il salto di ← e → in millisecondi (Impostazioni → Player → Durata dei salti). */
+    var stepMs: Long = 10_000
     var onOk: (() -> Unit)? = null
     /** (frazione già vista, focus): chi sta sopra disegna il progresso in liquid glass. */
     var onFraction: ((Float, Boolean) -> Unit)? = null
@@ -468,8 +470,8 @@ class SeekBarView(c: Context) : View(c) {
         setOnKeyListener { _, code, e ->
             if (e.action != KeyEvent.ACTION_DOWN) return@setOnKeyListener false
             when (code) {
-                KeyEvent.KEYCODE_DPAD_LEFT -> { onSeek?.invoke(-10_000); true }
-                KeyEvent.KEYCODE_DPAD_RIGHT -> { onSeek?.invoke(10_000); true }
+                KeyEvent.KEYCODE_DPAD_LEFT -> { onSeek?.invoke(-stepMs); true }
+                KeyEvent.KEYCODE_DPAD_RIGHT -> { onSeek?.invoke(stepMs); true }
                 KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER -> { onOk?.invoke(); true }
                 else -> false
             }

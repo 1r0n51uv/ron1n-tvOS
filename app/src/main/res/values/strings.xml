@@ -200,6 +200,7 @@
     <string name="set_backup">Backup, import and log (QR)</string>
     <string name="sync_done">Imported %1$d items</string>
     <string name="sec_player">Player</string>
+    <string name="set_seek_step">Seek step (← →)</string>
     <string name="set_auto_skip">Automatic skips</string>
     <string name="set_auto_next">Play the next episode automatically</string>
     <string name="torrent_loading">Connecting to the torrent… %1$d peers · %2$d KB/s</string>

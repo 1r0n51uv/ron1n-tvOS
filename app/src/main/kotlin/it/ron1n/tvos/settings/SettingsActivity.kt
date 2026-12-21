@@ -309,6 +309,10 @@ class SettingsActivity : Activity() {
                     item("autoSkipEnd", R.string.set_skip_end, "", s.autoSkipEnd) { settings.edit { it.copy(autoSkipEnd = !it.autoSkipEnd) } }
                     indentLast(18)
                 }
+                item("seekStep", R.string.set_seek_step, "${s.seekSeconds} s") {
+                    val opts = SEEK_STEPS
+                    settings.edit { it.copy(seekSeconds = opts[(opts.indexOf(it.seekSeconds).let { i -> if (i < 0) 1 else i } + 1) % opts.size]) }
+                }
                 item("autoNext", R.string.set_auto_next, "", s.autoNext) { settings.edit { it.copy(autoNext = !it.autoNext) } }
                 item("liveBlur", R.string.set_live_blur, "", s.liveBlur) { settings.edit { it.copy(liveBlur = !it.liveBlur) } }
                 item("playerLayout", R.string.set_player_layout, getString(if (s.playerLayout == 1) R.string.player_layout_center else R.string.player_layout_left)) {
@@ -1046,6 +1050,8 @@ class SettingsActivity : Activity() {
         const val EXTRA_NUVIO_LOGIN = "nuvioLogin"
         /** Apre direttamente una sezione: «IPTV». */
         const val EXTRA_SECTION = "section"
+        /** Le durate dei salti del player (← →), in secondi. */
+        val SEEK_STEPS = listOf(5, 10, 15, 30, 60)
         const val SECTION_IPTV = "IPTV"
         private const val REQ_STORAGE = 7
         private const val SYNC_FILE = "ron1n-tvos-sync.json"

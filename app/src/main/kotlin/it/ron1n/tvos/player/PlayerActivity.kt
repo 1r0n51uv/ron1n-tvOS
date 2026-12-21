@@ -216,6 +216,7 @@ class PlayerActivity : Activity(), PlayerControls {
         // I comandi in stile Nuvio con capsula di Liquid Glass (ADR 0032): l'unico stile.
         overlay = PlayerOverlay(this, this, prefs.current.playerLayout)
         overlay.bar.onSeek = { seekBy(it) }
+        overlay.bar.stepMs = seekStepMs()
         overlay.bar.onOk = { playPause() }
         overlay.onShown = { on ->
             subtitles.setBottomPaddingFraction(if (on) 0.30f else 0.12f)
@@ -312,6 +313,9 @@ class PlayerActivity : Activity(), PlayerControls {
         if (!p.playWhenReady) pausedAt = System.currentTimeMillis()
         extend()
     }
+
+    /** Il salto di ← e → scelto nelle impostazioni (10 s se non c'è). */
+    private fun seekStepMs(): Long = prefs.current.seekSeconds.coerceIn(5, 600) * 1000L
 
     override fun seekBy(ms: Long) {
         val p = player ?: return
@@ -1109,8 +1113,8 @@ class PlayerActivity : Activity(), PlayerControls {
                 }
                 KeyEvent.KEYCODE_MEDIA_PLAY -> { p.playWhenReady = true; return true }
                 KeyEvent.KEYCODE_MEDIA_PAUSE -> { p.playWhenReady = false; pausedAt = System.currentTimeMillis(); extend(); return true }
-                KeyEvent.KEYCODE_DPAD_RIGHT, KeyEvent.KEYCODE_MEDIA_FAST_FORWARD -> { seekBy(10_000); return true }
-                KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_MEDIA_REWIND -> { seekBy(-10_000); return true }
+                KeyEvent.KEYCODE_DPAD_RIGHT, KeyEvent.KEYCODE_MEDIA_FAST_FORWARD -> { seekBy(seekStepMs()); return true }
+                KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_MEDIA_REWIND -> { seekBy(-seekStepMs()); return true }
                 KeyEvent.KEYCODE_DPAD_UP, KeyEvent.KEYCODE_DPAD_DOWN, KeyEvent.KEYCODE_MENU -> {
                     val onPill = skipButton.isFocused || nextCard.isFocused
                     // Comandi già aperti e il focus sul pulsante: ci si sposta nel player (e di nuovo sul pulsante) con le frecce.

@@ -198,6 +198,7 @@
     <string name="set_backup">Backup, importazione e log (QR)</string>
     <string name="sync_done">Importate %1$d voci</string>
     <string name="sec_player">Player</string>
+    <string name="set_seek_step">Durata dei salti (← →)</string>
     <string name="set_auto_skip">Salti automatici</string>
     <string name="set_auto_next">Passa da solo al prossimo episodio</string>
     <string name="torrent_loading">Mi collego al torrent… %1$d peer · %2$d KB/s</string>

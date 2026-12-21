@@ -156,6 +156,8 @@ data class Settings(
     val uiZoom: Int = 100,
     /** La configurazione guidata è stata completata (o saltata). */
     val wizardDone: Boolean = false,
+    /** Di quanti secondi va avanti o indietro il player con ← e → (Impostazioni → Player). */
+    val seekSeconds: Int = 10,
 )
 
 /**
