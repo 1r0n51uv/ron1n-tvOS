@@ -321,7 +321,7 @@ class PlayerActivity : Activity(), PlayerControls {
 
     /**
      * «Prossimo episodio» esteso (Impostazioni → Player): a sinistra l'anteprima dell'episodio, a destra «Prossimo episodio · S1E2» e il
-     * titolo. Il conto alla rovescia è la barra sul bordo in basso (il riempimento pieno scurirebbe solo la prima scritta).
+     * titolo. Il conto alla rovescia è lo stesso riempimento bianco della pillola semplice, con le scritte che si scuriscono.
      */
     private fun extendNextCard(heading: String, name: String, still: String) {
         val parts = nextExt ?: run {
@@ -336,7 +336,6 @@ class PlayerActivity : Activity(), PlayerControls {
                 addView(android.widget.LinearLayout(context).apply { orientation = android.widget.LinearLayout.VERTICAL; addView(top); addView(title, android.widget.LinearLayout.LayoutParams(WRAP, WRAP).apply { topMargin = dp(3) }) },
                     android.widget.LinearLayout.LayoutParams(WRAP, WRAP).apply { leftMargin = dp(14) })
             }, FrameLayout.LayoutParams(WRAP, WRAP))
-            nextCard.fullFill = false
             nextCard.layoutParams = (nextCard.layoutParams as FrameLayout.LayoutParams).apply { height = WRAP }
             // Col focus il vetro diventa bianco: le scritte si scuriscono.
             val prev = nextCard.onFocusChangeListener

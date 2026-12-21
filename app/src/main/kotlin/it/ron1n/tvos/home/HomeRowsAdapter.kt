@@ -334,7 +334,9 @@ class HomeRowsAdapter(
                 orientation = LinearLayout.VERTICAL
                 clipChildren = false
                 clipToPadding = false
-                setPadding(dp(8), dp(8), dp(8), dp(8))  // margine per il focus ingrandito dei pulsanti
+                // Margine per il focus ingrandito dei pulsanti e per il contorno dei pallini (che sporgono di 10 dp a sinistra):
+                // prima i pallini uscivano dal blocco e il loro contorno col focus veniva tagliato a sinistra.
+                setPadding(dp(TEXT_PAD_LEFT), dp(8), dp(8), dp(8))
                 addView(title, LinearLayout.LayoutParams(dp(760), WRAP).apply { topMargin = dp(4) })
                 addView(logo, LinearLayout.LayoutParams(dp(420), dp(LOGO_DP)).apply { topMargin = dp(6) })
                 addView(meta, LinearLayout.LayoutParams(WRAP, WRAP).apply { topMargin = dp(12) })
@@ -413,7 +415,7 @@ class HomeRowsAdapter(
             card.layoutParams = FrameLayout.LayoutParams(MATCH, full)
             (frame.layoutParams as? RecyclerView.LayoutParams)?.let { lp -> val m = c0.dp(12) - extra; if (lp.bottomMargin != m) { lp.bottomMargin = m; frame.requestLayout() } }
             // Il testo resta sopra la parte che sfuma.
-            textParams.setMargins(state.inset - dp(8), 0, 0, (h * 0.03f).toInt() + extra)
+            textParams.setMargins(state.inset - dp(TEXT_PAD_LEFT), 0, 0, (h * 0.03f).toInt() + extra)
             card.updateViewLayout(text, textParams)
             (skeleton.layoutParams as FrameLayout.LayoutParams).let { it.setMargins(state.inset, 0, 0, (h * 0.03f).toInt() + extra + dp(40)); skeleton.layoutParams = it }
             show(index)
@@ -988,6 +990,8 @@ class HomeRowsAdapter(
     }
 
     companion object {
+        /** Margine sinistro del blocco di testo del carosello: contiene i pallini (−10 dp) e il focus ingrandito dei pulsanti. */
+        const val TEXT_PAD_LEFT = 16
         /** Altezza del logo nel carosello e il minimo a cui scende per stare nell'area sicura. */
         const val LOGO_DP = 120
         const val LOGO_MIN_DP = 72

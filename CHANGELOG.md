@@ -9,6 +9,8 @@ Una sezione per versione, la più nuova in alto (ADR 0011).
 - Barra laterale: nuova opzione Impostazioni → Aspetto → «Stile della barra laterale». Con «Liquid Glass» la barra è una capsula di vetro staccata dal bordo, chiara o scura come lo stile dei pannelli, con le voci a pillola; «Scura sfumata» è quella di prima (resta la predefinita).
 - All'avvio dell'app, un'animazione col logo di ron1n: il marchio entra con un piccolo rimbalzo, un taglio di luce lo attraversa e la schermata si dissolve sulla home, che intanto si prepara (circa 1,3 s, nessun ritardo all'apertura).
 - Barra degli aggiornamenti più bassa: meno spazio sopra e sotto, titolo e pulsanti un po' più piccoli, sempre centrati.
+- «Prossimo episodio» con anteprima: il pulsante si riempie di bianco durante il conto alla rovescia come quello semplice (prima solo una barra in basso), con titolo e scritte che si scuriscono.
+- Carosello di Film, Serie e Home: il contorno del focus sui pallini (e il pulsante ingrandito) non è più tagliato a sinistra: il blocco di testo ha più margine e i pallini non ne escono.
 - Impostazioni: etichette riscritte in italiano e in inglese, più chiare e uniformi («Avvio automatico», «Margini di sicurezza dello schermo», «Cerca aggiornamenti», «Add-on» in inglese…). Nel Player le voci sono riordinate per argomento: comandi, «Sottotitoli» (dimensione, colore e stile in una tendina), salto automatico, timer dei pulsanti e «Prossimo episodio» (avvio automatico e anteprima in una tendina).
 
 ## [0.20.8] - 2026-12-21
