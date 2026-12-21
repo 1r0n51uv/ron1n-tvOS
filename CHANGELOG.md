@@ -2,6 +2,10 @@
 
 Una sezione per versione, la più nuova in alto (ADR 0011).
 
+## [0.20.6] - 2026-12-21
+
+- Aggiornamenti: la versione installata si legge da Android invece che da una costante copiata nel codice al momento della compilazione. Con una build incrementale la costante poteva restare quella di prima, e l'app proponeva di aggiornare alla versione che aveva già.
+
 ## [0.20.5] - 2026-12-20
 
 - «Forza tasto Home» (prima «Fix tasto Home (Fire TV)»): ora c'è su tutte le TV, nella configurazione guidata e in Impostazioni → Sistema, con un interruttore nell'app. Col servizio di accessibilità acceso il tasto Home riporta a ron1n tvOS anche su Google TV e Android TV, non solo su Fire TV. Nelle Impostazioni OK accende e spegne, tenuto premuto spiega come attivare il servizio.
