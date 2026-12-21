@@ -42,6 +42,7 @@ import it.ron1n.tvos.ui.countryNames
 import it.ron1n.tvos.ui.prettyDate
 import it.ron1n.tvos.ui.prettyRuntime
 import it.ron1n.tvos.ui.rounded
+import it.ron1n.tvos.ui.focusScale
 import it.ron1n.tvos.ui.setRoundIcon
 import it.ron1n.tvos.ui.MATCH
 import it.ron1n.tvos.ui.Palette
@@ -356,6 +357,11 @@ class DetailActivity : Activity() {
             section(R.string.detail_cast)
             body.addView(strip(d.cast.map { castCard(it) }, gap = 22))
         }
+        // Contenuti simili, come in ron1n-tv: i consigli di TMDB in locandine; OK apre il loro dettaglio.
+        if (d.similar.isNotEmpty()) {
+            section(R.string.detail_similar)
+            body.addView(strip(d.similar.map { similarCard(it) }, gap = 18))
+        }
         for (i in fadeFrom until body.childCount) body.getChildAt(i).let { v -> v.alpha = 0f; v.animate().alpha(1f).setDuration(280).start() }
         play.requestFocus()
     }
@@ -583,6 +589,30 @@ class DetailActivity : Activity() {
             clipToPadding = false
             cards.forEach { addView(it, (it.layoutParams as? LinearLayout.LayoutParams ?: LinearLayout.LayoutParams(WRAP, WRAP)).apply { rightMargin = dp(gap) }) }
         })
+    }
+
+    /** Un titolo simile: locandina arrotondata e nome sotto; col focus si ingrandisce. */
+    private fun similarCard(t: it.ron1n.tvos.core.content.Title): View {
+        val poster = ImageView(this).apply {
+            scaleType = ImageView.ScaleType.CENTER_CROP
+            background = GradientDrawable().apply { cornerRadius = dp(12f).toFloat(); setColor(0x22FFFFFF) }
+            rounded(12f)
+            load(t.poster)
+        }
+        return LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            clipChildren = false
+            contentDescription = t.name
+            addView(poster, LinearLayout.LayoutParams(dp(150), dp(225)))
+            addView(label(t.name, 14f).apply { maxLines = 2; ellipsize = android.text.TextUtils.TruncateAt.END }, LinearLayout.LayoutParams(dp(150), WRAP).apply { topMargin = dp(8) })
+            setOnFocusChangeListener { _, has -> poster.foreground = if (has) GradientDrawable().apply { cornerRadius = dp(12f).toFloat(); setStroke(dp(3), 0xFFFFFFFF.toInt()) } else null }
+            focusScale(1.06f)
+            isClickable = true
+            setOnClickListener {
+                startActivity(Intent(this@DetailActivity, DetailActivity::class.java).putExtra(EXTRA_TYPE, t.type.name).putExtra(EXTRA_ID, t.id))
+            }
+            layoutParams = LinearLayout.LayoutParams(WRAP, WRAP)
+        }
     }
 
     /** Attore come in Nuvio: foto rotonda, nome e ruolo sotto, nessun riquadro. */

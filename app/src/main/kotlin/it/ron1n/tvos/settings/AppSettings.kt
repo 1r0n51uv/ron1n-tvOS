@@ -88,8 +88,10 @@ data class Settings(
     val autoSkipEnd: Boolean = false,
     /** Passa da solo al prossimo episodio con il conto alla rovescia (ADR 0020). */
     val autoNext: Boolean = true,
-    /** Durata dei salti con ← → nel player, in secondi. */
-    val seekSeconds: Int = 10,
+    /** Quanto dura l'animazione (il riempimento) dei pulsanti «Salta» e «Prossimo episodio», in secondi; finita, il salto avviene da solo dove previsto. */
+    val skipFillSeconds: Int = 8,
+    /** Barra laterale in Liquid Glass (chiara o scura come i pannelli) invece della fascia nera sfumata. */
+    val sidebarGlass: Boolean = false,
     /** «Prossimo episodio» esteso: con l'anteprima e il titolo dell'episodio, non solo stagione ed episodio. */
     val nextExtended: Boolean = false,
     /** Sfocatura del vetro del player che segue il video di continuo (frequenza adattiva); spenta: una copia ogni 3 s. */

@@ -16,6 +16,8 @@ import android.widget.FrameLayout
  * La barra di navigazione a tutta altezza sul bordo sinistro, come in Nuvio: dietro le icone c'è
  * lo sfondo sfocato e scurito che sfuma verso destra (la «sfocatura finale»), così non c'è un
  * bordo netto con i contenuti. Chiusa è stretta (icone), aperta si allarga e il velo con lei.
+ * Con «Liquid Glass» ([Surfaces.glassSidebar]) al posto della fascia nera c'è una capsula di vetro staccata dal bordo,
+ * chiara o scura come i pannelli, che si allarga con la barra.
  */
 class SidebarPanel(context: Context) : FrameLayout(context) {
     private val blur = Paint(Paint.FILTER_BITMAP_FLAG)
@@ -28,7 +30,9 @@ class SidebarPanel(context: Context) : FrameLayout(context) {
     private var shaderFor: android.graphics.Bitmap? = null
     private var maskW = -1
     private var tintW = -1
-    private val onStyle: () -> Unit = { invalidate() }
+    /** La capsula di vetro (solo con la barra in Liquid Glass): dietro le voci, staccata dai bordi. */
+    private val glass = GlassFrame(context, 28f, lensDp = 10f)
+    private val onStyle: () -> Unit = { glass.visibility = if (Surfaces.glassSidebar()) View.VISIBLE else View.GONE; invalidate() }
 
     /** 0 = chiusa (velo leggero), 1 = aperta (velo pieno). Aperta, a destra delle voci c'è una lunga sfumatura (padding destro). */
     var openness = 0f
@@ -55,7 +59,13 @@ class SidebarPanel(context: Context) : FrameLayout(context) {
          * sinistro che sfuma verso destra, senza estremità arrotondata (come ron1n-tv).
          */
         fun itemBackground(c: Context, open: Boolean, focused: Boolean, selected: Boolean): android.graphics.drawable.Drawable? =
-            if (!open) android.graphics.drawable.GradientDrawable().apply {
+            if (open && Surfaces.glassSidebar()) {
+                // Nel vetro: pillole arrotondate dentro la capsula, bianche col focus (come i comandi in vetro).
+                if (!focused && !selected) null
+                else android.graphics.drawable.InsetDrawable(android.graphics.drawable.GradientDrawable().apply {
+                    cornerRadius = c.dp(22).toFloat(); setColor(if (focused) Tv.FOCUS_FILL else 0x2EFFFFFF)
+                }, c.dp(INSET + 12), 0, c.dp(INSET + 12), 0)
+            } else if (!open) android.graphics.drawable.GradientDrawable().apply {
                 cornerRadius = c.dp(22).toFloat()
                 setColor(if (focused) Tv.FOCUS_FILL else if (selected) 0x2EFFFFFF else 0)
             } else when {
@@ -65,18 +75,38 @@ class SidebarPanel(context: Context) : FrameLayout(context) {
             }
 
         /** Il colore di icona e testo: scuro solo sul cerchio chiaro della barra chiusa. */
-        fun itemInk(open: Boolean, focused: Boolean): Int = if (focused && !open) Tv.DARK else Palette.TEXT
+        fun itemInk(open: Boolean, focused: Boolean): Int = if (focused && (!open || Surfaces.glassSidebar())) Tv.DARK else Palette.TEXT
+
+        /** Distanza della capsula di vetro dai bordi, in dp. */
+        const val INSET = 10
     }
 
-    init { setWillNotDraw(false); clipChildren = false; clipToPadding = false }
+    init {
+        setWillNotDraw(false); clipChildren = false; clipToPadding = false
+        glass.isFocusable = false
+        addView(glass, 0, LayoutParams(0, 0))
+        onStyle()
+    }
 
-    override fun onAttachedToWindow() { super.onAttachedToWindow(); Surfaces.listen(onStyle) }
+    /** La capsula segue la parte con le voci (senza la sfumatura a destra), staccata dai bordi. */
+    override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
+        super.onLayout(changed, l, t, r, b)
+        val inset = dp(INSET)
+        val w = (width - paddingRight - 2 * inset).coerceAtLeast(0)
+        val h = (height - 2 * dp(16)).coerceAtLeast(0)
+        if (glass.width != w || glass.height != h) glass.measure(MeasureSpec.makeMeasureSpec(w, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(h, MeasureSpec.EXACTLY))
+        glass.layout(inset, dp(16), inset + w, dp(16) + h)
+    }
+
+    override fun onAttachedToWindow() { super.onAttachedToWindow(); Surfaces.listen(onStyle); onStyle() }
     override fun onDetachedFromWindow() { Surfaces.unlisten(onStyle); super.onDetachedFromWindow() }
 
     override fun onDraw(canvas: Canvas) {
         val w = width.toFloat()
         val h = height.toFloat()
         if (w <= 0f) return
+        // In vetro la capsula si disegna da sé (figlia [glass]): niente fascia nera.
+        if (Surfaces.glassSidebar()) return
         val screen = rootView
         val b = Surfaces.backdrop
         // Nera, ma sfumata sul bordo destro: nessuno stacco netto con i contenuti (la «sfocatura finale» di ron1n-tv).

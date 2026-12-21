@@ -350,8 +350,11 @@ class PlayerActivity : Activity(), PlayerControls {
         nextCard.contentDescription = "$heading · $name"
     }
 
-    /** Durata di un salto con ← → e coi tasti avanti / indietro, dalle impostazioni (5 s – 10 min). */
-    private fun seekStepMs(): Long = prefs.current.seekSeconds.coerceIn(5, 600) * 1000L
+    /** Quanto dura il riempimento di «Salta» e «Prossimo episodio» (Impostazioni → Player → «Durata dei pulsanti di salto»). */
+    private fun pillFillMs(): Long = prefs.current.skipFillSeconds.coerceIn(3, 60) * 1000L
+
+    /** Un salto con ← → e coi tasti avanti / indietro: 10 s. */
+    private fun seekStepMs(): Long = SEEK_MS
 
     override fun seekBy(ms: Long) {
         val p = player ?: return
@@ -1039,7 +1042,7 @@ class PlayerActivity : Activity(), PlayerControls {
         if (shownSeg !== skipSeg) {
             log.i(TAG, "salto: ${shownSeg?.kind ?: "nessuno"} ${shownSeg?.start?.toInt()}–${shownSeg?.end?.toInt()} s (a ${posS.toInt()} s)")
             skipSeg = shownSeg; skipShownAt = now; skipDone = false
-            if (shownSeg != null) skipButton.fillProgress(SKIP_MS) { skipDone = true; skipButton.stopFill() } else skipButton.stopFill()
+            if (shownSeg != null) skipButton.fillProgress(pillFillMs()) { skipDone = true; skipButton.stopFill() } else skipButton.stopFill()
         }
         skipButton.visibility = if (shownSeg != null && !overlay.panelOpen && !overlay.pauseShown) View.VISIBLE else View.GONE
         // Sempre sopra la barra dei comandi: si vede anche quando i comandi sono in evidenza.
@@ -1057,7 +1060,7 @@ class PlayerActivity : Activity(), PlayerControls {
         val sceneAhead = segments.any { it.kind == "post-credits" && it.start * 1000 < dur && posS < it.end - 1 }
         if (next != null && inEnd && canGo && !sceneAhead && prefs.current.autoNext && !nextCancelled && !nextCountdown && !nextStarted) {
             nextCountdown = true
-            nextCard.fillProgress(10_000) { nextCountdown = false; startNext() }
+            nextCard.fillProgress(pillFillMs()) { nextCountdown = false; startNext() }
         }
         val wantNext = next != null && inEnd && !nextStarted && !overlay.pauseShown && !overlay.panelOpen && (!nextHidden || overlay.visible)
         if (wantNext && nextCard.visibility != View.VISIBLE) {
@@ -1212,6 +1215,7 @@ class PlayerActivity : Activity(), PlayerControls {
     }
 
     companion object {
+        private const val SEEK_MS = 10_000L
         const val EXTRA_URL = "url"
         /** Da dove partire (ms) al posto del punto salvato: si arriva dall'anteprima dell'hero, che ha lasciato il suo fotogramma in [PreviewHandoff]. */
         const val EXTRA_START_MS = "startMs"
@@ -1245,7 +1249,6 @@ class PlayerActivity : Activity(), PlayerControls {
         /** L'ultimo contenuto aperto nel player: la selezione fonti sotto, se nel frattempo si è passati a un altro episodio, si chiude da sola. */
         @Volatile var lastVideoId: String? = null
         private const val HIDE_MS = 5_000L
-        private const val SKIP_MS = 8_000L
         private const val PAUSE_INFO_MS = 6_000L
         private const val TAG = "Player"
     }

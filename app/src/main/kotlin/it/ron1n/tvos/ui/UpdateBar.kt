@@ -20,7 +20,7 @@ import kotlinx.coroutines.launch
 class UpdateBar(context: Context, private val coordinator: UpdateCoordinator) : FrameLayout(context) {
     /** Un rettangolo senza bordi né angoli tondi; durante il download si riempie di bianco da sinistra (testo scuro sopra la parte piena). */
     private val panel = FillRect(context)
-    private val title = context.label("", 20f, bold = true).apply { setSingleLine(); setShadowLayer(0f, 0f, 0f, 0); includeFontPadding = false }
+    private val title = context.label("", 18f, bold = true).apply { setSingleLine(); setShadowLayer(0f, 0f, 0f, 0); includeFontPadding = false }
     private val notes = context.label("", 14f, color = Palette.TEXT_DIM).apply { setSingleLine(); ellipsize = android.text.TextUtils.TruncateAt.END; setShadowLayer(0f, 0f, 0f, 0); includeFontPadding = false }
     // Non ritaglia: il pulsante col focus si ingrandisce (focusScale) e prima i bordi venivano tagliati dalla fila.
     private val buttons = LinearLayout(context).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; clipChildren = false; clipToPadding = false }
@@ -33,9 +33,9 @@ class UpdateBar(context: Context, private val coordinator: UpdateCoordinator) : 
         // La barra va da bordo a bordo (il riempimento del download copre tutta la fascia); il contenuto resta nell'area sicura.
         val dm = context.resources.displayMetrics
         val safeX = dm.widthPixels * 130 / 1920
-        // Sopra il contenuto parte dall'area sicura (54 px su 1080): sulle TV con overscan il bordo alto è tagliato e prima scritte e
-        // pulsanti finivano lì. Sotto lo stesso spazio, così scritte e pulsanti stanno al centro della fascia (prima erano in basso).
-        val padTop = dm.heightPixels * 54 / 1080 + dp(4)
+        // Sopra e sotto lo stesso spazio, così scritte e pulsanti stanno al centro della fascia. 40 px su 1080 (prima 54 + 4 dp):
+        // la barra è più bassa, e il contenuto resta comunque sotto il bordo che le TV con overscan tagliano.
+        val padTop = dm.heightPixels * 40 / 1080
         val padBottom = padTop
         val row = LinearLayout(context).apply {
             orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
@@ -44,7 +44,7 @@ class UpdateBar(context: Context, private val coordinator: UpdateCoordinator) : 
         }
         val text = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER_VERTICAL }
         text.addView(title)
-        text.addView(notes, LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = dp(4) })
+        text.addView(notes, LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = dp(2) })
         row.addView(text, LinearLayout.LayoutParams(0, WRAP, 1f).apply { gravity = Gravity.CENTER_VERTICAL })
         row.addView(buttons, LinearLayout.LayoutParams(WRAP, WRAP).apply { leftMargin = dp(24) })
         panel.clipChildren = false
@@ -56,11 +56,11 @@ class UpdateBar(context: Context, private val coordinator: UpdateCoordinator) : 
         scope.launch { coordinator.ui.collect { render(it) } }
     }
 
-    private fun pill(text: Int, onClick: () -> Unit) = context.glassPill(context.getString(text), heightDp = 42, onClick = onClick).also {
-        // Alta almeno 42 dp ma cresce col testo: con il testo di sistema grande la scritta non viene tagliata.
+    private fun pill(text: Int, onClick: () -> Unit) = context.glassPill(context.getString(text), heightDp = 38, onClick = onClick).also {
+        // Alta almeno 38 dp ma cresce col testo: con il testo di sistema grande la scritta non viene tagliata.
         it.layoutParams = LinearLayout.LayoutParams(WRAP, WRAP).apply { leftMargin = dp(10) }
-        it.minimumHeight = dp(42)
-        (it.getChildAt(0) as? LinearLayout)?.let { r -> r.setPadding(r.paddingLeft, dp(8), r.paddingRight, dp(8)) }
+        it.minimumHeight = dp(38)
+        (it.getChildAt(0) as? LinearLayout)?.let { r -> r.setPadding(r.paddingLeft, dp(6), r.paddingRight, dp(6)) }
         // ← dal primo pulsante e → dall'ultimo restano nella barra: prima ← da «Installa» finiva su una card della home.
         it.setOnKeyListener { v, code, e ->
             e.action == android.view.KeyEvent.ACTION_DOWN && (

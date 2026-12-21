@@ -171,6 +171,8 @@ open class HomeActivity : Activity(), HomeActions {
         val t0 = SystemClock.uptimeMillis()
         super.onCreate(savedInstanceState)
         buildViews()
+        // All'avvio dell'app (non tornando alla home) l'animazione col logo di ron1n, sopra la home che intanto si prepara.
+        if (savedInstanceState == null && javaClass == HomeActivity::class.java) it.ron1n.tvos.ui.LaunchIntro.show(this)
         // Prima i dati salvati: la home è completa anche senza rete (ADR 0015).
         state.weather = weather.cache.state.value?.data
         state.matches = football.pick(football.cache.state.value?.data.orEmpty(), MATCHES)
@@ -389,6 +391,7 @@ open class HomeActivity : Activity(), HomeActions {
         state.cardDelayMs = s.cardDelayMs
         state.trailerAuto = s.trailerAuto
         if (old?.surface != s.surface) Surfaces.use(s.surface)
+        Surfaces.setSidebarGlass(s.sidebarGlass)
         if (old?.userName != s.userName) { chrome.userName = s.userName; if (old != null) chrome.bind(state) }
         if (old != null && old.widgetsAlways != s.widgetsAlways) chrome.fadeHeader(headerShown, s.widgetsAlways)
         if (old?.dock != s.dock) {
