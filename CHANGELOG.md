@@ -2,6 +2,15 @@
 
 Una sezione per versione, la più nuova in alto (ADR 0011).
 
+## [0.20.8] - 2026-12-21
+
+- Solo IPTV (nessun addon o plugin che dia fonti): «Riproduci» si attiva appena il provider ha una fonte On Demand e la fa partire subito, senza la selezione delle fonti: l'unica che c'è o, se sono più di una, quella con la risoluzione più alta. Così anche gli episodi della lista. «Riproduci manualmente» (Riproduci tenuto premuto o ⋮) apre la selezione come prima.
+- IPTV: gli elenchi On Demand del provider (film e serie) si scaricano in sottofondo dalla home, una volta al giorno: con un provider lento la prima ricerca di fonti non aspetta minuti.
+- Player: nuova opzione in Impostazioni → Player, «“Prossimo episodio” con anteprima e titolo». Accesa, il pulsante mostra l'immagine dell'episodio, «Prossimo episodio · S1E2» e il titolo; il conto alla rovescia è la barra sul bordo in basso.
+- Episodi visti: dai titoli di coda (o negli ultimi minuti, se non si conoscono) l'episodio conta come visto, anche sotto il 90% e anche su Nuvio. Prima, passando al prossimo episodio o uscendo ai titoli, restava «da vedere».
+- Episodi visti: chi finisce un episodio va anche tra i «visti» senza limite, non solo nella lista delle ultime 60 voci, da cui gli episodi più vecchi uscivano tornando «da vedere». Così anche gli episodi finiti che arrivano da Nuvio.
+- «Rimuovi da Continua a guardare» non toglie più il segno di visto all'episodio finito.
+
 ## [0.20.7] - 2026-12-21
 
 - Calcio: la partita in corso della squadra del cuore mostra risultato e minuto nel widget e nella pagina Sport, invece di restare sull'orario d'inizio. Oltre ai tabelloni del mese (che ESPN aggiorna in ritardo) si legge quello del giorno, e per una partita iniziata da meno di 3 ore ma ancora «da giocare» stato e punteggio vengono dal riepilogo dell'evento. La pagina Sport aperta si aggiorna da sola (ogni 5 minuti con una partita in corso).

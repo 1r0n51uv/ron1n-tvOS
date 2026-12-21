@@ -201,6 +201,7 @@
     <string name="sec_player">Player</string>
     <string name="set_auto_skip">Automatic skips</string>
     <string name="set_seek_step">Seek step (← →)</string>
+    <string name="set_next_extended">“Next episode” with preview and title</string>
     <string name="set_auto_next">Play the next episode automatically</string>
     <string name="torrent_loading">Connecting to the torrent… %1$d peers · %2$d KB/s</string>
     <string name="torrent_slow">This torrent is slow to start</string>

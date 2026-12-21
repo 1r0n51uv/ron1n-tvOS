@@ -1024,6 +1024,9 @@ open class HomeActivity : Activity(), HomeActions {
     }
 
     /** Finché la home è visibile: meteo, calcio e sfondo si rinfrescano quando sono vecchi. */
+    /** Lo scaricamento in corso degli elenchi On Demand (uno alla volta, sopravvive all'uscita dalla home). */
+    private var vodWarm: kotlinx.coroutines.Job? = null
+
     private suspend fun refreshLoop() {
         while (scope.isActive) {
             // Prima i manifest degli addon (quelli vecchi si riscaricano) e le righe dei cataloghi: sono il contenuto principale.
@@ -1033,6 +1036,8 @@ open class HomeActivity : Activity(), HomeActions {
             runCatching { football.refresh() }.onFailure { log.w(TAG, "calcio: ${it.message}") }
             runCatching { upcoming.refresh() }.onFailure { log.w(TAG, "in arrivo: ${it.message}") }
             runCatching { if (iptv.configured()) { iptv.refresh(); iptv.refreshGuide(); loadContent(); showRows() } }.onFailure { log.w(TAG, "iptv: ${it.message}") }
+            // Gli elenchi On Demand in sottofondo (non blocca il giro): col provider lento la prima ricerca di fonti non aspetta minuti.
+            if (iptv.account() != null && vodWarm?.isActive != true) vodWarm = kotlinx.coroutines.GlobalScope.launch(kotlinx.coroutines.Dispatchers.IO) { iptv.warmVod() }
             runCatching { nuvio.syncIfDue(5 * 60_000L)?.getOrNull()?.let { loadContent(); showRows() } }.onFailure { log.w(TAG, "nuvio: ${it.message}") }
             runCatching { if (nuvio.syncProgressIfDue() > 0) { loadContent(); showRows() } }.onFailure { log.w(TAG, "nuvio progressi: ${it.message}") }
             runCatching { content.refresh() }.onFailure { log.w(TAG, "contenuti: ${it.message}") }
@@ -1170,7 +1175,7 @@ open class HomeActivity : Activity(), HomeActions {
             items += MenuItem(getString(R.string.detail_watched), R.drawable.ic_eye) {
                 positions.markWatched(entry.key, entry.title, entry.type, entry.tmdbId, entry.show, entry.season, entry.episode, entry.backdrop); loadContent(); showRows()
             }
-            items += MenuItem(getString(R.string.menu_remove_continue), R.drawable.ic_remove_circle) { positions.dismiss(entry); if (PlaybackPositions.resumable(entry)) nuvio.deleteProgress(entry); positions.forget(entry.key); nextCache.remove(entry.key); loadContent(); showRows() }
+            items += MenuItem(getString(R.string.menu_remove_continue), R.drawable.ic_remove_circle) { positions.dismiss(entry); if (PlaybackPositions.resumable(entry)) nuvio.deleteProgress(entry); positions.removeFromContinue(entry.key); nextCache.remove(entry.key); loadContent(); showRows() }
         }
         if (app != null) {
             items += MenuItem(getString(R.string.menu_app_left), R.drawable.ic_chevron_left) { appsRepo.moveInDock(app.packageName, -1) }

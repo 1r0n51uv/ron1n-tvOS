@@ -59,6 +59,13 @@ object StreamRank {
     /** Un link diretto o un torrent (il motore della Fase 6 lo trasforma in un link locale). */
     fun playable(s: AddonStream) = s.url.isNotEmpty() || s.infoHash.isNotEmpty()
 
+    /**
+     * La fonte da far partire da sola (solo IPTV On Demand): un link diretto, la risoluzione più alta (4K, 1080p, 720p, SD, poi
+     * quelle senza risoluzione) e a parità la più grande; null se nessuna si può avviare.
+     */
+    fun best(list: List<AddonStream>): AddonStream? =
+        list.filter { it.url.isNotEmpty() }.sortedWith(compareBy<AddonStream> { quality(it).ordinal }.thenByDescending { it.sizeBytes }).firstOrNull()
+
     /** Ordine (ADR 0022): italiano, poi qualità, poi i link diretti prima dei torrent; chi non si può avviare in fondo. */
     fun sorted(list: List<AddonStream>): List<AddonStream> =
         list.sortedWith(
