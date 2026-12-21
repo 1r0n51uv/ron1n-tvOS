@@ -455,6 +455,8 @@ class SeekBarView(c: Context) : View(c) {
     private var buf = 0L
     var onSeek: ((Long) -> Unit)? = null
     var onOk: (() -> Unit)? = null
+    /** Durata di un salto con ← → (Impostazioni → Player). */
+    var stepMs = 10_000L
     /** (frazione già vista, focus): chi sta sopra disegna il progresso in liquid glass. */
     var onFraction: ((Float, Boolean) -> Unit)? = null
     private val buffered = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0x80A8ADB8.toInt() }
@@ -468,8 +470,8 @@ class SeekBarView(c: Context) : View(c) {
         setOnKeyListener { _, code, e ->
             if (e.action != KeyEvent.ACTION_DOWN) return@setOnKeyListener false
             when (code) {
-                KeyEvent.KEYCODE_DPAD_LEFT -> { onSeek?.invoke(-10_000); true }
-                KeyEvent.KEYCODE_DPAD_RIGHT -> { onSeek?.invoke(10_000); true }
+                KeyEvent.KEYCODE_DPAD_LEFT -> { onSeek?.invoke(-stepMs); true }
+                KeyEvent.KEYCODE_DPAD_RIGHT -> { onSeek?.invoke(stepMs); true }
                 KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER -> { onOk?.invoke(); true }
                 else -> false
             }

@@ -66,7 +66,9 @@ object GlassDialog {
             dialog.window?.apply { setBackgroundDrawable(ColorDrawable(Color.TRANSPARENT)); setLayout(WindowManager.LayoutParams.MATCH_PARENT, WindowManager.LayoutParams.MATCH_PARENT); setDimAmount(0f) }
             val root = FrameLayout(a).apply { setBackgroundColor(0x99000000.toInt()) }
             val panel = GlassFrame(a, 30f, lensDp = 12f).apply { shade = 0x66000000 }
-            val col = LinearLayout(a).apply { orientation = LinearLayout.VERTICAL; setPadding(a.dp(16), a.dp(22), a.dp(16), a.dp(14)) }
+            // Non ritaglia al padding: il pulsante col focus si ingrandisce (focusScale 1.08) e prima il bordo destro di quello
+            // principale veniva tagliato (configurazione guidata, dialoghi di conferma).
+            val col = LinearLayout(a).apply { orientation = LinearLayout.VERTICAL; setPadding(a.dp(16), a.dp(22), a.dp(16), a.dp(14)); clipToPadding = false; clipChildren = false }
             if (title.isNotEmpty()) col.addView(a.label(title, 22f, bold = true).apply { maxLines = 2; setPadding(a.dp(14), 0, a.dp(14), 0); setShadowLayer(0f, 0f, 0f, 0) })
             if (message.isNotEmpty()) col.addView(a.label(message, 16f, color = Palette.TEXT_DIM).apply { setPadding(a.dp(14), a.dp(8), a.dp(14), 0); setShadowLayer(0f, 0f, 0f, 0) })
             val list = LinearLayout(a).apply { orientation = LinearLayout.VERTICAL; setPadding(0, a.dp(12), 0, a.dp(4)) }
@@ -93,7 +95,7 @@ object GlassDialog {
             val buttons = listOfNotNull(neu, neg, pos)
             var lastButton: View? = null
             if (buttons.isNotEmpty()) {
-                val row = LinearLayout(a).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.END; setPadding(0, a.dp(10), 0, 0); clipChildren = false }
+                val row = LinearLayout(a).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.END; setPadding(0, a.dp(10), a.dp(4), a.dp(2)); clipChildren = false; clipToPadding = false }
                 buttons.forEach { (text, l) ->
                     val b = a.glassPill(text.toString(), heightDp = 44) { dialog.dismiss(); l?.onClick(dialog, 0) }
                     row.addView(b, LinearLayout.LayoutParams(-2, a.dp(44)).apply { leftMargin = a.dp(10) })

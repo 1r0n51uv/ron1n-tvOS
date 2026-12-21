@@ -88,6 +88,8 @@ data class Settings(
     val autoSkipEnd: Boolean = false,
     /** Passa da solo al prossimo episodio con il conto alla rovescia (ADR 0020). */
     val autoNext: Boolean = true,
+    /** Durata dei salti con ← → nel player, in secondi. */
+    val seekSeconds: Int = 10,
     /** Sfocatura del vetro del player che segue il video di continuo (frequenza adattiva); spenta: una copia ogni 3 s. */
     val liveBlur: Boolean = true,
     /** Comandi del player: 0 a sinistra con il tempo a destra sotto la barra, 1 al centro con i tempi alla fine del vetro. */

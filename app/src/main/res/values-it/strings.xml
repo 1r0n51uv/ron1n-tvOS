@@ -150,7 +150,6 @@
     <string name="player_track">Traccia %1$d</string>
     <string name="player_error">Non riesco a riprodurre questa fonte</string>
     <string name="sec_content">Account</string>
-    <string name="set_add_addon_phone">Aggiungi addon dal telefono (QR)</string>
     <string name="set_add_addon_url">Aggiungi addon dall\'indirizzo</string>
     <string name="set_addon_remove">Togliere «%1$s»?</string>
     <string name="addon_default">preinstallato</string>
@@ -199,6 +198,7 @@
     <string name="sync_done">Importate %1$d voci</string>
     <string name="sec_player">Player</string>
     <string name="set_auto_skip">Salti automatici</string>
+    <string name="set_seek_step">Durata dei salti (← →)</string>
     <string name="set_auto_next">Passa da solo al prossimo episodio</string>
     <string name="torrent_loading">Mi collego al torrent… %1$d peer · %2$d KB/s</string>
     <string name="torrent_slow">Questo torrent è lento a partire</string>
@@ -331,7 +331,6 @@
     <string name="move_up">Sposta su</string>
     <string name="move_down">Sposta giù</string>
     <string name="set_plugins_on">Plugin attivi</string>
-    <string name="set_add_repo">Aggiungi repository dal telefono</string>
     <string name="set_add_repo_url">Aggiungi repository da indirizzo</string>
     <string name="set_refresh_repos">Aggiorna tutti i repository</string>
     <string name="refresh">Aggiorna</string>
@@ -343,8 +342,6 @@
     <string name="wizard_name">Il tuo nome</string>
     <string name="wizard_city">Città per il meteo</string>
     <string name="wizard_team">Squadre di calcio</string>
-    <string name="wizard_nuvio">Account Nuvio</string>
-    <string name="wizard_iptv">IPTV (dal telefono)</string>
     <string name="wizard_addons">Addon e plugin (dal telefono)</string>
     <string name="wizard_done">Fine</string>
     <string name="memory_freed">Liberati %1$d MB</string>
@@ -486,9 +483,8 @@
     <string name="addon_unreachable">Non risponde</string>
     <string name="player_prev_episode">Episodio precedente</string>
     <string name="wizard_continue">Continua</string>
-    <string name="wizard_not_now">Non ora</string>
     <string name="wizard_welcome">Benvenuto</string>
-    <string name="wizard_hello_sub">Configuriamo ron1n tvOS in pochi passi: nome, aspetto, meteo, calcio, contenuti e tasto Home.</string>
+    <string name="wizard_hello_sub">Configuriamo ron1n tvOS in pochi passi: nome, aspetto, meteo, calcio, account Nuvio, lista IPTV e tasto Home.</string>
     <string name="wizard_start">Inizia</string>
     <string name="wizard_skip">Salta la configurazione</string>
     <string name="wizard_skip_hint">Si riapre da Impostazioni → Account</string>
@@ -510,11 +506,22 @@
     <string name="wizard_nuvio_title">Account Nuvio</string>
     <string name="wizard_nuvio_sub">Collega Nuvio per ritrovare progressi, addon e plugin già configurati.</string>
     <string name="wizard_nuvio_link">Collega Nuvio</string>
-    <string name="wizard_content_title">Contenuti</string>
-    <string name="wizard_content_sub">IPTV, addon e plugin si aggiungono dal telefono: OK apre il codice QR del pannello web.</string>
-    <string name="wizard_addons_only">Addon</string>
-    <string name="wizard_plugins_only">Plugin</string>
-    <string name="wizard_count">%1$d installati</string>
+    <string name="wizard_required">Da configurare</string>
+    <string name="wizard_nuvio_skip">Continua senza Nuvio</string>
+    <string name="wizard_nuvio_skip_title">Continuare senza Nuvio?</string>
+    <string name="wizard_nuvio_skip_msg">Senza l\'account Nuvio non ritrovi progressi, addon e plugin. Potrai collegarlo da Impostazioni → Account.</string>
+    <string name="wizard_iptv_title">Lista IPTV</string>
+    <string name="wizard_iptv_sub">Incolla il link M3U del fornitore dal telefono (codice QR) o scrivilo qui: server, utente e password si leggono dal link.</string>
+    <string name="wizard_iptv_phone">Dal telefono (QR)</string>
+    <string name="wizard_iptv_link">Scrivi il link M3U</string>
+    <string name="wizard_iptv_link_hint">Con il telecomando</string>
+    <string name="wizard_iptv_link_example">http://server.com/get.php?username=…</string>
+    <string name="wizard_iptv_checking">Controllo la lista…</string>
+    <string name="wizard_iptv_failed">Link non valido o accesso non riuscito</string>
+    <string name="wizard_iptv_skip">Continua senza IPTV</string>
+    <string name="wizard_iptv_skip_title">Continuare senza IPTV?</string>
+    <string name="wizard_iptv_skip_msg">Senza la lista IPTV non ci sono canali TV né guida. Potrai configurarla da Impostazioni → IPTV.</string>
+    <string name="wizard_skip_anyway">Continua lo stesso</string>
     <string name="wizard_home_title">Tasto Home</string>
     <string name="wizard_home_sub_fire">Sulla Fire TV il tasto Home apre la home di Amazon: il servizio di accessibilità di ron1n tvOS lo riporta qui.</string>
     <string name="wizard_home_sub">Con «Forza tasto Home» il tasto Home apre sempre ron1n tvOS, anche se la TV non lascia cambiare l\'app Home predefinita.</string>
