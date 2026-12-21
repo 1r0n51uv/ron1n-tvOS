@@ -82,4 +82,6 @@ data class TitleDetail(
     val trailer: String = "",
     /** Stato di una serie su TMDB: "Returning Series", "Ended", "Canceled"… (vuoto per i film). */
     val status: String = "",
+    /** Titoli simili: i consigli di TMDB («recommendations»), o i «similar» se non ce ne sono (come ron1n-tv). */
+    val similar: List<Title> = emptyList(),
 )

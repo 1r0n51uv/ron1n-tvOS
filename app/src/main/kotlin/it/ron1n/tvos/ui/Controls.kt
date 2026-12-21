@@ -59,10 +59,11 @@ open class GlassButton(context: Context, radiusDp: Float) : GlassFrame(context, 
     }
     private val fillPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0xFFFFFFFF.toInt() }
 
-    private fun firstText(v: View): android.widget.TextView? {
-        if (v is android.widget.TextView) return v
-        if (v is ViewGroup) for (i in 0 until v.childCount) firstText(v.getChildAt(i))?.let { return it }
-        return null
+    /** Tutte le scritte del pulsante (la pillola ne ha una, «Prossimo episodio» con anteprima due): sopra il riempimento diventano scure. */
+    private fun texts(v: View, out: MutableList<android.widget.TextView> = mutableListOf()): List<android.widget.TextView> {
+        if (v is android.widget.TextView) out += v
+        else if (v is ViewGroup) for (i in 0 until v.childCount) texts(v.getChildAt(i), out)
+        return out
     }
 
     /** Base liquid glass col testo chiaro; la parte «coperta» dal riempimento è bianca col testo nero. */
@@ -70,19 +71,19 @@ open class GlassButton(context: Context, radiusDp: Float) : GlassFrame(context, 
         val w = width.toFloat(); val h = height.toFloat()
         val x = w * progress.coerceIn(0f, 1f)
         val rr = minOf(dp(r).toFloat(), h / 2f)
-        val tv = firstText(this)
-        val orig = tv?.currentTextColor ?: 0
+        val tvs = texts(this)
+        val orig = tvs.map { it.currentTextColor }
         canvas.save()
         canvas.clipPath(android.graphics.Path().apply { addRoundRect(0f, 0f, w, h, rr, rr, android.graphics.Path.Direction.CW) })
         // Parte non ancora coperta: liquid glass (disegnato in onDraw), testo chiaro.
         canvas.save(); canvas.clipRect(x, 0f, w, h)
-        tv?.setTextColor(Palette.TEXT); super.dispatchDraw(canvas)
+        tvs.forEach { it.setTextColor(Palette.TEXT) }; super.dispatchDraw(canvas)
         canvas.restore()
         // Parte coperta: bianco (disegnato in onDraw), testo nero.
         canvas.save(); canvas.clipRect(0f, 0f, x, h)
-        tv?.setTextColor(Tv.DARK); super.dispatchDraw(canvas)
+        tvs.forEach { it.setTextColor(Tv.DARK) }; super.dispatchDraw(canvas)
         canvas.restore()
-        tv?.setTextColor(orig)
+        tvs.forEachIndexed { i, t -> t.setTextColor(orig[i]) }
         canvas.restore()
     }
 

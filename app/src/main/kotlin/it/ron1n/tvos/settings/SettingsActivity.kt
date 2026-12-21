@@ -165,6 +165,7 @@ class SettingsActivity : Activity() {
 
     private fun applyStyle(s: Settings) {
         Surfaces.use(s.surface)
+        Surfaces.setSidebarGlass(s.sidebarGlass)
     }
 
     override fun onResume() {
@@ -297,11 +298,20 @@ class SettingsActivity : Activity() {
             Section.ADDONS -> addonsSection()
             Section.PLUGINS -> pluginsSection()
             Section.PLAYER -> {
-                item("subSize", R.string.player_sub_size, "${s.subtitleSize}%") { settings.edit { it.copy(subtitleSize = if (it.subtitleSize >= 200) 50 else it.subtitleSize + 10) } }
-                item("subColor", R.string.player_sub_color, getString(listOf(R.string.sub_white, R.string.sub_yellow, R.string.sub_cyan, R.string.sub_green, R.string.sub_grey)[s.subtitleColor.mod(5)])) {
-                    settings.edit { it.copy(subtitleColor = (it.subtitleColor + 1).mod(5)) } }
-                item("subBg", R.string.player_sub_bg, getString(listOf(R.string.sub_outline, R.string.sub_shadow, R.string.sub_box, R.string.sub_box_solid)[s.subtitleBg.mod(4)])) {
-                    settings.edit { it.copy(subtitleBg = (it.subtitleBg + 1).mod(4)) } }
+                // Riordinate per argomento: comandi, sottotitoli (in una tendina), salti, episodi.
+                item("playerLayout", R.string.set_player_layout, getString(if (s.playerLayout == 1) R.string.player_layout_center else R.string.player_layout_left)) {
+                    settings.edit { it.copy(playerLayout = if (it.playerLayout == 1) 0 else 1) } }
+                item("liveBlur", R.string.set_live_blur, "", s.liveBlur) { settings.edit { it.copy(liveBlur = !it.liveBlur) } }
+                val subColor = getString(listOf(R.string.sub_white, R.string.sub_yellow, R.string.sub_cyan, R.string.sub_green, R.string.sub_grey)[s.subtitleColor.mod(5)])
+                val subBg = getString(listOf(R.string.sub_outline, R.string.sub_shadow, R.string.sub_box, R.string.sub_box_solid)[s.subtitleBg.mod(4)])
+                group("subtitles", getString(R.string.player_subtitles), "${s.subtitleSize}% · $subColor · $subBg") {
+                    item("subSize", R.string.player_sub_size, "${s.subtitleSize}%") { settings.edit { it.copy(subtitleSize = if (it.subtitleSize >= 200) 50 else it.subtitleSize + 10) } }
+                    indentLast(18)
+                    item("subColor", R.string.player_sub_color, subColor) { settings.edit { it.copy(subtitleColor = (it.subtitleColor + 1).mod(5)) } }
+                    indentLast(18)
+                    item("subBg", R.string.player_sub_bg, subBg) { settings.edit { it.copy(subtitleBg = (it.subtitleBg + 1).mod(4)) } }
+                    indentLast(18)
+                }
                 // I salti automatici in una tendina: l'inizio (sigla e riassunto) e la fine (titoli di coda), ciascuno per sé.
                 group("autoSkip", getString(R.string.set_auto_skip), listOfNotNull(if (s.autoSkip) getString(R.string.skip_start_short) else null, if (s.autoSkipEnd) getString(R.string.skip_end_short) else null).joinToString(" · ").ifEmpty { getString(R.string.off) }) {
                     item("autoSkipStart", R.string.set_skip_start, "", s.autoSkip) { settings.edit { it.copy(autoSkip = !it.autoSkip) } }
@@ -309,13 +319,15 @@ class SettingsActivity : Activity() {
                     item("autoSkipEnd", R.string.set_skip_end, "", s.autoSkipEnd) { settings.edit { it.copy(autoSkipEnd = !it.autoSkipEnd) } }
                     indentLast(18)
                 }
-                item("seekStep", R.string.set_seek_step, "${s.seekSeconds} s") {
-                    settings.edit { it.copy(seekSeconds = SEEK_STEPS.getOrElse(SEEK_STEPS.indexOf(it.seekSeconds) + 1) { SEEK_STEPS.first() }) } }
-                item("autoNext", R.string.set_auto_next, "", s.autoNext) { settings.edit { it.copy(autoNext = !it.autoNext) } }
-                item("nextExtended", R.string.set_next_extended, "", s.nextExtended) { settings.edit { it.copy(nextExtended = !it.nextExtended) } }
-                item("liveBlur", R.string.set_live_blur, "", s.liveBlur) { settings.edit { it.copy(liveBlur = !it.liveBlur) } }
-                item("playerLayout", R.string.set_player_layout, getString(if (s.playerLayout == 1) R.string.player_layout_center else R.string.player_layout_left)) {
-                    settings.edit { it.copy(playerLayout = if (it.playerLayout == 1) 0 else 1) } }
+                item("skipFill", R.string.set_skip_fill, "${s.skipFillSeconds} s") {
+                    settings.edit { it.copy(skipFillSeconds = SKIP_FILLS.getOrElse(SKIP_FILLS.indexOf(it.skipFillSeconds) + 1) { SKIP_FILLS.first() }) } }
+                // Il prossimo episodio: avvio automatico e pulsante con anteprima.
+                group("nextEp", getString(R.string.set_next_group), listOfNotNull(if (s.autoNext) getString(R.string.next_auto_short) else null, if (s.nextExtended) getString(R.string.next_preview_short) else null).joinToString(" · ").ifEmpty { getString(R.string.off) }) {
+                    item("autoNext", R.string.set_auto_next, "", s.autoNext) { settings.edit { it.copy(autoNext = !it.autoNext) } }
+                    indentLast(18)
+                    item("nextExtended", R.string.set_next_extended, "", s.nextExtended) { settings.edit { it.copy(nextExtended = !it.nextExtended) } }
+                    indentLast(18)
+                }
             }
             Section.MEDIA -> media(s)
             Section.IPTV -> iptvSection()
@@ -847,6 +859,8 @@ class SettingsActivity : Activity() {
                     d.dismiss(); settings.edit { it.copy(surface = all[i].first, glass = GlassPrefs()) }
                 }.show()
         }
+        item("sidebarGlass", R.string.set_sidebar_style, getString(if (s.sidebarGlass) R.string.sidebar_glass else R.string.sidebar_dark)) {
+            settings.edit { it.copy(sidebarGlass = !it.sidebarGlass) } }
     }
 
     /** File di sync su chiavetta USB (Fase 5): nella cartella dell'app sul disco esterno, che si scrive senza permessi. */
@@ -1050,7 +1064,7 @@ class SettingsActivity : Activity() {
         const val SECTION_IPTV = "IPTV"
         private const val REQ_STORAGE = 7
         private const val SYNC_FILE = "ron1n-tvos-sync.json"
-        /** Le durate dei salti del player, in secondi: OK passa alla successiva. */
-        val SEEK_STEPS = listOf(5, 10, 15, 30, 60)
+        /** Le durate dell'animazione dei pulsanti di salto, in secondi: OK passa alla successiva. */
+        val SKIP_FILLS = listOf(5, 8, 10, 15, 20)
     }
 }

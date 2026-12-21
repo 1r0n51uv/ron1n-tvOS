@@ -64,6 +64,19 @@ object Surfaces {
         if (kind == SurfaceKind.GLASS_DARK) setGlass(3, 1, 1) else setGlass(3, 2, 1)
     }
 
+    /** Barra laterale in Liquid Glass (Impostazioni → Aspetto): una capsula di vetro chiaro o scuro, come i pannelli; spenta, la fascia nera sfumata. */
+    var sidebarGlass = false
+        private set
+
+    fun setSidebarGlass(on: Boolean) {
+        if (sidebarGlass == on) return
+        sidebarGlass = on
+        listeners.toList().forEach { it() }
+    }
+
+    /** La barra laterale è di vetro: scelta nelle impostazioni e pannelli non «Scuri». */
+    fun glassSidebar() = sidebarGlass && kind != SurfaceKind.DARK
+
     fun setKind(kind: SurfaceKind) {
         if (this.kind == kind) return
         this.kind = kind

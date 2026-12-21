@@ -2,6 +2,17 @@
 
 Una sezione per versione, la più nuova in alto (ADR 0011).
 
+## [0.20.9] - 2026-12-21
+
+- Dettaglio di film e serie: in fondo la riga «Contenuti simili», come in ron1n-tv: i consigli di TMDB (o i titoli simili, se TMDB non ha consigli). OK apre il loro dettaglio.
+- Player: «Durata dei salti» ora è quello che si intendeva, cioè la durata dell'animazione dei pulsanti. Impostazioni → Player → «Timer di «Salta» e «Prossimo episodio»»: 5, 8, 10, 15 o 20 secondi (predefinito 8 per tutti e due; prima «Prossimo episodio» ne durava 10). Le frecce ← → tornano a saltare sempre di 10 secondi e l'opzione dei secondi è stata tolta.
+- Barra laterale: nuova opzione Impostazioni → Aspetto → «Stile della barra laterale». Con «Liquid Glass» la barra è una capsula di vetro staccata dal bordo, chiara o scura come lo stile dei pannelli, con le voci a pillola; «Scura sfumata» è quella di prima (resta la predefinita).
+- All'avvio dell'app, un'animazione col logo di ron1n: il marchio entra con un piccolo rimbalzo, un taglio di luce lo attraversa e la schermata si dissolve sulla home, che intanto si prepara (circa 1,3 s, nessun ritardo all'apertura).
+- Barra degli aggiornamenti più bassa: meno spazio sopra e sotto, titolo e pulsanti un po' più piccoli, sempre centrati.
+- «Prossimo episodio» con anteprima: il pulsante si riempie di bianco durante il conto alla rovescia come quello semplice (prima solo una barra in basso), con titolo e scritte che si scuriscono.
+- Carosello di Film, Serie e Home: il contorno del focus sui pallini (e il pulsante ingrandito) non è più tagliato a sinistra: il blocco di testo ha più margine e i pallini non ne escono.
+- Impostazioni: etichette riscritte in italiano e in inglese, più chiare e uniformi («Avvio automatico», «Margini di sicurezza dello schermo», «Cerca aggiornamenti», «Add-on» in inglese…). Nel Player le voci sono riordinate per argomento: comandi, «Sottotitoli» (dimensione, colore e stile in una tendina), salto automatico, timer dei pulsanti e «Prossimo episodio» (avvio automatico e anteprima in una tendina).
+
 ## [0.20.8] - 2026-12-21
 
 - Solo IPTV (nessun addon o plugin che dia fonti): «Riproduci» si attiva appena il provider ha una fonte On Demand e la fa partire subito, senza la selezione delle fonti: l'unica che c'è o, se sono più di una, quella con la risoluzione più alta. Così anche gli episodi della lista. «Riproduci manualmente» (Riproduci tenuto premuto o ⋮) apre la selezione come prima.

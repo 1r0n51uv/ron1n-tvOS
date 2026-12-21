@@ -64,7 +64,7 @@ class TmdbClient(
     }
 
     suspend fun detail(type: MediaType, id: Int): TitleDetail {
-        val d = parseDetail(getJson("/${type.tmdb}/$id", "append_to_response" to "credits,external_ids,images,videos,release_dates,content_ratings", "include_image_language" to "it,en,null", "include_video_language" to "it,en"), type)
+        val d = parseDetail(getJson("/${type.tmdb}/$id", "append_to_response" to "credits,external_ids,images,videos,release_dates,content_ratings,recommendations,similar", "include_image_language" to "it,en,null", "include_video_language" to "it,en"), type)
         if (d.title.overview.isNotEmpty()) return d
         val en = runCatching { getJson("/${type.tmdb}/$id", "language" to "en-US")["overview"]?.jsonPrimitive?.contentOrNull.orEmpty() }.getOrDefault("")
         return d.copy(title = d.title.copy(overview = en))
@@ -152,6 +152,13 @@ class TmdbClient(
             )
         }
 
+        /** I «contenuti simili» del dettaglio: i consigli di TMDB, altrimenti i simili per generi e parole chiave; senza il titolo stesso, al più 20. */
+        fun parseSimilar(o: JsonObject, type: MediaType): List<Title> {
+            val self = o.int("id")
+            fun list(k: String) = (o[k] as? JsonObject)?.let { parseList(it, type) }.orEmpty().filter { it.id != self }
+            return list("recommendations").ifEmpty { list("similar") }.distinctBy { it.id }.take(20)
+        }
+
         fun parseDetail(o: JsonObject, type: MediaType): TitleDetail {
             val title = toTitle(o, type) ?: throw IOException("titolo non valido")
             val imdb = o.str("imdb_id").ifEmpty { (o["external_ids"] as? JsonObject)?.str("imdb_id").orEmpty() }
@@ -175,6 +182,7 @@ class TmdbClient(
                 certification = pickCertification(o, type),
                 trailer = pickTrailer(o),
                 status = if (type == MediaType.SERIES) o.str("status") else "",
+                similar = parseSimilar(o, type),
             )
         }
 

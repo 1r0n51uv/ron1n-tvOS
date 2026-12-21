@@ -455,7 +455,7 @@ class SeekBarView(c: Context) : View(c) {
     private var buf = 0L
     var onSeek: ((Long) -> Unit)? = null
     var onOk: (() -> Unit)? = null
-    /** Durata di un salto con ← → (Impostazioni → Player). */
+    /** Durata di un salto con ← →. */
     var stepMs = 10_000L
     /** (frazione già vista, focus): chi sta sopra disegna il progresso in liquid glass. */
     var onFraction: ((Float, Boolean) -> Unit)? = null
