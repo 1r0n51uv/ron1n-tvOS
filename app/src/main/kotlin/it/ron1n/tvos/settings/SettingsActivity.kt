@@ -159,13 +159,16 @@ class SettingsActivity : Activity() {
         scope.launch { settings.state.collect { applyStyle(it); render() } }
         if (intent.getBooleanExtra(EXTRA_NUVIO_LOGIN, false) && !nuvio.linked) root.post { nuvioLogin() }
         intent.getStringExtra(EXTRA_SECTION)?.let { name -> Section.entries.firstOrNull { it.name == name } }?.let { sec ->
-            current = sec; render(); root.post { sectionViews[sec]?.requestFocus(); enterPane() }
+            // Dopo un cambio che ridisegna tutto (carattere, zoom) il focus torna sulla sua voce.
+            val row = intent.getStringExtra(EXTRA_ROW)
+            intent.removeExtra(EXTRA_ROW)
+            current = sec; render(); root.post { sectionViews[sec]?.requestFocus(); enterPane(); row?.let { content.findViewWithTag<View>(it)?.requestFocus() } }
         }
     }
 
     private fun applyStyle(s: Settings) {
         Surfaces.use(s.surface)
-        Surfaces.setSidebarGlass(s.sidebarGlass)
+        Surfaces.setSidebar(s.sidebarStyle)
     }
 
     override fun onResume() {
@@ -299,17 +302,18 @@ class SettingsActivity : Activity() {
             Section.PLUGINS -> pluginsSection()
             Section.PLAYER -> {
                 // Riordinate per argomento: comandi, sottotitoli (in una tendina), salti, episodi.
-                item("playerLayout", R.string.set_player_layout, getString(if (s.playerLayout == 1) R.string.player_layout_center else R.string.player_layout_left)) {
-                    settings.edit { it.copy(playerLayout = if (it.playerLayout == 1) 0 else 1) } }
+                choice("playerLayout", R.string.set_player_layout, listOf(0, 1), s.playerLayout, { getString(if (it == 1) R.string.player_layout_center else R.string.player_layout_left) }) { v -> settings.edit { it.copy(playerLayout = v) } }
                 item("liveBlur", R.string.set_live_blur, "", s.liveBlur) { settings.edit { it.copy(liveBlur = !it.liveBlur) } }
-                val subColor = getString(listOf(R.string.sub_white, R.string.sub_yellow, R.string.sub_cyan, R.string.sub_green, R.string.sub_grey)[s.subtitleColor.mod(5)])
-                val subBg = getString(listOf(R.string.sub_outline, R.string.sub_shadow, R.string.sub_box, R.string.sub_box_solid)[s.subtitleBg.mod(4)])
+                val colors = listOf(R.string.sub_white, R.string.sub_yellow, R.string.sub_cyan, R.string.sub_green, R.string.sub_grey)
+                val bgs = listOf(R.string.sub_outline, R.string.sub_shadow, R.string.sub_box, R.string.sub_box_solid)
+                val subColor = getString(colors[s.subtitleColor.mod(colors.size)])
+                val subBg = getString(bgs[s.subtitleBg.mod(bgs.size)])
                 group("subtitles", getString(R.string.player_subtitles), "${s.subtitleSize}% · $subColor · $subBg") {
-                    item("subSize", R.string.player_sub_size, "${s.subtitleSize}%") { settings.edit { it.copy(subtitleSize = if (it.subtitleSize >= 200) 50 else it.subtitleSize + 10) } }
+                    choice("subSize", R.string.player_sub_size, (50..200 step 10).toList(), s.subtitleSize, { "$it%" }) { v -> settings.edit { it.copy(subtitleSize = v) } }
                     indentLast(18)
-                    item("subColor", R.string.player_sub_color, subColor) { settings.edit { it.copy(subtitleColor = (it.subtitleColor + 1).mod(5)) } }
+                    choice("subColor", R.string.player_sub_color, colors.indices.toList(), s.subtitleColor.mod(colors.size), { getString(colors[it]) }) { v -> settings.edit { it.copy(subtitleColor = v) } }
                     indentLast(18)
-                    item("subBg", R.string.player_sub_bg, subBg) { settings.edit { it.copy(subtitleBg = (it.subtitleBg + 1).mod(4)) } }
+                    choice("subBg", R.string.player_sub_bg, bgs.indices.toList(), s.subtitleBg.mod(bgs.size), { getString(bgs[it]) }) { v -> settings.edit { it.copy(subtitleBg = v) } }
                     indentLast(18)
                 }
                 // I salti automatici in una tendina: l'inizio (sigla e riassunto) e la fine (titoli di coda), ciascuno per sé.
@@ -319,8 +323,7 @@ class SettingsActivity : Activity() {
                     item("autoSkipEnd", R.string.set_skip_end, "", s.autoSkipEnd) { settings.edit { it.copy(autoSkipEnd = !it.autoSkipEnd) } }
                     indentLast(18)
                 }
-                item("skipFill", R.string.set_skip_fill, "${s.skipFillSeconds} s") {
-                    settings.edit { it.copy(skipFillSeconds = SKIP_FILLS.getOrElse(SKIP_FILLS.indexOf(it.skipFillSeconds) + 1) { SKIP_FILLS.first() }) } }
+                choice("skipFill", R.string.set_skip_fill, SKIP_FILLS, s.skipFillSeconds, { "$it s" }) { v -> settings.edit { it.copy(skipFillSeconds = v) } }
                 // Il prossimo episodio: avvio automatico e pulsante con anteprima.
                 group("nextEp", getString(R.string.set_next_group), listOfNotNull(if (s.autoNext) getString(R.string.next_auto_short) else null, if (s.nextExtended) getString(R.string.next_preview_short) else null).joinToString(" · ").ifEmpty { getString(R.string.off) }) {
                     item("autoNext", R.string.set_auto_next, "", s.autoNext) { settings.edit { it.copy(autoNext = !it.autoNext) } }
@@ -336,19 +339,10 @@ class SettingsActivity : Activity() {
                 item("city", R.string.set_city, s.weatherPlace?.name ?: getString(R.string.city_auto)) { chooseCity() }
                 item("leagues", R.string.set_leagues, football.activeLeagues().joinToString(", ") { FootballRepository.LEAGUE_NAMES[it] ?: it }) { chooseLeagues() }
                 item("teams", R.string.set_teams, s.footballTeams.joinToString(", ")) { chooseTeams() }
-                item("weatherAuto", R.string.set_weather_auto, getString(if (s.weatherAutoExpand) R.string.sport_auto_focus else R.string.sport_auto_ok)) {
-                    settings.edit { it.copy(weatherAutoExpand = !it.weatherAutoExpand) }
-                }
-                item("sportAuto", R.string.set_sport_auto, getString(if (s.sportAutoExpand) R.string.sport_auto_focus else R.string.sport_auto_ok)) {
-                    settings.edit { it.copy(sportAutoExpand = !it.sportAutoExpand) }
-                }
-                item("footballStyle", R.string.set_football_style, getString(footballStyleName(s.footballStyle))) {
-                    val all = it.ron1n.tvos.home.SportWidget.STYLES
-                    GlassDialog.Builder(this).setTitle(R.string.set_football_style)
-                        .setSingleChoiceItems(all.map { getString(footballStyleName(it)) }.toTypedArray(), all.indexOf(settings.current.footballStyle).coerceAtLeast(0)) { d, i ->
-                            d.dismiss(); settings.edit { it.copy(footballStyle = all[i]) }
-                        }.show()
-                }
+                val autoName = { on: Boolean -> getString(if (on) R.string.sport_auto_focus else R.string.sport_auto_ok) }
+                choice("weatherAuto", R.string.set_weather_auto, listOf(true, false), s.weatherAutoExpand, autoName) { v -> settings.edit { it.copy(weatherAutoExpand = v) } }
+                choice("sportAuto", R.string.set_sport_auto, listOf(true, false), s.sportAutoExpand, autoName) { v -> settings.edit { it.copy(sportAutoExpand = v) } }
+                choice("footballStyle", R.string.set_football_style, it.ron1n.tvos.home.SportWidget.STYLES, s.footballStyle, { getString(footballStyleName(it)) }) { v -> settings.edit { it.copy(footballStyle = v) } }
             }
             Section.SYSTEM -> {
                 system(s)
@@ -380,20 +374,14 @@ class SettingsActivity : Activity() {
     private fun media(s: Settings) {
         item("trailerAuto", R.string.set_trailer_auto, "", s.trailerAuto) { settings.edit { it.copy(trailerAuto = !it.trailerAuto) } }
         if (s.trailerAuto) {
-            item("trailerDelay", R.string.set_trailer_delay, "${s.trailerDelaySec} s") {
-                val opts = listOf(3, 5, 7, 10, 15)
-                settings.edit { it.copy(trailerDelaySec = opts[(opts.indexOf(it.trailerDelaySec).let { i -> if (i < 0) 2 else i } + 1) % opts.size]) }
-            }
+            choice("trailerDelay", R.string.set_trailer_delay, listOf(3, 5, 7, 10, 15), s.trailerDelaySec, { "$it s" }) { v -> settings.edit { it.copy(trailerDelaySec = v) } }
             item("trailerSound", R.string.set_trailer_sound, "", s.trailerSound) { settings.edit { it.copy(trailerSound = !it.trailerSound) } }
         }
         // L'episodio di «Continua a guardare» nell'hero: anteprima sì/no e, se sì, passaggio al player dopo 10 s.
         item("heroPreview", R.string.set_hero_preview, "", s.heroEpisodePreview) { settings.edit { it.copy(heroEpisodePreview = !it.heroEpisodePreview) } }
         if (s.heroEpisodePreview) item("heroAutoPlayer", R.string.set_hero_auto_player, "", s.heroAutoPlayer) { settings.edit { it.copy(heroAutoPlayer = !it.heroAutoPlayer) } }
         item("screensaver", R.string.set_screensaver, "", s.screensaver) { settings.edit { it.copy(screensaver = !it.screensaver) } }
-        if (s.screensaver) item("screensaverMin", R.string.set_screensaver_min, getString(R.string.minutes_n, s.screensaverMinutes)) {
-            val opts = listOf(1, 2, 5, 10, 15, 30)
-            settings.edit { it.copy(screensaverMinutes = opts[(opts.indexOf(it.screensaverMinutes).let { i -> if (i < 0) 2 else i } + 1) % opts.size]) }
-        }
+        if (s.screensaver) choice("screensaverMin", R.string.set_screensaver_min, listOf(1, 2, 5, 10, 15, 30), s.screensaverMinutes, { getString(R.string.minutes_n, it) }) { v -> settings.edit { it.copy(screensaverMinutes = v) } }
     }
 
     /** Le righe della home come in Nuvio: si riordinano e si nascondono da qui (OK su una riga). */
@@ -472,31 +460,19 @@ class SettingsActivity : Activity() {
     }
 
     private fun look(s: Settings) {
-        item("focusStyle", R.string.set_focus_style, getString(if (s.focusStyle == FocusStyle.WIDE) R.string.focus_style_wide else R.string.focus_style_apple)) {
-            settings.edit { it.copy(focusStyle = if (it.focusStyle == FocusStyle.WIDE) FocusStyle.APPLE else FocusStyle.WIDE) }
+        choice("focusStyle", R.string.set_focus_style, FocusStyle.entries, s.focusStyle, { getString(if (it == FocusStyle.WIDE) R.string.focus_style_wide else R.string.focus_style_apple) }) { v -> settings.edit { it.copy(focusStyle = v) } }
+        choice("font", R.string.set_font, FontChoice.entries, s.font, { getString(fontName(it)) }) { v ->
+            settings.edit { it.copy(font = v) }
+            // Il carattere nuovo si vede ridisegnando la schermata.
+            it.ron1n.tvos.ui.Fonts.use(this, v); redraw("font")
         }
-        item("font", R.string.set_font, getString(fontName(s.font))) {
-            val all = FontChoice.entries
-            GlassDialog.Builder(this).setTitle(R.string.set_font)
-                .setSingleChoiceItems(all.map { getString(fontName(it)) }.toTypedArray(), all.indexOf(s.font)) { d, i ->
-                    d.dismiss()
-                    settings.edit { it.copy(font = all[i]) }
-                    // Il carattere nuovo si vede ridisegnando la schermata.
-                    it.ron1n.tvos.ui.Fonts.use(this, all[i]); intent.putExtra(EXTRA_SECTION, current.name); recreate()
-                }.show()
-        }
-        item("uiZoom", R.string.set_ui_zoom, "${s.uiZoom}%") {
-            val opts = listOf(90, 100, 110, 120, 130)
-            val next = opts[(opts.indexOf(settings.current.uiZoom).let { i -> if (i < 0) 1 else i } + 1) % opts.size]
-            settings.edit { it.copy(uiZoom = next) }
+        choice("uiZoom", R.string.set_ui_zoom, listOf(90, 100, 110, 120, 130), s.uiZoom, { "$it%" }) { v ->
+            settings.edit { it.copy(uiZoom = v) }
             // La nuova misura si vede ridisegnando le schermate (la Home lo fa da sola).
-            it.ron1n.tvos.AppLocale.zoom = next; intent.putExtra(EXTRA_SECTION, current.name); recreate()
+            it.ron1n.tvos.AppLocale.zoom = v; redraw("uiZoom")
         }
         item("blurUnseen", R.string.set_blur_unseen, "", s.blurUnseen) { settings.edit { it.copy(blurUnseen = !it.blurUnseen) } }
-        item("cardDelay", R.string.set_card_delay, if (s.cardDelayMs == 0) getString(R.string.instant) else "${s.cardDelayMs / 1000f} s") {
-            val opts = listOf(0, 300, 600, 1000, 1500)
-            settings.edit { it.copy(cardDelayMs = opts[(opts.indexOf(it.cardDelayMs).let { i -> if (i < 0) 2 else i } + 1) % opts.size]) }
-        }
+        choice("cardDelay", R.string.set_card_delay, listOf(0, 300, 600, 1000, 1500), s.cardDelayMs, { if (it == 0) getString(R.string.instant) else "${it / 1000f} s" }) { v -> settings.edit { it.copy(cardDelayMs = v) } }
     }
 
     /** Home: le righe (ordine e nascoste) e i cataloghi degli addon che diventano righe, come le impostazioni della Home di Nuvio. */
@@ -514,14 +490,10 @@ class SettingsActivity : Activity() {
                 // Il carosello in cima alla pagina: i più visti su TMDB o un catalogo di un addon.
                 val refs = catalogRows.available().filter { r -> it.ron1n.tvos.core.content.MediaType.fromStremio(r.type) == type }
                 val label = if (type == it.ron1n.tvos.core.content.MediaType.MOVIE) R.string.set_carousel_movies else R.string.set_carousel_series
-                val cur = s.carousels[type.name].orEmpty()
-                val names = listOf(getString(R.string.carousel_trending)) + refs.map { it.label }
-                item("carousel${type.name}", label, refs.firstOrNull { it.key == cur }?.label ?: names[0]) {
-                    GlassDialog.Builder(this).setTitle(label)
-                        .setSingleChoiceItems(names.toTypedArray(), (refs.indexOfFirst { it.key == settings.current.carousels[type.name] } + 1).coerceAtLeast(0)) { d, i ->
-                            d.dismiss()
-                            settings.edit { st -> st.copy(carousels = st.carousels + (type.name to (if (i == 0) "" else refs[i - 1].key))) }
-                        }.show()
+                // "" = in tendenza (anche se il catalogo scelto non c'è più).
+                val cur = s.carousels[type.name].orEmpty().takeIf { k -> refs.any { it.key == k } }.orEmpty()
+                choice("carousel${type.name}", label, listOf("") + refs.map { it.key }, cur, { k -> refs.firstOrNull { it.key == k }?.label ?: getString(R.string.carousel_trending) }) { v ->
+                    settings.edit { st -> st.copy(carousels = st.carousels + (type.name to v)) }
                 }
                 indentLast(18)
                 if (all.isEmpty()) { item("pageNone${type.name}", R.string.catalogs_none, "") { }; indentLast(18); return@group }
@@ -593,8 +565,8 @@ class SettingsActivity : Activity() {
         scope.launch {
             val list = nuvio.refreshProfiles()
             if (list.isEmpty()) { Toast.makeText(this@SettingsActivity, R.string.nuvio_profile_none, Toast.LENGTH_SHORT).show(); return@launch }
-            val names = list.mapIndexed { i, p -> (p.name.ifEmpty { "Profilo ${p.index}" }) + (if (i == 0) " (" + getString(R.string.nuvio_profile_main) + ")" else "") + if (p.index == nuvio.profile) "  ✓" else "" }
-            GlassDialog.Builder(this@SettingsActivity).setTitle(R.string.nuvio_profile_pick).setItems(names.toTypedArray()) { _, which ->
+            val names = list.mapIndexed { i, p -> (p.name.ifEmpty { "Profilo ${p.index}" }) + (if (i == 0) " (" + getString(R.string.nuvio_profile_main) + ")" else "") }
+            GlassDialog.Builder(this@SettingsActivity).setTitle(R.string.nuvio_profile_pick).setSingleChoiceItems(names.toTypedArray(), list.indexOfFirst { it.index == nuvio.profile }) { _, which ->
                 val p = list[which]
                 nuvio.setProfile(p.index)
                 Toast.makeText(this@SettingsActivity, getString(R.string.nuvio_profile_set, p.name.ifEmpty { "${p.index}" }), Toast.LENGTH_SHORT).show()
@@ -852,15 +824,14 @@ class SettingsActivity : Activity() {
 
     /** Una sola scelta (prima rifrazione, bordo e tinta una per una): Liquid glass chiaro, Liquid glass scuro o Scuro. */
     private fun glass(s: Settings) {
-        val all = listOf(SurfaceKind.GLASS to R.string.surface_glass, SurfaceKind.GLASS_DARK to R.string.surface_glass_dark, SurfaceKind.DARK to R.string.surface_dark)
-        item("surface", R.string.set_surface, getString(all.first { it.first == s.surface }.second)) {
-            GlassDialog.Builder(this).setTitle(R.string.set_surface)
-                .setSingleChoiceItems(all.map { getString(it.second) }.toTypedArray(), all.indexOfFirst { it.first == settings.current.surface }) { d, i ->
-                    d.dismiss(); settings.edit { it.copy(surface = all[i].first, glass = GlassPrefs()) }
-                }.show()
+        choice("surface", R.string.set_surface, listOf(SurfaceKind.GLASS, SurfaceKind.GLASS_DARK, SurfaceKind.DARK), s.surface,
+            { getString(when (it) { SurfaceKind.GLASS -> R.string.surface_glass; SurfaceKind.GLASS_DARK -> R.string.surface_glass_dark; SurfaceKind.DARK -> R.string.surface_dark }) }) { v ->
+            settings.edit { it.copy(surface = v, glass = GlassPrefs()) }
         }
-        item("sidebarGlass", R.string.set_sidebar_style, getString(if (s.sidebarGlass) R.string.sidebar_glass else R.string.sidebar_dark)) {
-            settings.edit { it.copy(sidebarGlass = !it.sidebarGlass) } }
+        choice("sidebarStyle", R.string.set_sidebar_style, SidebarStyle.entries, s.sidebarStyle ?: SidebarStyle.FADE,
+            { getString(when (it) { SidebarStyle.FADE -> R.string.sidebar_dark; SidebarStyle.GLASS -> R.string.surface_glass; SidebarStyle.GLASS_DARK -> R.string.surface_glass_dark }) }) { v ->
+            settings.edit { it.copy(sidebarStyle = v) }
+        }
     }
 
     /** File di sync su chiavetta USB (Fase 5): nella cartella dell'app sul disco esterno, che si scrive senza permessi. */
@@ -901,9 +872,8 @@ class SettingsActivity : Activity() {
     }
 
     private fun system(s: Settings) {
-        item("safeMargin", R.string.set_safe_scale, "${s.safeMargin}%") {
-            val opts = listOf(100, 96, 92, 88, 84)
-            settings.edit { it.copy(safeMargin = opts[(opts.indexOf(it.safeMargin).let { i -> if (i < 0) 2 else i } + 1) % opts.size]) }
+        choice("safeMargin", R.string.set_safe_scale, listOf(100, 96, 92, 88, 84), s.safeMargin, { "$it%" }) { v ->
+            settings.edit { it.copy(safeMargin = v) }
             Toast.makeText(this, R.string.safe_scale_hint, Toast.LENGTH_SHORT).show()
         }
         backupRows()
@@ -947,6 +917,24 @@ class SettingsActivity : Activity() {
         content.addView(row, LinearLayout.LayoutParams(MATCH, WRAP).apply { bottomMargin = dp(4); leftMargin = dp(indentDp) })
         if (open) rows()
     }
+
+    /**
+     * Una voce con più valori: OK apre l'elenco, con quello attuale segnato e col focus; OK sceglie, Indietro lascia tutto com'era e in
+     * tutti e due i casi il focus torna sulla voce. Mai valori che girano a ogni pressione. [name]: come si scrive un valore.
+     */
+    private fun <T> choice(tag: String, title: Int, values: List<T>, current: T, name: (T) -> String, onPick: (T) -> Unit) {
+        // Un valore salvato fuori elenco (di una versione di prima) compare lo stesso.
+        val all = if (current in values) values else listOf(current) + values
+        item(tag, title, name(current)) {
+            GlassDialog.Builder(this).setTitle(title).setSingleChoiceItems(all.map(name).toTypedArray(), all.indexOf(current)) { d, i ->
+                d.dismiss()
+                if (all[i] != current) onPick(all[i])
+            }.show()
+        }
+    }
+
+    /** Ridisegna la schermata tornando sulla voce [row]. */
+    private fun redraw(row: String) { intent.putExtra(EXTRA_SECTION, current.name).putExtra(EXTRA_ROW, row); recreate() }
 
     private fun item(tag: String, title: Int, value: String, switch: Boolean? = null, onLong: (() -> Unit)? = null, onClick: () -> Unit) {
         // Righe piatte (niente pillole): testo e valore, un velo chiaro col focus e una linea sottile tra una e l'altra.
@@ -1061,10 +1049,11 @@ class SettingsActivity : Activity() {
         const val EXTRA_NUVIO_LOGIN = "nuvioLogin"
         /** Apre direttamente una sezione: «IPTV». */
         const val EXTRA_SECTION = "section"
+        private const val EXTRA_ROW = "row"
         const val SECTION_IPTV = "IPTV"
         private const val REQ_STORAGE = 7
         private const val SYNC_FILE = "ron1n-tvos-sync.json"
-        /** Le durate dell'animazione dei pulsanti di salto, in secondi: OK passa alla successiva. */
+        /** Le durate dell'animazione dei pulsanti di salto, in secondi. */
         val SKIP_FILLS = listOf(5, 8, 10, 15, 20)
     }
 }

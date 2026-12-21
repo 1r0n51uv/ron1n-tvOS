@@ -22,10 +22,23 @@ class SeekHud(private val c: Context) : FrameLayout(c) {
     private val right = pill(R.drawable.ic_fast_forward)
     private var total = 0L
     private var lastAt = 0L
-    private val hide = Runnable { (listOf(left, right) + barBox).forEach { it.animate().alpha(0f).setDuration(300).start() } }
+    /** La barra è a schermo (fino alla fine della dissolvenza); [onBar] avvisa quando compare e quando è sparita. */
+    var barShown = false
+        private set
+    var onBar: (() -> Unit)? = null
+    private val hide = Runnable {
+        listOf(left, right).forEach { it.animate().alpha(0f).setDuration(300).start() }
+        // Un altro salto durante la dissolvenza la annulla, e con lei questa fine.
+        barBox.animate().alpha(0f).setDuration(300).withEndAction { setBar(false) }.start()
+    }
+    private fun setBar(on: Boolean) { if (barShown != on) { barShown = on; onBar?.invoke() } }
 
     private val bar = SeekBarView(c).apply { isFocusable = false }
     private val barBox = FrameLayout(c).apply { alpha = 0f; clipChildren = false }
+
+    private val barBottom = (c.resources.displayMetrics.heightPixels * 72 / 1080f).toInt() + c.dp(70)
+    /** Quanto dista dal fondo dello schermo il bordo alto della barra. */
+    val barTop = barBottom + c.dp(24)
 
     init {
         val dm = c.resources.displayMetrics
@@ -33,7 +46,7 @@ class SeekHud(private val c: Context) : FrameLayout(c) {
         val glass = GlassFrame(c, 12f, lensDp = 4f).apply { clipChildren = false }
         glass.addView(bar, LayoutParams(MATCH, MATCH))
         barBox.addView(glass, LayoutParams(MATCH, MATCH))
-        addView(barBox, LayoutParams(MATCH, c.dp(24), Gravity.BOTTOM).apply { setMargins((dm.widthPixels * 130 / 1920f).toInt(), 0, (dm.widthPixels * 130 / 1920f).toInt(), (dm.heightPixels * 72 / 1080f).toInt() + c.dp(70)) })
+        addView(barBox, LayoutParams(MATCH, c.dp(24), Gravity.BOTTOM).apply { setMargins((dm.widthPixels * 130 / 1920f).toInt(), 0, (dm.widthPixels * 130 / 1920f).toInt(), barBottom) })
         val side = (dm.widthPixels * 0.30f).toInt()
         addView(left, LayoutParams(WRAP, WRAP, Gravity.START or Gravity.CENTER_VERTICAL).apply { leftMargin = side })
         addView(right, LayoutParams(WRAP, WRAP, Gravity.END or Gravity.CENTER_VERTICAL).apply { rightMargin = side })
@@ -68,6 +81,7 @@ class SeekHud(private val c: Context) : FrameLayout(c) {
         if (dur > 0) {
             bar.set(pos, dur, buf)
             barBox.animate().cancel(); barBox.alpha = 1f
+            setBar(true)
         }
         removeCallbacks(hide); postDelayed(hide, 800)
     }

@@ -1,0 +1,49 @@
+package it.ron1n.tvos.content
+
+import android.content.Context
+import it.ron1n.tvos.R
+import it.ron1n.tvos.core.content.AddonStream
+import it.ron1n.tvos.core.content.MediaType
+import it.ron1n.tvos.core.content.StreamRank
+import it.ron1n.tvos.core.content.StreamSize
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.emitAll
+import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.map
+
+/** Il titolo (film o episodio) di cui si cercano le fonti. */
+data class SourcesQuery(val type: MediaType, val videoId: String, val tmdbId: Int, val season: Int?, val episode: Int?, val show: String, val year: String)
+
+/** Ricerca e ordine delle fonti, uguali nella selezione a tutto schermo ([SourcesActivity]) e nel pannello del player. */
+class SourcesSearch(private val addons: AddonRepository, private val sources: SourcesRepository, private val content: ContentRepository) {
+
+    /** L'elenco che si riempie man mano, già ordinato (ADR 0022). [only]: solo quel fornitore. */
+    fun streams(q: SourcesQuery, only: String? = null): Flow<List<AddonStream>> = flow {
+        addons.refresh()
+        val detail = content.cachedDetail(q.type, q.tmdbId)
+        // Numero assoluto dell'episodio (serie lunghe: i provider On Demand lo usano al posto di stagione + episodio).
+        val absolute = if (q.season != null && q.episode != null) detail?.seasons?.filter { it.number in 1 until q.season }?.sumOf { it.episodeCount }?.plus(q.episode) else null
+        emitAll(sources.streams(q.type, q.videoId, q.tmdbId, q.season, q.episode, q.show, q.year.ifEmpty { detail?.title?.year.orEmpty() }, absolute, only).map { StreamRank.sorted(it) })
+    }
+
+    companion object {
+        /** La sorgente predefinita ([def]) prima di tutte; l'ordine delle altre resta. */
+        fun defaultFirst(list: List<AddonStream>, def: String?): List<AddonStream> =
+            if (def == null) list else list.filter { it.addon == def } + list.filter { it.addon != def }
+
+        /** La fonte di [provider] che può partire da sola (i torrent no). */
+        fun autoPick(sorted: List<AddonStream>, provider: String): AddonStream? =
+            sorted.firstOrNull { it.addon == provider && StreamRank.playable(it) && !StreamRank.isTorrent(it) }
+
+        /** «4K · ITA · Torrent». */
+        fun badges(c: Context, s: AddonStream): String = listOfNotNull(StreamRank.quality(s).label.ifEmpty { null },
+            if (StreamRank.italian(s)) "ITA" else null, if (!StreamRank.playable(s)) c.getString(R.string.sources_torrent) else null).joinToString("  ·  ")
+
+        fun size(s: AddonStream): String = StreamSize.label(s)
+
+        /** Le righe della descrizione, senza vuote né ripetute (alcuni addon ripetono la stessa informazione). */
+        fun details(s: AddonStream): String = s.title.lines().map { it.trim() }.filter { it.isNotEmpty() }.distinct().joinToString("\n")
+
+        fun keyOf(s: AddonStream) = "${s.addon}|${s.name}|${s.title}|${s.url}|${s.infoHash}|${s.fileIdx}"
+    }
+}

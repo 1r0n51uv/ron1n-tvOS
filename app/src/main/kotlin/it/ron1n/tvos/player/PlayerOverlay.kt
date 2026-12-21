@@ -92,6 +92,11 @@ class PlayerOverlay(private val c: Context, private val cb: PlayerControls, priv
 
     // Pannello laterale delle scelte (audio, sottotitoli)
     private var panel: View? = null
+    private var panelClosed: (() -> Unit)? = null
+    /** L'ultimo pulsante premuto; quello da cui si è aperto il pannello; quello a cui torna il focus appena ricompaiono i comandi. */
+    private var lastButton: View? = null
+    private var panelOrigin: View? = null
+    private var returnTo: View? = null
     val panelOpen get() = panel != null
 
     /** L'altezza del blocco dei comandi (titolo, barra, pulsanti, margine in basso): serve a mettere sopra di lui il pulsante «Salta». */
@@ -222,7 +227,7 @@ class PlayerOverlay(private val c: Context, private val cb: PlayerControls, priv
             x.background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(if (has) Tv.FOCUS_FILL else 0) }
             glyph.imageTintList = ColorStateList.valueOf(Tv.ink(has))
         }
-        v.setOnClickListener { onClick() }
+        v.setOnClickListener { lastButton = v; onClick() }
         v.layoutParams = LinearLayout.LayoutParams(c.dp(sizeDp), c.dp(sizeDp))
         return v to glyph
     }
@@ -303,12 +308,17 @@ class PlayerOverlay(private val c: Context, private val cb: PlayerControls, priv
         clock.visibility = View.VISIBLE
         // Dopo il layout: appena resa visibile, la barra prende da sola il focus (se nella finestra non c'era) al posto di Play,
         // e ←/→ spostavano il video invece di muoversi tra i comandi. Se è stato Android a darlo alla barra, va su Play.
-        if (focus) controls.post {
+        // Chiuso un pannello il focus torna sul pulsante che l'aveva aperto; se non c'è più, su Play.
+        val back = returnTo
+        returnTo = null
+        if (focus || back != null) controls.post {
+            if (back != null && visible && back.isShown && back.requestFocus()) return@post
             if (!controls.hasFocus() || (!wasVisible && bar.isFocused)) (if (playButton.isFocusable) playButton else buttons.getChildAt(0))?.requestFocus()
         }
     }
 
     fun hide() {
+        returnTo = null
         if (controls.hasFocus()) controls.clearFocus()
         if (controls.visibility == View.VISIBLE) { controls.visibility = View.GONE; onShown?.invoke(false) }
         clock.visibility = View.GONE
@@ -343,14 +353,7 @@ class PlayerOverlay(private val c: Context, private val cb: PlayerControls, priv
     class Thumb(val url: String, val number: Int, val blurred: Boolean)
 
     fun choose(titleText: String, items: List<String>, selected: Int, adjusters: List<Adjuster> = emptyList(), thumbs: List<Thumb>? = null, onPick: (Int) -> Unit) {
-        closePanel()
-        hide()
-        val glass = GlassFrame(c, 28f, lensDp = 12f).apply { shade = 0x8C000000.toInt() }
-        // clipChildren vero: lo ScrollView sotto si ritaglia ai suoi bordi solo se lo fa questo contenitore (prima la lista scorreva fuori, sovrapposta).
-        val col = LinearLayout(c).apply { orientation = LinearLayout.VERTICAL; clipChildren = true; clipToPadding = false; setPadding(c.dp(18), c.dp(22), c.dp(18), c.dp(22)) }
-        col.addView(c.label(titleText, 24f, bold = true).apply { setPadding(c.dp(10), 0, 0, c.dp(14)); setShadowLayer(0f, 0f, 0f, 0) })
-        // Margine di 10 dp: la riga col focus si ingrandisce del 3% e con 4 dp i bordi finivano tagliati dallo ScrollView.
-        val list = LinearLayout(c).apply { orientation = LinearLayout.VERTICAL; clipChildren = false; clipToPadding = false; setPadding(c.dp(10), c.dp(6), c.dp(10), c.dp(6)) }
+        val list = openPanel(titleText, if (thumbs != null) 520 else 420).list
         items.forEachIndexed { i, text ->
             val name = c.label(text, 17f).apply { maxLines = 3; setShadowLayer(0f, 0f, 0f, 0) }
             val check = ImageView(c).apply { setImageResource(R.drawable.ic_check); visibility = if (i == selected) View.VISIBLE else View.INVISIBLE }
@@ -388,19 +391,130 @@ class PlayerOverlay(private val c: Context, private val cb: PlayerControls, priv
         // Le regolazioni (ritardo, dimensione, colore, sfondo) scorrono insieme alla lista, sotto: con tanti sottotitoli la lista fissa sopra
         // di loro scorreva sotto le regolazioni e finiva tutto sovrapposto.
         adjusters.forEachIndexed { i, a -> list.addView(adjustRow(a), LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = c.dp(if (i == 0) 14 else 6) }) }
-        col.addView(ScrollView(c).apply {
+        list.getChildAt(selected.coerceIn(0, (items.size - 1).coerceAtLeast(0)))?.requestFocus()
+    }
+
+    /** Un pannello vuoto: il vetro e la lista che scorre, da riempire. */
+    private class Panel(val glass: GlassFrame, val col: LinearLayout, val scroll: ScrollView, val list: LinearLayout)
+
+    private fun openPanel(titleText: String, widthDp: Int, onClosed: (() -> Unit)? = null): Panel {
+        closePanel()
+        hide()
+        panelOrigin = lastButton
+        panelClosed = onClosed
+        val glass = GlassFrame(c, 28f, lensDp = 12f).apply { shade = 0x8C000000.toInt() }
+        // clipChildren vero: lo ScrollView sotto si ritaglia ai suoi bordi solo se lo fa questo contenitore (prima la lista scorreva fuori, sovrapposta).
+        val col = LinearLayout(c).apply { orientation = LinearLayout.VERTICAL; clipChildren = true; clipToPadding = false; setPadding(c.dp(18), c.dp(22), c.dp(18), c.dp(22)) }
+        col.addView(c.label(titleText, 24f, bold = true).apply { setPadding(c.dp(10), 0, 0, c.dp(14)); setShadowLayer(0f, 0f, 0f, 0) })
+        // Margine di 10 dp: la riga col focus si ingrandisce del 3% e con 4 dp i bordi finivano tagliati dallo ScrollView.
+        val list = LinearLayout(c).apply { orientation = LinearLayout.VERTICAL; clipChildren = false; clipToPadding = false; setPadding(c.dp(10), c.dp(6), c.dp(10), c.dp(6)) }
+        val scroll = ScrollView(c).apply {
             isFocusable = false; isVerticalScrollBarEnabled = false; isSmoothScrollingEnabled = true
             clipChildren = true; clipToPadding = true; isVerticalFadingEdgeEnabled = true; setFadingEdgeLength(c.dp(24))
             addView(list)
-        }, LinearLayout.LayoutParams(MATCH, 0, 1f))
+        }
+        col.addView(scroll, LinearLayout.LayoutParams(MATCH, 0, 1f))
         glass.addView(col, FrameLayout.LayoutParams(MATCH, MATCH))
         val dm = c.resources.displayMetrics
-        root.addView(glass, FrameLayout.LayoutParams(c.dp(if (thumbs != null) 520 else 420), MATCH, Gravity.START).apply { setMargins(safeX, safeY, 0, safeY) })
+        root.addView(glass, FrameLayout.LayoutParams(c.dp(widthDp), MATCH, Gravity.START).apply { setMargins(safeX, safeY, 0, safeY) })
         glass.translationX = -c.dp(60f).toFloat(); glass.alpha = 0f
         glass.animate().translationX(0f).alpha(1f).setDuration(200).start()
         panel = glass
-        list.getChildAt(selected.coerceIn(0, (items.size - 1).coerceAtLeast(0)))?.requestFocus()
+        return Panel(glass, col, scroll, list)
     }
+
+    /** Una fonte nel pannello: [key] la riconosce tra un aggiornamento e l'altro, [note] è la riga in evidenza (qualità, lingua, peso). */
+    class SourceItem(val key: String, val name: String, val note: String, val details: String, val enabled: Boolean, val current: Boolean, val onPick: () -> Unit)
+
+    /** L'elenco delle fonti sopra il video: si riempie man mano con [set], senza spostare il focus dalla fonte su cui si è. */
+    inner class SourcesPanel internal constructor(titleText: String, onClosed: () -> Unit) {
+        private val p = openPanel(titleText, 520, onClosed)
+        private val views = HashMap<String, View>()
+        /** L'ultima versione di ogni voce: le righe si riusano, ma quale sia la fonte in uso può cambiare mentre l'elenco si riempie. */
+        private val latest = HashMap<String, SourceItem>()
+        private val status = c.label(c.getString(R.string.sources_searching), 16f, color = Palette.TEXT_DIM).apply { setShadowLayer(0f, 0f, 0f, 0) }
+        private val spinner = SpinnerView(c)
+        /** La riga che ha avuto il focus da sola: se poi arriva la fonte in uso e non ci si è mossi, il focus passa a quella. */
+        private var auto: View? = null
+
+        init {
+            p.col.addView(LinearLayout(c).apply {
+                orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
+                setPadding(c.dp(10), 0, c.dp(10), c.dp(10))
+                addView(spinner, LinearLayout.LayoutParams(c.dp(20), c.dp(20)).apply { rightMargin = c.dp(12) })
+                addView(status)
+            }, 1)
+            if (android.os.Build.VERSION.SDK_INT >= 26) p.col.defaultFocusHighlightEnabled = false
+            hold()
+        }
+
+        /** Finché non ci sono righe il focus sta sul contenitore (senza segno), così i tasti non arrivano ad altro. */
+        private fun hold() { p.col.isFocusable = true; p.col.requestFocus() }
+
+        fun set(items: List<SourceItem>, done: Boolean) {
+            if (panel !== p.glass) return
+            items.forEach { latest[it.key] = it }
+            val focused = views.values.firstOrNull { it.hasFocus() }
+            val rows = items.map { s -> views.getOrPut(s.key) { row(s) } }
+            views.values.filter { it.parent === p.list && it !in rows }.forEach { p.list.removeView(it) }
+            rows.forEachIndexed { i, v ->
+                if (p.list.getChildAt(i) === v) return@forEachIndexed
+                (v.parent as? ViewGroup)?.removeView(v)
+                p.list.addView(v, i, LinearLayout.LayoutParams(MATCH, WRAP).apply { bottomMargin = c.dp(4) })
+            }
+            items.forEachIndexed { i, s -> rows[i].findViewWithTag<View>("check").visibility = if (s.current) View.VISIBLE else View.INVISIBLE }
+            spinner.visibility = if (done) View.GONE else View.VISIBLE
+            status.text = when { items.isEmpty() -> c.getString(if (done) R.string.sources_none else R.string.sources_searching)
+                done -> c.getString(R.string.sources_count, items.size); else -> c.getString(R.string.sources_found, items.size) }
+            val current = items.indexOfFirst { it.current }.let { rows.getOrNull(it) }
+            val target = when {
+                focused == null || focused !in rows -> (current ?: rows.firstOrNull()).also { auto = it }
+                focused === auto && current != null -> current.also { auto = null }
+                else -> focused
+            } ?: return hold()
+            if (!target.hasFocus()) target.requestFocus()
+            p.col.isFocusable = false
+            // Le righe nuove arrivano anche sopra: quella col focus resta in vista.
+            p.list.post { if (target.hasFocus()) p.scroll.scrollTo(0, (target.top - (p.scroll.height - target.height) / 2).coerceAtLeast(0)) }
+        }
+
+        private fun row(s: SourceItem): View {
+            fun text(t: String, size: Float, bold: Boolean = false, lines: Int) = c.label(t, size, bold = bold).apply { maxLines = lines; ellipsize = android.text.TextUtils.TruncateAt.END; setShadowLayer(0f, 0f, 0f, 0); visibility = if (t.isEmpty()) View.GONE else View.VISIBLE }
+            val name = text(s.name, 17f, lines = 2)
+            val note = text(s.note, 14f, bold = true, lines = 1)
+            val details = text(s.details, 13f, lines = 4)
+            val check = ImageView(c).apply { setImageResource(R.drawable.ic_check); tag = "check" }
+            return LinearLayout(c).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+                setPadding(c.dp(16), c.dp(12), c.dp(16), c.dp(12))
+                addView(LinearLayout(c).apply {
+                    orientation = LinearLayout.VERTICAL
+                    addView(name)
+                    addView(note, LinearLayout.LayoutParams(WRAP, WRAP).apply { topMargin = c.dp(3) })
+                    addView(details, LinearLayout.LayoutParams(WRAP, WRAP).apply { topMargin = c.dp(3) })
+                }, LinearLayout.LayoutParams(0, WRAP, 1f))
+                addView(check, LinearLayout.LayoutParams(c.dp(22), c.dp(22)).apply { leftMargin = c.dp(10) })
+                contentDescription = "${s.name} ${s.note}"
+                alpha = if (s.enabled) 1f else 0.55f
+                focusScale(1.03f)
+                val prev = onFocusChangeListener
+                fun paint(has: Boolean) {
+                    background = if (has) GradientDrawable().apply { cornerRadius = c.dp(16f).toFloat(); setColor(Tv.FOCUS_FILL) } else null
+                    name.setTextColor(Tv.ink(has))
+                    note.setTextColor(if (has) 0xFF0A5BD3.toInt() else Palette.ACCENT)
+                    details.setTextColor(if (has) 0xB3101218.toInt() else Palette.TEXT_DIM)
+                    check.imageTintList = ColorStateList.valueOf(Tv.ink(has))
+                }
+                paint(false)
+                setOnFocusChangeListener { v, has -> prev?.onFocusChange(v, has); paint(has) }
+                setOnClickListener { val now = latest[s.key] ?: s; if (now.enabled) { closePanel(); now.onPick() } }
+            }
+        }
+    }
+
+    /** Apre l'elenco delle fonti; [onClosed] quando si chiude, comunque succeda. */
+    fun openSources(titleText: String, onClosed: () -> Unit) = SourcesPanel(titleText, onClosed)
 
     private fun adjustRow(a: Adjuster): View {
         val name = c.label(a.label, 17f).apply { setSingleLine(); setShadowLayer(0f, 0f, 0f, 0) }
@@ -436,7 +550,9 @@ class PlayerOverlay(private val c: Context, private val cb: PlayerControls, priv
     fun closePanel() {
         val p = panel ?: return
         panel = null
+        returnTo = panelOrigin
         root.removeView(p)
+        panelClosed?.let { panelClosed = null; it() }
     }
 
     private fun fmt(ms: Long): String {

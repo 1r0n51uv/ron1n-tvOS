@@ -49,6 +49,8 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.flow.catch
+import kotlinx.coroutines.flow.conflate
 import kotlinx.coroutines.flow.first
 import okhttp3.OkHttpClient
 import org.koin.android.ext.android.inject
@@ -79,6 +81,8 @@ class PlayerActivity : Activity(), PlayerControls {
     private lateinit var seekHud: SeekHud
     private var firstFrame = false
     private val startMs by lazy { intent.getLongExtra(EXTRA_START_MS, -1L) }
+    /** Da dove riprendere dopo un cambio di fonte (ms), al posto del punto salvato; -1 = no. */
+    private val resumeMs by lazy { intent.getLongExtra(EXTRA_RESUME_MS, -1L) }
     private var handoff: ImageView? = null
 
     private fun dropHandoff() { handoff?.let { h -> handoff = null; h.animate().alpha(0f).setDuration(250).withEndAction { (h.parent as? ViewGroup)?.removeView(h) }.start() } }
@@ -227,10 +231,10 @@ class PlayerActivity : Activity(), PlayerControls {
             subtitles.setBottomPaddingFraction(if (on) 0.30f else 0.12f)
             // «Salta»: a comandi chiusi sta in basso a sinistra (col focus); a comandi aperti sale sopra il titolo, non lo copre.
             root.post {
-                val up = if (on) -(overlay.blockHeight() - dp(26)).coerceAtLeast(0) else 0
-                skipButton.animate().translationY(up.toFloat()).setDuration(180).start()
-                nextCard.animate().translationY(up.toFloat()).setDuration(180).start()
-                if (!on) focusPill()
+                // Col pannello aperto i pulsanti non ci sono (e non devono prendergli il focus).
+                if (overlay.panelOpen) { skipButton.visibility = View.GONE; nextCard.visibility = View.GONE }
+                placePills()
+                if (!on && !overlay.panelOpen) focusPill()
             }
         }
         // Per gli episodi il titolo è la serie e sotto «S1 E2» (prima «Serie · S1E2» e di nuovo «S1 E2»).
@@ -242,7 +246,7 @@ class PlayerActivity : Activity(), PlayerControls {
 
         val dm = resources.displayMetrics
         val sideX = (dm.widthPixels * 130 / 1920f).toInt()
-        val above = (dm.heightPixels * 72 / 1080f).toInt() + dp(40)
+        val above = pillBottom
         // «Salta»: compare sopra i comandi quando si è dentro un'intro o nei titoli; OK lo preme.
         skipButton = playerPill(getString(R.string.player_skip)) { skipTarget?.let { skipTo(it); skipButton.visibility = View.GONE } }  .apply { visibility = View.GONE; isFocusable = true; fullFill = true; holdFilledOnFocus = true }
         // A sinistra, come in Nuvio: lo sfondo si riempie di bianco in pochi secondi (il testo si scurisce sopra la parte coperta); il pulsante resta per tutto il tratto.
@@ -255,7 +259,7 @@ class PlayerActivity : Activity(), PlayerControls {
         // Col focus si ingrandiscono verso l'interno (dal bordo a cui sono allineati), senza uscire dai margini dello schermo.
         skipButton.addOnLayoutChangeListener { v, _, _, _, _, _, _, _, _ -> v.pivotX = 0f; v.pivotY = v.height / 2f }
         nextCard.addOnLayoutChangeListener { v, _, _, _, _, _, _, _, _ -> v.pivotX = v.width.toFloat(); v.pivotY = v.height / 2f }
-        seekHud = SeekHud(this)
+        seekHud = SeekHud(this).apply { onBar = { placePills() } }
         root.addView(seekHud, FrameLayout.LayoutParams(MATCH, MATCH))
         spinner = SpinnerView(this).apply { visibility = View.GONE }
         root.addView(spinner, FrameLayout.LayoutParams(dp(64), dp(64), Gravity.CENTER))
@@ -278,6 +282,19 @@ class PlayerActivity : Activity(), PlayerControls {
         }
         setContentView(root)
         loadPauseInfo()
+    }
+
+    /** Distanza dal fondo di «Salta» e «Prossimo episodio» quando non c'è niente sotto. */
+    private val pillBottom by lazy { (resources.displayMetrics.heightPixels * 72 / 1080f).toInt() + dp(40) }
+
+    /** «Salta» e «Prossimo episodio» stanno sopra i comandi aperti, o sopra la barra che compare spostandosi a comandi chiusi; se no in basso. */
+    private fun placePills() {
+        val up = when {
+            overlay.visible -> overlay.blockHeight() - dp(26)
+            seekHud.barShown -> seekHud.barTop + dp(14) - pillBottom
+            else -> 0
+        }.coerceAtLeast(0)
+        listOf(skipButton, nextCard).forEach { it.animate().translationY(-up.toFloat()).setDuration(180).start() }
     }
 
     /** La seconda riga sotto il titolo: «S1 E2» per gli episodi, l'anno per i film. */
@@ -399,8 +416,75 @@ class PlayerActivity : Activity(), PlayerControls {
 
     override fun audio() = audioPanel()
     override fun subtitles() = subtitlePanel()
-    /** Torna all'elenco delle fonti da cui si è partiti. */
-    override fun sources() { openSourcesCurrent() }
+
+    private val search by lazy { it.ron1n.tvos.content.SourcesSearch(addons, sources, content) }
+    private val torrents by lazy { it.ron1n.tvos.content.TorrentStarter(this, scope, torrent) }
+    private var inForeground = false
+
+    private fun query() = it.ron1n.tvos.content.SourcesQuery(mediaType, intent.getStringExtra(EXTRA_VIDEO_ID).orEmpty(), intent.getIntExtra(EXTRA_TMDB_ID, 0), season, episode,
+        intent.getStringExtra(EXTRA_SHOW).orEmpty().ifEmpty { title.substringBefore(" · S") }, intent.getStringExtra(EXTRA_YEAR).orEmpty())
+
+    private fun playing() = it.ron1n.tvos.core.content.PlayingSource(
+        addon = intent.getStringExtra(EXTRA_ADDON).orEmpty(), url = intent.getStringExtra(EXTRA_URL).orEmpty(),
+        infoHash = if (intent.getBooleanExtra(EXTRA_TORRENT, false)) intent.getStringExtra(EXTRA_INFO_HASH).orEmpty() else "",
+        fileIdx = intent.getIntExtra(EXTRA_FILE_IDX, -1).takeIf { it >= 0 }, label = intent.getStringExtra(EXTRA_SOURCE_LABEL).orEmpty())
+
+    /** Le fonti in un pannello sopra il video, che continua: la ricerca è la stessa della selezione fonti e si ferma chiudendo il pannello. */
+    override fun sources() {
+        var job: kotlinx.coroutines.Job? = null
+        val panel = overlay.openSources(getString(R.string.player_sources)) { job?.cancel() }
+        job = scope.launch {
+            var found = emptyList<it.ron1n.tvos.core.content.AddonStream>()
+            fun show(done: Boolean) {
+                val S = it.ron1n.tvos.content.SourcesSearch
+                val list = S.defaultFirst(found, defaultSources.get(mediaType, intent.getIntExtra(EXTRA_TMDB_ID, 0))).distinctBy { S.keyOf(it) }
+                val current = playing().find(list)
+                panel.set(list.map { s ->
+                    PlayerOverlay.SourceItem(S.keyOf(s), s.name.ifEmpty { s.addon }, listOf(S.badges(this@PlayerActivity, s), S.size(s)).filter { it.isNotEmpty() }.joinToString("  ·  "),
+                        listOf(S.details(s), s.addon.takeIf { it != s.name }.orEmpty()).filter { it.isNotEmpty() }.joinToString("\n"),
+                        it.ron1n.tvos.core.content.StreamRank.playable(s), s === current) { pickSource(s, s === current) }
+                }, done)
+            }
+            // Le fonti arrivano a raffica: si ridisegna al più ogni mezzo secondo, sempre con l'ultimo elenco.
+            search.streams(query()).conflate().catch { e -> log.w(TAG, "fonti: ${e.message}") }.collect { found = it; show(false); delay(500) }
+            show(true)
+        }
+    }
+
+    private fun pickSource(s: it.ron1n.tvos.core.content.AddonStream, current: Boolean) {
+        val failed = stateText.visibility == View.VISIBLE
+        // Quella che sta già andando: si torna ai comandi e basta.
+        if (current && !failed) { extend(); return }
+        val p = player
+        val at = p?.currentPosition ?: 0L
+        savePosition(force = true)
+        if (!it.ron1n.tvos.core.content.StreamRank.isTorrent(s)) { switchTo(s, s.url, false, at); return }
+        // Torrent: il video si ferma mentre si prepara. Il motore ne tiene uno solo: se anche quella in uso è un torrent, da qui in poi non c'è più.
+        val was = playing().takeIf { it.infoHash.isNotEmpty() }
+        val wasPlaying = p?.playWhenReady == true
+        overlay.hide()
+        if (was != null) p?.stop() else p?.playWhenReady = false
+        prepareTorrent(s, at) { failedToStart ->
+            if (failedToStart) android.widget.Toast.makeText(this, R.string.torrent_failed, android.widget.Toast.LENGTH_LONG).show()
+            when {
+                was == null -> { if (inForeground && !failed) player?.playWhenReady = wasPlaying; pausedAt = System.currentTimeMillis() }
+                !inForeground -> finish()
+                // Annullato o fallito: si riprende il torrent di prima.
+                else -> prepareTorrent(it.ron1n.tvos.core.content.AddonStream(was.addon, was.label.substringBefore('|'), was.label.substringAfter('|', ""), infoHash = was.infoHash, fileIdx = was.fileIdx), at) { finish() }
+            }
+        }
+    }
+
+    private fun prepareTorrent(s: it.ron1n.tvos.core.content.AddonStream, at: Long, onEnd: (Boolean) -> Unit) = torrents.start(s, intent.getStringExtra(EXTRA_BACKDROP).orEmpty(),
+        intent.getStringExtra(EXTRA_LOGO).orEmpty(), intent.getStringExtra(EXTRA_SHOW).orEmpty().ifEmpty { title }, onReady = { url -> switchTo(s, url, true, at) }, onEnd = onEnd)
+
+    /** Passa a un'altra fonte dello stesso contenuto, dallo stesso punto. Scelta a mano: se non parte resta l'errore a schermo, e da «Fonti» se ne prende un'altra. */
+    private fun switchTo(s: it.ron1n.tvos.core.content.AddonStream, url: String, isTorrent: Boolean, at: Long) {
+        val go = Intent(intent).putExtra(EXTRA_DEFAULT_TRY, false).putExtra(EXTRA_SAVED_SOURCE, false).putExtra(EXTRA_RESUME_MS, at)
+        go.removeExtra(EXTRA_RESOLVE); go.removeExtra(EXTRA_START_MS)
+        restartWith(putSource(go, s, url, isTorrent))
+    }
+
     /**
      * Salta alla fine del tratto. Il seek normale può cadere sul fotogramma chiave PRIMA del punto (es. 123,5 s invece di 125): si restava dentro
      * l'intro e il riassunto che segue (che parte proprio a 125 s) non compariva mai. Si va al primo fotogramma chiave dopo, qualche decimo oltre la fine.
@@ -445,7 +529,7 @@ class PlayerActivity : Activity(), PlayerControls {
             val thumbs = eps.map { e -> PlayerOverlay.Thumb(e.still.ifEmpty { e.stillLarge }, e.number, prefs.current.blurUnseen && !positions.isWatched("$imdb:${e.season}:${e.number}")) }
             overlay.choose(getString(R.string.detail_season, s), names, eps.indexOfFirst { it.number == episode }.coerceAtLeast(0), thumbs = thumbs) { i ->
                 val e = eps[i]
-                if (e.number == episode) return@choose
+                if (e.number == episode) { extend(); return@choose }
                 openSourcesFor(e.season, e.number, e.name, e.stillLarge)
             }
         }
@@ -486,16 +570,11 @@ class PlayerActivity : Activity(), PlayerControls {
     /** Cerca solo nella fonte predefinita e fa partire la prima fonte riproducibile; se non c'è, apre la selezione fonti. */
     private fun resolveAndStart(provider: String) {
         scope.launch {
-            val tmdb = intent.getIntExtra(EXTRA_TMDB_ID, 0)
-            val videoId = intent.getStringExtra(EXTRA_VIDEO_ID).orEmpty()
-            val show = intent.getStringExtra(EXTRA_SHOW).orEmpty().ifEmpty { title.substringBefore(" · S") }
-            val abs = season?.let { s -> episode?.let { e -> content.cachedDetail(mediaType, tmdb)?.seasons?.filter { it.number in 1 until s }?.sumOf { it.episodeCount }?.plus(e) } }
             var pick: it.ron1n.tvos.core.content.AddonStream? = null
             kotlinx.coroutines.withTimeoutOrNull(30_000) {
-                addonsRefresh()
                 // Si ferma alla prima fonte riproducibile della predefinita.
-                sources.streams(mediaType, videoId, tmdb, season, episode, show, intent.getStringExtra(EXTRA_YEAR).orEmpty(), abs, only = provider).first { found ->
-                    pick = it.ron1n.tvos.core.content.StreamRank.sorted(found).firstOrNull { s -> s.addon == provider && it.ron1n.tvos.core.content.StreamRank.playable(s) && !it.ron1n.tvos.core.content.StreamRank.isTorrent(s) }
+                search.streams(query(), only = provider).first { found ->
+                    pick = it.ron1n.tvos.content.SourcesSearch.autoPick(found, provider)
                     pick != null
                 }
             }
@@ -504,17 +583,12 @@ class PlayerActivity : Activity(), PlayerControls {
                 android.widget.Toast.makeText(this@PlayerActivity, R.string.default_source_failed, android.widget.Toast.LENGTH_LONG).show()
                 openSourcesCurrent(); return@launch
             }
-            intent.putExtra(EXTRA_URL, st.url).putExtra(EXTRA_ADDON, st.addon).putExtra(EXTRA_QUALITY, it.ron1n.tvos.core.content.StreamRank.quality(st).name)
-                .putExtra(EXTRA_HEADERS, HashMap(st.headers)).putExtra(EXTRA_DEFAULT_TRY, true)
-                .putStringArrayListExtra(EXTRA_SUBTITLES, ArrayList(st.subtitleUrls)).putStringArrayListExtra(EXTRA_SUBTITLE_LANGS, ArrayList(st.subtitleLangs))
-                .putExtra(EXTRA_AUDIO_DELAY, st.audioDelayMs)
+            putSource(intent, st, st.url, false).putExtra(EXTRA_DEFAULT_TRY, true)
             sourceAudioDelay = st.audioDelayMs
             delayProc.delayMs = deviceAudioDelay + sourceAudioDelay
             start(st.url)
         }
     }
-
-    private suspend fun addonsRefresh() { runCatching { addons.refresh() } }
 
     /** La selezione fonti dell'episodio (o film) che sta andando, al posto di quella eventualmente rimasta sotto. */
     private fun openSourcesCurrent() {
@@ -558,7 +632,11 @@ class PlayerActivity : Activity(), PlayerControls {
             override fun onVideoSizeChanged(size: androidx.media3.common.VideoSize) {
                 if (size.height > 0) { videoRatio = size.width * size.pixelWidthHeightRatio / size.height; applyResize() }
             }
-            override fun onRenderedFirstFrame() { firstFrame = true; loading.setProgress(1f); loading.dismiss(); dropHandoff(); spinner.visibility = View.GONE }
+            override fun onRenderedFirstFrame() {
+                // Il punto di partenza dato è servito: non deve valere anche per il prossimo episodio.
+                intent.removeExtra(EXTRA_START_MS); intent.removeExtra(EXTRA_RESUME_MS)
+                firstFrame = true; loading.setProgress(1f); loading.dismiss(); dropHandoff(); spinner.visibility = View.GONE
+            }
             override fun onPlaybackStateChanged(state: Int) {
                 // Dopo il primo fotogramma, se si ferma a caricare compare solo un cerchio che gira, senza testo.
                 spinner.visibility = if (state == Player.STATE_BUFFERING && firstFrame || handoff != null) View.VISIBLE else View.GONE
@@ -596,6 +674,7 @@ class PlayerActivity : Activity(), PlayerControls {
             if (player !== p) return
             p.setMediaItem(item(url))
             if (startMs >= 0 && url == intent.getStringExtra(EXTRA_URL)) p.seekTo(startMs)
+            else if (resumeMs >= 0) p.seekTo(resumeMs)
             else positions.get(key)?.takeIf { PlaybackPositions.resumable(it) }?.let { p.seekTo(it.positionMs) }
             p.prepare()
             p.playWhenReady = true
@@ -749,7 +828,7 @@ class PlayerActivity : Activity(), PlayerControls {
     /** Va al prossimo episodio: con la fonte già pronta parte subito, con una predefinita la si cerca (caricamento di questa stessa schermata), altrimenti la selezione fonti. */
     private fun startNext() {
         val (ns, ne) = next ?: return
-        if (nextStarted) return
+        if (nextStarted || torrents.active) return
         nextStarted = true
         scope.launch {
             val e = runCatching { content.episodes(intent.getIntExtra(EXTRA_TMDB_ID, 0), ns).firstOrNull { it.number == ne } }.getOrNull()
@@ -759,11 +838,13 @@ class PlayerActivity : Activity(), PlayerControls {
             val def = defaultSources.get(mediaType, intent.getIntExtra(EXTRA_TMDB_ID, 0))
             if (st == null && def == null) { openSourcesFor(ns, ne, e?.name.orEmpty(), e?.stillLarge.orEmpty(), manual = false, pre = null); return@launch }
             savePosition(force = true)
+            intent.removeExtra(EXTRA_START_MS); intent.removeExtra(EXTRA_RESUME_MS)
             val go = Intent(this@PlayerActivity, PlayerActivity::class.java).putExtras(intent).putExtra(EXTRA_TORRENT, false)
                 .putExtra(EXTRA_TITLE, "$show · S${ns}E$ne").putExtra(EXTRA_KEY, "$imdb:$ns:$ne").putExtra(EXTRA_VIDEO_ID, "$imdb:$ns:$ne")
                 .putExtra(EXTRA_SEASON, ns).putExtra(EXTRA_EPISODE, ne).putExtra(EXTRA_DEFAULT_TRY, true)
                 .putExtra(EXTRA_BACKDROP, e?.stillLarge.orEmpty().ifEmpty { intent.getStringExtra(EXTRA_BACKDROP).orEmpty() })
             if (st != null) go.putExtra(EXTRA_URL, st.url).putExtra(EXTRA_ADDON, st.addon).putExtra(EXTRA_HEADERS, HashMap(st.headers))
+                .putExtra(EXTRA_SOURCE_LABEL, it.ron1n.tvos.core.content.PlayingSource.labelOf(st))
                 .putStringArrayListExtra(EXTRA_SUBTITLES, ArrayList(st.subtitleUrls)).putStringArrayListExtra(EXTRA_SUBTITLE_LANGS, ArrayList(st.subtitleLangs))
                 .putExtra(EXTRA_AUDIO_DELAY, st.audioDelayMs).removeExtra(EXTRA_RESOLVE)
             else go.putExtra(EXTRA_URL, "").putExtra(EXTRA_RESOLVE, def)
@@ -777,8 +858,8 @@ class PlayerActivity : Activity(), PlayerControls {
      */
     private fun restartWith(go: Intent) {
         switching = true
-        // Il torrent dell'episodio di prima non serve più (il nuovo player, se serve, riavvia il motore).
-        if (intent.getBooleanExtra(EXTRA_TORRENT, false)) kotlinx.coroutines.GlobalScope.launch(Dispatchers.IO) { runCatching { torrent.stopAndClear() } }
+        // Il torrent di prima non serve più; se anche il nuovo contenuto è un torrent il motore è già passato a quello e non va fermato.
+        if (intent.getBooleanExtra(EXTRA_TORRENT, false) && !go.getBooleanExtra(EXTRA_TORRENT, false)) kotlinx.coroutines.GlobalScope.launch(Dispatchers.IO) { runCatching { torrent.stopAndClear() } }
         player?.playWhenReady = false
         setIntent(go)
         recreate()
@@ -1005,6 +1086,8 @@ class PlayerActivity : Activity(), PlayerControls {
 
     private fun tick() {
         val p = player ?: return
+        // Mentre si prepara un torrent c'è la sua schermata: niente pulsanti, focus o «Stai guardando» sotto.
+        if (torrents.active) return
         if (!firstFrame && intent.getBooleanExtra(EXTRA_TORRENT, false))
             loading.setProgress(it.ron1n.tvos.content.TorrentFill.READY + (1f - it.ron1n.tvos.content.TorrentFill.READY) * ((p.bufferedPosition - p.currentPosition).coerceAtLeast(0) / 6000f).coerceAtMost(1f))
         val now = System.currentTimeMillis()
@@ -1057,9 +1140,13 @@ class PlayerActivity : Activity(), PlayerControls {
         val canGo = nextStream != null || defaultSources.get(mediaType, intent.getIntExtra(EXTRA_TMDB_ID, 0)) != null
         // Con una scena dopo i titoli ancora da vedere niente conto alla rovescia (partirebbe prima della scena): il pulsante c'è, e a fine file si passa da soli.
         val sceneAhead = segments.any { it.kind == "post-credits" && it.start * 1000 < dur && posS < it.end - 1 }
-        if (next != null && inEnd && canGo && !sceneAhead && prefs.current.autoNext && !nextCancelled && !nextCountdown && !nextStarted) {
+        if (next != null && inEnd && canGo && !sceneAhead && prefs.current.autoNext && !nextCancelled && !nextCountdown && !nextStarted && !overlay.panelOpen) {
             nextCountdown = true
-            nextCard.fillProgress(pillFillMs()) { nextCountdown = false; startNext() }
+            nextCard.fillProgress(pillFillMs()) {
+                nextCountdown = false
+                // Con un pannello aperto (es. si sta scegliendo un'altra fonte) non si cambia episodio: il conto riparte quando si chiude.
+                if (overlay.panelOpen) nextCard.stopFill() else startNext()
+            }
         }
         val wantNext = next != null && inEnd && !nextStarted && !overlay.pauseShown && !overlay.panelOpen && (!nextHidden || overlay.visible)
         if (wantNext && nextCard.visibility != View.VISIBLE) {
@@ -1104,6 +1191,7 @@ class PlayerActivity : Activity(), PlayerControls {
     override fun dispatchKeyEvent(e: KeyEvent): Boolean {
         val p = player
         if (e.action == KeyEvent.ACTION_DOWN) lastKeyAt = System.currentTimeMillis()
+        if (torrents.active) { torrents.handleBack(e); return true }
         if (live && channelList.handle(e)) return true
         // Qualsiasi tasto toglie «Stai guardando» e rimostra i comandi.
         if (e.action == KeyEvent.ACTION_DOWN && overlay.pauseShown && e.keyCode != KeyEvent.KEYCODE_BACK) {
@@ -1193,7 +1281,13 @@ class PlayerActivity : Activity(), PlayerControls {
         if (p.duration > 0 && !live) saveEntry(p.currentPosition, p.duration, force)
     }
 
+    override fun onResume() { super.onResume(); inForeground = true }
+
+    /** Usciti mentre si preparava un torrent: non deve partire a schermo spento. */
+    override fun onStop() { torrents.cancel(); super.onStop() }
+
     override fun onPause() {
+        inForeground = false
         if (!switching) savePosition(force = true)
         player?.playWhenReady = false
         super.onPause()
@@ -1201,8 +1295,9 @@ class PlayerActivity : Activity(), PlayerControls {
 
     override fun onDestroy() {
         // Uscendo dal player la sessione torrent si chiude e la cache si svuota (ADR 0022). Se parte il prossimo
-        // episodio il nuovo player riavvia il motore da capo, quindi si pulisce solo se non sta partendo un altro.
-        if (intent.getBooleanExtra(EXTRA_TORRENT, false) && !nextStarted) {
+        // episodio il nuovo player riavvia il motore da capo, quindi si pulisce solo se non sta partendo un altro
+        // (cambiando fonte ci ha già pensato [restartWith]).
+        if ((intent.getBooleanExtra(EXTRA_TORRENT, false) || torrents.active) && !nextStarted && !switching) {
             kotlinx.coroutines.GlobalScope.launch(kotlinx.coroutines.Dispatchers.IO) { runCatching { torrent.stopAndClear() } }
         }
         scope.cancel()
@@ -1220,6 +1315,12 @@ class PlayerActivity : Activity(), PlayerControls {
         const val EXTRA_START_MS = "startMs"
         /** Senza indirizzo: nome della fonte predefinita da cercare (e far partire) mentre si mostra il caricamento. */
         const val EXTRA_RESOLVE = "resolve"
+        /** Cambio di fonte: riprende da qui (ms). */
+        const val EXTRA_RESUME_MS = "resumeMs"
+        /** Torrent in uso e nome della fonte: servono a segnarla nel pannello delle fonti ([it.ron1n.tvos.core.content.PlayingSource]). */
+        const val EXTRA_INFO_HASH = "infoHash"
+        const val EXTRA_FILE_IDX = "fileIdx"
+        const val EXTRA_SOURCE_LABEL = "sourceLabel"
         const val EXTRA_TITLE = "title"
         const val EXTRA_KEY = "key"
         const val EXTRA_HEADERS = "headers"
@@ -1245,6 +1346,15 @@ class PlayerActivity : Activity(), PlayerControls {
         /** Partito dalla fonte salvata in «Continua a guardare»: se non va, prima la predefinita e poi la lista. */
         const val EXTRA_SAVED_SOURCE = "savedSource"
         const val EXTRA_AUDIO_DELAY_LANG = "audioDelayLang"
+
+        /** Mette in [i] la fonte da riprodurre ([url] è quello locale per i torrent); null = ancora da cercare. */
+        fun putSource(i: Intent, s: it.ron1n.tvos.core.content.AddonStream?, url: String, torrent: Boolean): Intent = i
+            .putExtra(EXTRA_URL, url).putExtra(EXTRA_TORRENT, torrent).putExtra(EXTRA_HEADERS, HashMap(s?.headers.orEmpty())).putExtra(EXTRA_ADDON, s?.addon.orEmpty())
+            .putExtra(EXTRA_QUALITY, (s?.let { x -> it.ron1n.tvos.core.content.StreamRank.quality(x) } ?: it.ron1n.tvos.core.content.StreamRank.Quality.UNKNOWN).name)
+            .putExtra(EXTRA_INFO_HASH, s?.infoHash.orEmpty()).putExtra(EXTRA_FILE_IDX, s?.fileIdx ?: -1).putExtra(EXTRA_SOURCE_LABEL, s?.let { x -> it.ron1n.tvos.core.content.PlayingSource.labelOf(x) }.orEmpty())
+            .putExtra(EXTRA_AUDIO_DELAY, s?.audioDelayMs ?: 0).putExtra(EXTRA_AUDIO_DELAY_LANG, s?.audioDelayLanguage.orEmpty())
+            .putStringArrayListExtra(EXTRA_SUBTITLES, ArrayList(s?.subtitleUrls.orEmpty())).putStringArrayListExtra(EXTRA_SUBTITLE_LANGS, ArrayList(s?.subtitleLangs.orEmpty()))
+
         /** L'ultimo contenuto aperto nel player: la selezione fonti sotto, se nel frattempo si è passati a un altro episodio, si chiude da sola. */
         @Volatile var lastVideoId: String? = null
         private const val HIDE_MS = 5_000L

@@ -14,9 +14,6 @@ import android.widget.TextView
 import android.widget.Toast
 import it.ron1n.tvos.AppLocale
 import it.ron1n.tvos.R
-import it.ron1n.tvos.ui.GlassDialog
-import android.app.Dialog
-import kotlinx.coroutines.delay
 import it.ron1n.tvos.core.content.AddonStream
 import it.ron1n.tvos.core.content.MediaType
 import it.ron1n.tvos.core.content.StreamRank
@@ -51,6 +48,7 @@ class SourcesActivity : Activity() {
     private val addons: AddonRepository by inject()
     private val sources: SourcesRepository by inject()
     private val content: ContentRepository by inject()
+    private val search by lazy { SourcesSearch(addons, sources, content) }
     private val scope = MainScope()
     private lateinit var status: TextView
     private lateinit var list: LinearLayout
@@ -242,35 +240,31 @@ class SourcesActivity : Activity() {
         refreshBtn.visibility = View.INVISIBLE; spinner.visibility = View.VISIBLE
         val videoId = videoIdArg
         job = scope.launch {
-            addons.refresh()
             var last = emptyList<AddonStream>()
             val tmdb = intent.getIntExtra(EXTRA_TMDB_ID, 0)
-            val season = intent.getIntExtra(EXTRA_SEASON, -1).takeIf { it >= 0 }
-            val episode = intent.getIntExtra(EXTRA_EPISODE, -1).takeIf { it >= 0 }
             defaultName = defaults.get(type, tmdb)
-            // Numero assoluto dell'episodio (serie lunghe: i provider On Demand lo usano al posto di stagione + episodio).
-            val absolute = if (season != null && episode != null) content.cachedDetail(type, tmdb)?.seasons?.filter { it.number in 1 until season }?.sumOf { it.episodeCount }?.plus(episode) else null
+            val query = SourcesQuery(type, videoId, tmdb, intent.getIntExtra(EXTRA_SEASON, -1).takeIf { it >= 0 }, intent.getIntExtra(EXTRA_EPISODE, -1).takeIf { it >= 0 },
+                intent.getStringExtra(EXTRA_SHOW) ?: title.substringBefore(" · S"), intent.getStringExtra(EXTRA_YEAR).orEmpty())
             val manual = intent.getBooleanExtra(EXTRA_MANUAL, false)
-            val title0 = intent.getStringExtra(EXTRA_SHOW) ?: title.substringBefore(" · S")
             // Fonte predefinita: si cerca solo lì, e appena c'è una fonte riproducibile parte (senza lista); se non ne esce nulla si passa alla ricerca completa.
             val def0 = defaultName
             if (!manual && !autoTried && def0 != null) {
                 var picked = false
-                sources.streams(type, videoId, tmdb, season, episode, title0, intent.getStringExtra(EXTRA_YEAR).orEmpty(), absolute, only = def0).collect { found ->
-                    val pick = StreamRank.sorted(found).firstOrNull { s -> s.addon == def0 && StreamRank.playable(s) && !StreamRank.isTorrent(s) }
-                    if (pick != null && !picked) { picked = true; autoTried = true; status.text = getString(R.string.sources_default_playing, def0); show(StreamRank.sorted(found)); play(pick, auto = true) }
+                search.streams(query, only = def0).collect { found ->
+                    val pick = SourcesSearch.autoPick(found, def0)
+                    if (pick != null && !picked) { picked = true; autoTried = true; status.text = getString(R.string.sources_default_playing, def0); show(found); play(pick, auto = true) }
                 }
                 if (!picked) loader?.visibility = View.GONE
             } else if (loader != null && autoTried) { /* la fonte pronta sta già partendo */ } else loader?.visibility = View.GONE
-            sources.streams(type, videoId, tmdb, season, episode, intent.getStringExtra(EXTRA_SHOW) ?: title.substringBefore(" · S"), intent.getStringExtra(EXTRA_YEAR).orEmpty(), absolute).collect {
+            search.streams(query).collect {
                 last = it
                 // Con una sorgente predefinita si prova solo quella: appena c'è una fonte sua riproducibile parte, senza lista.
                 val def = defaultName
                 if (!manual && !autoTried && def != null) {
-                    val pick = StreamRank.sorted(it).firstOrNull { s -> s.addon == def && StreamRank.playable(s) && !StreamRank.isTorrent(s) }
-                    if (pick != null) { autoTried = true; status.text = getString(R.string.sources_default_playing, def); show(StreamRank.sorted(it)); play(pick, auto = true); return@collect }
+                    val pick = SourcesSearch.autoPick(it, def)
+                    if (pick != null) { autoTried = true; status.text = getString(R.string.sources_default_playing, def); show(it); play(pick, auto = true); return@collect }
                 }
-                show(StreamRank.sorted(it))
+                show(it)
             }
             autoTried = true
             loadingDone = true
@@ -299,7 +293,6 @@ class SourcesActivity : Activity() {
     }
 
     override fun onDestroy() {
-        torrentJob?.cancel()
         scope.cancel()
         super.onDestroy()
     }
@@ -307,7 +300,7 @@ class SourcesActivity : Activity() {
     private fun show(streams: List<AddonStream>) {
         // La sorgente predefinita sta prima di tutte (l'ordine delle altre resta quello di prima).
         val def = defaultName
-        all = if (def == null) streams else streams.filter { it.addon == def } + streams.filter { it.addon != def }
+        all = SourcesSearch.defaultFirst(streams, def)
         status.text = ""
         // Filtri: la preferita (se c'è), «Tutte» e un fornitore per addon/plugin, nell'ordine in cui compaiono.
         val names = streams.map { it.addon }.filter { it.isNotEmpty() }.distinct()
@@ -355,13 +348,12 @@ class SourcesActivity : Activity() {
 
     /** Le righe già costruite, per fonte: si riusano a ogni aggiornamento (prima la lista si svuotava e ricostruiva, e la card col focus tremolava). */
     private val rowViews = HashMap<String, View>()
-    private fun keyOf(s: AddonStream) = "${s.addon}|${s.name}|${s.title}|${s.url}"
 
     private fun renderList() {
         val chipFocused = chips.hasFocus()
         val focusedRow = (0 until list.childCount).map { list.getChildAt(it) }.firstOrNull { it.hasFocus() }
         val wanted = all.filter { filter == null || (if (filter == FAV) it.addon == defaultName else it.addon == filter) }
-        val views = wanted.map { s -> rowViews.getOrPut(keyOf(s)) { row(s) } }
+        val views = wanted.map { s -> rowViews.getOrPut(SourcesSearch.keyOf(s)) { row(s) } }
         // Finché la ricerca non è finita, senza fonti restano i segnaposto (prima per un attimo il pannello restava vuoto).
         if (views.isEmpty() && !loadingDone) return
         // Le righe tolte dalla lista (segnaposto, altro filtro) vanno via; quelle che restano non si staccano se non serve.
@@ -381,16 +373,14 @@ class SourcesActivity : Activity() {
 
     /** Fonte come in Nuvio: nome, dettagli e fornitore, senza cornice; col focus diventa bianca. */
     private fun row(s: AddonStream): View {
-        val q = StreamRank.quality(s)
-        val badges = listOfNotNull(q.label.ifEmpty { null }, if (StreamRank.italian(s)) "ITA" else null, if (!StreamRank.playable(s)) getString(R.string.sources_torrent) else null)
+        val badges = SourcesSearch.badges(this, s)
         val name = label(s.name.ifEmpty { s.addon }, 17f, bold = true).apply { maxLines = 2; setShadowLayer(0f, 0f, 0f, 0) }
-        val badge = label(badges.joinToString("  ·  "), 14f, bold = true, color = Palette.ACCENT).apply { maxLines = 1; setShadowLayer(0f, 0f, 0f, 0); gravity = Gravity.END }
+        val badge = label(badges, 14f, bold = true, color = Palette.ACCENT).apply { maxLines = 1; setShadowLayer(0f, 0f, 0f, 0); gravity = Gravity.END }
         // Come Nuvio: sotto la qualità il peso del file.
-        val sizeText = it.ron1n.tvos.core.content.StreamSize.label(s)
+        val sizeText = SourcesSearch.size(s)
         val size = label(sizeText, 13f, bold = true, color = Palette.TEXT_DIM).apply { maxLines = 1; setShadowLayer(0f, 0f, 0f, 0); gravity = Gravity.END }
         // Tutte le righe che la fonte dà (prima al più 4: le fonti On Demand e alcuni addon ne perdevano metà).
-        // Righe ripetute (alcuni addon ripetono la stessa informazione) una volta sola.
-        val details = label(s.title.lines().map { it.trim() }.filter { it.isNotEmpty() }.distinct().joinToString("\n"), 14f, color = Palette.TEXT_DIM).apply { maxLines = 12; setShadowLayer(0f, 0f, 0f, 0) }
+        val details = label(SourcesSearch.details(s), 14f, color = Palette.TEXT_DIM).apply { maxLines = 12; setShadowLayer(0f, 0f, 0f, 0) }
         val provider = label(s.addon, 12f, color = Palette.TEXT_DIM).apply { maxLines = 1; setShadowLayer(0f, 0f, 0f, 0) }
         val card = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
@@ -443,66 +433,23 @@ class SourcesActivity : Activity() {
     }
 
     private val torrent: it.ron1n.tvos.core.torrent.TorrentEngine by inject()
-    private var torrentJob: Job? = null
+    private val torrents by lazy { TorrentStarter(this, scope, torrent) }
 
-    /** Il caricamento del torrent a tutto schermo (come Nuvio): il logo grigio si colora man mano; Indietro lo annulla. */
-    private var torrentLoading: it.ron1n.tvos.player.LoadingView? = null
     /** Il logo arrivato dal dettaglio (da «Continua a guardare» non c'è nell'intent). */
     private var shownLogo = ""
 
-    private fun hideTorrentLoading() { torrentLoading?.let { (it.parent as? android.view.ViewGroup)?.removeView(it) }; torrentLoading = null }
+    override fun dispatchKeyEvent(event: android.view.KeyEvent): Boolean = torrents.handleBack(event) || super.dispatchKeyEvent(event)
 
-    override fun dispatchKeyEvent(event: android.view.KeyEvent): Boolean {
-        if (torrentLoading != null && event.keyCode == android.view.KeyEvent.KEYCODE_BACK) {
-            if (event.action == android.view.KeyEvent.ACTION_UP) { torrentJob?.cancel(); scope.launch { runCatching { torrent.stopAndClear() } }; hideTorrentLoading() }
-            return true
-        }
-        return super.dispatchKeyEvent(event)
-    }
-
-    /** Avvia un torrent: schermata col logo che si colora, peer e velocità; dopo 30 s senza partire chiede se aspettare o cambiare fonte (ADR 0022). */
+    /** Avvia un torrent (vedi [TorrentStarter]), poi il player. */
     private fun playTorrent(s: AddonStream) {
-        torrentJob?.cancel()
-        val shownTitle = status.text
-        hideTorrentLoading()
-        val lv = it.ron1n.tvos.player.LoadingView(this).apply {
-            setFillMode(true)
-            setArt(intent.getStringExtra(EXTRA_BACKDROP).orEmpty(), intent.getStringExtra(EXTRA_LOGO).orEmpty().ifEmpty { shownLogo }, intent.getStringExtra(EXTRA_SHOW) ?: title)
-            setStatus(getString(R.string.torrent_connecting))
-            isClickable = true; isFocusable = true
-        }
-        (window.decorView as android.view.ViewGroup).addView(lv, android.view.ViewGroup.LayoutParams(MATCH, MATCH))
-        lv.requestFocus()
-        torrentLoading = lv
-        val started = android.os.SystemClock.uptimeMillis()
-        torrentJob = scope.launch {
-            val watcher = launch {
-                // Avanzamento stimato: fino a metà col tempo (metadati, peer), poi con i primi MB scaricati; il resto lo fa il player col buffer.
-                launch { while (true) { lv.setProgress(TorrentFill.byTime(android.os.SystemClock.uptimeMillis() - started)); delay(500) } }
-                torrent.stats.collect { st ->
-                    status.text = getString(R.string.torrent_loading, st.peers, st.downloadBps / 1024)
-                    lv.setStatus(getString(R.string.torrent_loading, st.peers, st.downloadBps / 1024))
-                    lv.setProgress(TorrentFill.byBytes(st.downloadedBytes))
-                }
-            }
-            val asker = launch {
-                delay(30_000)
-                if (!isFinishing) GlassDialog.Builder(this@SourcesActivity).setTitle(R.string.torrent_slow)
-                    .setPositiveButton(R.string.torrent_wait, null)
-                    .setNegativeButton(R.string.torrent_change) { _, _ -> torrentJob?.cancel(); scope.launch { torrent.stopAndClear() }; status.text = shownTitle }
-                    .show()
-            }
-            val url = runCatching { torrent.start(s.infoHash, s.fileIdx, null) }.onFailure { e -> if (e !is kotlinx.coroutines.CancellationException) status.text = getString(R.string.torrent_failed) }.getOrNull()
-            watcher.cancel(); asker.cancel()
-            if (url != null) {
-                status.text = shownTitle
-                lv.setProgress(TorrentFill.READY)
+        torrents.start(s, intent.getStringExtra(EXTRA_BACKDROP).orEmpty(), intent.getStringExtra(EXTRA_LOGO).orEmpty().ifEmpty { shownLogo }, intent.getStringExtra(EXTRA_SHOW) ?: title,
+            onReady = { url ->
                 startPlayer(s, url, torrent = true)
                 overridePendingTransition(0, 0)
                 // Il player riprende la stessa schermata dallo stesso punto: questa si toglie quando non si vede più.
-                lv.postDelayed({ hideTorrentLoading() }, 1500)
-            } else hideTorrentLoading()
-        }
+                list.postDelayed({ torrents.hide() }, 1500)
+            },
+            onEnd = { failed -> if (failed) status.text = getString(R.string.torrent_failed) })
     }
 
     private fun play(s: AddonStream, auto: Boolean = false) {
@@ -515,8 +462,8 @@ class SourcesActivity : Activity() {
 
     private fun startPlayer(s: AddonStream?, url: String, torrent: Boolean, auto: Boolean = false, resolve: String? = null, saved: Boolean = false) {
         playerLaunched = true
-        startActivity(Intent(this, PlayerActivity::class.java).putExtra(PlayerActivity.EXTRA_URL, url).putExtra(PlayerActivity.EXTRA_TORRENT, torrent).putExtra(PlayerActivity.EXTRA_TITLE, title)
-            .putExtra(PlayerActivity.EXTRA_HEADERS, HashMap(s?.headers.orEmpty())).putExtra(PlayerActivity.EXTRA_DEFAULT_TRY, auto).putExtra(PlayerActivity.EXTRA_SAVED_SOURCE, saved)
+        startActivity(Intent(this, PlayerActivity::class.java).putExtra(PlayerActivity.EXTRA_TITLE, title)
+            .putExtra(PlayerActivity.EXTRA_DEFAULT_TRY, auto).putExtra(PlayerActivity.EXTRA_SAVED_SOURCE, saved)
             .putExtra(PlayerActivity.EXTRA_KEY, intent.getStringExtra(EXTRA_VIDEO_ID).orEmpty())
             .putExtra(PlayerActivity.EXTRA_VIDEO_ID, intent.getStringExtra(EXTRA_VIDEO_ID).orEmpty())
             .putExtra(PlayerActivity.EXTRA_TYPE, type.name)
@@ -525,11 +472,9 @@ class SourcesActivity : Activity() {
             .putExtra(PlayerActivity.EXTRA_EPISODE, intent.getIntExtra(EXTRA_EPISODE, -1))
             .putExtra(PlayerActivity.EXTRA_SHOW, intent.getStringExtra(EXTRA_SHOW) ?: title)
             .putExtra(PlayerActivity.EXTRA_BACKDROP, intent.getStringExtra(EXTRA_BACKDROP).orEmpty())
-            .putExtra(PlayerActivity.EXTRA_ADDON, s?.addon.orEmpty()).putExtra(PlayerActivity.EXTRA_RESOLVE, resolve)
-            .putExtra(PlayerActivity.EXTRA_QUALITY, (s?.let { StreamRank.quality(it) } ?: StreamRank.Quality.UNKNOWN).name)
+            .putExtra(PlayerActivity.EXTRA_YEAR, intent.getStringExtra(EXTRA_YEAR).orEmpty()).putExtra(PlayerActivity.EXTRA_RESOLVE, resolve)
             .putExtra(PlayerActivity.EXTRA_FROM_SOURCES, true).putExtra(PlayerActivity.EXTRA_START_MS, intent.getLongExtra(EXTRA_PRE_START, -1L)).putExtra(PlayerActivity.EXTRA_LOGO, intent.getStringExtra(EXTRA_LOGO).orEmpty().ifEmpty { shownLogo })
-            .putExtra(PlayerActivity.EXTRA_AUDIO_DELAY, s?.audioDelayMs ?: 0).putExtra(PlayerActivity.EXTRA_AUDIO_DELAY_LANG, s?.audioDelayLanguage.orEmpty())
-            .putStringArrayListExtra(PlayerActivity.EXTRA_SUBTITLES, ArrayList(s?.subtitleUrls.orEmpty())).putStringArrayListExtra(PlayerActivity.EXTRA_SUBTITLE_LANGS, ArrayList(s?.subtitleLangs.orEmpty())))
+            .also { PlayerActivity.putSource(it, s, url, torrent) })
     }
 
     companion object {
