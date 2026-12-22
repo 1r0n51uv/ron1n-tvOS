@@ -42,6 +42,8 @@ class SeekPreview(private val c: Context) : FrameLayout(c) {
         card.translationX = (left + bar.width * at.coerceIn(0f, 1f) - w / 2f).coerceIn(left, (left + bar.width - w).coerceAtLeast(left))
         card.translationY = (its[1] - mine[1] - h - c.dp(14)).toFloat().coerceAtLeast(0f)
         card.animate().cancel(); card.alpha = 1f
-        removeCallbacks(hide); postDelayed(hide, 1_200)
+        removeCallbacks(hide); postDelayed(hide, SHOW_MS)
     }
+
+    companion object { const val SHOW_MS = 1_200L }
 }

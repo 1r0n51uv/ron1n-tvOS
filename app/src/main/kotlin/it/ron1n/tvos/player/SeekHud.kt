@@ -86,4 +86,12 @@ class SeekHud(private val c: Context) : FrameLayout(c) {
         }
         removeCallbacks(hide); postDelayed(hide, 800)
     }
+
+    /** Tiene la barra a schermo ancora per [ms]: quanto l'anteprima che le sta sopra. Falso se la barra è già sparita. */
+    fun hold(ms: Long): Boolean {
+        if (!barShown) return false
+        barBox.animate().cancel(); barBox.alpha = 1f
+        removeCallbacks(hide); postDelayed(hide, ms)
+        return true
+    }
 }

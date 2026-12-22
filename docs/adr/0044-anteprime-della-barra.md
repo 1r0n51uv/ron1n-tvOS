@@ -14,3 +14,4 @@ NuvioPlusIPTV fa le anteprime sulla TV, leggendo il file del video a parte, senz
 ## Conseguenze
 - Il video si legge due volte: un po' di banda in più mentre si guarda.
 - Codice adattato da `livetv/thumbs/` di NuvioPlusIPTV (GPL-3.0), senza il suo lettore nativo e senza HLS.
+- Il servizio dei codec di Android è uno solo: sull'emulatore, saltando molto, una volta è caduto e con lui il film. Se succede mentre si fanno le anteprime, il player le spegne per quel video e riprende da dov'era.

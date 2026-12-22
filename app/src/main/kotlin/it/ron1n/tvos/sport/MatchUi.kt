@@ -198,7 +198,8 @@ object MatchUi {
                 val channels = picks.map { it.channel }
                 a.glassMenu(title, sub, picks.mapIndexed { i, p ->
                     // Il canale col suo logo; per quelli della guida anche il titolo del programma.
-                    val mark = if (p.channel.id in last) a.getString(R.string.sport_last_used) else ""
+                    // Solo il primo: per la partita e per la squadra si possono ricordare due canali diversi.
+                    val mark = if (i == 0 && p.channel.id in last) a.getString(R.string.sport_last_used) else ""
                     MenuItem(listOf(p.channel.name, mark, if (p.fromGuide) p.why else "").filter { it.isNotEmpty() }.joinToString("  ·  "), R.drawable.ic_live_tv, p.channel.logo) {
                         LiveSession.open(channels, i, keys)
                         a.startActivity(Intent(a, PlayerActivity::class.java).putExtra(PlayerActivity.EXTRA_LIVE, true))

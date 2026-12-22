@@ -81,6 +81,8 @@ class PlayerActivity : Activity(), PlayerControls {
     private lateinit var seekHud: SeekHud
     private lateinit var seekPreview: SeekPreview
     private var thumbs: SeekThumbs? = null
+    /** Le anteprime hanno messo in crisi il decoder: spente finché questo player è aperto. */
+    private var thumbsOff = false
     /** Dove ci si è appena spostati (ms) e quando: l'immagine può arrivare un attimo dopo. */
     private var previewAt = -1L
     private var previewUntil = 0L
@@ -386,6 +388,8 @@ class PlayerActivity : Activity(), PlayerControls {
         val dur = player?.duration?.takeIf { it > 0 } ?: return
         if (previewAt < 0 || System.currentTimeMillis() > previewUntil || overlay.panelOpen || overlay.pauseShown) return
         val b = thumbs?.at(previewAt) ?: return
+        // A comandi chiusi l'anteprima vive con la barra dei salti: la trattiene, e se è già sparita non compare da sola.
+        if (!overlay.visible && !seekHud.hold(SeekPreview.SHOW_MS)) return
         seekPreview.show(b, fmt(previewAt), if (overlay.visible) overlay.bar else seekHud.bar, previewAt.toFloat() / dur)
     }
 
@@ -395,7 +399,7 @@ class PlayerActivity : Activity(), PlayerControls {
      */
     private fun startThumbs(p: ExoPlayer) {
         val url = p.currentMediaItem?.localConfiguration?.uri?.toString() ?: return
-        if (live || thumbs != null || !prefs.current.seekThumbs || intent.getBooleanExtra(EXTRA_TORRENT, false) || !SeekThumbs.supported(url, mimeFor(url))) return
+        if (live || thumbs != null || thumbsOff || !prefs.current.seekThumbs || intent.getBooleanExtra(EXTRA_TORRENT, false) || !SeekThumbs.supported(url, mimeFor(url))) return
         scope.launch {
             delay(10_000)
             val f = p.videoFormat ?: return@launch
@@ -683,8 +687,10 @@ class PlayerActivity : Activity(), PlayerControls {
                 firstFrame = true; loading.setProgress(1f); loading.dismiss(); dropHandoff(); spinner.visibility = View.GONE
             }
             override fun onPlaybackStateChanged(state: Int) {
-                // Dopo il primo fotogramma, se si ferma a caricare compare solo un cerchio che gira, senza testo.
-                spinner.visibility = if (state == Player.STATE_BUFFERING && firstFrame || handoff != null) View.VISIBLE else View.GONE
+                // Dopo il primo fotogramma, se si ferma a caricare compare solo un cerchio che gira, senza testo; mentre la diretta si
+                // riconnette c'è già la scritta, nello stesso punto.
+                val reconnecting = live && stateText.visibility == View.VISIBLE
+                spinner.visibility = if (state == Player.STATE_BUFFERING && firstFrame && !reconnecting || handoff != null) View.VISIBLE else View.GONE
                 if (state == Player.STATE_READY && !live && !firstFrame) { /* l'audio parte prima del video: il fotogramma chiude il caricamento */ }
                 // Una diretta non finisce: il server ha chiuso il flusso.
                 if (state == Player.STATE_ENDED && live) { liveDropped("flusso chiuso"); return }
@@ -699,6 +705,15 @@ class PlayerActivity : Activity(), PlayerControls {
                 log.w(TAG, "errore di riproduzione: ${e.errorCodeName} ${e.message}")
                 loading.dismiss(); dropHandoff()
                 if (live) { liveDropped(e.errorCodeName); return }
+                // Il servizio dei codec è uno solo per tutta la TV: se cade mentre si fanno le anteprime porta giù anche il film. Si
+                // smette con le anteprime e si riprende da dov'era; se non basta, vale l'errore di sempre.
+                if (thumbs != null && e.errorCode in PlaybackException.ERROR_CODE_DECODER_INIT_FAILED..PlaybackException.ERROR_CODE_DECODING_FAILED) {
+                    log.w(TAG, "anteprime spente per questo video: si riprende")
+                    thumbs?.close(); thumbs = null; thumbsOff = true
+                    spinner.visibility = View.VISIBLE
+                    scope.launch { delay(1_000); if (player === p) p.prepare() }
+                    return
+                }
                 spinner.visibility = View.GONE
                 stateText.visibility = View.VISIBLE
                 stateText.text = getString(R.string.player_error)
