@@ -110,8 +110,9 @@ class SportActivity : Activity() {
         val dir = when (event.keyCode) {
             KeyEvent.KEYCODE_DPAD_UP -> -1
             KeyEvent.KEYCODE_DPAD_DOWN -> 1
-            KeyEvent.KEYCODE_DPAD_LEFT -> return inTable && lastLeft?.let { leftCol.findViewWithTag<View>(it) }?.requestFocus() == true
-            else -> { if (!inTable) lastLeft = f.tag; return false }
+            KeyEvent.KEYCODE_DPAD_LEFT -> return if (inTable) lastLeft?.let { leftCol.findViewWithTag<View>(it) }?.requestFocus() == true else sideways(f, -1)
+            KeyEvent.KEYCODE_DPAD_RIGHT -> return inTable || sideways(f, 1)
+            else -> return false
         }
         if (inTable) { table.getChildAt(table.indexOfChild(f) + dir)?.takeIf { it.isFocusable }?.requestFocus(); return true }
         val rows = leftRows()
@@ -127,6 +128,21 @@ class SportActivity : Activity() {
             else -> to.firstOrNull { it.tag == lastIn[strip.tag] } ?: nearest(f, to, strip)
         }
         target.requestFocus()
+        return true
+    }
+
+    /**
+     * ← e → nella colonna di sinistra: la card accanto; dal bordo la barra laterale o, a destra, la riga della classifica alla stessa
+     * altezza. Android sceglierebbe anche le card scorse fuori dallo schermo delle altre righe.
+     */
+    private fun sideways(f: View, by: Int): Boolean {
+        val row = leftRows().firstOrNull { f in it } ?: return false
+        val next = row.getOrNull(row.indexOf(f) + by)
+        if (next != null) return next.requestFocus()
+        if (by < 0) { sidebar.openFrom(f); return true }
+        lastLeft = f.tag
+        fun y(v: View) = IntArray(2).also { v.getLocationOnScreen(it) }[1] + v.height / 2
+        (0 until table.childCount).map { table.getChildAt(it) }.filter { it.isFocusable }.minByOrNull { kotlin.math.abs(y(it) - y(f)) }?.requestFocus()
         return true
     }
 
