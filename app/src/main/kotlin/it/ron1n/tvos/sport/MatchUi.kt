@@ -143,7 +143,7 @@ object MatchUi {
 
     /**
      * Il popup dei canali di una partita (ADR 0039, 0040): prima la guida TV, poi i canali della squadra preferita (o di casa) e poi
-     * dell'altra, ciascuno col suo logo. Mentre li cerca la schermata si sfoca e gira un cerchio (la ricerca può durare un attimo).
+     * dell'altra, ciascuno col suo logo. In cima il canale usato l'ultima volta ([MatchMemory]). Mentre li cerca la schermata si sfoca e gira un cerchio (la ricerca può durare un attimo).
      * OK su un canale lo apre nel player live; su e giù nel player passano agli altri canali dell'elenco.
      */
     fun openChannels(a: Activity, scope: CoroutineScope, iptv: IptvRepository, m: Match) {
@@ -157,14 +157,17 @@ object MatchUi {
         }
         val teams = runCatching { org.koin.java.KoinJavaComponent.get<it.ron1n.tvos.settings.AppSettings>(it.ron1n.tvos.settings.AppSettings::class.java).current.footballTeams }.getOrDefault(emptyList())
         val first = teams.firstOrNull { FootballRepository.isFavorite(m, listOf(it)) }
+        val memory = MatchMemory(a)
+        val keys = MatchMemory.keys(m, first)
+        val last = memory.last(keys)
         val loader = showLoader(a)
         scope.launch {
             val picks = runCatching {
                 withContext(Dispatchers.IO) {
-                    val keys = listOf(MatchChannels.teamKey(m.home), MatchChannels.teamKey(m.away))
+                    val words = listOf(MatchChannels.teamKey(m.home), MatchChannels.teamKey(m.away))
                     // Il programma deve essere in onda dal calcio d'inizio (con qualche minuto di margine) per almeno mezz'ora.
-                    val guide = runCatching { iptv.epg.search(m.startMs + 30 * 60_000L, m.startMs + 10 * 60_000L, keys) }.getOrDefault(emptyList())
-                    MatchChannels.find(m, iptv.all(), guide, first)
+                    val guide = runCatching { iptv.epg.search(m.startMs + 30 * 60_000L, m.startMs + 10 * 60_000L, words) }.getOrDefault(emptyList())
+                    MatchMemory.lastFirst(MatchChannels.find(m, iptv.all(), guide, first), last)
                 }
             }.getOrDefault(emptyList())
             val dialog = if (picks.isEmpty()) a.glassMenu(title, sub, listOf(MenuItem(a.getString(R.string.sport_no_channels), R.drawable.ic_live_tv) {
@@ -174,8 +177,9 @@ object MatchUi {
                 val channels = picks.map { it.channel }
                 a.glassMenu(title, sub, picks.mapIndexed { i, p ->
                     // Il canale col suo logo; per quelli della guida anche il titolo del programma.
-                    MenuItem(if (p.fromGuide) "${p.channel.name}  ·  ${p.why}" else p.channel.name, R.drawable.ic_live_tv, p.channel.logo) {
-                        LiveSession.channels = channels; LiveSession.index = i
+                    val mark = if (p.channel.id in last) a.getString(R.string.sport_last_used) else ""
+                    MenuItem(listOf(p.channel.name, mark, if (p.fromGuide) p.why else "").filter { it.isNotEmpty() }.joinToString("  ·  "), R.drawable.ic_live_tv, p.channel.logo) {
+                        LiveSession.open(channels, i, keys)
                         a.startActivity(Intent(a, PlayerActivity::class.java).putExtra(PlayerActivity.EXTRA_LIVE, true))
                     }
                 })

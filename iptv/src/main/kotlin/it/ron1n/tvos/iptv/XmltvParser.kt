@@ -11,7 +11,8 @@ data class XmltvProgramme(val channel: String, val startMs: Long, val stopMs: Lo
 /**
  * Guida XMLTV (ADR 0023), letta **a flusso**: il file del provider può pesare decine di MB e non va
  * mai tutto in memoria. [accept] decide quali canali e finestre interessano; [onProgramme] riceve
- * un programma alla volta.
+ * un programma alla volta. [parse] dice se il file è arrivato fino in fondo (`</tv>`): un download
+ * interrotto a metà può finire senza errori.
  */
 object XmltvParser {
 
@@ -37,7 +38,7 @@ object XmltvParser {
         return ((days * 24 + h) * 60 + mi - off) * 60_000L + se * 1000L
     }
 
-    fun parse(input: InputStream, accept: (channel: String, startMs: Long, stopMs: Long) -> Boolean, onProgramme: (XmltvProgramme) -> Unit) {
+    fun parse(input: InputStream, accept: (channel: String, startMs: Long, stopMs: Long) -> Boolean, onProgramme: (XmltvProgramme) -> Unit): Boolean {
         val stream = input.buffered().let { b ->
             b.mark(2)
             val gz = b.read() == 0x1f && b.read() == 0x8b
@@ -47,6 +48,7 @@ object XmltvParser {
         val p = Xml.newPullParser()
         p.setFeature(XmlPullParser.FEATURE_PROCESS_NAMESPACES, false)
         p.setInput(stream, null)
+        var closed = false
         var ev = p.eventType
         while (ev != XmlPullParser.END_DOCUMENT) {
             if (ev == XmlPullParser.START_TAG && p.name == "programme") {
@@ -85,7 +87,10 @@ object XmltvParser {
                 if (a != null && b != null && b > a && title.isNotBlank() && accept(ch, a, b)) onProgramme(XmltvProgramme(ch, a, b, title.trim(),
                     EpgEntry(title.trim(), a, b, subTitle, desc, icon, cats.joinToString(" · "), year, country, rating, directors.joinToString(", "), actors.joinToString(", "))))
             }
+            if (ev == XmlPullParser.END_DOCUMENT) break
+            if (ev == XmlPullParser.END_TAG && p.name == "tv") closed = true
             ev = p.next()
         }
+        return closed
     }
 }

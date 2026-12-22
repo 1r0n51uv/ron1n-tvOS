@@ -10,14 +10,15 @@ import android.database.sqlite.SQLiteOpenHelper
  * XMLTV e si interroga solo la finestra che serve, così la memoria non cresce con la guida.
  * (Room non serve: bastano una tabella e un indice, e non aggiunge dipendenze.)
  */
-class EpgStore(context: Context) : SQLiteOpenHelper(context, "guida.db", null, 2) {
+class EpgStore(context: Context) : SQLiteOpenHelper(context, "guida.db", null, 3) {
     // WAL: mentre la guida nuova si scrive (una transazione lunga) le letture vedono quella di prima invece di aspettare.
     init { setWriteAheadLoggingEnabled(true) }
 
     // Versione 2: anche sottotitolo, trama, immagine, categoria, anno, paese, divieto e cast (la guida si riscarica).
+    // Versione 3: `src`, da quale guida arriva il programma, per sostituirle una alla volta.
     override fun onCreate(db: SQLiteDatabase) {
         db.execSQL("CREATE TABLE prog(ch TEXT NOT NULL, start INTEGER NOT NULL, stop INTEGER NOT NULL, title TEXT NOT NULL, " +
-            "sub TEXT, descr TEXT, icon TEXT, cat TEXT, year TEXT, country TEXT, rating TEXT, directors TEXT, actors TEXT)")
+            "sub TEXT, descr TEXT, icon TEXT, cat TEXT, year TEXT, country TEXT, rating TEXT, directors TEXT, actors TEXT, src TEXT NOT NULL DEFAULT '')")
         db.execSQL("CREATE INDEX prog_ch_start ON prog(ch, start)")
     }
 
@@ -27,27 +28,33 @@ class EpgStore(context: Context) : SQLiteOpenHelper(context, "guida.db", null, 2
     fun count(): Long = readableDatabase.rawQuery("SELECT COUNT(*) FROM prog", null).use { if (it.moveToFirst()) it.getLong(0) else 0L }
 
     /**
-     * Sostituisce la guida con quella che [fill] scrive. Tutto in una transazione: se il download
-     * si interrompe resta la guida di prima.
+     * Sostituisce i programmi della guida [src] con quelli che [fill] scrive; le altre guide non si toccano. Tutto in una transazione:
+     * se il download si interrompe ([fill] torna `false`) resta la guida di prima, a meno che quella nuova ne abbia comunque di più
+     * ([keepNew]). Torna quanti programmi ha scritto, -1 se si è tenuta quella di prima.
      */
-    fun replace(fill: (insert: (ch: String, e: EpgEntry) -> Unit) -> Unit): Int {
+    fun replace(src: String, now: Long = System.currentTimeMillis(), fill: (insert: (ch: String, e: EpgEntry) -> Unit) -> Boolean): Int {
         val db = writableDatabase
+        val left = db.rawQuery("SELECT COUNT(*) FROM prog WHERE src = ? AND stop > ?", arrayOf(src, now.toString())).use { if (it.moveToFirst()) it.getInt(0) else 0 }
         var n = 0
         db.beginTransaction()
         try {
-            db.delete("prog", null, null)
-            val cv = ContentValues(13)
-            fill { ch, e ->
-                cv.clear(); cv.put("ch", ch); cv.put("start", e.startMs); cv.put("stop", e.endMs); cv.put("title", e.title)
+            db.delete("prog", "src = ?", arrayOf(src))
+            val cv = ContentValues(14)
+            val complete = fill { ch, e ->
+                cv.clear(); cv.put("src", src); cv.put("ch", ch); cv.put("start", e.startMs); cv.put("stop", e.endMs); cv.put("title", e.title)
                 fun opt(k: String, v: String) { if (v.isNotEmpty()) cv.put(k, v) }
                 opt("sub", e.subTitle); opt("descr", e.desc); opt("icon", e.icon); opt("cat", e.category); opt("year", e.year)
                 opt("country", e.country); opt("rating", e.rating); opt("directors", e.directors); opt("actors", e.actors)
                 db.insert("prog", null, cv); n++
             }
-            // Se non è arrivato niente (download fallito o guida vuota) si tiene quella di prima.
-            if (n > 0) db.setTransactionSuccessful() else n = 0
+            if (keepNew(n, left, complete)) db.setTransactionSuccessful() else n = -1
         } finally { db.endTransaction() }
         return n
+    }
+
+    /** Toglie i programmi delle guide che non si usano più (indirizzo cambiato o rimosso). */
+    fun keepOnly(sources: List<String>) {
+        writableDatabase.delete("prog", "src NOT IN (${sources.joinToString(",") { "?" }})", sources.toTypedArray())
     }
 
     /** I programmi di un canale tra [from] e [to] (ms), in ordine. */
@@ -87,5 +94,13 @@ class EpgStore(context: Context) : SQLiteOpenHelper(context, "guida.db", null, 2
             }
         }
         return out
+    }
+
+    companion object {
+        /**
+         * Se la guida nuova ([n] programmi) prende il posto di quella di prima, che ne ha ancora [left] da andare in onda: sempre se è
+         * completa; interrotta a metà solo se non ne fa perdere (la prima volta, o quando la vecchia sta finendo). Mai se è vuota.
+         */
+        fun keepNew(n: Int, left: Int, complete: Boolean): Boolean = n > 0 && (complete || n >= left)
     }
 }

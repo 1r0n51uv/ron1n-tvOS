@@ -34,6 +34,7 @@ class WebPanel(
                     if (ok) "IPTV salvato" else "IPTV: accesso non riuscito"
                 }
             }
+            "/riserve" -> { iptv.setBackupHosts(f["value"].orEmpty()); "Server di riserva salvati: ${iptv.backupHosts().size}" }
             "/xmltv" -> { iptv.setExtraXmltv(f["value"].orEmpty().trim()); "Guida salvata" }
             else -> ""
         }
@@ -50,8 +51,11 @@ input{background:#1b2136;color:#f2f4f8}button{background:#6ea8fe;color:#0e1222;f
 <h1>ron1n tvOS</h1>${if (msg.isNotEmpty()) "<div class='m'>${esc(msg)}</div>" else ""}
 <h2>Lista IPTV</h2><small>Ora: ${esc(iptvState)}</small><form method="post" action="/iptv"><input name="server" placeholder="Link M3U o server Xtream" autocapitalize="off" autocorrect="off">
 <input name="user" placeholder="Utente (vuoto con il link M3U)" autocapitalize="off" autocorrect="off"><input name="pass" type="password" placeholder="Password"><input name="xmltv" placeholder="Guida XMLTV (facoltativa)" autocapitalize="off"><button>Salva IPTV</button></form>
-<small><br>Basta incollare il link M3U del fornitore (…/get.php?username=…&amp;password=…): server, utente e password si leggono da lì.</small></body></html>"""
+<small><br>Basta incollare il link M3U del fornitore (…/get.php?username=…&amp;password=…): server, utente e password si leggono da lì.</small>${if (iptv.account() != null) backupForm() else ""}</body></html>"""
     }
+
+    private fun backupForm() = """<h2>Server di riserva</h2><small>Altri indirizzi dello stesso fornitore, separati da virgole: si usano quando quello principale non risponde.</small>
+<form method="post" action="/riserve"><input name="value" value="${esc(iptv.backupHosts().joinToString(", "))}" placeholder="http://server2.com, http://server3.com:8080" autocapitalize="off" autocorrect="off"><button>Salva riserve</button></form>"""
 
     private fun esc(s: String) = s.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;").replace("\"", "&quot;")
 }

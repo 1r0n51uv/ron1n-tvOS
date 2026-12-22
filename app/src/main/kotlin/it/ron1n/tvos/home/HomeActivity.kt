@@ -1086,8 +1086,7 @@ open class HomeActivity : Activity(), HomeActions {
     override fun openSettings() = navigate(Intent(this, SettingsActivity::class.java))
 
     override fun openChannel(list: List<it.ron1n.tvos.iptv.IptvChannel>, index: Int) {
-        it.ron1n.tvos.iptv.LiveSession.channels = list
-        it.ron1n.tvos.iptv.LiveSession.index = index
+        it.ron1n.tvos.iptv.LiveSession.open(list, index)
         startActivity(Intent(this, PlayerActivity::class.java).putExtra(PlayerActivity.EXTRA_LIVE, true))
     }
 

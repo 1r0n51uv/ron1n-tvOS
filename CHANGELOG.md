@@ -2,6 +2,13 @@
 
 Una sezione per versione, la più nuova in alto (ADR 0011).
 
+## [Prossima]
+
+- TV in diretta: se il canale si interrompe l'app si riconnette da sola, fino a 8 tentativi con attese crescenti. Prima restava l'errore a schermo, anche dopo essere passati a un canale che funzionava.
+- Guida TV: un download interrotto a metà non prende più il posto della guida che c'era; si riprova dopo mezz'ora invece di 12 ore. Ogni guida (del provider e aggiuntiva) si aggiorna per conto suo.
+- IPTV: server di riserva per l'account Xtream (Impostazioni → IPTV, o dal telefono). Se il principale non risponde si passa al successivo, per canali, guida, film e serie.
+- Sport: tra i canali di una partita viene per primo quello guardato l'ultima volta (almeno un minuto) per la stessa partita, o per la stessa squadra in quella competizione.
+
 ## [0.20.10] - 2026-12-21
 
 - Player: spostandosi avanti o indietro a comandi chiusi, «Salta intro» (e gli altri salti) e «Prossimo episodio» salgono sopra la barra di avanzamento invece di coprirla, e tornano giù quando sparisce.

@@ -815,6 +815,9 @@ class SettingsActivity : Activity() {
             item("iptvXmltv", R.string.set_iptv_xmltv, iptvRepo.extraXmltv().orEmpty()) {
                 editText(R.string.set_iptv_xmltv, iptvRepo.extraXmltv().orEmpty(), hint = R.string.set_iptv_xmltv) { iptvRepo.setExtraXmltv(it); render() }
             }
+            if (a != null) item("iptvBackup", R.string.set_iptv_backup, iptvRepo.backupHosts().joinToString(", ") { it.substringAfter("//") }.ifEmpty { getString(R.string.set_iptv_backup_none) }) {
+                editText(R.string.set_iptv_backup, iptvRepo.backupHosts().joinToString(", "), hint = R.string.set_iptv_backup_hint) { iptvRepo.setBackupHosts(it); render() }
+            }
             item("iptvRemove", R.string.set_iptv_remove, "") {
                 GlassDialog.Builder(this).setMessage(R.string.set_iptv_remove)
                     .setPositiveButton(R.string.remove) { _, _ -> iptvRepo.clear(); render() }.setNegativeButton(android.R.string.cancel, null).show()

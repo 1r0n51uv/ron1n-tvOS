@@ -57,7 +57,7 @@ val appModule = module {
     single { AddonRepository(androidContext(), get(), get(), get(), get()) }
     single { XtreamClient(get(), get(), java.io.File(androidContext().filesDir, "iptv")) }
     single { EpgStore(androidContext()) }
-    single { IptvRepository(androidContext(), get(), get(), get(), get(), get()) }
+    single { IptvRepository(androidContext(), get(), get(), get(), get(), get(), get()) }
     single { FavoritesRepository(androidContext(), get()) }
     single { UpcomingRepository(androidContext(), get(), get(), get(), get()) }
     single { CalendarRepository(androidContext(), get(), get(), get(), get(), get()) }

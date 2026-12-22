@@ -122,6 +122,11 @@ class PlayerActivity : Activity(), PlayerControls {
     private val prefs: it.ron1n.tvos.settings.AppSettings by inject()
     private val torrent: it.ron1n.tvos.core.torrent.TorrentEngine by inject()
     private var zapped = false
+    /** Diretta: i tentativi di riconnessione (ADR 0043), quello in attesa e da quando il canale va senza intoppi. */
+    private val liveRetry = LiveRetry()
+    private var retryJob: kotlinx.coroutines.Job? = null
+    private var livePlayingSince = 0L
+    private var liveSaved = false
     private val addons: it.ron1n.tvos.content.AddonRepository by inject()
     private val sources: it.ron1n.tvos.content.SourcesRepository by inject()
     private val defaultSources by lazy { it.ron1n.tvos.content.DefaultSources(this) }
@@ -641,11 +646,19 @@ class PlayerActivity : Activity(), PlayerControls {
                 // Dopo il primo fotogramma, se si ferma a caricare compare solo un cerchio che gira, senza testo.
                 spinner.visibility = if (state == Player.STATE_BUFFERING && firstFrame || handoff != null) View.VISIBLE else View.GONE
                 if (state == Player.STATE_READY && !live && !firstFrame) { /* l'audio parte prima del video: il fotogramma chiude il caricamento */ }
+                // Una diretta non finisce: il server ha chiuso il flusso.
+                if (state == Player.STATE_ENDED && live) { liveDropped("flusso chiuso"); return }
                 if (state == Player.STATE_ENDED) { saveEntry(p.duration, p.duration); if (next != null && prefs.current.autoNext && !nextCancelled) startNext() else finish() }
+            }
+            override fun onIsPlayingChanged(isPlaying: Boolean) {
+                if (!live) return
+                livePlayingSince = if (isPlaying) System.currentTimeMillis() else 0L
+                if (isPlaying) stateText.visibility = View.GONE
             }
             override fun onPlayerError(e: PlaybackException) {
                 log.w(TAG, "errore di riproduzione: ${e.errorCodeName} ${e.message}")
                 loading.dismiss(); dropHandoff()
+                if (live) { liveDropped(e.errorCodeName); return }
                 spinner.visibility = View.GONE
                 stateText.visibility = View.VISIBLE
                 stateText.text = getString(R.string.player_error)
@@ -819,10 +832,35 @@ class PlayerActivity : Activity(), PlayerControls {
         val ch = it.ron1n.tvos.iptv.LiveSession.step(delta) ?: return
         val p = player ?: return
         zapped = true
+        retryJob?.cancel(); liveRetry.reset(); livePlayingSince = 0L; liveSaved = false
+        stateText.visibility = View.GONE
         p.setMediaItem(item(ch.url))
         p.prepare()
         p.playWhenReady = true
         showChannelInfo(ch)
+    }
+
+    /** La diretta si è fermata: si riprova da soli con attese crescenti; finiti i tentativi resta l'errore (e si può cambiare canale). */
+    private fun liveDropped(why: String) {
+        livePlayingSince = 0L
+        retryJob?.cancel()
+        val wait = liveRetry.next()
+        stateText.visibility = View.VISIBLE
+        spinner.visibility = View.GONE
+        if (wait == null) { stateText.text = getString(R.string.player_error); log.w(TAG, "diretta: $why, tentativi finiti"); return }
+        stateText.text = getString(R.string.player_reconnecting, liveRetry.attempt, LiveRetry.MAX)
+        log.i(TAG, "diretta: $why, tentativo ${liveRetry.attempt} tra ${wait / 1000} s")
+        retryJob = scope.launch { delay(wait); reconnectLive() }
+    }
+
+    private fun reconnectLive() {
+        val p = player ?: return
+        // Usciti dall'app nel frattempo: si riprende tornando (onResume).
+        if (!inForeground) return
+        retryJob = null
+        p.seekToDefaultPosition()
+        p.prepare()
+        p.playWhenReady = true
     }
 
     /** Va al prossimo episodio: con la fonte già pronta parte subito, con una predefinita la si cerca (caricamento di questa stessa schermata), altrimenti la selezione fonti. */
@@ -1093,6 +1131,14 @@ class PlayerActivity : Activity(), PlayerControls {
         val now = System.currentTimeMillis()
         val idle = now - lastKeyAt > HIDE_MS
         if (live) {
+            if (livePlayingSince > 0) {
+                if (liveRetry.attempt > 0 && now - livePlayingSince > LiveRetry.STABLE_MS) liveRetry.reset()
+                // Un minuto di visione: è il canale buono per quella partita.
+                if (!liveSaved && now - livePlayingSince > 60_000L) {
+                    liveSaved = true
+                    it.ron1n.tvos.iptv.LiveSession.let { s -> s.current()?.let { ch -> it.ron1n.tvos.sport.MatchMemory(this).save(s.matchKeys, ch.id) } }
+                }
+            }
             if (!prefs.current.liveBlur && (overlay.visible || overlay.panelOpen) && now - lastGrab > 3000) grabBackdrop()
             if (overlay.visible && idle && now > hideAt) overlay.hide()
             return
@@ -1281,7 +1327,11 @@ class PlayerActivity : Activity(), PlayerControls {
         if (p.duration > 0 && !live) saveEntry(p.currentPosition, p.duration, force)
     }
 
-    override fun onResume() { super.onResume(); inForeground = true }
+    override fun onResume() {
+        super.onResume(); inForeground = true
+        // Una riconnessione rimasta in sospeso mentre l'app era chiusa.
+        if (live && retryJob != null) { retryJob?.cancel(); reconnectLive() }
+    }
 
     /** Usciti mentre si preparava un torrent: non deve partire a schermo spento. */
     override fun onStop() { torrents.cancel(); super.onStop() }
