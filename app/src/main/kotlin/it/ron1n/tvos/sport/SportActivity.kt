@@ -18,6 +18,9 @@ import android.widget.TextClock
 import coil3.load
 import it.ron1n.tvos.AppLocale
 import it.ron1n.tvos.R
+import it.ron1n.tvos.clips.Clip
+import it.ron1n.tvos.clips.ClipUi
+import it.ron1n.tvos.clips.ClipsRepository
 import it.ron1n.tvos.iptv.IptvRepository
 import it.ron1n.tvos.settings.AppSettings
 import it.ron1n.tvos.ui.AppSidebar
@@ -44,12 +47,15 @@ import org.koin.android.ext.android.inject
  * La pagina Sport (ADR 0037, 0039). A sinistra la prima riga è della squadra del cuore (le sue prossime partite in card con i
  * colori delle squadre), poi per ogni campionato l'elenco delle partite con l'etichetta della data; a destra, fissa, la
  * classifica del campionato di riferimento (quello della preferita), con la sua riga in evidenza. OK su una partita apre i
- * canali dove vederla (guida TV e canali IPTV delle squadre).
+ * canali dove vederla (guida TV e canali IPTV delle squadre), o i suoi highlights se è finita.
  */
 class SportActivity : Activity() {
     private val football: FootballRepository by inject()
     private val settings: AppSettings by inject()
     private val iptv: IptvRepository by inject()
+    private val clips: ClipsRepository by inject()
+    /** Gli ultimi highlights dei campionati scelti; null finché si caricano. */
+    private var latestClips: List<Clip>? = null
     private val scope = MainScope()
     private val column = ColumnFocus()
     private lateinit var sidebar: AppSidebar
@@ -122,6 +128,10 @@ class SportActivity : Activity() {
         repeat(6) { leftCol.addView(SkeletonView(this, 12f), LinearLayout.LayoutParams(MATCH, dp(52)).apply { topMargin = dp(10) }) }
         render(football.cache.state.value?.data.orEmpty())
         scope.launch {
+            latestClips = clips.latest(football.activeLeagues(), settings.current.footballTeams, 8)
+            render(football.cache.state.value?.data.orEmpty())
+        }
+        scope.launch {
             runCatching { football.refresh(force = true) }
             render(football.cache.state.value?.data.orEmpty())
             // Finché la pagina è aperta: i risultati in corso si aggiornano (ogni 5 minuti con una partita in corso).
@@ -139,7 +149,7 @@ class SportActivity : Activity() {
         val now = System.currentTimeMillis()
         val teams = settings.current.footballTeams
         val active = football.activeLeagues().toSet()
-        val open = { m: Match -> MatchUi.openChannels(this, scope, iptv, m) }
+        val open = { m: Match -> MatchUi.open(this, scope, iptv, m) }
         // 1) La squadra del cuore: le sue prossime partite in card (in qualunque competizione).
         val mine = MatchUi.favoriteMatches(all, teams, 30, now)
         if (mine.isNotEmpty()) {
@@ -150,7 +160,17 @@ class SportActivity : Activity() {
             mine.take(8).forEach { row.addView(MatchUi.card(this, it, teams, open), LinearLayout.LayoutParams(cardW, dp(156)).apply { rightMargin = dp(16) }) }
             leftCol.addView(HorizontalScrollView(this).apply { isFocusable = false; isHorizontalScrollBarEnabled = false; clipChildren = false; clipToPadding = false; addView(row) })
         }
-        // 2) Ogni competizione scelta nelle impostazioni (e quelle della preferita): una giornata alla volta, ← → per le altre.
+        // 2) Gli ultimi highlights, con la ricerca in fondo alla riga.
+        latestClips?.let { list ->
+            section(getString(R.string.clips_title), clips.sourceName)
+            val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; clipChildren = false; clipToPadding = false; setPadding(0, dp(8), dp(8), dp(12)) }
+            val w = (leftW - dp(12) - 2 * dp(16)) / 3
+            (list.map { ClipUi.card(this, it, w) } + ClipUi.searchCard(this, clips.sourceName)).forEach { v ->
+                row.addView(v, LinearLayout.LayoutParams(w, ClipUi.height(this, w)).apply { rightMargin = dp(16) })
+            }
+            leftCol.addView(HorizontalScrollView(this).apply { isFocusable = false; isHorizontalScrollBarEnabled = false; clipChildren = false; clipToPadding = false; addView(row) })
+        }
+        // 3) Ogni competizione scelta nelle impostazioni (e quelle della preferita): una giornata alla volta, ← → per le altre.
         teamsNow = teams
         val codes = FootballRepository.LEAGUES.filter { code -> (code in active || all.any { it.code == code && FootballRepository.isFavorite(it, teams) }) && all.any { it.code == code } }
         boxes.clear(); roundLabels.clear()
@@ -168,7 +188,7 @@ class SportActivity : Activity() {
         }
         val shown = codes
         if (shown.isEmpty() && mine.isEmpty()) leftCol.addView(label(getString(R.string.football_none), 16f, color = Palette.TEXT_DIM))
-        // 3) A destra la classifica del campionato della preferita (o della Serie A).
+        // 4) A destra la classifica del campionato della preferita (o della Serie A).
         val code = mine.firstOrNull { it.code.endsWith(".1") }?.code ?: all.firstOrNull { FootballRepository.isFavorite(it, teams) && it.code.endsWith(".1") }?.code ?: "ita.1"
         scope.launch { standings(code, teams) }
         if (!rendered || focusedTag != null) {
@@ -186,7 +206,7 @@ class SportActivity : Activity() {
         val box = boxes[code] ?: return
         val idx = roundIdx[code] ?: return
         val round = rounds.getOrNull(idx) ?: return
-        val open = { m: Match -> MatchUi.openChannels(this, scope, iptv, m) }
+        val open = { m: Match -> MatchUi.open(this, scope, iptv, m) }
         box.removeAllViews()
         round.sortedBy { it.startMs }.forEach { m ->
             val row = MatchUi.row(this, m, teamsNow, open)

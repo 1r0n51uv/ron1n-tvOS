@@ -50,6 +50,10 @@ data class XtreamAccount(val host: String, val user: String, val password: Strin
             return XtreamAccount(server, user, pass)
         }
 
+        /** I server di riserva scritti a mano (separati da virgole, spazi o a capo): schema, host e porta, senza doppioni né il principale; al più 5. */
+        fun backups(text: String, primary: String): List<String> =
+            text.split(Regex("[,;\\s]+")).filter { it.isNotEmpty() }.mapNotNull(::origin).distinct().filter { it != origin(primary) }.take(5)
+
         /** Schema + host (+ porta) di un indirizzo, senza percorso né parametri: `http://host.com:8080/get.php?…` → `http://host.com:8080`. */
         fun origin(link: String): String? {
             val t = link.trim().let { if (it.contains("://")) it else "http://$it" }

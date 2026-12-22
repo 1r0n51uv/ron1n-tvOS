@@ -1,6 +1,9 @@
 package it.ron1n.tvos
 
 import it.ron1n.tvos.apps.AppsRepository
+import it.ron1n.tvos.clips.ClipSource
+import it.ron1n.tvos.clips.ClipsRepository
+import it.ron1n.tvos.clips.YouTubeClips
 import it.ron1n.tvos.content.AddonRepository
 import it.ron1n.tvos.iptv.EpgStore
 import it.ron1n.tvos.iptv.IptvRepository
@@ -46,6 +49,9 @@ val appModule = module {
     single { Inputs(androidContext(), get()) }
     single { WeatherRepository(androidContext(), get(), get(), get()) }
     single { FootballRepository(androidContext(), get(), get(), get()) }
+    // La fonte degli highlights (ADR 0045): per cambiarla basta un'altra ClipSource qui.
+    single<ClipSource> { YouTubeClips(get(), get()) }
+    single { ClipsRepository(get()) }
     single { TmdbClient(get(), get(), BuildConfig.TMDB_API_KEY) }
     single { StremioAddonClient(get(), get()) }
     single { IntroDbClient(get(), get(), BuildConfig.INTRODB_API_URL) }
@@ -57,7 +63,7 @@ val appModule = module {
     single { AddonRepository(androidContext(), get(), get(), get(), get()) }
     single { XtreamClient(get(), get(), java.io.File(androidContext().filesDir, "iptv")) }
     single { EpgStore(androidContext()) }
-    single { IptvRepository(androidContext(), get(), get(), get(), get(), get()) }
+    single { IptvRepository(androidContext(), get(), get(), get(), get(), get(), get()) }
     single { FavoritesRepository(androidContext(), get()) }
     single { UpcomingRepository(androidContext(), get(), get(), get(), get()) }
     single { CalendarRepository(androidContext(), get(), get(), get(), get(), get()) }

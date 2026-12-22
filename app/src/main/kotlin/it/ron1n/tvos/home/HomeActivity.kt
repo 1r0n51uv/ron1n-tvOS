@@ -1078,7 +1078,7 @@ open class HomeActivity : Activity(), HomeActions {
 
     override fun openCalendar() = navigate(Intent(this, it.ron1n.tvos.content.CalendarActivity::class.java))
     override fun openSport() = navigate(Intent(this, it.ron1n.tvos.sport.SportActivity::class.java))
-    override fun openMatch(m: it.ron1n.tvos.widgets.Match) = it.ron1n.tvos.sport.MatchUi.openChannels(this, scope, iptv, m)
+    override fun openMatch(m: it.ron1n.tvos.widgets.Match) = it.ron1n.tvos.sport.MatchUi.open(this, scope, iptv, m)
 
     override fun comingSoon() = Toast.makeText(this, R.string.coming_soon, Toast.LENGTH_SHORT).show()
 
@@ -1086,8 +1086,7 @@ open class HomeActivity : Activity(), HomeActions {
     override fun openSettings() = navigate(Intent(this, SettingsActivity::class.java))
 
     override fun openChannel(list: List<it.ron1n.tvos.iptv.IptvChannel>, index: Int) {
-        it.ron1n.tvos.iptv.LiveSession.channels = list
-        it.ron1n.tvos.iptv.LiveSession.index = index
+        it.ron1n.tvos.iptv.LiveSession.open(list, index)
         startActivity(Intent(this, PlayerActivity::class.java).putExtra(PlayerActivity.EXTRA_LIVE, true))
     }
 

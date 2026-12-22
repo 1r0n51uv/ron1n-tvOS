@@ -89,6 +89,10 @@
         <activity android:name=".content.CatalogActivity" android:exported="false" android:screenOrientation="landscape" />
         <activity android:name=".content.CalendarActivity" android:exported="false" android:screenOrientation="landscape" />
         <activity android:name=".sport.SportActivity" android:exported="false" android:screenOrientation="landscape" />
+        <activity android:name=".clips.ClipSearchActivity" android:exported="false" android:screenOrientation="landscape"
+            android:windowSoftInputMode="adjustResize" />
+        <activity android:name=".clips.ClipPlayerActivity" android:exported="false" android:screenOrientation="landscape"
+            android:configChanges="orientation|screenSize|keyboardHidden|smallestScreenSize|screenLayout|density" />
         <activity android:name=".content.CatalogGridActivity" android:exported="false" android:screenOrientation="landscape" />
         <activity android:name=".content.SearchActivity" android:exported="false" android:screenOrientation="landscape"
             android:windowSoftInputMode="adjustResize" />

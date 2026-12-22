@@ -271,8 +271,7 @@ class SearchActivity : Activity() {
             card.contentDescription = ch.name
             card.posterFocus({ it.ron1n.tvos.settings.FocusStyle.APPLE }, 0, 0)
             card.setOnClickListener {
-                LiveSession.channels = found
-                LiveSession.index = i
+                LiveSession.open(found, i)
                 startActivity(Intent(this, PlayerActivity::class.java).putExtra(PlayerActivity.EXTRA_LIVE, true))
             }
             channelsBox.addView(card, LinearLayout.LayoutParams(dp(210), dp(56)).apply { rightMargin = dp(12) })

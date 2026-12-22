@@ -48,5 +48,8 @@ Tutte le decisioni qui sotto sono state prese il 2026-12-16 con un giro di doman
 | [0040](0040-giornate-e-turni.md) | Le partite per giornata o turno | 0.18.3 |
 | [0041](0041-home-di-sistema.md) | ron1n tvOS come home di sistema | 0.18.5 |
 | [0042](0042-forza-tasto-home.md) | «Forza tasto Home» su tutte le TV | non rilasciato |
+| [0043](0043-diretta-affidabile.md) | Diretta che si riprende da sola, guida intera, server di riserva | 0.21 |
+| [0044](0044-anteprime-della-barra.md) | Anteprime sulla barra di avanzamento | 0.21 |
+| [0045](0045-highlights.md) | Highlights da una fonte sostituibile (YouTube) | 0.21 |
 
 Escluso di proposito: debrid, Usenet, VPN, registrazioni, multiview, debloater, mappatura tasti, App Lock, Trakt, Simkl, watch party, account Stremio, temi colorati (dopo l'MVP).

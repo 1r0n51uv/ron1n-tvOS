@@ -1,0 +1,17 @@
+# 0044. Anteprime sulla barra di avanzamento
+
+Stato: Accettato
+
+## Contesto
+NuvioPlusIPTV fa le anteprime sulla TV, leggendo il file del video a parte, senza aiuto dal server. La TV di riferimento ha 2 GB di RAM (ADR 0001), quindi il lavoro deve restare piccolo e potersi spegnere.
+
+## Decisione
+- `SeekThumbs`: un thread a bassa priorità con il `MediaMetadataRetriever` di Android. Circa 300 immagini da 240×135 per video, prima una ogni sei e poi le altre, a partire da dove si è.
+- Lavora solo in pausa o con almeno 20 secondi di buffer davanti; si ferma se la memoria scarseggia. In memoria al più 3 MB, su disco 60 MB nella cache.
+- Accese di default, si spengono in Impostazioni → Player.
+- **Escluse**: torrent, HLS e DASH, 4K e HDR, i video per cui la TV non ha un decoder da parte, l'On Demand del provider con un abbonamento da un solo flusso.
+
+## Conseguenze
+- Il video si legge due volte: un po' di banda in più mentre si guarda.
+- Codice adattato da `livetv/thumbs/` di NuvioPlusIPTV (GPL-3.0), senza il suo lettore nativo e senza HLS.
+- Il servizio dei codec di Android è uno solo: sull'emulatore, saltando molto, una volta è caduto e con lui il film. Se succede mentre si fanno le anteprime, il player le spegne per quel video e riprende da dov'era.

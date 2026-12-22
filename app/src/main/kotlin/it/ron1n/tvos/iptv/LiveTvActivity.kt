@@ -267,8 +267,7 @@ class LiveTvActivity : Activity() {
         val p = programs.getOrNull(prog)
         val now = System.currentTimeMillis()
         if (p != null && p.startMs > now) { Toast.makeText(this, getString(R.string.guide_starts_at, hm.format(Date(p.startMs))), Toast.LENGTH_SHORT).show(); return }
-        LiveSession.channels = shown
-        LiveSession.index = sel
+        LiveSession.open(shown, sel)
         startActivity(Intent(this, PlayerActivity::class.java).putExtra(PlayerActivity.EXTRA_LIVE, true))
     }
 

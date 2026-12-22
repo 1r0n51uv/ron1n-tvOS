@@ -230,6 +230,9 @@ class InAppYouTubeExtractor internal constructor(
     private val rateLimitGate = YouTubeRateLimitGate()
 
     companion object {
+        /** Una sola per trailer e highlights: la pausa quando YouTube rifiuta le richieste e la configurazione valgono per tutti. */
+        val shared by lazy { InAppYouTubeExtractor() }
+
         /** How long cached visitor_data stays valid before a proactive refresh. */
         private const val CONFIG_TTL_MS = 3 * 60 * 60 * 1000L // 3 hours
 

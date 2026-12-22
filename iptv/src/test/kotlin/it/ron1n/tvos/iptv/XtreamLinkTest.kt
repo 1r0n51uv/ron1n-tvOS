@@ -37,4 +37,10 @@ class XtreamLinkTest {
         assertEquals("http://esempio.com", XtreamAccount.origin("esempio.com/get.php?x=1"))
         assertEquals("http://esempio.com:8000", XtreamAccount.origin("http://esempio.com:8000/"))
     }
+
+    @Test fun `i server di riserva scritti a mano`() {
+        assertEquals(listOf("http://due.com", "https://tre.com:8080"),
+            XtreamAccount.backups(" http://due.com/get.php?x=1, https://tre.com:8080 ; due.com\nhttp://uno.com/", "http://uno.com"))
+        assertEquals(emptyList<String>(), XtreamAccount.backups("", "http://uno.com"))
+    }
 }

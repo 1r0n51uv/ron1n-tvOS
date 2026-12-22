@@ -589,4 +589,17 @@
     <string name="skip_delay_recap_item">Ritardo riassunto: %1$s</string>
     <string name="skip_delay_recap_saved">Ritardo riassunto: %1$s</string>
     <string name="skip_delay_recap_hint">Solo il riassunto. Positivo: arriva dopo</string>
+    <string name="player_reconnecting">Diretta interrotta: riconnessione… (%1$d di %2$d)</string>
+    <string name="sport_last_used">L\'ultimo usato</string>
+    <string name="set_iptv_backup">Server di riserva</string>
+    <string name="set_iptv_backup_none">Nessuno</string>
+    <string name="set_iptv_backup_hint">http://server2.com, http://server3.com:8080</string>
+    <string name="set_seek_thumbs">Anteprime mentre scorri il video</string>
+    <string name="clips_title">Highlights</string>
+    <string name="clips_search_on">Cerca su %1$s</string>
+    <string name="clips_searching">Cerco…</string>
+    <string name="clips_none">Nessun highlight trovato</string>
+    <string name="clips_channels">Canali</string>
+    <string name="clips_source_error">%1$s non risponde. Riprova tra poco</string>
+    <string name="clips_play_error">Questo video non si può riprodurre qui</string>
 </resources>

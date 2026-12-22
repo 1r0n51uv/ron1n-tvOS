@@ -33,7 +33,8 @@ class SeekHud(private val c: Context) : FrameLayout(c) {
     }
     private fun setBar(on: Boolean) { if (barShown != on) { barShown = on; onBar?.invoke() } }
 
-    private val bar = SeekBarView(c).apply { isFocusable = false }
+    /** La barra che compare a comandi chiusi: sopra di lei va l'anteprima. */
+    val bar = SeekBarView(c).apply { isFocusable = false }
     private val barBox = FrameLayout(c).apply { alpha = 0f; clipChildren = false }
 
     private val barBottom = (c.resources.displayMetrics.heightPixels * 72 / 1080f).toInt() + c.dp(70)
@@ -84,5 +85,13 @@ class SeekHud(private val c: Context) : FrameLayout(c) {
             setBar(true)
         }
         removeCallbacks(hide); postDelayed(hide, 800)
+    }
+
+    /** Tiene la barra a schermo ancora per [ms]: quanto l'anteprima che le sta sopra. Falso se la barra è già sparita. */
+    fun hold(ms: Long): Boolean {
+        if (!barShown) return false
+        barBox.animate().cancel(); barBox.alpha = 1f
+        removeCallbacks(hide); postDelayed(hide, ms)
+        return true
     }
 }
