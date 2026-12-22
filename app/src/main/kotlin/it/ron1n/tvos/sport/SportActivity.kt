@@ -24,7 +24,6 @@ import it.ron1n.tvos.clips.ClipsRepository
 import it.ron1n.tvos.iptv.IptvRepository
 import it.ron1n.tvos.settings.AppSettings
 import it.ron1n.tvos.ui.AppSidebar
-import it.ron1n.tvos.ui.ColumnFocus
 import it.ron1n.tvos.ui.Fonts
 import it.ron1n.tvos.ui.MATCH
 import it.ron1n.tvos.ui.MarginScrollView
@@ -57,9 +56,9 @@ class SportActivity : Activity() {
     /** Gli ultimi highlights dei campionati scelti; null finché si caricano. */
     private var latestClips: List<Clip>? = null
     private val scope = MainScope()
-    private val column = ColumnFocus()
     private lateinit var sidebar: AppSidebar
     private lateinit var leftCol: LinearLayout
+    private lateinit var leftScroll: ScrollView
     private lateinit var table: LinearLayout
     private lateinit var tableTitle: android.widget.TextView
     private var leftW = 0
@@ -73,11 +72,75 @@ class SportActivity : Activity() {
             val f = currentFocus
             val code = f?.let { rowCode[it] }
             if (code != null) {
-                if (event.action == KeyEvent.ACTION_DOWN) shiftRound(code, if (event.keyCode == KeyEvent.KEYCODE_DPAD_LEFT) -1 else 1, boxes[code]?.indexOfChild(f) ?: 0)
-                return true
+                val by = if (event.keyCode == KeyEvent.KEYCODE_DPAD_LEFT) -1 else 1
+                val more = roundIdx[code]?.let { roundsBy[code]?.getOrNull(it + by) } != null
+                // Finite le giornate, una nuova pressione esce dalla riga: a sinistra la barra laterale, a destra la classifica.
+                if (event.action != KeyEvent.ACTION_DOWN || more || event.repeatCount > 0) {
+                    if (event.action == KeyEvent.ACTION_DOWN && more) shiftRound(code, by, boxes[code]?.indexOfChild(f) ?: 0)
+                    return true
+                }
             }
         }
-        return sidebar.handleKey(event) || (!sidebar.open && column.handle(this, event)) || super.dispatchKeyEvent(event)
+        if (!sidebar.open && moveFocus(event)) return true
+        return sidebar.handleKey(event) || super.dispatchKeyEvent(event)
+    }
+
+    /** La card da cui si è usciti da ogni riga orizzontale (il suo tag), e dalla colonna di sinistra andando alla classifica. */
+    private val lastIn = HashMap<Any, Any?>()
+    private var lastLeft: Any? = null
+
+    /** Le righe della colonna di sinistra, dall'alto: quelle di card (più elementi) e le partite (una per riga). */
+    private fun leftRows(): List<List<View>> = (0 until leftCol.childCount).map { leftCol.getChildAt(it) }.flatMap { v ->
+        when {
+            v is HorizontalScrollView -> listOf((v.getChildAt(0) as LinearLayout).let { r -> (0 until r.childCount).map { r.getChildAt(it) } }.filter { it.isFocusable })
+            boxes.containsValue(v) -> (v as LinearLayout).let { b -> (0 until b.childCount).map { listOf(b.getChildAt(it)) } }
+            else -> emptyList()
+        }
+    }.filter { it.isNotEmpty() }
+
+    /**
+     * Su e giù una riga alla volta, senza saltare tra la colonna di sinistra e la classifica (la ricerca del focus di Android sceglie
+     * l'elemento più vicino sullo schermo, anche dell'altra colonna). Tra due righe di card si resta nella stessa colonna; arrivando
+     * da una partita si torna sull'ultima card. ← dalla classifica riporta dov'eri a sinistra.
+     */
+    private fun moveFocus(event: KeyEvent): Boolean {
+        if (event.action != KeyEvent.ACTION_DOWN) return false
+        val f = currentFocus ?: return false
+        val inTable = f.parent === table
+        val dir = when (event.keyCode) {
+            KeyEvent.KEYCODE_DPAD_UP -> -1
+            KeyEvent.KEYCODE_DPAD_DOWN -> 1
+            KeyEvent.KEYCODE_DPAD_LEFT -> return inTable && lastLeft?.let { leftCol.findViewWithTag<View>(it) }?.requestFocus() == true
+            else -> { if (!inTable) lastLeft = f.tag; return false }
+        }
+        if (inTable) { table.getChildAt(table.indexOfChild(f) + dir)?.takeIf { it.isFocusable }?.requestFocus(); return true }
+        val rows = leftRows()
+        val at = rows.indexOfFirst { f in it }
+        if (at < 0) return false
+        val from = rows[at]
+        if (f.parent.parent is HorizontalScrollView) lastIn[(f.parent.parent as View).tag] = f.tag
+        val to = rows.getOrNull(at + dir) ?: run { if (dir < 0) leftScroll.smoothScrollTo(0, 0); return true }
+        val strip = to[0].parent.parent as? HorizontalScrollView
+        val target = when {
+            strip == null -> to[0]
+            f.parent.parent is HorizontalScrollView -> nearest(f, to, strip)
+            else -> to.firstOrNull { it.tag == lastIn[strip.tag] } ?: nearest(f, to, strip)
+        }
+        target.requestFocus()
+        return true
+    }
+
+    /** Tra le card intere a schermo della riga [to], quella col bordo sinistro più vicino a quello di [from]. */
+    private fun nearest(from: View, to: List<View>, strip: View): View {
+        fun x(v: View) = IntArray(2).also { v.getLocationOnScreen(it) }[0]
+        val left = x(strip) - dp(12)
+        return to.filter { x(it) >= left && x(it) + it.width <= left + strip.width + dp(24) }.ifEmpty { to }.minBy { kotlin.math.abs(x(it) - x(from)) }
+    }
+
+    /** Il focus aspetta sulla colonna mentre le sue righe si rifanno: altrimenti Android lo sposta da un'altra parte e la pagina scorre. */
+    private fun parkFocus(on: Boolean) {
+        leftCol.isFocusable = on
+        if (on) leftCol.requestFocus()
     }
 
     /** Le giornate di ogni competizione, quella mostrata, il riquadro delle sue righe e la sua etichetta; le righe → la loro competizione. */
@@ -104,10 +167,12 @@ class SportActivity : Activity() {
         // Sinistra: intestazione, squadra del cuore e campionati (scorre).
         // A sinistra un margine dentro lo scorrimento: le righe col focus si ingrandiscono e prima perdevano il bordo sinistro.
         leftCol = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; clipChildren = false; clipToPadding = false; setPadding(dp(24), top, dp(12), dp(80)) }
-        root.addView(MarginScrollView(this).apply {
+        if (android.os.Build.VERSION.SDK_INT >= 26) leftCol.defaultFocusHighlightEnabled = false
+        leftScroll = MarginScrollView(this).apply {
             clipChildren = false; clipToPadding = false; isVerticalScrollBarEnabled = false
             isVerticalFadingEdgeEnabled = true; setFadingEdgeLength(dp(48)); addView(leftCol)
-        }, FrameLayout.LayoutParams(leftW + dp(36), MATCH, Gravity.START).apply { leftMargin = inset - dp(24) })
+        }
+        root.addView(leftScroll, FrameLayout.LayoutParams(leftW + dp(36), MATCH, Gravity.START).apply { leftMargin = inset - dp(24) })
         // Destra: la classifica (scorre da sola, col focus sulle righe).
         val right = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(0, top, 0, 0) }
         right.addView(TextClock(this).apply { typeface = Fonts.regular; format24Hour = "HH:mm"; format12Hour = "HH:mm"; setTextColor(Palette.TEXT); textSize = 26f; gravity = Gravity.END },
@@ -144,7 +209,11 @@ class SportActivity : Activity() {
 
     private fun render(all: List<Match>) {
         if (all.isEmpty()) return
-        val focusedTag = currentFocus?.tag as? String
+        val focused = currentFocus?.takeIf { f -> leftRows().any { f in it } }
+        val focusedTag = focused?.tag as? String
+        val scrollY = leftScroll.scrollY
+        val scrollX = strips().associate { it.tag to it.scrollX }
+        if (focused != null) parkFocus(true)
         while (leftCol.childCount > 1) leftCol.removeViewAt(1)
         val now = System.currentTimeMillis()
         val teams = settings.current.footballTeams
@@ -158,17 +227,18 @@ class SportActivity : Activity() {
             // Tre card per volta, larghe quanto la colonna (prima la terza restava tagliata dal bordo); le altre scorrono.
             val cardW = (leftW - dp(12) - 2 * dp(16)) / 3
             mine.take(8).forEach { row.addView(MatchUi.card(this, it, teams, open), LinearLayout.LayoutParams(cardW, dp(156)).apply { rightMargin = dp(16) }) }
-            leftCol.addView(HorizontalScrollView(this).apply { isFocusable = false; isHorizontalScrollBarEnabled = false; clipChildren = false; clipToPadding = false; addView(row) })
+            leftCol.addView(strip("squadra", row))
         }
-        // 2) Gli ultimi highlights, con la ricerca in fondo alla riga.
-        latestClips?.let { list ->
+        // 2) Gli ultimi highlights, con la ricerca in fondo alla riga; finché si caricano, segnaposto alti uguale (le righe sotto non si spostano).
+        run {
             section(getString(R.string.clips_title), clips.sourceName)
             val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; clipChildren = false; clipToPadding = false; setPadding(0, dp(8), dp(8), dp(12)) }
             val w = (leftW - dp(12) - 2 * dp(16)) / 3
-            (list.map { ClipUi.card(this, it, w) } + ClipUi.searchCard(this, clips.sourceName)).forEach { v ->
+            val cards = latestClips?.let { list -> list.map { ClipUi.card(this, it, w) } + ClipUi.searchCard(this, clips.sourceName) } ?: List(3) { SkeletonView(this, 14f) }
+            cards.forEach { v ->
                 row.addView(v, LinearLayout.LayoutParams(w, ClipUi.height(this, w)).apply { rightMargin = dp(16) })
             }
-            leftCol.addView(HorizontalScrollView(this).apply { isFocusable = false; isHorizontalScrollBarEnabled = false; clipChildren = false; clipToPadding = false; addView(row) })
+            leftCol.addView(strip("highlights", row))
         }
         // 3) Ogni competizione scelta nelle impostazioni (e quelle della preferita): una giornata alla volta, ← → per le altre.
         teamsNow = teams
@@ -191,10 +261,21 @@ class SportActivity : Activity() {
         // 4) A destra la classifica del campionato della preferita (o della Serie A).
         val code = mine.firstOrNull { it.code.endsWith(".1") }?.code ?: all.firstOrNull { FootballRepository.isFavorite(it, teams) && it.code.endsWith(".1") }?.code ?: "ita.1"
         scope.launch { standings(code, teams) }
-        if (!rendered || focusedTag != null) {
-            rendered = true
-            leftCol.post { (focusedTag?.let { t -> leftCol.findViewWithTag<View>(t) } ?: firstFocusable(leftCol))?.requestFocus() }
+        val first = !rendered
+        rendered = true
+        // Dopo che le righe nuove hanno le loro misure: la pagina e le righe tornano dov'erano, col focus sullo stesso elemento.
+        leftCol.post {
+            strips().forEach { s -> scrollX[s.tag]?.let { s.scrollTo(it, 0) } }
+            if (!first) leftScroll.scrollTo(0, scrollY)
+            if ((first && !sidebar.open) || leftCol.isFocused) (focusedTag?.let { t -> leftCol.findViewWithTag<View>(t) } ?: firstFocusable(leftCol))?.requestFocus()
+            parkFocus(false)
         }
+    }
+
+    private fun strips() = (0 until leftCol.childCount).mapNotNull { leftCol.getChildAt(it) as? HorizontalScrollView }
+
+    private fun strip(name: String, row: View) = HorizontalScrollView(this).apply {
+        tag = name; isFocusable = false; isHorizontalScrollBarEnabled = false; clipChildren = false; clipToPadding = false; addView(row)
     }
 
     private fun firstFocusable(v: View): View? =
@@ -207,16 +288,19 @@ class SportActivity : Activity() {
         val idx = roundIdx[code] ?: return
         val round = rounds.getOrNull(idx) ?: return
         val open = { m: Match -> MatchUi.open(this, scope, iptv, m) }
+        if (focusAt >= 0) parkFocus(true)
         box.removeAllViews()
         round.sortedBy { it.startMs }.forEach { m ->
             val row = MatchUi.row(this, m, teamsNow, open)
             rowCode[row] = code
+            // La stessa partita può essere anche tra le card della preferita: tag diversi, o il focus tornerebbe su quella.
+            row.tag = "riga:${m.id}"
             box.addView(row, LinearLayout.LayoutParams(MATCH, dp(52)).apply { bottomMargin = dp(8) })
         }
         val cup = code.startsWith("uefa") || code.contains("coppa")
         val prev = if (idx > 0) "‹  " else "    "; val next = if (idx < rounds.lastIndex) "  ›" else "    "
         roundLabels[code]?.text = prev + getString(if (cup) R.string.sport_round_cup else R.string.sport_round_league) + " · " + Rounds.label(round) + next
-        if (focusAt >= 0) box.getChildAt(focusAt.coerceAtMost(box.childCount - 1))?.requestFocus()
+        if (focusAt >= 0) { box.getChildAt(focusAt.coerceAtMost(box.childCount - 1))?.requestFocus(); parkFocus(false) }
     }
 
     private fun shiftRound(code: String, by: Int, pos: Int) {

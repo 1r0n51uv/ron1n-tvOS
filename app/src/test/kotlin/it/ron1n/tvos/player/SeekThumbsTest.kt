@@ -23,10 +23,14 @@ class SeekThumbsTest {
         assertEquals(-1, SeekThumbs.next(ByteArray(20) { 2 }, 7, seeking = true))
     }
 
-    @Test fun `solo i file unici via http`() {
+    @Test fun `file unici e HLS, non DASH`() {
         assertTrue(SeekThumbs.supported("https://x.com/film.mkv?token=1", null))
-        assertFalse(SeekThumbs.supported("https://x.com/film.m3u8?token=1", null))
-        assertFalse(SeekThumbs.supported("https://x.com/playlist/12", "application/x-mpegURL"))
+        assertTrue(SeekThumbs.supported("https://x.com/film.m3u8?token=1", null))
+        assertFalse(SeekThumbs.supported("https://x.com/film.mpd", null))
+        assertFalse(SeekThumbs.supported("https://x.com/film", "application/dash+xml"))
+        assertTrue(SeekThumbs.isHls("https://x.com/playlist/12", "application/x-mpegURL"))
+        assertTrue(SeekThumbs.isHls("https://x.com/film.m3u8?token=1", null))
+        assertFalse(SeekThumbs.isHls("https://x.com/film.mkv", null))
         assertFalse(SeekThumbs.supported("data:text/plain,x", null))
     }
 }
