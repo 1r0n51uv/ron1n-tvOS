@@ -76,6 +76,7 @@ class AppUpdater(
             if (Build.VERSION.SDK_INT >= 31) setRequireUserAction(PackageInstaller.SessionParams.USER_ACTION_NOT_REQUIRED)
         }
         // Una sessione di prima, rimasta in attesa di una conferma mai data, non deve intralciare questa.
+        currentSession = -1
         installer.mySessions.forEach { s -> runCatching { installer.abandonSession(s.sessionId) } }
         val id = installer.createSession(params)
         currentSession = id
