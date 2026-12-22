@@ -43,7 +43,8 @@ class HlsPieces(private val http: OkHttpClient, private val url: String, private
             s.initUri?.let { copy(it, s.initRange, null, 0L, out) }
             copy(s.uri, s.range, s.key, s.sequence, out)
         }
-        return ms - s.startMs
+        // Un pezzo fMP4 porta i tempi di tutto il video, non i suoi: si prende la sua prima immagine.
+        return if (s.initUri != null) 0L else ms - s.startMs
     }
 
     private fun request(u: String, r: Range? = null) = http.newCall(Request.Builder().url(u).apply {

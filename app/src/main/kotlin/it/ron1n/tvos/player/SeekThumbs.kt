@@ -126,7 +126,7 @@ class SeekThumbs(context: Context, private val log: RotatingLog, private val url
         return try {
             val within = hls.pieceAt(ms, f) ?: return null
             r.setDataSource(f.path)
-            grab(r, within) ?: grab(r, 0)
+            grab(r, within) ?: if (within > 0) grab(r, 0) else null
         } catch (e: HlsPieces.Unsupported) {
             throw e
         } catch (e: Exception) {

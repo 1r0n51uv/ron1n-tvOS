@@ -82,7 +82,7 @@ class PlayerActivity : Activity(), PlayerControls {
     private lateinit var seekPreview: SeekPreview
     private var thumbs: SeekThumbs? = null
     /** Le anteprime hanno messo in crisi il decoder: spente finché questo player è aperto. */
-    private var thumbsOff = false
+    private val thumbsOff get() = intent.getBooleanExtra(EXTRA_THUMBS_OFF, false)
     /** Dove ci si è appena spostati (ms) e quando: l'immagine può arrivare un attimo dopo. */
     private var previewAt = -1L
     private var previewUntil = 0L
@@ -718,9 +718,16 @@ class PlayerActivity : Activity(), PlayerControls {
                 // smette con le anteprime e si riprende da dov'era; se non basta, vale l'errore di sempre.
                 if (thumbs != null && e.errorCode in PlaybackException.ERROR_CODE_DECODER_INIT_FAILED..PlaybackException.ERROR_CODE_DECODING_FAILED) {
                     log.w(TAG, "anteprime spente per questo video: si riprende")
-                    thumbs?.close(); thumbs = null; thumbsOff = true
+                    thumbs?.close(); thumbs = null
                     spinner.visibility = View.VISIBLE
-                    scope.launch { delay(1_000); if (player === p) p.prepare() }
+                    // Il player si rifà da capo: quello di prima resta attaccato ai decoder caduti e non riparte più.
+                    val at = p.currentPosition
+                    savePosition(force = true)
+                    scope.launch {
+                        delay(1_000)
+                        if (player !== p) return@launch
+                        if (inForeground) restartWith(Intent(intent).putExtra(EXTRA_THUMBS_OFF, true).putExtra(EXTRA_RESUME_MS, at)) else finish()
+                    }
                     return
                 }
                 spinner.visibility = View.GONE
@@ -1433,6 +1440,8 @@ class PlayerActivity : Activity(), PlayerControls {
         const val EXTRA_RESOLVE = "resolve"
         /** Cambio di fonte: riprende da qui (ms). */
         const val EXTRA_RESUME_MS = "resumeMs"
+        /** Senza anteprime della barra: in questo video hanno fatto cadere il decoder. */
+        const val EXTRA_THUMBS_OFF = "thumbsOff"
         /** Torrent in uso e nome della fonte: servono a segnarla nel pannello delle fonti ([it.ron1n.tvos.core.content.PlayingSource]). */
         const val EXTRA_INFO_HASH = "infoHash"
         const val EXTRA_FILE_IDX = "fileIdx"
