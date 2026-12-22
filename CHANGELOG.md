@@ -2,7 +2,7 @@
 
 Una sezione per versione, la più nuova in alto (ADR 0011).
 
-## [Prossima]
+## [0.21.0] - 2026-12-22
 
 - Sport: riga «Highlights» con gli ultimi video dei canali YouTube ufficiali dei campionati scelti, prima quelli della squadra preferita, e una ricerca su YouTube. OK su una partita finita mostra i suoi highlights; i canali restano in fondo all'elenco. I video si vedono nell'app, senza YouTube installato.
 - Player: spostandosi avanti o indietro compare sopra la barra un'anteprima del punto in cui si arriva. Si spegne in Impostazioni → Player → «Anteprime mentre scorri il video». Solo per film ed episodi in un file unico fino al Full HD: non per torrent, HLS, 4K e HDR, né per l'On Demand del provider se l'abbonamento permette un solo flusso alla volta.
