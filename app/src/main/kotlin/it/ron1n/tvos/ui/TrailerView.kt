@@ -45,7 +45,7 @@ class TrailerView(context: Context) : FadedFrameLayout(context) {
         val s = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate).also { scope = it }
         android.util.Log.i("ron1n", "I/Trailer: avvio $id")
         job = s.launch {
-            val source = runCatching { extractor.extractPlaybackSource("https://www.youtube.com/watch?v=$id", maxVideoHeight = 1080) }
+            val source = runCatching { InAppYouTubeExtractor.shared.extractPlaybackSource("https://www.youtube.com/watch?v=$id", maxVideoHeight = 1080) }
                 .onFailure { android.util.Log.w("ron1n", "W/Trailer: estrazione: ${it.message}") }.getOrNull()
             if (videoId != id) return@launch
             if (source == null) { android.util.Log.w("ron1n", "W/Trailer: nessun flusso (limite YouTube o video non disponibile)"); videoId = ""; onFail(); return@launch }
@@ -138,6 +138,4 @@ class TrailerView(context: Context) : FadedFrameLayout(context) {
         val done = Runnable { runCatching { p?.release(); tv?.let { removeView(it) } } }
         if (immediate || p == null) { alpha = 0f; done.run() } else animate().alpha(0f).setDuration(350).withEndAction(done).start()
     }
-
-    private companion object { val extractor by lazy { InAppYouTubeExtractor() } }
 }

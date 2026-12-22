@@ -60,7 +60,7 @@ class CalendarActivity : Activity() {
     private fun matchesByDay(): Map<String, List<it.ron1n.tvos.widgets.Match>> =
         it.ron1n.tvos.sport.MatchUi.favoriteMatches(football.cache.state.value?.data.orEmpty(), settings.current.footballTeams, 60).groupBy { m -> it.ron1n.tvos.sport.MatchUi.dayKey(m) }
 
-    private fun openMatch(m: it.ron1n.tvos.widgets.Match) = it.ron1n.tvos.sport.MatchUi.openChannels(this, scope, iptv, m)
+    private fun openMatch(m: it.ron1n.tvos.widgets.Match) = it.ron1n.tvos.sport.MatchUi.open(this, scope, iptv, m)
     private val scope = MainScope()
     private val prefs by lazy { getSharedPreferences("calendario", MODE_PRIVATE) }
     private lateinit var content: FrameLayout

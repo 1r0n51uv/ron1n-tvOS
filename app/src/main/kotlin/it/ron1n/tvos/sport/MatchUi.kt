@@ -14,6 +14,9 @@ import android.widget.LinearLayout
 import android.widget.TextView
 import coil3.load
 import it.ron1n.tvos.R
+import it.ron1n.tvos.clips.ClipSearchActivity
+import it.ron1n.tvos.clips.ClipUi
+import it.ron1n.tvos.clips.ClipsRepository
 import it.ron1n.tvos.home.SportWidget
 import it.ron1n.tvos.iptv.IptvRepository
 import it.ron1n.tvos.iptv.LiveSession
@@ -29,6 +32,7 @@ import it.ron1n.tvos.ui.posterFocus
 import it.ron1n.tvos.ui.rounded
 import it.ron1n.tvos.widgets.FootballRepository
 import it.ron1n.tvos.widgets.Match
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -141,12 +145,29 @@ object MatchUi {
     /** La data della partita come nel calendario (`yyyy-MM-dd`, ora locale). */
     fun dayKey(m: Match): String = SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date(m.startMs))
 
+    /** OK su una partita: i canali dove vederla o, se è finita, i suoi highlights. */
+    fun open(a: Activity, scope: CoroutineScope, iptv: IptvRepository, m: Match) = if (m.finished) openHighlights(a, scope, iptv, m) else openChannels(a, scope, iptv, m)
+
+    /** Il popup degli highlights di una partita finita (ADR 0045); in fondo la ricerca di altri video e i canali. */
+    private fun openHighlights(a: Activity, scope: CoroutineScope, iptv: IptvRepository, m: Match) {
+        val clips = org.koin.java.KoinJavaComponent.get<ClipsRepository>(ClipsRepository::class.java)
+        val loader = showLoader(a)
+        scope.launch {
+            val found = try { clips.forMatch(m) } catch (e: CancellationException) { throw e } catch (e: Exception) { android.util.Log.w("ron1n", "W/Highlights: ${e.message}"); emptyList() }
+            val sub = if (found.isEmpty()) a.getString(R.string.clips_none) else listOf(m.league, whenText(a, m)).filter { it.isNotEmpty() }.joinToString(" · ")
+            val items = found.map { c -> MenuItem(c.title, R.drawable.ic_play, c.thumb) { ClipUi.play(a, c) } } +
+                MenuItem(a.getString(R.string.clips_search_on, clips.sourceName), R.drawable.ic_search) { ClipSearchActivity.open(a, ClipsRepository.query(m)) } +
+                MenuItem(a.getString(R.string.clips_channels), R.drawable.ic_live_tv) { openChannels(a, scope, iptv, m) }
+            a.glassMenu("${m.home} – ${m.away}", sub, items).setOnDismissListener { hideLoader(loader) }
+        }
+    }
+
     /**
      * Il popup dei canali di una partita (ADR 0039, 0040): prima la guida TV, poi i canali della squadra preferita (o di casa) e poi
      * dell'altra, ciascuno col suo logo. In cima il canale usato l'ultima volta ([MatchMemory]). Mentre li cerca la schermata si sfoca e gira un cerchio (la ricerca può durare un attimo).
      * OK su un canale lo apre nel player live; su e giù nel player passano agli altri canali dell'elenco.
      */
-    fun openChannels(a: Activity, scope: CoroutineScope, iptv: IptvRepository, m: Match) {
+    private fun openChannels(a: Activity, scope: CoroutineScope, iptv: IptvRepository, m: Match) {
         val title = "${m.home} – ${m.away}"
         val sub = listOf(m.league, whenText(a, m)).filter { it.isNotEmpty() }.joinToString(" · ")
         if (!iptv.configured()) {

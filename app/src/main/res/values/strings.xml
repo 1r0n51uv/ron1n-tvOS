@@ -597,4 +597,11 @@
     <string name="set_iptv_backup_none">None</string>
     <string name="set_iptv_backup_hint">http://server2.com, http://server3.com:8080</string>
     <string name="set_seek_thumbs">Previews while seeking</string>
+    <string name="clips_title">Highlights</string>
+    <string name="clips_search_on">Search %1$s</string>
+    <string name="clips_searching">Searching…</string>
+    <string name="clips_none">No highlights found</string>
+    <string name="clips_channels">Channels</string>
+    <string name="clips_source_error">%1$s is not responding. Try again soon</string>
+    <string name="clips_play_error">This video can\'t be played here</string>
 </resources>
