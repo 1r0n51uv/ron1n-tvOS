@@ -2,6 +2,11 @@
 
 Una sezione per versione, la più nuova in alto (ADR 0011).
 
+## [Prossima]
+
+- Aggiornamenti: se l'installazione viene annullata, fallisce o non dà risposta, la barra non resta più ferma su «Installazione in corso»: ripropone l'aggiornamento o dice che non è riuscito. Durante l'installazione c'è anche «Chiudi».
+- Impostazioni → Sistema: nuova voce «Riavvia l'app».
+
 ## [0.21.1] - 2026-12-22
 
 - Player: le anteprime mentre scorri il video ora ci sono anche per i flussi HLS (es. AnimeUnity), prese dalla qualità più leggera. Se l'immagine non è ancora pronta compare subito il riquadro col tempo, e si riempie appena arriva.

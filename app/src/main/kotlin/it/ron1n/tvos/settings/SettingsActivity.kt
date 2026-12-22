@@ -173,6 +173,7 @@ class SettingsActivity : Activity() {
 
     override fun onResume() {
         super.onResume()
+        updates.resumed()
         render()
         if (currentFocus == null) sectionViews[current]?.requestFocus()
     }
@@ -349,9 +350,16 @@ class SettingsActivity : Activity() {
                 system(s)
                 item("version", R.string.set_version, "${BuildConfig.VERSION_NAME} · ${profile.type.label} ${profile.model}") { }
                 item("updateNow", R.string.update_check_now, "") { checkUpdateNow() }
+                item("restart", R.string.set_restart, "") { restartApp() }
             }
         }
         focusedTag?.let { content.findViewWithTag<View>(it)?.requestFocus() }
+    }
+
+    /** Chiude tutto il processo e riapre l'app dalla home, come dopo un'installazione. */
+    private fun restartApp() {
+        startActivity(android.content.Intent.makeRestartActivityTask(android.content.ComponentName(this, it.ron1n.tvos.home.HomeActivity::class.java)))
+        Runtime.getRuntime().exit(0)
     }
 
     /** «Controlla ora»: se c'è una versione nuova la barra in alto si apre (anche qui) con Installa / Più tardi. */
