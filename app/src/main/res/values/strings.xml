@@ -596,4 +596,5 @@
     <string name="set_iptv_backup">Backup servers</string>
     <string name="set_iptv_backup_none">None</string>
     <string name="set_iptv_backup_hint">http://server2.com, http://server3.com:8080</string>
+    <string name="set_seek_thumbs">Previews while seeking</string>
 </resources>

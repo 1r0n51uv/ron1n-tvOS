@@ -594,4 +594,5 @@
     <string name="set_iptv_backup">Server di riserva</string>
     <string name="set_iptv_backup_none">Nessuno</string>
     <string name="set_iptv_backup_hint">http://server2.com, http://server3.com:8080</string>
+    <string name="set_seek_thumbs">Anteprime mentre scorri il video</string>
 </resources>

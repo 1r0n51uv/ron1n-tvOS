@@ -102,6 +102,8 @@ data class Settings(
     val nextExtended: Boolean = false,
     /** Sfocatura del vetro del player che segue il video di continuo (frequenza adattiva); spenta: una copia ogni 3 s. */
     val liveBlur: Boolean = true,
+    /** Anteprime sopra la barra di avanzamento mentre ci si sposta (ADR 0044). */
+    val seekThumbs: Boolean = true,
     /** Comandi del player: 0 a sinistra con il tempo a destra sotto la barra, 1 al centro con i tempi alla fine del vetro. */
     val playerLayout: Int = 0,
     val focusStyle: FocusStyle = FocusStyle.WIDE,

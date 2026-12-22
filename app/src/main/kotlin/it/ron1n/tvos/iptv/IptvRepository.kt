@@ -190,6 +190,13 @@ class IptvRepository(
 
     // ------------------------------------------------------------------ VOD
 
+    /** Se [url] si può leggere una seconda volta mentre va: i flussi del provider contano nel limite dell'abbonamento, gli altri no. */
+    suspend fun secondStreamAllowed(url: String): Boolean {
+        val a = account() ?: return true
+        if ((listOf(a.base) + backupHosts()).none { url.startsWith("$it/") }) return true
+        return runCatching { xtream.maxConnections(a) }.getOrDefault(0) >= 2
+    }
+
     /** Prepara gli elenchi On Demand del provider (una volta al giorno), così «Riproduci» e le fonti non li aspettano. */
     suspend fun warmVod() { account()?.let { a -> runCatching { xtream.warmIndex(a) }.onFailure { log.w("IPTV", "elenco on demand: ${it.message?.take(80)}") } } }
 

@@ -304,6 +304,7 @@ class SettingsActivity : Activity() {
                 // Riordinate per argomento: comandi, sottotitoli (in una tendina), salti, episodi.
                 choice("playerLayout", R.string.set_player_layout, listOf(0, 1), s.playerLayout, { getString(if (it == 1) R.string.player_layout_center else R.string.player_layout_left) }) { v -> settings.edit { it.copy(playerLayout = v) } }
                 item("liveBlur", R.string.set_live_blur, "", s.liveBlur) { settings.edit { it.copy(liveBlur = !it.liveBlur) } }
+                item("seekThumbs", R.string.set_seek_thumbs, "", s.seekThumbs) { settings.edit { it.copy(seekThumbs = !it.seekThumbs) } }
                 val colors = listOf(R.string.sub_white, R.string.sub_yellow, R.string.sub_cyan, R.string.sub_green, R.string.sub_grey)
                 val bgs = listOf(R.string.sub_outline, R.string.sub_shadow, R.string.sub_box, R.string.sub_box_solid)
                 val subColor = getString(colors[s.subtitleColor.mod(colors.size)])

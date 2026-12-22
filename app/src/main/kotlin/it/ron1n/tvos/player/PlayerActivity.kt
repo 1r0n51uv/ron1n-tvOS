@@ -79,6 +79,11 @@ class PlayerActivity : Activity(), PlayerControls {
     private var resizeMode = 0
     private lateinit var spinner: SpinnerView
     private lateinit var seekHud: SeekHud
+    private lateinit var seekPreview: SeekPreview
+    private var thumbs: SeekThumbs? = null
+    /** Dove ci si è appena spostati (ms) e quando: l'immagine può arrivare un attimo dopo. */
+    private var previewAt = -1L
+    private var previewUntil = 0L
     private var firstFrame = false
     private val startMs by lazy { intent.getLongExtra(EXTRA_START_MS, -1L) }
     /** Da dove riprendere dopo un cambio di fonte (ms), al posto del punto salvato; -1 = no. */
@@ -266,6 +271,8 @@ class PlayerActivity : Activity(), PlayerControls {
         nextCard.addOnLayoutChangeListener { v, _, _, _, _, _, _, _, _ -> v.pivotX = v.width.toFloat(); v.pivotY = v.height / 2f }
         seekHud = SeekHud(this).apply { onBar = { placePills() } }
         root.addView(seekHud, FrameLayout.LayoutParams(MATCH, MATCH))
+        seekPreview = SeekPreview(this)
+        root.addView(seekPreview, FrameLayout.LayoutParams(MATCH, MATCH))
         spinner = SpinnerView(this).apply { visibility = View.GONE }
         root.addView(spinner, FrameLayout.LayoutParams(dp(64), dp(64), Gravity.CENTER))
         // Prima del primo fotogramma: sfondo del titolo e logo che pulsa (come Nuvio), mai la scritta «Caricamento».
@@ -374,6 +381,37 @@ class PlayerActivity : Activity(), PlayerControls {
     /** Quanto dura il riempimento di «Salta» e «Prossimo episodio» (Impostazioni → Player → «Durata dei pulsanti di salto»). */
     private fun pillFillMs(): Long = prefs.current.skipFillSeconds.coerceIn(3, 60) * 1000L
 
+    /** L'anteprima del punto in cui ci si è appena spostati, sopra la barra che si vede (dei comandi o quella dei salti). */
+    private fun showPreview() {
+        val dur = player?.duration?.takeIf { it > 0 } ?: return
+        if (previewAt < 0 || System.currentTimeMillis() > previewUntil || overlay.panelOpen || overlay.pauseShown) return
+        val b = thumbs?.at(previewAt) ?: return
+        seekPreview.show(b, fmt(previewAt), if (overlay.visible) overlay.bar else seekHud.bar, previewAt.toFloat() / dur)
+    }
+
+    /**
+     * Le anteprime della barra (ADR 0044): solo film ed episodi in un file unico, fino al Full HD e senza HDR, se la TV ha un decoder
+     * da parte e, per l'On Demand del provider, se l'abbonamento permette due flussi insieme. Partono un po' dopo il video.
+     */
+    private fun startThumbs(p: ExoPlayer) {
+        val url = p.currentMediaItem?.localConfiguration?.uri?.toString() ?: return
+        if (live || thumbs != null || !prefs.current.seekThumbs || intent.getBooleanExtra(EXTRA_TORRENT, false) || !SeekThumbs.supported(url, mimeFor(url))) return
+        scope.launch {
+            delay(10_000)
+            val f = p.videoFormat ?: return@launch
+            val dur = p.duration
+            val hdr = f.colorInfo?.colorTransfer.let { it == C.COLOR_TRANSFER_ST2084 || it == C.COLOR_TRANSFER_HLG } || f.sampleMimeType == androidx.media3.common.MimeTypes.VIDEO_DOLBY_VISION
+            if (player !== p || dur < 60_000 || hdr || f.height > 1088 || f.width > 1920) return@launch
+            val ok = withContext(Dispatchers.IO) { SeekThumbs.decoderToSpare(f.sampleMimeType.orEmpty(), f.width, f.height) && iptv.secondStreamAllowed(url) }
+            if (!ok) { log.i(TAG, "anteprime: non per questo video"); return@launch }
+            if (player !== p || thumbs != null) return@launch
+            @Suppress("UNCHECKED_CAST")
+            val headers = (intent.getSerializableExtra(EXTRA_HEADERS) as? HashMap<String, String>).orEmpty().let { h -> if (h.keys.any { it.equals("User-Agent", true) }) h else h + ("User-Agent" to "ron1n-tvOS") }
+            // La chiave non ha dentro l'indirizzo (cambia a ogni ricerca, e può avere delle credenziali).
+            thumbs = SeekThumbs(this@PlayerActivity, log, url, headers, key + "|" + intent.getStringExtra(EXTRA_SOURCE_LABEL).orEmpty(), dur) { showPreview() }.also { it.start() }
+        }
+    }
+
     /** Un salto con ← → e coi tasti avanti / indietro: 10 s. */
     private fun seekStepMs(): Long = SEEK_MS
 
@@ -382,6 +420,7 @@ class PlayerActivity : Activity(), PlayerControls {
         p.seekTo((p.currentPosition + ms).coerceIn(0, (p.duration.takeIf { it > 0 } ?: Long.MAX_VALUE)))
         // Con i comandi chiusi compare solo l'icona del salto (⏪ / ⏩ con i secondi), come Nuvio; con i comandi aperti si allungano i tempi.
         if (overlay.visible || overlay.panelOpen) extend() else seekHud.flash(ms, p.currentPosition, p.duration.coerceAtLeast(0), p.bufferedPosition)
+        if (thumbs != null) { previewAt = p.currentPosition; previewUntil = System.currentTimeMillis() + 1_500; showPreview() }
         tick()
     }
 
@@ -640,6 +679,7 @@ class PlayerActivity : Activity(), PlayerControls {
             override fun onRenderedFirstFrame() {
                 // Il punto di partenza dato è servito: non deve valere anche per il prossimo episodio.
                 intent.removeExtra(EXTRA_START_MS); intent.removeExtra(EXTRA_RESUME_MS)
+                startThumbs(p)
                 firstFrame = true; loading.setProgress(1f); loading.dismiss(); dropHandoff(); spinner.visibility = View.GONE
             }
             override fun onPlaybackStateChanged(state: Int) {
@@ -1147,6 +1187,7 @@ class PlayerActivity : Activity(), PlayerControls {
         val dur = p.duration.takeIf { it > 0 } ?: return
         val pos = p.currentPosition
         overlay.update(pos, dur, p.bufferedPosition, p.playWhenReady)
+        thumbs?.update(pos, p.playbackState == Player.STATE_BUFFERING, p.playWhenReady, p.bufferedPosition - pos)
         overlay.setNextVisible(next != null)
         overlay.setPrevVisible(prev != null)
         val posS = pos / 1000.0
@@ -1351,6 +1392,7 @@ class PlayerActivity : Activity(), PlayerControls {
             kotlinx.coroutines.GlobalScope.launch(kotlinx.coroutines.Dispatchers.IO) { runCatching { torrent.stopAndClear() } }
         }
         scope.cancel()
+        thumbs?.close(); thumbs = null
         player?.release()
         player = null
         startBackdrop?.let { b -> Surfaces.setBackdrop(b) }

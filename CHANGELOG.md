@@ -4,6 +4,7 @@ Una sezione per versione, la più nuova in alto (ADR 0011).
 
 ## [Prossima]
 
+- Player: spostandosi avanti o indietro compare sopra la barra un'anteprima del punto in cui si arriva. Si spegne in Impostazioni → Player → «Anteprime mentre scorri il video». Solo per film ed episodi in un file unico fino al Full HD: non per torrent, HLS, 4K e HDR, né per l'On Demand del provider se l'abbonamento permette un solo flusso alla volta.
 - TV in diretta: se il canale si interrompe l'app si riconnette da sola, fino a 8 tentativi con attese crescenti. Prima restava l'errore a schermo, anche dopo essere passati a un canale che funzionava.
 - Guida TV: un download interrotto a metà non prende più il posto della guida che c'era; si riprova dopo mezz'ora invece di 12 ore. Ogni guida (del provider e aggiuntiva) si aggiorna per conto suo.
 - IPTV: server di riserva per l'account Xtream (Impostazioni → IPTV, o dal telefono). Se il principale non risponde si passa al successivo, per canali, guida, film e serie.

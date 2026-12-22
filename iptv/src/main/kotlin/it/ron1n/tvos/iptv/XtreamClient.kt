@@ -45,6 +45,10 @@ class XtreamClient(private val http: OkHttpClient, private val json: Json, priva
         return info["auth"]?.jsonPrimitive?.contentOrNull == "1" && info["status"]?.jsonPrimitive?.contentOrNull.equals("Active", ignoreCase = true)
     }
 
+    /** Quanti flussi insieme permette l'abbonamento (`max_connections`); 0 se il provider non lo dice. */
+    suspend fun maxConnections(a: XtreamAccount): Int =
+        ((json.parseToJsonElement(get(api(a))) as? JsonObject)?.get("user_info") as? JsonObject)?.str("max_connections")?.toIntOrNull() ?: 0
+
     suspend fun categories(a: XtreamAccount): Map<String, String> =
         (json.parseToJsonElement(get(api(a, "get_live_categories"))) as? JsonArray).orEmpty().map { it.jsonObject }
             .associate { it.str("category_id") to it.str("category_name") }
