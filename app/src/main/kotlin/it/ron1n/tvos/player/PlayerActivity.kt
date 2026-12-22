@@ -82,7 +82,7 @@ class PlayerActivity : Activity(), PlayerControls {
     private lateinit var seekPreview: SeekPreview
     private var thumbs: SeekThumbs? = null
     /** Le anteprime hanno messo in crisi il decoder: spente finché questo player è aperto. */
-    private var thumbsOff = false
+    private val thumbsOff get() = intent.getBooleanExtra(EXTRA_THUMBS_OFF, false)
     /** Dove ci si è appena spostati (ms) e quando: l'immagine può arrivare un attimo dopo. */
     private var previewAt = -1L
     private var previewUntil = 0L
@@ -383,36 +383,45 @@ class PlayerActivity : Activity(), PlayerControls {
     /** Quanto dura il riempimento di «Salta» e «Prossimo episodio» (Impostazioni → Player → «Durata dei pulsanti di salto»). */
     private fun pillFillMs(): Long = prefs.current.skipFillSeconds.coerceIn(3, 60) * 1000L
 
-    /** L'anteprima del punto in cui ci si è appena spostati, sopra la barra che si vede (dei comandi o quella dei salti). */
-    private fun showPreview() {
+    /**
+     * L'anteprima del punto in cui ci si è appena spostati, sopra la barra che si vede (dei comandi o quella dei salti). Se l'immagine
+     * non c'è ancora compare il riquadro col tempo, e si riempie quando è pronta ([arrived]).
+     */
+    private fun showPreview(arrived: Boolean = false) {
         val dur = player?.duration?.takeIf { it > 0 } ?: return
         if (previewAt < 0 || System.currentTimeMillis() > previewUntil || overlay.panelOpen || overlay.pauseShown) return
-        val b = thumbs?.at(previewAt) ?: return
+        val b = (thumbs ?: return).at(previewAt)
+        if (b == null && arrived) return
+        val ms = if (b == null) SeekPreview.WAIT_MS else SeekPreview.SHOW_MS
         // A comandi chiusi l'anteprima vive con la barra dei salti: la trattiene, e se è già sparita non compare da sola.
-        if (!overlay.visible && !seekHud.hold(SeekPreview.SHOW_MS)) return
-        seekPreview.show(b, fmt(previewAt), if (overlay.visible) overlay.bar else seekHud.bar, previewAt.toFloat() / dur)
+        if (!overlay.visible && !seekHud.hold(ms)) return
+        seekPreview.show(b, fmt(previewAt), if (overlay.visible) overlay.bar else seekHud.bar, previewAt.toFloat() / dur, ms)
     }
 
     /**
-     * Le anteprime della barra (ADR 0044): solo film ed episodi in un file unico, fino al Full HD e senza HDR, se la TV ha un decoder
+     * Le anteprime della barra (ADR 0044): film ed episodi in un file unico o HLS, fino al Full HD e senza HDR, se la TV ha un decoder
      * da parte e, per l'On Demand del provider, se l'abbonamento permette due flussi insieme. Partono un po' dopo il video.
      */
     private fun startThumbs(p: ExoPlayer) {
         val url = p.currentMediaItem?.localConfiguration?.uri?.toString() ?: return
-        if (live || thumbs != null || thumbsOff || !prefs.current.seekThumbs || intent.getBooleanExtra(EXTRA_TORRENT, false) || !SeekThumbs.supported(url, mimeFor(url))) return
+        if (live || thumbs != null || thumbsOff || !prefs.current.seekThumbs) return
+        if (intent.getBooleanExtra(EXTRA_TORRENT, false) || !SeekThumbs.supported(url, mimeFor(url))) { log.i(TAG, "anteprime: non per i torrent o per questo tipo di flusso"); return }
         scope.launch {
-            delay(10_000)
+            delay(4_000)
             val f = p.videoFormat ?: return@launch
             val dur = p.duration
             val hdr = f.colorInfo?.colorTransfer.let { it == C.COLOR_TRANSFER_ST2084 || it == C.COLOR_TRANSFER_HLG } || f.sampleMimeType == androidx.media3.common.MimeTypes.VIDEO_DOLBY_VISION
-            if (player !== p || dur < 60_000 || hdr || f.height > 1088 || f.width > 1920) return@launch
+            if (player !== p || thumbs != null || dur < 60_000 || p.isCurrentMediaItemLive) return@launch
+            if (hdr || f.height > 1088 || f.width > 1920) { log.i(TAG, "anteprime: non per 4K e HDR"); return@launch }
             val ok = withContext(Dispatchers.IO) { SeekThumbs.decoderToSpare(f.sampleMimeType.orEmpty(), f.width, f.height) && iptv.secondStreamAllowed(url) }
-            if (!ok) { log.i(TAG, "anteprime: non per questo video"); return@launch }
+            if (!ok) { log.i(TAG, "anteprime: non per questo video (un solo flusso o nessun decoder da parte)"); return@launch }
             if (player !== p || thumbs != null) return@launch
             @Suppress("UNCHECKED_CAST")
             val headers = (intent.getSerializableExtra(EXTRA_HEADERS) as? HashMap<String, String>).orEmpty().let { h -> if (h.keys.any { it.equals("User-Agent", true) }) h else h + ("User-Agent" to "ron1n-tvOS") }
+            val hls = if (SeekThumbs.isHls(url, mimeFor(url))) HlsPieces(http, url, headers) else null
             // La chiave non ha dentro l'indirizzo (cambia a ogni ricerca, e può avere delle credenziali).
-            thumbs = SeekThumbs(this@PlayerActivity, log, url, headers, key + "|" + intent.getStringExtra(EXTRA_SOURCE_LABEL).orEmpty(), dur) { showPreview() }.also { it.start() }
+            thumbs = SeekThumbs(this@PlayerActivity, log, url, headers, key + "|" + intent.getStringExtra(EXTRA_SOURCE_LABEL).orEmpty(), dur, hls) { showPreview(arrived = true) }.also { it.start() }
+            log.i(TAG, "anteprime: attive" + if (hls != null) " (HLS)" else "")
         }
     }
 
@@ -424,7 +433,7 @@ class PlayerActivity : Activity(), PlayerControls {
         p.seekTo((p.currentPosition + ms).coerceIn(0, (p.duration.takeIf { it > 0 } ?: Long.MAX_VALUE)))
         // Con i comandi chiusi compare solo l'icona del salto (⏪ / ⏩ con i secondi), come Nuvio; con i comandi aperti si allungano i tempi.
         if (overlay.visible || overlay.panelOpen) extend() else seekHud.flash(ms, p.currentPosition, p.duration.coerceAtLeast(0), p.bufferedPosition)
-        if (thumbs != null) { previewAt = p.currentPosition; previewUntil = System.currentTimeMillis() + 1_500; showPreview() }
+        if (thumbs != null) { previewAt = p.currentPosition; previewUntil = System.currentTimeMillis() + SeekPreview.WAIT_MS; showPreview() }
         tick()
     }
 
@@ -709,9 +718,16 @@ class PlayerActivity : Activity(), PlayerControls {
                 // smette con le anteprime e si riprende da dov'era; se non basta, vale l'errore di sempre.
                 if (thumbs != null && e.errorCode in PlaybackException.ERROR_CODE_DECODER_INIT_FAILED..PlaybackException.ERROR_CODE_DECODING_FAILED) {
                     log.w(TAG, "anteprime spente per questo video: si riprende")
-                    thumbs?.close(); thumbs = null; thumbsOff = true
+                    thumbs?.close(); thumbs = null
                     spinner.visibility = View.VISIBLE
-                    scope.launch { delay(1_000); if (player === p) p.prepare() }
+                    // Il player si rifà da capo: quello di prima resta attaccato ai decoder caduti e non riparte più.
+                    val at = p.currentPosition
+                    savePosition(force = true)
+                    scope.launch {
+                        delay(1_000)
+                        if (player !== p) return@launch
+                        if (inForeground) restartWith(Intent(intent).putExtra(EXTRA_THUMBS_OFF, true).putExtra(EXTRA_RESUME_MS, at)) else finish()
+                    }
                     return
                 }
                 spinner.visibility = View.GONE
@@ -1424,6 +1440,8 @@ class PlayerActivity : Activity(), PlayerControls {
         const val EXTRA_RESOLVE = "resolve"
         /** Cambio di fonte: riprende da qui (ms). */
         const val EXTRA_RESUME_MS = "resumeMs"
+        /** Senza anteprime della barra: in questo video hanno fatto cadere il decoder. */
+        const val EXTRA_THUMBS_OFF = "thumbsOff"
         /** Torrent in uso e nome della fonte: servono a segnarla nel pannello delle fonti ([it.ron1n.tvos.core.content.PlayingSource]). */
         const val EXTRA_INFO_HASH = "infoHash"
         const val EXTRA_FILE_IDX = "fileIdx"

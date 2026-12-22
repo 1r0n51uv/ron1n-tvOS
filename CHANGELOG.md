@@ -2,6 +2,12 @@
 
 Una sezione per versione, la più nuova in alto (ADR 0011).
 
+## [0.21.1] - 2026-12-22
+
+- Player: le anteprime mentre scorri il video ora ci sono anche per i flussi HLS (es. AnimeUnity), prese dalla qualità più leggera. Se l'immagine non è ancora pronta compare subito il riquadro col tempo, e si riempie appena arriva.
+- Sport: su e giù passano da una riga alla successiva senza saltare tra le partite e la classifica; tra le card si resta nella stessa colonna, e tornando su una riga si ritrova l'ultima card. Finite le giornate di una competizione, → va alla classifica e ← apre la barra laterale. Quando la pagina si aggiorna, scorrimento e focus restano dov'erano.
+- Player: se il decoder della TV si blocca mentre si fanno le anteprime, il video riparte da solo dallo stesso punto, senza anteprime. Prima poteva restare fermo.
+
 ## [0.21.0] - 2026-12-22
 
 - Sport: riga «Highlights» con gli ultimi video dei canali YouTube ufficiali dei campionati scelti, prima quelli della squadra preferita, e una ricerca su YouTube. OK su una partita finita mostra i suoi highlights; i canali restano in fondo all'elenco. I video si vedono nell'app, senza YouTube installato.

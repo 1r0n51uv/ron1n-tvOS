@@ -153,8 +153,11 @@ class AppSidebar(private val activity: Activity, root: FrameLayout, private val 
             val edge = next == null || next === from || run {
                 val a = IntArray(2).also { from.getLocationOnScreen(it) }; val b = IntArray(2).also { next.getLocationOnScreen(it) }; b[0] >= a[0]
             }
-            if (edge) { before = from; setOpen(true); items.getOrNull(selected)?.requestFocus(); swallow = e.keyCode; return true }
+            if (edge) { openFrom(from); return true }
         }
         return false
     }
+
+    /** Apre la barra con ← da [from], a cui si torna chiudendola: per le schermate che muovono il focus da sole. */
+    fun openFrom(from: View) { before = from; setOpen(true); items.getOrNull(selected)?.requestFocus(); swallow = KeyEvent.KEYCODE_DPAD_LEFT }
 }

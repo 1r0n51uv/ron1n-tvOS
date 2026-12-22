@@ -15,7 +15,7 @@ import it.ron1n.tvos.ui.rounded
 /** L'anteprima sopra la barra di avanzamento mentre ci si sposta (ADR 0044): l'immagine di quel punto e il suo tempo. */
 class SeekPreview(private val c: Context) : FrameLayout(c) {
     private val w = c.dp(208); private val h = c.dp(117)
-    private val image = ImageView(c).apply { scaleType = ImageView.ScaleType.CENTER_CROP }
+    private val image = ImageView(c).apply { scaleType = ImageView.ScaleType.CENTER_CROP; setBackgroundColor(0xE61A1C22.toInt()) }
     private val time = c.label("", 14f, bold = true).apply {
         setPadding(c.dp(8), c.dp(2), c.dp(8), c.dp(2)); setShadowLayer(0f, 0f, 0f, 0)
         background = GradientDrawable().apply { cornerRadius = c.dp(8f).toFloat(); setColor(0xB3000000.toInt()) }
@@ -34,16 +34,23 @@ class SeekPreview(private val c: Context) : FrameLayout(c) {
         addView(card, LayoutParams(w, h))
     }
 
-    /** Sopra [bar], alla frazione [at] della barra, senza uscire dai suoi bordi. */
-    fun show(b: Bitmap, text: String, bar: View, at: Float) {
+    /**
+     * Sopra [bar], alla frazione [at] della barra, senza uscire dai suoi bordi.
+     * Con [b] null l'immagine deve ancora arrivare: si vede il riquadro scuro col tempo. Resta per [ms].
+     */
+    fun show(b: Bitmap?, text: String, bar: View, at: Float, ms: Long = SHOW_MS) {
         val mine = IntArray(2).also(::getLocationInWindow); val its = IntArray(2).also(bar::getLocationInWindow)
         val left = (its[0] - mine[0]).toFloat()
         image.setImageBitmap(b); time.text = text
         card.translationX = (left + bar.width * at.coerceIn(0f, 1f) - w / 2f).coerceIn(left, (left + bar.width - w).coerceAtLeast(left))
         card.translationY = (its[1] - mine[1] - h - c.dp(14)).toFloat().coerceAtLeast(0f)
         card.animate().cancel(); card.alpha = 1f
-        removeCallbacks(hide); postDelayed(hide, SHOW_MS)
+        removeCallbacks(hide); postDelayed(hide, ms)
     }
 
-    companion object { const val SHOW_MS = 1_200L }
+    companion object {
+        const val SHOW_MS = 1_200L
+        /** Quanto si aspetta un'immagine che non c'è ancora. */
+        const val WAIT_MS = 3_000L
+    }
 }

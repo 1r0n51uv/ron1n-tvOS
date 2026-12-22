@@ -2,7 +2,7 @@ package it.ron1n.tvos.player
 
 // Adattato da NuvioPlusIPTV (homelessbrian/NuvioPlusIPTV@2c61e92, GPL-3.0, app/src/main/java/com/nuvio/tv/livetv/thumbs/:
 // SeekThumbs.kt e SeekThumbDecoders.kt), a sua volta dall'idea di Nuvio Arc (ysosrs123/NuvioTV-Fork, GPL-3.0). Qui solo i video
-// in un file unico via HTTP e solo col lettore di Android.
+// via HTTP (file unico o HLS) e solo col lettore di Android.
 
 import android.app.ActivityManager
 import android.content.Context
@@ -23,9 +23,9 @@ import java.security.MessageDigest
 /**
  * Le anteprime della barra di avanzamento (ADR 0044): piccole immagini del video ([W]×[H]) fatte sulla TV leggendo il file a parte,
  * mentre il player ha già un buon margine di buffer. Un thread solo a bassa priorità; le immagini stanno in una cartella della cache
- * (al più [DISK_BYTES]) e poche in memoria. Se la memoria scarseggia si ferma; se il video non si presta smette e basta.
+ * (al più [DISK_BYTES]) e poche in memoria. Con [hls] i video HLS si leggono un pezzo alla volta. Se la memoria scarseggia si ferma; se il video non si presta smette e basta.
  */
-class SeekThumbs(context: Context, private val log: RotatingLog, private val url: String, private val headers: Map<String, String>, key: String, private val durationMs: Long, private val onReady: () -> Unit) {
+class SeekThumbs(context: Context, private val log: RotatingLog, private val url: String, private val headers: Map<String, String>, key: String, private val durationMs: Long, private val hls: HlsPieces? = null, private val onReady: () -> Unit) {
     private val app = context.applicationContext
     private val main = Handler(Looper.getMainLooper())
     private val step = stepFor(durationMs)
@@ -80,8 +80,11 @@ class SeekThumbs(context: Context, private val log: RotatingLog, private val url
                 // Senza margine si fa solo il punto cercato e i suoi vicini: la rete serve prima al video.
                 val allowed = idle || (seeking() && kotlin.math.abs(i - target) <= 3)
                 if (i < 0 || !allowed || tight()) { pause(if (i < 0) 5_000 else 1_000); continue }
-                if (!opened) { r.setDataSource(url, headers); opened = true }
-                val b = grab(r, (i * step).coerceIn(1_000L, (durationMs - 1_000L).coerceAtLeast(1_000L)))
+                val at = (i * step).coerceIn(1_000L, (durationMs - 1_000L).coerceAtLeast(1_000L))
+                val b = if (hls != null) piece(hls, at) else {
+                    if (!opened) { r.setDataSource(url, headers); opened = true }
+                    grab(r, at)
+                }
                 if (!alive) return
                 if (b == null) {
                     state[i] = 2
@@ -94,7 +97,7 @@ class SeekThumbs(context: Context, private val log: RotatingLog, private val url
                 if (!seeking()) pause(1_000)
             }
         } catch (e: Throwable) {
-            log.i(TAG, "ferme: ${e.javaClass.simpleName}")
+            log.i(TAG, "ferme: ${e.javaClass.simpleName}" + if (e is HlsPieces.Unsupported) " (${e.message})" else "")
         } finally {
             runCatching { r.release() }
         }
@@ -114,6 +117,25 @@ class SeekThumbs(context: Context, private val log: RotatingLog, private val url
         state[i] = if (ok) 1 else 2
         memory.put(i, b)
         main.post { if (alive) onReady() }
+    }
+
+    /** L'immagine di un video HLS a [ms]: si scarica solo il pezzo che la contiene. Un pezzo che non arriva è un'immagine in meno. */
+    private fun piece(hls: HlsPieces, ms: Long): Bitmap? {
+        val f = File(dir, "pezzo.tmp")
+        val r = MediaMetadataRetriever()
+        return try {
+            val within = hls.pieceAt(ms, f) ?: return null
+            r.setDataSource(f.path)
+            grab(r, within) ?: if (within > 0) grab(r, 0) else null
+        } catch (e: HlsPieces.Unsupported) {
+            throw e
+        } catch (e: Exception) {
+            log.i(TAG, "pezzo saltato: ${e.javaClass.simpleName}")
+            null
+        } finally {
+            runCatching { r.release() }
+            f.delete()
+        }
     }
 
     private fun grab(r: MediaMetadataRetriever, ms: Long): Bitmap? {
@@ -171,10 +193,11 @@ class SeekThumbs(context: Context, private val log: RotatingLog, private val url
 
         private fun sha1(s: String) = MessageDigest.getInstance("SHA-1").digest(s.toByteArray()).joinToString("") { "%02x".format(it) }.take(24)
 
-        /** Solo i file unici via HTTP: niente playlist HLS o DASH. */
+        /** File unici e HLS via HTTP (o con la playlist nell'indirizzo), non DASH. */
         fun supported(url: String, mime: String?): Boolean =
-            (url.startsWith("http://") || url.startsWith("https://")) && mime?.let { "mpegurl" in it.lowercase() || "dash" in it.lowercase() } != true &&
-                url.substringBefore('?').lowercase().let { !it.endsWith(".m3u8") && !it.endsWith(".mpd") }
+            (url.startsWith("http://") || url.startsWith("https://") || url.startsWith("data:") && isHls(url, mime)) && mime?.contains("dash", true) != true && !url.substringBefore('?').endsWith(".mpd", true)
+
+        fun isHls(url: String, mime: String?): Boolean = mime?.contains("mpegurl", true) == true || url.substringBefore('?').endsWith(".m3u8", true)
 
         /**
          * Se si può leggere il video una seconda volta senza togliere il decoder al player: c'è un decoder software, o quello hardware
