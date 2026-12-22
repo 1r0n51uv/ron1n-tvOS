@@ -2,7 +2,7 @@
 
 Una sezione per versione, la più nuova in alto (ADR 0011).
 
-## [Prossima]
+## [0.21.2] - 2026-12-23
 
 - Aggiornamenti: se l'installazione viene annullata, fallisce o non dà risposta, la barra non resta più ferma su «Installazione in corso»: ripropone l'aggiornamento o dice che non è riuscito. Durante l'installazione c'è anche «Chiudi».
 - Impostazioni → Sistema: nuova voce «Riavvia l'app».
