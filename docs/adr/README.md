@@ -17,7 +17,7 @@ Tutte le decisioni qui sotto sono state prese il 2026-12-16 con un giro di doman
 | [0009](0009-sync-file-json.md) | Sync con un file JSON | 0 Fondamenta |
 | [0010](0010-lingua.md) | Italiano principale, inglese di riserva | 0 Fondamenta |
 | [0011](0011-rilascio-updater.md) | Rilascio da GitHub e updater in-app | 0 Fondamenta |
-| [0012](0012-seguire-i-fork.md) | Seguire le novità dei fork | 0 Fondamenta |
+| [0012](0012-seguire-i-fork.md) | Seguire le novità dei fork (ritirato) | 0 Fondamenta |
 | [0013](0013-home-ibrida-banner.md) | Home ibrida con banner e layout da provare | 1 Home |
 | [0014](0014-sfondi-e-stili.md) | Sfondo dinamico e stili delle superfici | 1 Home |
 | [0015](0015-widget-e-dati.md) | Widget dell'MVP e aggiornamento dei dati | 1 Home |

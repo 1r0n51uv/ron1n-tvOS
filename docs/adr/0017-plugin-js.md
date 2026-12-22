@@ -12,5 +12,5 @@ I plugin JS (scraper "locali") sono un'invenzione di Nuvio e sono fondamentali. 
 
 ## Conseguenze
 - Riferimento da ron1n-tv: `app/src/full/.../core/plugin/PluginRuntime.kt` e `PluginManager.kt` (~2.700 righe), `core/plugin/PluginSafety.kt`.
-- Quando Nuvio cambia il formato, lo segnala l'issue automatica di ADR 0012.
+- Se Nuvio cambia il formato non arriva più un avviso (ADR 0012 ritirato): lo si scopre dai plugin che non funzionano.
 - Le estensioni Cloudstream presenti in ron1n-tv restano fuori.
