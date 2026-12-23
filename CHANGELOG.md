@@ -2,6 +2,11 @@
 
 Una sezione per versione, la più nuova in alto (ADR 0011).
 
+## [0.21.7] - 2026-12-23
+
+- Prova della sigla dall'audio: la lettura non si ferma più con «IllegalStateException». Android chiudeva il decoder tra il download di un pezzo e l'altro; ora l'audio si decodifica tutto insieme, a download finito.
+- Prova della sigla dall'audio: se esci dal player a metà, la parte iniziale già letta resta e non si riscarica.
+
 ## [0.21.6] - 2026-12-23
 
 - Prova, spenta di default: Impostazioni → Player → «Prova: cerca la sigla dall'audio». Per gli episodi in HLS confronta l'audio con quello del prossimo e mostra dove trova sigla e titoli di coda, accanto ai tempi usati ora. Non cambia i salti.
