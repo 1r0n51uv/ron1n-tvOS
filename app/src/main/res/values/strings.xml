@@ -604,4 +604,6 @@
     <string name="clips_channels">Channels</string>
     <string name="clips_source_error">%1$s is not responding. Try again soon</string>
     <string name="clips_play_error">This video can\'t be played here</string>
+    <string name="update_close">Close</string>
+    <string name="set_restart">Restart the app</string>
 </resources>

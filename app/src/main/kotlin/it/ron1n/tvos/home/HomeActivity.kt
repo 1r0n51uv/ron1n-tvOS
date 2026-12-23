@@ -950,6 +950,7 @@ open class HomeActivity : Activity(), HomeActions {
     override fun onResume() {
         super.onResume()
         foreground = true
+        updates.resumed()
         refreshInputs()
         if (stopInputs == null && page == null) stopInputs = it.ron1n.tvos.inputs.HdmiInputs.watch(this) { refreshInputs() }
         // Le altre schermate cambiano la base del vetro: qui torna quella della home.

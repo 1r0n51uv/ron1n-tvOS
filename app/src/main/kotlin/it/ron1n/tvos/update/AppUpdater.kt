@@ -32,11 +32,16 @@ class AppUpdater(
         null
     }
 
-    suspend fun downloadAndInstall(release: Release, onProgress: (Float) -> Unit = {}) {
+    suspend fun downloadAndInstall(release: Release, onProgress: (Float) -> Unit = {}, onInstall: () -> Unit = {}) {
         val apk = withContext(Dispatchers.IO) { download(release, onProgress) }
         log.i(TAG, "scaricata ${release.version} (${apk.length() / 1024} kB), installo")
+        // Prima della consegna: l'esito può arrivare subito.
+        onInstall()
         withContext(Dispatchers.IO) { install(apk) }
     }
+
+    /** Confermata, il sistema sta installando davvero: l'avanzamento supera l'80%, dove resta fermo finché si aspetta la conferma. */
+    fun working(): Boolean = runCatching { context.packageManager.packageInstaller.getSessionInfo(currentSession)?.let { it.progress > 0.85f } }.getOrNull() == true
 
     private fun download(release: Release, onProgress: (Float) -> Unit): File {
         val dir = File(context.cacheDir, "updates").apply { deleteRecursively(); mkdirs() }
@@ -73,7 +78,11 @@ class AppUpdater(
             setAppPackageName(context.packageName)
             if (Build.VERSION.SDK_INT >= 31) setRequireUserAction(PackageInstaller.SessionParams.USER_ACTION_NOT_REQUIRED)
         }
+        // Una sessione di prima, rimasta in attesa di una conferma mai data, non deve intralciare questa.
+        currentSession = -1
+        installer.mySessions.forEach { s -> runCatching { installer.abandonSession(s.sessionId) } }
         val id = installer.createSession(params)
+        currentSession = id
         installer.openSession(id).use { session ->
             session.openWrite("update.apk", 0, apk.length()).use { out ->
                 apk.inputStream().use { it.copyTo(out) }
@@ -88,22 +97,34 @@ class AppUpdater(
         }
     }
 
-    companion object { const val TAG = "Updater" }
+    companion object {
+        const val TAG = "Updater"
+
+        /** La sessione dell'ultima installazione: gli esiti delle altre (es. quelle abbandonate) non contano. */
+        @Volatile var currentSession = -1
+            private set
+    }
 }
 
-/** Riceve l'esito dall'installer: se serve la conferma dell'utente apre la schermata di sistema. */
+/** Riceve l'esito dall'installer e lo passa a [UpdateCoordinator]: se serve la conferma dell'utente apre la schermata di sistema. */
 class InstallStatusReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
-        when (val status = intent.getIntExtra(PackageInstaller.EXTRA_STATUS, -1)) {
+        if (intent.getIntExtra(PackageInstaller.EXTRA_SESSION_ID, -1) != AppUpdater.currentSession) return
+        val updates = org.koin.java.KoinJavaComponent.get<UpdateCoordinator>(UpdateCoordinator::class.java)
+        val status = intent.getIntExtra(PackageInstaller.EXTRA_STATUS, PackageInstaller.STATUS_FAILURE)
+        when (status) {
             PackageInstaller.STATUS_PENDING_USER_ACTION -> {
                 @Suppress("DEPRECATION")
-                val confirm = intent.getParcelableExtra<Intent>(Intent.EXTRA_INTENT) ?: return
-                context.startActivity(confirm.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                val confirm = intent.getParcelableExtra<Intent>(Intent.EXTRA_INTENT)
+                // CLEAR_TASK: usciti con Home da una conferma di prima, Android riporterebbe davanti quella, di una sessione che non c'è più.
+                val opened = confirm != null && runCatching { context.startActivity(confirm.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK)) }.isSuccess
+                if (opened) updates.confirming() else updates.installEnded(PackageInstaller.STATUS_FAILURE)
             }
             PackageInstaller.STATUS_SUCCESS -> Unit
-            else -> android.util.Log.w(
-                "ron1n", "installazione fallita ($status): ${intent.getStringExtra(PackageInstaller.EXTRA_STATUS_MESSAGE)}",
-            )
+            else -> {
+                android.util.Log.w("ron1n", "installazione fallita ($status): ${intent.getStringExtra(PackageInstaller.EXTRA_STATUS_MESSAGE)}")
+                updates.installEnded(status)
+            }
         }
     }
 }

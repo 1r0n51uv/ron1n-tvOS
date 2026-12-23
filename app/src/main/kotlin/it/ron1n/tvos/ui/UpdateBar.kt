@@ -94,7 +94,10 @@ class UpdateBar(context: Context, private val coordinator: UpdateCoordinator) : 
                 title.text = context.getString(R.string.update_installing)
                 notes.visibility = GONE
                 panel.progress = 0f
-                show(null)
+                // Sempre un'uscita: se l'installazione non parte la barra si può chiudere.
+                val close = pill(R.string.update_close) { coordinator.later() }
+                buttons.addView(close)
+                show(close)
             }
             is UpdateUi.Failed -> {
                 title.text = context.getString(R.string.update_failed)
