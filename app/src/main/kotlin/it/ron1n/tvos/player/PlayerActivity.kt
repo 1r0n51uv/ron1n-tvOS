@@ -151,8 +151,12 @@ class PlayerActivity : Activity(), PlayerControls {
     private var ownAutoSkip: Map<String, Boolean> = emptyMap()
     private var skipTarget: it.ron1n.tvos.core.content.SkipSegment? = null
     private var skipSeg: it.ron1n.tvos.core.content.SkipSegment? = null
-    private var skipShownAt = 0L
-    private var skipDone = false
+    /** Il pulsante si sta riempiendo per il salto automatico: alla fine salta, Indietro lo annulla. */
+    private var skipAuto = false
+    /** I tratti in cui il salto automatico è stato annullato: rientrandoci torna solo il pulsante. */
+    private val skipCancelled = HashSet<it.ron1n.tvos.core.content.SkipSegment>()
+    /** Il tratto annullato in cui si è ancora: niente pulsante finché non se ne esce. */
+    private var skipHidden: it.ron1n.tvos.core.content.SkipSegment? = null
     private var next: Pair<Int, Int>? = null          // prossimo episodio (stagione, episodio)
     /** Titolo e anteprima del prossimo episodio (TMDB), per il pulsante esteso. */
     private var nextInfo: Pair<String, String>? = null
@@ -437,6 +441,8 @@ class PlayerActivity : Activity(), PlayerControls {
         p.seekTo((p.currentPosition + ms).coerceIn(0, (p.duration.takeIf { it > 0 } ?: Long.MAX_VALUE)))
         // Con i comandi chiusi compare solo l'icona del salto (⏪ / ⏩ con i secondi), come Nuvio; con i comandi aperti si allungano i tempi.
         if (overlay.visible || overlay.panelOpen) extend() else seekHud.flash(ms, p.currentPosition, p.duration.coerceAtLeast(0), p.bufferedPosition)
+        // Spostandosi il conto del salto automatico ricomincia: si può rivedere anche un pezzo della sigla.
+        if (skipAuto) { skipSeg = null; skipAuto = false; skipButton.stopFill() }
         if (thumbs != null) { previewAt = p.currentPosition; previewUntil = System.currentTimeMillis() + SeekPreview.WAIT_MS; showPreview() }
         tick()
     }
@@ -561,6 +567,21 @@ class PlayerActivity : Activity(), PlayerControls {
         p.setSeekParameters(androidx.media3.exoplayer.SeekParameters.EXACT)
         p.seekTo(((scene?.start ?: (seg.end + 0.3)) * 1000).toLong())
         skipButton.postDelayed({ player?.setSeekParameters(androidx.media3.exoplayer.SeekParameters.DEFAULT) }, 2000)
+    }
+
+    /** Il pulsante si è riempito col salto automatico acceso. */
+    private fun autoSkipNow() {
+        val seg = skipSeg ?: return
+        skipSeg = null; skipAuto = false
+        skipButton.visibility = View.GONE
+        skipTo(seg)
+    }
+
+    /** Indietro mentre il salto automatico sta per partire: il pulsante sparisce e il tratto si guarda. */
+    private fun cancelAutoSkip() {
+        skipSeg?.let { skipCancelled += it; skipHidden = it }
+        skipSeg = null; skipAuto = false; skipTarget = null
+        skipButton.stopFill(); skipButton.visibility = View.GONE
     }
 
     override fun nextEpisode() { if (next != null) startNext() }
@@ -1226,13 +1247,15 @@ class PlayerActivity : Activity(), PlayerControls {
         // Se due tratti si sovrappongono (es. l'intro di una fonte che comprende il riassunto di un'altra) vale quello iniziato dopo, il più preciso: il riassunto non resta nascosto sotto l'intro.
         // La scena dopo i titoli non si salta: è il contenuto da vedere (prima compariva «Salta i titoli» anche lì).
         val seg = segments.filter { it.kind != "post-credits" && posS >= it.start - 0.4 && posS < it.end - 1 }.maxByOrNull { it.start }
-        skipTarget = seg
+        if (seg != skipHidden) skipHidden = null
+        skipTarget = if (skipHidden == null) seg else null
         // Salto automatico (Impostazioni → Player) di intro e riassunto; i titoli solo se non c'è un episodio dopo (lì c'è «Prossimo episodio»).
         // Sigla, riassunto e fine (titoli) hanno ciascuno il suo interruttore; i titoli con un episodio dopo li gestisce «Prossimo episodio».
         // La scelta fatta per il titolo (menu di «Riproduci») vale più di quella generale.
-        val auto = seg != null && (ownAutoSkip[seg.kind] ?: prefs.current.autoSkips(seg.kind)) && (!seg.isCredits || next == null)
-        if (auto && seg != null) { skipTo(seg); skipTarget = null }
-        val shownSeg = if (auto) null else seg
+        val auto = seg != null && (ownAutoSkip[seg.kind] ?: prefs.current.autoSkips(seg.kind)) && (!seg.isCredits || next == null) && seg !in skipCancelled
+        val shownSeg = skipTarget
+        // Il salto automatico aspetta che il pulsante si riempia; in pausa o con un pannello aperto il conto si ferma e poi ricomincia.
+        val counting = auto && p.playWhenReady && !overlay.panelOpen && !overlay.pauseShown
         val skipLabel = getString(when {
             shownSeg != null && sceneAfter(shownSeg, dur) != null -> R.string.player_skip_to_post_credits
             shownSeg?.isCredits == true -> R.string.player_skip_credits
@@ -1241,10 +1264,13 @@ class PlayerActivity : Activity(), PlayerControls {
         })
         if (skipLabel != lastSkipLabel) { lastSkipLabel = skipLabel; skipButton.setPillText(skipLabel) }
         // Il pulsante si riempie in modo continuo in 8 secondi (animatore a 60 fps) e resta per tutto il tratto.
-        if (shownSeg != skipSeg) {
-            log.i(TAG, "salto: ${shownSeg?.kind ?: "nessuno"} ${shownSeg?.start?.toInt()}–${shownSeg?.end?.toInt()} s (a ${posS.toInt()} s)")
-            skipSeg = shownSeg; skipShownAt = now; skipDone = false
-            if (shownSeg != null) skipButton.fillProgress(pillFillMs()) { skipDone = true; skipButton.stopFill() } else skipButton.stopFill()
+        if (shownSeg != skipSeg || counting != skipAuto) {
+            if (shownSeg != skipSeg) log.i(TAG, "salto: ${shownSeg?.kind ?: "nessuno"} ${shownSeg?.start?.toInt()}–${shownSeg?.end?.toInt()} s (a ${posS.toInt()} s)")
+            skipSeg = shownSeg; skipAuto = counting
+            // Col focus il riempimento finito resta bianco, ma non quando deve partire il salto.
+            skipButton.holdFilledOnFocus = !counting
+            if (shownSeg == null || auto && !counting) skipButton.stopFill()
+            else skipButton.fillProgress(pillFillMs()) { skipButton.stopFill(); if (skipAuto) autoSkipNow() }
         }
         skipButton.visibility = if (shownSeg != null && !overlay.panelOpen && !overlay.pauseShown) View.VISIBLE else View.GONE
         // Sempre sopra la barra dei comandi: si vede anche quando i comandi sono in evidenza.
@@ -1321,6 +1347,7 @@ class PlayerActivity : Activity(), PlayerControls {
             when {
                 overlay.panelOpen -> { overlay.closePanel(); extend(focus = true); return true }
                 overlay.pauseShown -> { overlay.hidePause(); return true }
+                skipAuto && skipButton.visibility == View.VISIBLE -> { cancelAutoSkip(); return true }
                 nextCountdown -> { nextCancelled = true; nextCountdown = false; nextCard.stopFill(); if (!overlay.visible) { nextHidden = true; nextCard.visibility = View.GONE; focusPill() }; return true }
                 overlay.visible -> { overlay.hide(); return true }
                 // «Prossimo episodio» senza conto alla rovescia: Indietro lo nasconde (lo si ritrova aprendo i comandi).
