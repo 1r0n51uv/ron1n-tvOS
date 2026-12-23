@@ -10,6 +10,7 @@ IntroDB e AniSkip hanno i tempi segnati spesso su un'altra versione del video, e
 - Si leggono i primi 8 minuti e gli ultimi 6 di questo episodio e del prossimo (`SoundTimes`). Le impronte restano nella cache, così all'episodio dopo ne serve una sola.
 - Solo HLS: `HlsPieces` sa già scaricarne e decifrarne i pezzi. Se la playlist ha l'audio a parte si legge solo quello, altrimenti la qualità più leggera.
 - Lavora a bassa priorità, un pezzo per volta, in pausa o con almeno 20 secondi di buffer.
+- L'audio di ogni pezzo si mette da parte ancora compresso, e si decodifica solo a tratto completo: Android 11 chiude un decoder che resta con dell'audio in sospeso per 3 secondi, e sulla TV un pezzo ne impiega 4 o 5.
 - **Per ora è una prova**: spenta di default (Impostazioni → Player), mostra i tempi trovati accanto a quelli usati e quanto è costato. Non cambia i salti.
 
 ## Conseguenze

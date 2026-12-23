@@ -9,6 +9,7 @@ import it.ron1n.tvos.core.audio.AudioPrint
 import it.ron1n.tvos.core.log.RotatingLog
 import java.io.File
 import java.io.IOException
+import java.io.OutputStream
 import java.security.MessageDigest
 
 /**
@@ -73,14 +74,14 @@ class SoundTimes(context: Context, private val log: RotatingLog, series: String,
                 // Se il prossimo era già tra quelli letti c'è già: due volte non cambia niente.
                 others.add(0, p)
             } catch (e: Exception) {
-                why = reason(e); log.i(TAG, "prossimo episodio: $why")
+                why = reason(e); log.w(TAG, "prossimo episodio non letto", e)
             }
             if (others.isEmpty()) { log.i(TAG, "niente con cui confrontare"); show(State(Phase.FAILED, why = why)); return }
             compare(mine, others, Phase.DONE)
             val s = state
             log.i(TAG, "sigla ${text(s.intro)}, coda ${text(s.outro)}, ${others.size} episodi, ${bytes / 1_000_000} MB, ${workMs / 1000} s di lavoro")
         } catch (e: Throwable) {
-            log.i(TAG, "fermo: ${reason(e)}")
+            log.w(TAG, "fermo", e)
             show(state.copy(phase = Phase.FAILED, why = reason(e)))
         }
     }
@@ -106,20 +107,28 @@ class SoundTimes(context: Context, private val log: RotatingLog, series: String,
         val headTo = minOf(HEAD_MS, dur * 45 / 100); val tailFrom = maxOf(dur - TAIL_MS, dur * 55 / 100)
         val before = state
         val total = headTo + dur - tailFrom
-        val head = piece(e, 0, headTo) { show(before.copy(phase = phase, percent = (it * 100 / total).toInt())) } ?: return null
+        // L'inizio si salva appena letto: chiudendo il player a metà resta da leggere solo la fine.
+        val half = File(dir, "inizio-${f.name}")
+        val head = readOne(half) ?: piece(e, 0, headTo) { show(before.copy(phase = phase, percent = (it * 100 / total).toInt())) }?.also { save(half) { o -> it.write(o) } } ?: return null
         val tail = piece(e, tailFrom, dur) { show(before.copy(phase = phase, percent = ((headTo + it) * 100 / total).toInt().coerceAtMost(100))) } ?: return null
-        val tmp = File(dir, "tmp")
-        runCatching { tmp.outputStream().buffered().use { head.write(it); tail.write(it) }; tmp.renameTo(f) }
+        save(f) { head.write(it); tail.write(it) }
+        half.delete()
         return Prints(head, tail)
     }
+
+    private fun save(f: File, write: (OutputStream) -> Unit) {
+        val tmp = File(dir, "tmp")
+        runCatching { tmp.outputStream().buffered().use(write); tmp.renameTo(f) }
+    }
+
+    private fun readOne(f: File): AudioPrint? = if (!f.exists()) null else runCatching { f.inputStream().buffered().use(AudioPrint::read) }.getOrNull()
 
     private fun piece(e: Episode, from: Long, to: Long, progress: (Long) -> Unit): AudioPrint? {
         val list = e.pieces.between(from, to)
         val start = list.firstOrNull()?.startMs ?: throw IOException("nessun pezzo")
-        val b = AudioPrint.Builder(start / 1000.0)
         val tmp = File(dir, "pezzo")
         try {
-            SoundReader(b).use { r ->
+            SoundReader(File(dir, "audio")).use { r ->
                 for (s in list) {
                     while (alive && !idle) pause(500)
                     if (!alive) return null
@@ -130,12 +139,16 @@ class SoundTimes(context: Context, private val log: RotatingLog, series: String,
                     workMs += SystemClock.elapsedRealtime() - began
                     progress(s.startMs + s.durMs - start)
                 }
-                r.finish()
+                val began = SystemClock.elapsedRealtime()
+                val print = r.decode(start / 1000.0) { alive }
+                val took = SystemClock.elapsedRealtime() - began
+                workMs += took
+                log.i(TAG, "S${e.season}E${e.number} da ${start / 1000} s: ${list.size} pezzi, ${r.decoder} in $took ms")
+                return print
             }
         } finally {
             tmp.delete()
         }
-        return b.build()
     }
 
     /** Un pezzo mancante sfaserebbe tutti i tempi dopo: si riprova, e se non arriva si rinuncia. */
