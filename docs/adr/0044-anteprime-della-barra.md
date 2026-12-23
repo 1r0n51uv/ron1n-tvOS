@@ -10,6 +10,7 @@ NuvioPlusIPTV fa le anteprime sulla TV, leggendo il file del video a parte, senz
 - Lavora solo in pausa o con almeno 20 secondi di buffer davanti; si ferma se la memoria scarseggia. In memoria al più 3 MB, su disco 60 MB nella cache.
 - Accese di default, si spengono in Impostazioni → Player.
 - HLS (`HlsPieces`, dalla 0.21.1): si scarica solo il pezzo del punto cercato, dalla qualità più leggera della playlist. Dei pezzi fino a 15 secondi bastano i primi 512 KB, con la loro prima immagine: arriva prima, ma può essere di qualche secondo più indietro. Se non basta si prende il pezzo intero.
+- HLS: i pezzi si scaricano due alla volta e li decodifica `FirstFrame`, con un decoder che resta aperto. Sulla TV, con il `MediaMetadataRetriever`, aprire e chiudere il decoder costava circa 0,4 secondi dei 1,2 di ogni immagine. Se il decoder non si presta si torna al `MediaMetadataRetriever`.
 - Un'immagine non ancora pronta lascia il posto al riquadro col tempo, che si riempie quando arriva.
 - **Escluse**: torrent, DASH, flussi protetti, 4K e HDR, i video per cui la TV non ha un decoder da parte, l'On Demand del provider con un abbonamento da un solo flusso.
 
