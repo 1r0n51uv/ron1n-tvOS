@@ -13,6 +13,15 @@ class SidebarStyleTest {
         assertEquals(SidebarStyle.GLASS_DARK, Settings(sidebarGlass = true, surface = SurfaceKind.DARK).migrated().sidebarStyle)
     }
 
+    @Test fun `il riassunto si saltava insieme alla sigla, poi va per conto suo`() {
+        val s = Settings(autoSkip = true, sidebarStyle = SidebarStyle.GLASS).migrated()
+        assertEquals(true, s.autoSkipRecap)
+        assertEquals(SidebarStyle.GLASS, s.sidebarStyle)
+        assertEquals(false, Settings().migrated().autoSkipRecap)
+        assertEquals(true, s.copy(autoSkip = false).migrated().autoSkipRecap)
+        assertEquals(false, s.copy(autoSkipRecap = false).migrated().autoSkipRecap)
+    }
+
     @Test fun `una scelta fatta non cambia più con i pannelli`() {
         val s = Settings(sidebarGlass = true).migrated()
         assertEquals(SidebarStyle.GLASS, s.copy(surface = SurfaceKind.DARK).migrated().sidebarStyle)

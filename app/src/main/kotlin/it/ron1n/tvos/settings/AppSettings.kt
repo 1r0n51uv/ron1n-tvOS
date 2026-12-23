@@ -86,9 +86,11 @@ data class Settings(
     val profileId: String = "default",
     val surface: SurfaceKind = SurfaceKind.GLASS,
     val glass: GlassPrefs = GlassPrefs(),
-    /** Salta da solo intro e titoli, senza premere OK (ADR 0020). */
+    /** Salta da sola la sigla, senza premere OK (ADR 0020). */
     val autoSkip: Boolean = false,
-    /** Salto automatico della fine (titoli di coda); [autoSkip] vale per l'inizio (sigla e riassunto). */
+    /** Salto automatico del riassunto; `null` solo nelle impostazioni salvate prima della 0.21.5, dove valeva [autoSkip]. */
+    val autoSkipRecap: Boolean? = null,
+    /** Salto automatico della fine (titoli di coda). */
     val autoSkipEnd: Boolean = false,
     /** Passa da solo al prossimo episodio con il conto alla rovescia (ADR 0020). */
     val autoNext: Boolean = true,
@@ -171,12 +173,15 @@ data class Settings(
     /** La configurazione guidata è stata completata (o saltata). */
     val wizardDone: Boolean = false,
 ) {
-    /** Le scelte fatte con le versioni di prima, nel formato di adesso: la barra in vetro resta com'era, scura se lo erano i pannelli. */
-    fun migrated(): Settings = if (sidebarStyle != null) this else copy(sidebarStyle = when {
+    /**
+     * Le scelte fatte con le versioni di prima, nel formato di adesso: la barra in vetro resta com'era, scura se lo erano i pannelli, e
+     * il riassunto si salta da solo se si saltava insieme alla sigla.
+     */
+    fun migrated(): Settings = if (sidebarStyle != null && autoSkipRecap != null) this else copy(sidebarStyle = sidebarStyle ?: when {
         !sidebarGlass -> SidebarStyle.FADE
         surface == SurfaceKind.GLASS -> SidebarStyle.GLASS
         else -> SidebarStyle.GLASS_DARK
-    })
+    }, autoSkipRecap = autoSkipRecap ?: autoSkip)
 }
 
 /**

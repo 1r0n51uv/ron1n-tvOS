@@ -318,9 +318,11 @@ class SettingsActivity : Activity() {
                     choice("subBg", R.string.player_sub_bg, bgs.indices.toList(), s.subtitleBg.mod(bgs.size), { getString(bgs[it]) }) { v -> settings.edit { it.copy(subtitleBg = v) } }
                     indentLast(18)
                 }
-                // I salti automatici in una tendina: l'inizio (sigla e riassunto) e la fine (titoli di coda), ciascuno per sé.
-                group("autoSkip", getString(R.string.set_auto_skip), listOfNotNull(if (s.autoSkip) getString(R.string.skip_start_short) else null, if (s.autoSkipEnd) getString(R.string.skip_end_short) else null).joinToString(" · ").ifEmpty { getString(R.string.off) }) {
+                // I salti automatici in una tendina: la sigla, il riassunto e la fine (titoli di coda), ciascuno per sé.
+                group("autoSkip", getString(R.string.set_auto_skip), listOfNotNull(if (s.autoSkip) getString(R.string.skip_start_short) else null, if (s.autoSkipRecap == true) getString(R.string.skip_recap_short) else null, if (s.autoSkipEnd) getString(R.string.skip_end_short) else null).joinToString(" · ").ifEmpty { getString(R.string.off) }) {
                     item("autoSkipStart", R.string.set_skip_start, "", s.autoSkip) { settings.edit { it.copy(autoSkip = !it.autoSkip) } }
+                    indentLast(18)
+                    item("autoSkipRecap", R.string.set_skip_recap, "", s.autoSkipRecap == true) { settings.edit { it.copy(autoSkipRecap = it.autoSkipRecap != true) } }
                     indentLast(18)
                     item("autoSkipEnd", R.string.set_skip_end, "", s.autoSkipEnd) { settings.edit { it.copy(autoSkipEnd = !it.autoSkipEnd) } }
                     indentLast(18)

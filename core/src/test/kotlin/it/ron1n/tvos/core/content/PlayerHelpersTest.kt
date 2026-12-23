@@ -67,4 +67,22 @@ class PlayerHelpersTest {
         assertFalse(NextEpisode.inEndWindow(emptyList(), 1_300_000, 1_400_000))
         assertTrue(NextEpisode.inEndWindow(emptyList(), 3_400_000, 3_600_000))  // 6% di 60 min = 216 s
     }
+
+    @Test fun `ogni salto ha il suo ritardo`() {
+        val segs = listOf(SkipSegment(1.0, 91.0, "intro"), SkipSegment(91.0, 150.0, "recap"), SkipSegment(1_300.0, 1_390.0, "outro"))
+        assertEquals(listOf(SkipSegment(6.0, 96.0, "intro"), SkipSegment(81.0, 140.0, "recap"), SkipSegment(1_320.0, 1_410.0, "outro")), SkipDelays(5, -10, 20).shift(segs))
+        assertEquals(segs, SkipDelays().shift(segs))
+        assertEquals(emptyList<SkipSegment>(), SkipDelays(intro = -30).shift(listOf(SkipSegment(0.0, 31.0, "intro"))))
+    }
+
+    @Test fun `il ritardo del prossimo episodio vale anche senza titoli di coda`() {
+        val dur = 1_400_000L
+        assertFalse(NextEpisode.inEndWindow(emptyList(), 1_320_000, dur, delayS = 20))
+        assertTrue(NextEpisode.inEndWindow(emptyList(), 1_331_000, dur, delayS = 20))
+        assertTrue(NextEpisode.inEndWindow(emptyList(), 1_300_000, dur, delayS = -20))
+        // Titoli vicini alla fine: il ritardo non si perde negli ultimi 25 secondi.
+        val late = listOf(SkipSegment(1_390.0, 1_400.0, "outro"))
+        assertFalse(NextEpisode.inEndWindow(late, 1_380_000, dur, delayS = 20))
+        assertTrue(NextEpisode.inEndWindow(late, 1_390_000, dur, delayS = 20))
+    }
 }
