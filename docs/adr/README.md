@@ -51,5 +51,6 @@ Tutte le decisioni qui sotto sono state prese il 2026-12-16 con un giro di doman
 | [0043](0043-diretta-affidabile.md) | Diretta che si riprende da sola, guida intera, server di riserva | 0.21 |
 | [0044](0044-anteprime-della-barra.md) | Anteprime sulla barra di avanzamento | 0.21 |
 | [0045](0045-highlights.md) | Highlights da una fonte sostituibile (YouTube) | 0.21 |
+| [0046](0046-tempi-dall-audio.md) | Tempi della sigla dall'audio (in prova) | 0.22 |
 
 Escluso di proposito: debrid, Usenet, VPN, registrazioni, multiview, debloater, mappatura tasti, App Lock, Trakt, Simkl, watch party, account Stremio, temi colorati (dopo l'MVP).
