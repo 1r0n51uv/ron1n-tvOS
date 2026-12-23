@@ -147,6 +147,8 @@ class PlayerActivity : Activity(), PlayerControls {
     private var segments: List<it.ron1n.tvos.core.content.SkipSegment> = emptyList()
     /** I ritardi dei salti scelti per questa serie (menu di «Riproduci»). */
     private var skipDelays = it.ron1n.tvos.core.content.SkipDelays()
+    /** Il salto automatico scelto per questo titolo, per tipo di tratto; quello che manca segue le impostazioni. */
+    private var ownAutoSkip: Map<String, Boolean> = emptyMap()
     private var skipTarget: it.ron1n.tvos.core.content.SkipSegment? = null
     private var skipSeg: it.ron1n.tvos.core.content.SkipSegment? = null
     private var skipShownAt = 0L
@@ -813,6 +815,8 @@ class PlayerActivity : Activity(), PlayerControls {
             val tmdbId = intent.getIntExtra(EXTRA_TMDB_ID, 0)
             fun delay(part: Int) = if (movie) 0 else defaultSources.skipDelay(mediaType, tmdbId, part)
             skipDelays = it.ron1n.tvos.content.DefaultSources.let { d -> it.ron1n.tvos.core.content.SkipDelays(delay(d.START), delay(d.RECAP), delay(d.END)) }
+            ownAutoSkip = it.ron1n.tvos.content.DefaultSources.let { d -> listOf("intro" to d.START, "recap" to d.RECAP, "outro" to d.END, "movie-credits" to d.END) }
+                .mapNotNull { (kind, part) -> defaultSources.autoSkip(mediaType, tmdbId, part)?.let { on -> kind to on } }.toMap()
             val primary = introDb.segments(imdb, season, episode, movie)
             segments = skipDelays.shift(primary)
             // Anime: AniSkip riempie intro, riassunto e sigla finale che IntroDB non ha.
@@ -1225,11 +1229,8 @@ class PlayerActivity : Activity(), PlayerControls {
         skipTarget = seg
         // Salto automatico (Impostazioni → Player) di intro e riassunto; i titoli solo se non c'è un episodio dopo (lì c'è «Prossimo episodio»).
         // Sigla, riassunto e fine (titoli) hanno ciascuno il suo interruttore; i titoli con un episodio dopo li gestisce «Prossimo episodio».
-        val auto = seg != null && when {
-            seg.isCredits -> prefs.current.autoSkipEnd && next == null
-            seg.kind == "recap" -> prefs.current.autoSkipRecap ?: prefs.current.autoSkip
-            else -> prefs.current.autoSkip
-        }
+        // La scelta fatta per il titolo (menu di «Riproduci») vale più di quella generale.
+        val auto = seg != null && (ownAutoSkip[seg.kind] ?: prefs.current.autoSkips(seg.kind)) && (!seg.isCredits || next == null)
         if (auto && seg != null) { skipTo(seg); skipTarget = null }
         val shownSeg = if (auto) null else seg
         val skipLabel = getString(when {

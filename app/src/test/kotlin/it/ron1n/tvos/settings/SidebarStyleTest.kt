@@ -22,6 +22,11 @@ class SidebarStyleTest {
         assertEquals(false, s.copy(autoSkipRecap = false).migrated().autoSkipRecap)
     }
 
+    @Test fun `ogni tratto segue il suo interruttore`() {
+        val s = Settings(autoSkip = false, autoSkipRecap = true, autoSkipEnd = false)
+        assertEquals(listOf(false, true, false, false), listOf("intro", "recap", "outro", "movie-credits").map(s::autoSkips))
+    }
+
     @Test fun `una scelta fatta non cambia più con i pannelli`() {
         val s = Settings(sidebarGlass = true).migrated()
         assertEquals(SidebarStyle.GLASS, s.copy(surface = SurfaceKind.DARK).migrated().sidebarStyle)

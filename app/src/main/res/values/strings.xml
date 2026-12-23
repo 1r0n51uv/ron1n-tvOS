@@ -590,6 +590,8 @@
     <string name="set_player_layout">Controls layout</string>
     <string name="player_layout_left">Left, time on the right</string>
     <string name="player_layout_center">Centered, times in the glass</string>
+    <string name="auto_skip_item">Auto-skip</string>
+    <string name="auto_skip_general">as in settings (%1$s)</string>
     <string name="skip_delay_recap_item">Recap delay: %1$s</string>
     <string name="skip_delay_recap_saved">Recap delay: %1$s</string>
     <string name="skip_delay_recap_hint">Recap only. Positive: it comes later</string>

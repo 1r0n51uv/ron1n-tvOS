@@ -588,6 +588,8 @@
     <string name="set_player_layout">Disposizione dei comandi</string>
     <string name="player_layout_left">A sinistra, tempo a destra</string>
     <string name="player_layout_center">Al centro, tempi nel vetro</string>
+    <string name="auto_skip_item">Salto automatico</string>
+    <string name="auto_skip_general">come nelle impostazioni (%1$s)</string>
     <string name="skip_delay_recap_item">Ritardo riassunto: %1$s</string>
     <string name="skip_delay_recap_saved">Ritardo riassunto: %1$s</string>
     <string name="skip_delay_recap_hint">Solo il riassunto. Positivo: arriva dopo</string>

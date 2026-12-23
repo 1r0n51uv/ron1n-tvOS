@@ -173,6 +173,13 @@ data class Settings(
     /** La configurazione guidata è stata completata (o saltata). */
     val wizardDone: Boolean = false,
 ) {
+    /** Il salto automatico di un tratto ([it.ron1n.tvos.core.content.SkipSegment.kind]): sigla, riassunto o titoli di coda. */
+    fun autoSkips(kind: String): Boolean = when (kind) {
+        "recap" -> autoSkipRecap ?: autoSkip
+        "outro", "movie-credits" -> autoSkipEnd
+        else -> autoSkip
+    }
+
     /**
      * Le scelte fatte con le versioni di prima, nel formato di adesso: la barra in vetro resta com'era, scura se lo erano i pannelli, e
      * il riassunto si salta da solo se si saltava insieme alla sigla.

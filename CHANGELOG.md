@@ -6,6 +6,7 @@ Una sezione per versione, la più nuova in alto (ADR 0011).
 
 - Serie: i ritardi dei salti valgono da subito. Prima, aspettando i tempi di AniSkip, il salto (anche automatico) usava per un po' quelli senza ritardo. «Ritardo prossimo episodio» ora vale anche quando non si conoscono i titoli di coda.
 - Impostazioni → Player → «Salto automatico»: sigla e riassunto hanno ciascuno il suo interruttore. Chi aveva acceso quello unico li ritrova accesi tutti e due.
+- Film e serie: «Salto automatico» nel menu di «Riproduci» tenuto premuto lo accende o lo spegne solo per quel titolo (sigla, riassunto, titoli di coda). Finché non lo si sceglie vale quello delle impostazioni.
 
 ## [0.21.4] - 2026-12-23
 

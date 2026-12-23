@@ -300,6 +300,8 @@ class DetailActivity : Activity() {
                 items += MenuItem(getString(R.string.skip_delay_recap_item, skipDelayText(defaults.skipDelay(type, d.title.id, DefaultSources.RECAP))), R.drawable.ic_fast_forward) { skipDelayMenu(d.title.name, d.title.id, DefaultSources.RECAP) }
                 items += MenuItem(getString(R.string.skip_delay_end_item, skipDelayText(defaults.skipDelay(type, d.title.id, DefaultSources.END))), R.drawable.ic_fast_forward) { skipDelayMenu(d.title.name, d.title.id, DefaultSources.END) }
             }
+            // Il salto automatico solo per questo titolo; un film ha solo i titoli di coda.
+            items += MenuItem(getString(R.string.auto_skip_item), R.drawable.ic_fast_forward) { autoSkipMenu(d.title.name, d.title.id) }
             glassMenu(d.title.name, def?.let { getString(R.string.default_source_is, it) }.orEmpty(), items)
             true
         }
@@ -333,7 +335,7 @@ class DetailActivity : Activity() {
             runCatching { startActivity(Intent(Intent.ACTION_VIEW, android.net.Uri.parse("https://www.youtube.com/watch?v=${d.trailer}"))) }
                 .onFailure { Toast.makeText(this, R.string.app_open_failed, Toast.LENGTH_SHORT).show() }
         }, LinearLayout.LayoutParams(dp(52), dp(52)).apply { leftMargin = dp(16) })
-        // ⋮: lo stesso menu di «Riproduci» tenuto premuto (riproduci manualmente, sorgente predefinita, ritardo dei salti).
+        // ⋮: lo stesso menu di «Riproduci» tenuto premuto (riproduci manualmente, sorgente predefinita, ritardo dei salti, salto automatico).
         buttons.addView(glassRound(R.drawable.ic_more_vert, getString(R.string.detail_more), 52) { play.performLongClick() },
             LinearLayout.LayoutParams(dp(52), dp(52)).apply { leftMargin = dp(16) })
         body.addView(buttons, LinearLayout.LayoutParams(WRAP, WRAP).apply { topMargin = dp(2); leftMargin = -dp(8) })
@@ -401,6 +403,27 @@ class DetailActivity : Activity() {
             Toast.makeText(this, getString(saved, skipDelayText(v)), Toast.LENGTH_SHORT).show()
         } }
         glassMenu(name, getString(when (part) { DefaultSources.END -> R.string.skip_delay_end_hint; DefaultSources.RECAP -> R.string.skip_delay_recap_hint; else -> R.string.skip_delay_intro_hint }), items)
+    }
+
+    /** Il salto automatico di questo titolo: ogni tratto segue le impostazioni finché non se ne sceglie uno suo. */
+    private fun autoSkipMenu(name: String, tmdbId: Int) {
+        val general = settings.current
+        fun yesNo(on: Boolean) = getString(if (on) R.string.on else R.string.off)
+        fun asGeneral(kind: String) = getString(R.string.auto_skip_general, yesNo(general.autoSkips(kind)))
+        val parts = if (type == MediaType.MOVIE) listOf(Triple(DefaultSources.END, R.string.set_skip_end, "movie-credits"))
+            else listOf(Triple(DefaultSources.START, R.string.set_skip_start, "intro"), Triple(DefaultSources.RECAP, R.string.set_skip_recap, "recap"), Triple(DefaultSources.END, R.string.set_skip_end, "outro"))
+        glassMenu(name, getString(R.string.auto_skip_item), parts.map { (part, label, kind) ->
+            val now = defaults.autoSkip(type, tmdbId, part)
+            MenuItem("${getString(label)}: ${now?.let(::yesNo) ?: asGeneral(kind)}") {
+                glassMenu(name, "${getString(R.string.auto_skip_item)} · ${getString(label)}", listOf(null, true, false).map { v ->
+                    MenuItem(v?.let(::yesNo) ?: asGeneral(kind), if (v == now) R.drawable.ic_check else 0) {
+                        defaults.setAutoSkip(type, tmdbId, part, v)
+                        // Si torna all'elenco, per scegliere anche gli altri.
+                        autoSkipMenu(name, tmdbId)
+                    }
+                })
+            }
+        })
     }
     private var targetEp: Pair<Int, Int>? = null
     private lateinit var pageScroll: ScrollView
