@@ -48,5 +48,17 @@ class DefaultSources(context: Context) {
         }.apply()
     }
 
+    /** Il salto automatico scelto per questo titolo ([START], [RECAP] o [END]); null = come nelle impostazioni. */
+    fun autoSkip(type: MediaType, tmdbId: Int, part: Int): Boolean? {
+        val k = "auto_salto_$part:${key(type, tmdbId)}"
+        return if (tmdbId > 0 && prefs.contains(k)) prefs.getBoolean(k, false) else null
+    }
+
+    fun setAutoSkip(type: MediaType, tmdbId: Int, part: Int, on: Boolean?) {
+        if (tmdbId <= 0) return
+        val k = "auto_salto_$part:${key(type, tmdbId)}"
+        prefs.edit().apply { if (on == null) remove(k) else putBoolean(k, on) }.apply()
+    }
+
     companion object { const val START = 0; const val END = 1; const val RECAP = 2 }
 }

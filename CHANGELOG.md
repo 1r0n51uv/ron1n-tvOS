@@ -2,6 +2,13 @@
 
 Una sezione per versione, la più nuova in alto (ADR 0011).
 
+## [0.21.5] - 2026-12-23
+
+- Serie: i ritardi dei salti valgono da subito. Prima, aspettando i tempi di AniSkip, il salto (anche automatico) usava per un po' quelli senza ritardo. «Ritardo prossimo episodio» ora vale anche quando non si conoscono i titoli di coda.
+- Impostazioni → Player → «Salto automatico»: sigla e riassunto hanno ciascuno il suo interruttore. Chi aveva acceso quello unico li ritrova accesi tutti e due.
+- Salto automatico: non salta più appena si entra nel tratto. Compare il pulsante, si riempie e alla fine salta; Indietro lo fa sparire e il tratto si guarda. Spostandosi il conto ricomincia, così sigla e riassunto si possono rivedere anche dalla barra.
+- Film e serie: «Salto automatico» nel menu di «Riproduci» tenuto premuto lo accende o lo spegne solo per quel titolo (sigla, riassunto, titoli di coda). Finché non lo si sceglie vale quello delle impostazioni.
+
 ## [0.21.4] - 2026-12-23
 
 - Player: per i flussi HLS le anteprime si preparano molto più in fretta. Il decoder resta aperto da un'immagine all'altra invece di riaprirsi ogni volta, e i pezzi si scaricano due alla volta.

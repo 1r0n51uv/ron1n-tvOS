@@ -18,6 +18,17 @@ data class SkipSegment(val start: Double, val end: Double, val kind: String) {
     val isCredits get() = kind == "outro" || kind == "movie-credits"
 }
 
+/** I ritardi dei salti scelti per una serie, in secondi (positivo: arrivano dopo). [end] vale per i titoli di coda e «Prossimo episodio». */
+data class SkipDelays(val intro: Int = 0, val recap: Int = 0, val end: Int = 0) {
+    val none get() = intro == 0 && recap == 0 && end == 0
+
+    /** I tratti spostati dei loro ritardi; quelli che resterebbero sotto i 3 secondi non servono. */
+    fun shift(segments: List<SkipSegment>): List<SkipSegment> = if (none) segments else segments.mapNotNull { g ->
+        val d = when (g.kind) { "intro" -> intro; "recap" -> recap; else -> end }
+        SkipSegment((g.start + d).coerceAtLeast(0.0), g.end + d, g.kind).takeIf { it.end - it.start >= 3 }
+    }
+}
+
 /**
  * Salto di intro e titoli di coda (ADR 0020) da IntroDB: `GET {base}/segments?imdb_id=&season=&episode=`.
  * Senza indirizzo configurato (`INTRODB_API_URL`) non fa richieste.
@@ -71,12 +82,13 @@ object NextEpisode {
      * Il finale dell'episodio, quando compare «Prossimo episodio» (come in ron1n-tv): dall'inizio dei titoli di coda, se si
      * conoscono e cadono nella seconda metà del file (i tempi di un'altra versione possono stare oltre la fine, e un capitolo
      * «finale» all'inizio non è la fine); altrimenti negli ultimi 90 s o nell'ultimo 6% della durata, il maggiore.
+     * [delayS]: il ritardo scelto per la serie, che i [segments] hanno già ma le attese contate dalla fine no.
      */
-    fun inEndWindow(segments: List<SkipSegment>, posMs: Long, durMs: Long): Boolean {
+    fun inEndWindow(segments: List<SkipSegment>, posMs: Long, durMs: Long, delayS: Int = 0): Boolean {
         if (durMs <= 0) return false
         val credits = segments.filter { it.isCredits && it.start * 1000 < durMs && it.start * 1000 >= durMs / 2.0 }.minByOrNull { it.start }
-        if (credits != null) return posMs / 1000.0 >= credits.start - 0.5 || durMs - posMs < 25_000
-        return durMs - posMs < maxOf(90_000L, (durMs * 0.06).toLong())
+        if (credits != null) return posMs / 1000.0 >= credits.start - 0.5 || durMs - posMs < (25_000 - delayS.coerceAtLeast(0) * 1000L).coerceAtLeast(5_000)
+        return durMs - posMs < (maxOf(90_000L, (durMs * 0.06).toLong()) - delayS * 1000L).coerceAtLeast(5_000)
     }
 
     /** Tra le fonti del prossimo episodio sceglie quella dello stesso addon e qualità; altrimenti la migliore. */

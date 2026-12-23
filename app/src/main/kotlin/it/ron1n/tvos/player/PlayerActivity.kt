@@ -145,10 +145,18 @@ class PlayerActivity : Activity(), PlayerControls {
     private lateinit var skipButton: it.ron1n.tvos.ui.GlassButton
     private lateinit var nextCard: it.ron1n.tvos.ui.GlassButton
     private var segments: List<it.ron1n.tvos.core.content.SkipSegment> = emptyList()
+    /** I ritardi dei salti scelti per questa serie (menu di «Riproduci»). */
+    private var skipDelays = it.ron1n.tvos.core.content.SkipDelays()
+    /** Il salto automatico scelto per questo titolo, per tipo di tratto; quello che manca segue le impostazioni. */
+    private var ownAutoSkip: Map<String, Boolean> = emptyMap()
     private var skipTarget: it.ron1n.tvos.core.content.SkipSegment? = null
     private var skipSeg: it.ron1n.tvos.core.content.SkipSegment? = null
-    private var skipShownAt = 0L
-    private var skipDone = false
+    /** Il pulsante si sta riempiendo per il salto automatico: alla fine salta, Indietro lo annulla. */
+    private var skipAuto = false
+    /** I tratti in cui il salto automatico è stato annullato: rientrandoci torna solo il pulsante. */
+    private val skipCancelled = HashSet<it.ron1n.tvos.core.content.SkipSegment>()
+    /** Il tratto annullato in cui si è ancora: niente pulsante finché non se ne esce. */
+    private var skipHidden: it.ron1n.tvos.core.content.SkipSegment? = null
     private var next: Pair<Int, Int>? = null          // prossimo episodio (stagione, episodio)
     /** Titolo e anteprima del prossimo episodio (TMDB), per il pulsante esteso. */
     private var nextInfo: Pair<String, String>? = null
@@ -433,6 +441,8 @@ class PlayerActivity : Activity(), PlayerControls {
         p.seekTo((p.currentPosition + ms).coerceIn(0, (p.duration.takeIf { it > 0 } ?: Long.MAX_VALUE)))
         // Con i comandi chiusi compare solo l'icona del salto (⏪ / ⏩ con i secondi), come Nuvio; con i comandi aperti si allungano i tempi.
         if (overlay.visible || overlay.panelOpen) extend() else seekHud.flash(ms, p.currentPosition, p.duration.coerceAtLeast(0), p.bufferedPosition)
+        // Spostandosi il conto del salto automatico ricomincia: si può rivedere anche un pezzo della sigla.
+        if (skipAuto) { skipSeg = null; skipAuto = false; skipButton.stopFill() }
         if (thumbs != null) { previewAt = p.currentPosition; previewUntil = System.currentTimeMillis() + SeekPreview.WAIT_MS; showPreview() }
         tick()
     }
@@ -557,6 +567,21 @@ class PlayerActivity : Activity(), PlayerControls {
         p.setSeekParameters(androidx.media3.exoplayer.SeekParameters.EXACT)
         p.seekTo(((scene?.start ?: (seg.end + 0.3)) * 1000).toLong())
         skipButton.postDelayed({ player?.setSeekParameters(androidx.media3.exoplayer.SeekParameters.DEFAULT) }, 2000)
+    }
+
+    /** Il pulsante si è riempito col salto automatico acceso. */
+    private fun autoSkipNow() {
+        val seg = skipSeg ?: return
+        skipSeg = null; skipAuto = false
+        skipButton.visibility = View.GONE
+        skipTo(seg)
+    }
+
+    /** Indietro mentre il salto automatico sta per partire: il pulsante sparisce e il tratto si guarda. */
+    private fun cancelAutoSkip() {
+        skipSeg?.let { skipCancelled += it; skipHidden = it }
+        skipSeg = null; skipAuto = false; skipTarget = null
+        skipButton.stopFill(); skipButton.visibility = View.GONE
     }
 
     override fun nextEpisode() { if (next != null) startNext() }
@@ -806,30 +831,27 @@ class PlayerActivity : Activity(), PlayerControls {
         }
         if (imdb.isNotEmpty()) scope.launch {
             val movie = mediaType == it.ron1n.tvos.core.content.MediaType.MOVIE
-            segments = introDb.segments(imdb, season, episode, movie)
+            // Il ritardo scelto per la serie (menu di «Riproduci») c'è già sui primi tempi: aspettando AniSkip, il salto automatico
+            // partiva su quelli senza ritardo.
+            val tmdbId = intent.getIntExtra(EXTRA_TMDB_ID, 0)
+            fun delay(part: Int) = if (movie) 0 else defaultSources.skipDelay(mediaType, tmdbId, part)
+            skipDelays = it.ron1n.tvos.content.DefaultSources.let { d -> it.ron1n.tvos.core.content.SkipDelays(delay(d.START), delay(d.RECAP), delay(d.END)) }
+            ownAutoSkip = it.ron1n.tvos.content.DefaultSources.let { d -> listOf("intro" to d.START, "recap" to d.RECAP, "outro" to d.END, "movie-credits" to d.END) }
+                .mapNotNull { (kind, part) -> defaultSources.autoSkip(mediaType, tmdbId, part)?.let { on -> kind to on } }.toMap()
+            val primary = introDb.segments(imdb, season, episode, movie)
+            segments = skipDelays.shift(primary)
             // Anime: AniSkip riempie intro, riassunto e sigla finale che IntroDB non ha.
             val s = season; val e = episode
             // Prima solo se mancava l'intro: con l'intro da IntroDB il riassunto di AniSkip non arrivava mai.
-            if (!movie && s != null && e != null && listOf("intro", "recap", "outro").any { k -> segments.none { it.kind == k } }) {
+            if (!movie && s != null && e != null && listOf("intro", "recap", "outro").any { k -> primary.none { it.kind == k } }) {
                 val times = aniSkip.segments(imdb, s, e)
                 // I tempi si riportano a questo video: serve la sua durata (arriva poco dopo l'avvio).
                 var dur = player?.duration ?: 0L
                 while (times.length > 0 && dur <= 0 && player != null) { kotlinx.coroutines.delay(250); dur = player?.duration ?: 0L }
-                val primary = segments
-                segments = it.ron1n.tvos.core.content.AniSkipClient.merge(primary, it.ron1n.tvos.core.content.AniSkipClient.align(times, primary, dur / 1000.0))
+                segments = skipDelays.shift(it.ron1n.tvos.core.content.AniSkipClient.merge(primary, it.ron1n.tvos.core.content.AniSkipClient.align(times, primary, dur / 1000.0)))
                 log.i(TAG, "AniSkip: durata ${times.length.toInt()} s, video ${dur / 1000} s")
             }
-            // Il ritardo scelto per la serie (menu di «Riproduci»), sopra l'allineamento automatico.
-            // Due ritardi: intro e riassunto da una parte, titoli di coda (e «Prossimo episodio») dall'altra.
-            val tmdbId = intent.getIntExtra(EXTRA_TMDB_ID, 0)
-            val dStart = if (movie) 0 else defaultSources.skipDelay(mediaType, tmdbId, it.ron1n.tvos.content.DefaultSources.START)
-            val dEnd = if (movie) 0 else defaultSources.skipDelay(mediaType, tmdbId, it.ron1n.tvos.content.DefaultSources.END)
-            val dRecap = if (movie) 0 else defaultSources.skipDelay(mediaType, tmdbId, it.ron1n.tvos.content.DefaultSources.RECAP)
-            if (dStart != 0 || dEnd != 0 || dRecap != 0) segments = segments.mapNotNull { g ->
-                val d = when (g.kind) { "intro" -> dStart; "recap" -> dRecap; else -> dEnd }
-                it.ron1n.tvos.core.content.SkipSegment((g.start + d).coerceAtLeast(0.0), g.end + d, g.kind).takeIf { n -> n.end - n.start >= 3 }
-            }
-            log.i(TAG, "salti: ${segments.map { s -> "${s.kind}@${s.start.toInt()}" }}${if (dStart != 0 || dEnd != 0 || dRecap != 0) " (ritardo intro $dStart s, riassunto $dRecap s, fine $dEnd s)" else ""}")
+            log.i(TAG, "salti: ${segments.map { s -> "${s.kind}@${s.start.toInt()}" }}" + if (skipDelays.none) "" else " (ritardo intro ${skipDelays.intro} s, riassunto ${skipDelays.recap} s, fine ${skipDelays.end} s)")
         }
         val tmdb = intent.getIntExtra(EXTRA_TMDB_ID, 0)
         val s = season; val e = episode
@@ -1225,12 +1247,15 @@ class PlayerActivity : Activity(), PlayerControls {
         // Se due tratti si sovrappongono (es. l'intro di una fonte che comprende il riassunto di un'altra) vale quello iniziato dopo, il più preciso: il riassunto non resta nascosto sotto l'intro.
         // La scena dopo i titoli non si salta: è il contenuto da vedere (prima compariva «Salta i titoli» anche lì).
         val seg = segments.filter { it.kind != "post-credits" && posS >= it.start - 0.4 && posS < it.end - 1 }.maxByOrNull { it.start }
-        skipTarget = seg
+        if (seg != skipHidden) skipHidden = null
+        skipTarget = if (skipHidden == null) seg else null
         // Salto automatico (Impostazioni → Player) di intro e riassunto; i titoli solo se non c'è un episodio dopo (lì c'è «Prossimo episodio»).
-        // Inizio (sigla, riassunto) e fine (titoli) hanno ciascuno il suo interruttore; i titoli con un episodio dopo li gestisce «Prossimo episodio».
-        val auto = seg != null && (if (seg.isCredits) prefs.current.autoSkipEnd && next == null else prefs.current.autoSkip)
-        if (auto && seg != null) { skipTo(seg); skipTarget = null }
-        val shownSeg = if (auto) null else seg
+        // Sigla, riassunto e fine (titoli) hanno ciascuno il suo interruttore; i titoli con un episodio dopo li gestisce «Prossimo episodio».
+        // La scelta fatta per il titolo (menu di «Riproduci») vale più di quella generale.
+        val auto = seg != null && (ownAutoSkip[seg.kind] ?: prefs.current.autoSkips(seg.kind)) && (!seg.isCredits || next == null) && seg !in skipCancelled
+        val shownSeg = skipTarget
+        // Il salto automatico aspetta che il pulsante si riempia; in pausa o con un pannello aperto il conto si ferma e poi ricomincia.
+        val counting = auto && p.playWhenReady && !overlay.panelOpen && !overlay.pauseShown
         val skipLabel = getString(when {
             shownSeg != null && sceneAfter(shownSeg, dur) != null -> R.string.player_skip_to_post_credits
             shownSeg?.isCredits == true -> R.string.player_skip_credits
@@ -1239,17 +1264,20 @@ class PlayerActivity : Activity(), PlayerControls {
         })
         if (skipLabel != lastSkipLabel) { lastSkipLabel = skipLabel; skipButton.setPillText(skipLabel) }
         // Il pulsante si riempie in modo continuo in 8 secondi (animatore a 60 fps) e resta per tutto il tratto.
-        if (shownSeg !== skipSeg) {
-            log.i(TAG, "salto: ${shownSeg?.kind ?: "nessuno"} ${shownSeg?.start?.toInt()}–${shownSeg?.end?.toInt()} s (a ${posS.toInt()} s)")
-            skipSeg = shownSeg; skipShownAt = now; skipDone = false
-            if (shownSeg != null) skipButton.fillProgress(pillFillMs()) { skipDone = true; skipButton.stopFill() } else skipButton.stopFill()
+        if (shownSeg != skipSeg || counting != skipAuto) {
+            if (shownSeg != skipSeg) log.i(TAG, "salto: ${shownSeg?.kind ?: "nessuno"} ${shownSeg?.start?.toInt()}–${shownSeg?.end?.toInt()} s (a ${posS.toInt()} s)")
+            skipSeg = shownSeg; skipAuto = counting
+            // Col focus il riempimento finito resta bianco, ma non quando deve partire il salto.
+            skipButton.holdFilledOnFocus = !counting
+            if (shownSeg == null || auto && !counting) skipButton.stopFill()
+            else skipButton.fillProgress(pillFillMs()) { skipButton.stopFill(); if (skipAuto) autoSkipNow() }
         }
         skipButton.visibility = if (shownSeg != null && !overlay.panelOpen && !overlay.pauseShown) View.VISIBLE else View.GONE
         // Sempre sopra la barra dei comandi: si vede anche quando i comandi sono in evidenza.
         if (skipButton.visibility == View.VISIBLE && skipButton.translationZ < 1f) { skipButton.translationZ = dp(PILL_LIFT_DP).toFloat(); skipButton.bringToFront() }
 
         // Prossimo episodio: compare all'inizio dei titoli di coda (o verso la fine, se non si conoscono), con o senza comandi aperti.
-        val inEnd = it.ron1n.tvos.core.content.NextEpisode.inEndWindow(segments, pos, dur)
+        val inEnd = it.ron1n.tvos.core.content.NextEpisode.inEndWindow(segments, pos, dur, skipDelays.end)
         if (!inEnd) {
             // Tornati indietro (seek): si riparte da capo, il conto alla rovescia si rifarà rientrando nel finale.
             if (nextCountdown) { nextCountdown = false; nextCard.stopFill() }
@@ -1319,6 +1347,7 @@ class PlayerActivity : Activity(), PlayerControls {
             when {
                 overlay.panelOpen -> { overlay.closePanel(); extend(focus = true); return true }
                 overlay.pauseShown -> { overlay.hidePause(); return true }
+                skipAuto && skipButton.visibility == View.VISIBLE -> { cancelAutoSkip(); return true }
                 nextCountdown -> { nextCancelled = true; nextCountdown = false; nextCard.stopFill(); if (!overlay.visible) { nextHidden = true; nextCard.visibility = View.GONE; focusPill() }; return true }
                 overlay.visible -> { overlay.hide(); return true }
                 // «Prossimo episodio» senza conto alla rovescia: Indietro lo nasconde (lo si ritrova aprendo i comandi).
@@ -1382,7 +1411,7 @@ class PlayerActivity : Activity(), PlayerControls {
         @Suppress("UNCHECKED_CAST")
         val headers = (intent.getSerializableExtra(EXTRA_HEADERS) as? HashMap<String, String>).orEmpty()
         // Nel finale (titoli di coda) conta come visto: si salva la fine.
-        val at = PlaybackPositions.savedPosition(pos, dur, it.ron1n.tvos.core.content.NextEpisode.inEndWindow(segments, pos, dur))
+        val at = PlaybackPositions.savedPosition(pos, dur, it.ron1n.tvos.core.content.NextEpisode.inEndWindow(segments, pos, dur, skipDelays.end))
         val entry = WatchEntry(
             key = key, title = title, type = intent.getStringExtra(EXTRA_TYPE) ?: "MOVIE", tmdbId = intent.getIntExtra(EXTRA_TMDB_ID, 0),
             show = intent.getStringExtra(EXTRA_SHOW).orEmpty(), season = season ?: -1, episode = episode ?: -1, positionMs = at, durationMs = dur,

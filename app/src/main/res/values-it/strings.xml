@@ -564,9 +564,11 @@
     <string name="sport_auto_focus">Da solo (col focus)</string>
     <string name="sport_auto_ok">Con OK</string>
     <string name="detail_more">Altre opzioni</string>
-    <string name="set_skip_start">Sigla e riassunto</string>
+    <string name="set_skip_start">Sigla</string>
+    <string name="set_skip_recap">Riassunto</string>
     <string name="set_skip_end">Titoli di coda</string>
     <string name="skip_start_short">sigla</string>
+    <string name="skip_recap_short">riassunto</string>
     <string name="skip_end_short">titoli di coda</string>
     <string name="hero_standing">%1$s: %2$d° · %3$d pt · %4$dV %5$dN %6$dP</string>
     <string name="hero_rank">%1$d° · %2$d pt</string>
@@ -586,6 +588,8 @@
     <string name="set_player_layout">Disposizione dei comandi</string>
     <string name="player_layout_left">A sinistra, tempo a destra</string>
     <string name="player_layout_center">Al centro, tempi nel vetro</string>
+    <string name="auto_skip_item">Salto automatico</string>
+    <string name="auto_skip_general">come nelle impostazioni (%1$s)</string>
     <string name="skip_delay_recap_item">Ritardo riassunto: %1$s</string>
     <string name="skip_delay_recap_saved">Ritardo riassunto: %1$s</string>
     <string name="skip_delay_recap_hint">Solo il riassunto. Positivo: arriva dopo</string>
