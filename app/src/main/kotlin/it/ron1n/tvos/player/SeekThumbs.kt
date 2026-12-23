@@ -14,6 +14,7 @@ import android.media.MediaMetadataRetriever
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
+import android.os.Process
 import android.os.SystemClock
 import android.util.LruCache
 import it.ron1n.tvos.core.log.RotatingLog
@@ -41,6 +42,8 @@ class SeekThumbs(context: Context, private val log: RotatingLog, private val url
     @Volatile private var targetAt = 0L
     @Volatile private var position = 0
     @Volatile private var idle = false
+    /** Quante volte di fila l'inizio di un pezzo HLS non è bastato: dopo tre si prendono interi. */
+    private var headMisses = 0
     private val thread = Thread({ run() }, "anteprime").apply { isDaemon = true; priority = Thread.MIN_PRIORITY }
 
     fun start() = thread.start()
@@ -61,7 +64,7 @@ class SeekThumbs(context: Context, private val log: RotatingLog, private val url
     fun at(ms: Long): Bitmap? {
         val i = index(ms)
         target = i; targetAt = SystemClock.elapsedRealtime(); wake()
-        return memory.get(i) ?: (1..2).firstNotNullOfOrNull { d -> memory.get(i - d) ?: memory.get(i + d) }
+        return memory.get(i) ?: (1..NEAR).firstNotNullOfOrNull { d -> memory.get(i - d) ?: memory.get(i + d) }
     }
 
     private fun seeking() = target >= 0 && SystemClock.elapsedRealtime() - targetAt < SEEK_MS
@@ -72,8 +75,13 @@ class SeekThumbs(context: Context, private val log: RotatingLog, private val url
             dir.mkdirs(); dir.setLastModified(System.currentTimeMillis())
             dir.listFiles()?.forEach { f -> f.name.removeSuffix(".jpg").toIntOrNull()?.takeIf { it in 0 until count }?.let { state[it] = 1 } }
             trim(root, dir)
-            var opened = false; var made = 0; var misses = 0
+            var opened = false; var made = 0; var misses = 0; var spent = 0L; var urgent = false
             while (alive) {
+                // Mentre si cerca l'immagine serve subito; altrimenti il lavoro resta dietro a tutto il resto.
+                if (seeking() != urgent) {
+                    urgent = !urgent
+                    Process.setThreadPriority(if (urgent) Process.THREAD_PRIORITY_DEFAULT else Process.THREAD_PRIORITY_LOWEST)
+                }
                 // Le immagini già su disco attorno al punto cercato si caricano subito.
                 if (seeking() && load(target)) continue
                 val i = next(state, if (seeking()) target else position, seeking())
@@ -81,6 +89,7 @@ class SeekThumbs(context: Context, private val log: RotatingLog, private val url
                 val allowed = idle || (seeking() && kotlin.math.abs(i - target) <= 3)
                 if (i < 0 || !allowed || tight()) { pause(if (i < 0) 5_000 else 1_000); continue }
                 val at = (i * step).coerceIn(1_000L, (durationMs - 1_000L).coerceAtLeast(1_000L))
+                val began = SystemClock.elapsedRealtime()
                 val b = if (hls != null) piece(hls, at) else {
                     if (!opened) { r.setDataSource(url, headers); opened = true }
                     grab(r, at)
@@ -92,9 +101,12 @@ class SeekThumbs(context: Context, private val log: RotatingLog, private val url
                     continue
                 }
                 save(i, b); made++
+                spent += SystemClock.elapsedRealtime() - began
+                if (made == 10 || made % 50 == 0) log.i(TAG, "$made fatte, in media ${spent / made} ms")
                 if (made % 50 == 0) trim(root, dir)
                 // Tra una e l'altra si lascia respirare la rete e il processore, tranne dove si sta cercando.
-                if (!seeking()) pause(1_000)
+                // Il primo giro, quello largo, va più svelto: dà presto un'immagine vicina a ogni punto.
+                if (!seeking()) pause(if (i % COARSE == 0) 300 else 1_000)
             }
         } catch (e: Throwable) {
             log.i(TAG, "ferme: ${e.javaClass.simpleName}" + if (e is HlsPieces.Unsupported) " (${e.message})" else "")
@@ -105,7 +117,7 @@ class SeekThumbs(context: Context, private val log: RotatingLog, private val url
 
     /** Porta in memoria la prima immagine salvata attorno a [t]; falso se ci sono già tutte. */
     private fun load(t: Int): Boolean {
-        val i = listOf(t, t + 1, t - 1, t + 2, t - 2).firstOrNull { it in 0 until count && state[it] == 1.toByte() && memory.get(it) == null } ?: return false
+        val i = around(t).firstOrNull { it in 0 until count && state[it] == 1.toByte() && memory.get(it) == null } ?: return false
         val b = BitmapFactory.decodeFile(File(dir, "$i.jpg").path, BitmapFactory.Options().apply { inPreferredConfig = Bitmap.Config.RGB_565 })
         if (b == null) state[i] = 0 else { memory.put(i, b); main.post { if (alive) onReady() } }
         return true
@@ -119,14 +131,27 @@ class SeekThumbs(context: Context, private val log: RotatingLog, private val url
         main.post { if (alive) onReady() }
     }
 
-    /** L'immagine di un video HLS a [ms]: si scarica solo il pezzo che la contiene. Un pezzo che non arriva è un'immagine in meno. */
+    /**
+     * L'immagine di un video HLS a [ms]: si scarica solo l'inizio del pezzo che la contiene e, se non basta, il pezzo intero.
+     * Un pezzo che non arriva è un'immagine in meno.
+     */
     private fun piece(hls: HlsPieces, ms: Long): Bitmap? {
+        val short = headMisses < 3
+        if (short) fromPiece(hls, ms, head = true)?.let { headMisses = 0; return it }
+        val b = if (alive) fromPiece(hls, ms, head = false) else null
+        // Conta solo se il pezzo intero è servito: con la rete giù falliscono tutti e due.
+        if (short && b != null) headMisses++
+        return b
+    }
+
+    private fun fromPiece(hls: HlsPieces, ms: Long, head: Boolean): Bitmap? {
         val f = File(dir, "pezzo.tmp")
         val r = MediaMetadataRetriever()
         return try {
-            val within = hls.pieceAt(ms, f) ?: return null
+            val within = hls.pieceAt(ms, f, head) ?: return null
             r.setDataSource(f.path)
-            grab(r, within) ?: if (within > 0) grab(r, 0) else null
+            // Dentro un pezzo il lettore di Android spesso non trova l'immagine più vicina: resta la prima.
+            (if (within > FAR_MS) grab(r, within) else null) ?: grab(r, 0)
         } catch (e: HlsPieces.Unsupported) {
             throw e
         } catch (e: Exception) {
@@ -169,6 +194,13 @@ class SeekThumbs(context: Context, private val log: RotatingLog, private val url
         private const val AHEAD_MS = 20_000L
         /** Prima una ogni tante, così presto ce n'è una vicina a qualunque punto della barra. */
         private const val COARSE = 6
+        /** Fin dove si prende un'immagine vicina mentre arriva quella giusta: col primo giro fatto ce n'è sempre una. */
+        private const val NEAR = COARSE / 2
+        /** Oltre questa distanza dall'inizio di un pezzo HLS intero si cerca un'immagine più vicina. */
+        private const val FAR_MS = 15_000L
+
+        /** [t] e i suoi vicini fino a [NEAR], dal più vicino. */
+        fun around(t: Int): List<Int> = listOf(t) + (1..NEAR).flatMap { listOf(it + t, t - it) }
 
         /** Circa 300 immagini per video, da una ogni 10 secondi a una al minuto. */
         fun stepFor(durationMs: Long): Long = (durationMs / 300 / 1000).coerceIn(10, 60) * 1000

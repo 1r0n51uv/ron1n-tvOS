@@ -69,4 +69,29 @@ class HlsPiecesTest {
             assertEquals(listOf("/m|r", "/video|r", "/key|r", "/1.ts|r"), asked)
         } finally { into.delete() }
     }
+
+    @Test fun `dell'inizio di un pezzo si scarica solo quello che serve`() {
+        val key = ByteArray(16) { it.toByte() }
+        val plain = ByteArray(HlsPieces.HEAD_BYTES.toInt() * 2) { (it / 7).toByte() }
+        val crypted = Cipher.getInstance("AES/CBC/PKCS5Padding").run { init(Cipher.ENCRYPT_MODE, SecretKeySpec(key, "AES"), IvParameterSpec(HlsPieces.iv(0))); doFinal(plain) }
+        val head = HlsPieces.HEAD_BYTES.toInt()
+        for (ranges in listOf(true, false)) {
+            val asked = ArrayList<String?>()
+            val http = OkHttpClient.Builder().addInterceptor { chain ->
+                val r = chain.request()
+                val b = when (r.url.encodedPath) {
+                    "/key" -> key
+                    "/0.ts" -> { asked += r.header("Range"); if (ranges) crypted.copyOf(head) else crypted }
+                    else -> "#EXTM3U\n#EXT-X-KEY:METHOD=AES-128,URI=\"/key\"\n#EXTINF:10,\n/0.ts\n#EXT-X-ENDLIST".toByteArray()
+                }
+                Response.Builder().request(r).protocol(Protocol.HTTP_1_1).code(if (ranges) 206 else 200).message("").body(b.toResponseBody()).build()
+            }.build()
+            val into = File.createTempFile("pezzo", ".tmp")
+            try {
+                assertEquals(0L, HlsPieces(http, "http://h/m", emptyMap()).pieceAt(7_000, into, head = true))
+                assertArrayEquals(plain.copyOf(head), into.readBytes())
+                assertEquals(listOf<String?>("bytes=0-${head - 1}"), asked)
+            } finally { into.delete() }
+        }
+    }
 }
