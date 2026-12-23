@@ -28,6 +28,20 @@ class SeekThumbsTest {
         for (t in 0..100) assertTrue(SeekThumbs.around(t).any { it % 6 == 0 })
     }
 
+    @Test fun `quelle già in lavorazione non si rifanno`() {
+        assertEquals(8, SeekThumbs.next(ByteArray(20), 7, seeking = true) { it == 7 })
+        assertEquals(-1, SeekThumbs.next(ByteArray(3), 1, seeking = false) { true })
+    }
+
+    @Test fun `i colori del video diventano quelli giusti`() {
+        for (hd in listOf(true, false)) {
+            assertEquals(0xFF000000.toInt(), FirstFrame.rgb(16, 128, 128, hd))
+            assertEquals(0xFFFFFFFF.toInt(), FirstFrame.rgb(235, 128, 128, hd))
+        }
+        val red = FirstFrame.rgb(63, 102, 240, hd = true)
+        assertTrue((red shr 16 and 255) > 250 && (red shr 8 and 255) < 6 && (red and 255) < 6)
+    }
+
     @Test fun `file unici e HLS, non DASH`() {
         assertTrue(SeekThumbs.supported("https://x.com/film.mkv?token=1", null))
         assertTrue(SeekThumbs.supported("https://x.com/film.m3u8?token=1", null))

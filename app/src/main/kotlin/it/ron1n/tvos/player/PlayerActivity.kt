@@ -1246,7 +1246,7 @@ class PlayerActivity : Activity(), PlayerControls {
         }
         skipButton.visibility = if (shownSeg != null && !overlay.panelOpen && !overlay.pauseShown) View.VISIBLE else View.GONE
         // Sempre sopra la barra dei comandi: si vede anche quando i comandi sono in evidenza.
-        if (skipButton.visibility == View.VISIBLE && skipButton.translationZ < 1f) { skipButton.translationZ = dp(40).toFloat(); skipButton.bringToFront() }
+        if (skipButton.visibility == View.VISIBLE && skipButton.translationZ < 1f) { skipButton.translationZ = dp(PILL_LIFT_DP).toFloat(); skipButton.bringToFront() }
 
         // Prossimo episodio: compare all'inizio dei titoli di coda (o verso la fine, se non si conoscono), con o senza comandi aperti.
         val inEnd = it.ron1n.tvos.core.content.NextEpisode.inEndWindow(segments, pos, dur)
@@ -1272,7 +1272,7 @@ class PlayerActivity : Activity(), PlayerControls {
             if (prefs.current.nextExtended) extendNextCard(nextLabel, nextInfo?.first.orEmpty(), nextInfo?.second.orEmpty())
             else nextCard.setPillText(nextLabel)
             nextCard.visibility = View.VISIBLE
-            nextCard.translationZ = dp(40).toFloat(); nextCard.bringToFront()
+            nextCard.translationZ = dp(PILL_LIFT_DP).toFloat(); nextCard.bringToFront()
             // Appena compare prende il focus (a comandi chiusi): OK lo avvia.
             if (!overlay.visible) nextCard.requestFocus()
         } else if (!wantNext && nextCard.visibility == View.VISIBLE) nextCard.visibility = View.GONE

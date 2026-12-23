@@ -20,11 +20,15 @@ import android.util.LruCache
 import it.ron1n.tvos.core.log.RotatingLog
 import java.io.File
 import java.security.MessageDigest
+import java.util.concurrent.Callable
+import java.util.concurrent.ExecutionException
+import java.util.concurrent.Executors
+import java.util.concurrent.Future
 
 /**
  * Le anteprime della barra di avanzamento (ADR 0044): piccole immagini del video ([W]×[H]) fatte sulla TV leggendo il file a parte,
- * mentre il player ha già un buon margine di buffer. Un thread solo a bassa priorità; le immagini stanno in una cartella della cache
- * (al più [DISK_BYTES]) e poche in memoria. Con [hls] i video HLS si leggono un pezzo alla volta. Se la memoria scarseggia si ferma; se il video non si presta smette e basta.
+ * mentre il player ha già un buon margine di buffer. Un thread a bassa priorità (più due per scaricare i pezzi HLS); le immagini stanno in una cartella della cache
+ * (al più [DISK_BYTES]) e poche in memoria. Con [hls] dei video HLS si scaricano solo i pezzi che servono. Se la memoria scarseggia si ferma; se il video non si presta smette e basta.
  */
 class SeekThumbs(context: Context, private val log: RotatingLog, private val url: String, private val headers: Map<String, String>, key: String, private val durationMs: Long, private val hls: HlsPieces? = null, private val onReady: () -> Unit) {
     private val app = context.applicationContext
@@ -40,10 +44,17 @@ class SeekThumbs(context: Context, private val log: RotatingLog, private val url
     @Volatile private var alive = true
     @Volatile private var target = -1
     @Volatile private var targetAt = 0L
+    /** Da quando si aspetta proprio [target]. */
+    @Volatile private var askedAt = 0L
     @Volatile private var position = 0
     @Volatile private var idle = false
     /** Quante volte di fila l'inizio di un pezzo HLS non è bastato: dopo tre si prendono interi. */
     private var headMisses = 0
+    /** Lo stesso per [FirstFrame]: dopo tre si torna al lettore di Android. */
+    private var frameMisses = 0
+    private var made = 0
+    private var spent = 0L
+    private var urgent = false
     private val thread = Thread({ run() }, "anteprime").apply { isDaemon = true; priority = Thread.MIN_PRIORITY }
 
     fun start() = thread.start()
@@ -63,7 +74,9 @@ class SeekThumbs(context: Context, private val log: RotatingLog, private val url
     /** Ci si sta spostando a [ms]: si fanno prima le immagini lì attorno. Torna quella che c'è già (o la più vicina), senza aspettare. */
     fun at(ms: Long): Bitmap? {
         val i = index(ms)
-        target = i; targetAt = SystemClock.elapsedRealtime(); wake()
+        val now = SystemClock.elapsedRealtime()
+        if (i != target) askedAt = now
+        target = i; targetAt = now; wake()
         return memory.get(i) ?: (1..NEAR).firstNotNullOfOrNull { d -> memory.get(i - d) ?: memory.get(i + d) }
     }
 
@@ -73,46 +86,141 @@ class SeekThumbs(context: Context, private val log: RotatingLog, private val url
         val r = MediaMetadataRetriever()
         try {
             dir.mkdirs(); dir.setLastModified(System.currentTimeMillis())
-            dir.listFiles()?.forEach { f -> f.name.removeSuffix(".jpg").toIntOrNull()?.takeIf { it in 0 until count }?.let { state[it] = 1 } }
+            dir.listFiles()?.forEach { f -> if (f.name.endsWith(PIECE)) f.delete() else f.name.removeSuffix(".jpg").toIntOrNull()?.takeIf { it in 0 until count }?.let { state[it] = 1 } }
             trim(root, dir)
-            var opened = false; var made = 0; var misses = 0; var spent = 0L; var urgent = false
+            if (hls != null) pieces(hls) else file(r)
+        } catch (e: Throwable) {
+            log.i(TAG, "ferme: ${e.javaClass.simpleName}" + if (e is HlsPieces.Unsupported) " (${e.message})" else "")
+        } finally {
+            runCatching { r.release() }
+        }
+    }
+
+    /** Un file unico: il lettore di Android va da solo al punto che serve. */
+    private fun file(r: MediaMetadataRetriever) {
+        var opened = false; var misses = 0
+        while (alive) {
+            hurry()
+            // Le immagini già su disco attorno al punto cercato si caricano subito.
+            if (seeking() && load(target)) continue
+            val i = next(state, if (seeking()) target else position, seeking())
+            if (i < 0 || !allowed(i) || tight()) { pause(if (i < 0) 5_000 else 1_000); continue }
+            val began = SystemClock.elapsedRealtime()
+            if (!opened) { r.setDataSource(url, headers); opened = true }
+            val b = grab(r, time(i))
+            if (!alive) return
+            if (b == null) {
+                state[i] = 2
+                if (++misses >= 5 && made == 0) { log.i(TAG, "questo video non dà immagini"); return }
+                continue
+            }
+            done(i, b, SystemClock.elapsedRealtime() - began)
+            // Tra una e l'altra si lascia respirare la rete e il processore, tranne dove si sta cercando.
+            // Il primo giro, quello largo, va più svelto: dà presto un'immagine vicina a ogni punto.
+            if (!seeking()) pause(if (i % COARSE == 0) 300 else 1_000)
+        }
+    }
+
+    /** Un pezzo HLS che si sta scaricando per l'immagine [i]: torna a che punto del pezzo cade. */
+    private class Piece(val file: File, val began: Long, val head: Boolean, val within: Future<Long?>)
+
+    /**
+     * I video HLS: i pezzi si scaricano [PARALLEL] alla volta mentre qui si decodifica quello già arrivato, con un decoder solo.
+     * Se ci si sposta altrove, quelli che non servono più si interrompono.
+     */
+    private fun pieces(hls: HlsPieces) {
+        val net = Executors.newFixedThreadPool(PARALLEL) { Thread(it, "anteprime-rete").apply { isDaemon = true; priority = Thread.MIN_PRIORITY } }
+        val going = LinkedHashMap<Int, Piece>()
+        val frames = FirstFrame(W, H)
+        var misses = 0
+        fun drop(i: Int) { going.remove(i)?.let { it.within.cancel(true); it.file.delete() } }
+        try {
             while (alive) {
-                // Mentre si cerca l'immagine serve subito; altrimenti il lavoro resta dietro a tutto il resto.
-                if (seeking() != urgent) {
-                    urgent = !urgent
-                    Process.setThreadPriority(if (urgent) Process.THREAD_PRIORITY_DEFAULT else Process.THREAD_PRIORITY_LOWEST)
-                }
-                // Le immagini già su disco attorno al punto cercato si caricano subito.
+                hurry()
                 if (seeking() && load(target)) continue
-                val i = next(state, if (seeking()) target else position, seeking())
-                // Senza margine si fa solo il punto cercato e i suoi vicini: la rete serve prima al video.
-                val allowed = idle || (seeking() && kotlin.math.abs(i - target) <= 3)
-                if (i < 0 || !allowed || tight()) { pause(if (i < 0) 5_000 else 1_000); continue }
-                val at = (i * step).coerceIn(1_000L, (durationMs - 1_000L).coerceAtLeast(1_000L))
-                val began = SystemClock.elapsedRealtime()
-                val b = if (hls != null) piece(hls, at) else {
-                    if (!opened) { r.setDataSource(url, headers); opened = true }
-                    grab(r, at)
+                val seek = seeking(); val from = if (seek) target else position
+                if (seek) going.keys.filter { kotlin.math.abs(it - from) > NEAR && !going.getValue(it).within.isDone }.forEach(::drop)
+                while (going.size < PARALLEL) {
+                    val i = next(state, from, seek) { it in going }
+                    if (i < 0 || !allowed(i) || tight()) break
+                    val f = File(dir, "$i$PIECE"); val head = headMisses < 3
+                    going[i] = Piece(f, SystemClock.elapsedRealtime(), head, net.submit(Callable { hls.pieceAt(time(i), f, head) }))
                 }
+                if (going.isEmpty()) {
+                    // Niente da fare per ora: il decoder si lascia libero.
+                    if (!seek) frames.close()
+                    pause(if (next(state, from, seek) < 0) 5_000 else 1_000)
+                    continue
+                }
+                val i = going.keys.filter { going.getValue(it).within.isDone }.minByOrNull { kotlin.math.abs(it - from) }
+                if (i == null) { pause(30); continue }
+                val piece = going.getValue(i)
+                val b = image(hls, frames, i, piece)
+                drop(i)
                 if (!alive) return
                 if (b == null) {
                     state[i] = 2
                     if (++misses >= 5 && made == 0) { log.i(TAG, "questo video non dà immagini"); return }
                     continue
                 }
-                save(i, b); made++
-                spent += SystemClock.elapsedRealtime() - began
-                if (made == 10 || made % 50 == 0) log.i(TAG, "$made fatte, in media ${spent / made} ms")
-                if (made % 50 == 0) trim(root, dir)
-                // Tra una e l'altra si lascia respirare la rete e il processore, tranne dove si sta cercando.
-                // Il primo giro, quello largo, va più svelto: dà presto un'immagine vicina a ogni punto.
-                if (!seeking()) pause(if (i % COARSE == 0) 300 else 1_000)
+                if (seek && i == target) log.i(TAG, "cercata: pronta dopo ${SystemClock.elapsedRealtime() - askedAt} ms")
+                done(i, b, SystemClock.elapsedRealtime() - piece.began)
+                if (!seeking()) pause(150)
             }
-        } catch (e: Throwable) {
-            log.i(TAG, "ferme: ${e.javaClass.simpleName}" + if (e is HlsPieces.Unsupported) " (${e.message})" else "")
+        } finally {
+            net.shutdownNow()
+            going.keys.toList().forEach(::drop)
+            frames.close()
+        }
+    }
+
+    /** L'immagine di un pezzo arrivato; se il suo inizio non basta si prende il pezzo intero. Un pezzo che non arriva è un'immagine in meno. */
+    private fun image(hls: HlsPieces, frames: FirstFrame, i: Int, p: Piece): Bitmap? = try {
+        val first = p.within.get()?.let { from(frames, p.file, it) }
+        if (first != null) { if (p.head) headMisses = 0; first }
+        else if (!p.head || !alive) null
+        // Conta solo se il pezzo intero è servito: con la rete giù falliscono tutti e due.
+        else hls.pieceAt(time(i), p.file)?.let { from(frames, p.file, it) }?.also { headMisses++ }
+    } catch (e: Exception) {
+        val why = (e as? ExecutionException)?.cause ?: e
+        if (why is HlsPieces.Unsupported) throw why
+        log.i(TAG, "pezzo saltato: ${why.javaClass.simpleName}")
+        null
+    }
+
+    private fun from(frames: FirstFrame, f: File, within: Long): Bitmap? {
+        if (within <= FAR_MS && frameMisses < 3) {
+            frames.grab(f.path)?.let { frameMisses = 0; return it }
+            if (++frameMisses == 3) log.i(TAG, "decoder tenuto aperto: non va, si usa il lettore di Android")
+        }
+        val r = MediaMetadataRetriever()
+        return try {
+            r.setDataSource(f.path)
+            // Dentro un pezzo il lettore di Android spesso non trova l'immagine più vicina: resta la prima.
+            (if (within > FAR_MS) grab(r, within) else null) ?: grab(r, 0)
+        } catch (e: RuntimeException) {
+            null
         } finally {
             runCatching { r.release() }
         }
+    }
+
+    /** Mentre si cerca l'immagine serve subito; altrimenti il lavoro resta dietro a tutto il resto. */
+    private fun hurry() {
+        if (seeking() == urgent) return
+        urgent = !urgent
+        Process.setThreadPriority(if (urgent) Process.THREAD_PRIORITY_DEFAULT else Process.THREAD_PRIORITY_LOWEST)
+    }
+
+    /** Senza margine si fa solo il punto cercato e i suoi vicini: la rete serve prima al video. */
+    private fun allowed(i: Int) = idle || (seeking() && kotlin.math.abs(i - target) <= NEAR)
+
+    private fun time(i: Int) = (i * step).coerceIn(1_000L, (durationMs - 1_000L).coerceAtLeast(1_000L))
+
+    private fun done(i: Int, b: Bitmap, ms: Long) {
+        save(i, b); made++; spent += ms
+        if (made == 10 || made % 50 == 0) log.i(TAG, "$made fatte, in media ${spent / made} ms")
+        if (made % 50 == 0) trim(root, dir)
     }
 
     /** Porta in memoria la prima immagine salvata attorno a [t]; falso se ci sono già tutte. */
@@ -129,38 +237,6 @@ class SeekThumbs(context: Context, private val log: RotatingLog, private val url
         state[i] = if (ok) 1 else 2
         memory.put(i, b)
         main.post { if (alive) onReady() }
-    }
-
-    /**
-     * L'immagine di un video HLS a [ms]: si scarica solo l'inizio del pezzo che la contiene e, se non basta, il pezzo intero.
-     * Un pezzo che non arriva è un'immagine in meno.
-     */
-    private fun piece(hls: HlsPieces, ms: Long): Bitmap? {
-        val short = headMisses < 3
-        if (short) fromPiece(hls, ms, head = true)?.let { headMisses = 0; return it }
-        val b = if (alive) fromPiece(hls, ms, head = false) else null
-        // Conta solo se il pezzo intero è servito: con la rete giù falliscono tutti e due.
-        if (short && b != null) headMisses++
-        return b
-    }
-
-    private fun fromPiece(hls: HlsPieces, ms: Long, head: Boolean): Bitmap? {
-        val f = File(dir, "pezzo.tmp")
-        val r = MediaMetadataRetriever()
-        return try {
-            val within = hls.pieceAt(ms, f, head) ?: return null
-            r.setDataSource(f.path)
-            // Dentro un pezzo il lettore di Android spesso non trova l'immagine più vicina: resta la prima.
-            (if (within > FAR_MS) grab(r, within) else null) ?: grab(r, 0)
-        } catch (e: HlsPieces.Unsupported) {
-            throw e
-        } catch (e: Exception) {
-            log.i(TAG, "pezzo saltato: ${e.javaClass.simpleName}")
-            null
-        } finally {
-            runCatching { r.release() }
-            f.delete()
-        }
     }
 
     private fun grab(r: MediaMetadataRetriever, ms: Long): Bitmap? {
@@ -196,6 +272,9 @@ class SeekThumbs(context: Context, private val log: RotatingLog, private val url
         private const val COARSE = 6
         /** Fin dove si prende un'immagine vicina mentre arriva quella giusta: col primo giro fatto ce n'è sempre una. */
         private const val NEAR = COARSE / 2
+        /** Quanti pezzi HLS si scaricano insieme: di più toglierebbe rete al video. */
+        private const val PARALLEL = 2
+        private const val PIECE = ".pezzo"
         /** Oltre questa distanza dall'inizio di un pezzo HLS intero si cerca un'immagine più vicina. */
         private const val FAR_MS = 15_000L
 
@@ -207,10 +286,10 @@ class SeekThumbs(context: Context, private val log: RotatingLog, private val url
 
         /**
          * La prossima da fare, o -1. [seeking]: solo attorno a [from], dove ci si sta spostando; altrimenti allargandosi da [from],
-         * prima una ogni [COARSE] e poi tutte.
+         * prima una ogni [COARSE] e poi tutte. [taken]: quelle già in lavorazione.
          */
-        fun next(state: ByteArray, from: Int, seeking: Boolean): Int {
-            fun todo(i: Int) = i in state.indices && state[i] == 0.toByte()
+        fun next(state: ByteArray, from: Int, seeking: Boolean, taken: (Int) -> Boolean = { false }): Int {
+            fun todo(i: Int) = i in state.indices && state[i] == 0.toByte() && !taken(i)
             if (seeking) for (d in 0..3) { if (todo(from + d)) return from + d; if (todo(from - d)) return from - d }
             for (every in intArrayOf(COARSE, 1)) for (d in state.indices) for (i in intArrayOf(from + d, from - d)) if (i % every == 0 && todo(i)) return i
             return -1

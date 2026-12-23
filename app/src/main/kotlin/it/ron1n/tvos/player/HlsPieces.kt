@@ -17,7 +17,7 @@ import javax.crypto.spec.SecretKeySpec
 
 /**
  * Un video HLS letto per le anteprime (ADR 0044): sceglie la qualità più leggera, trova il pezzo di un punto e salva solo quello
- * (decifrato, se la playlist usa AES-128) in un file che il lettore di Android sa aprire. Solo dal thread delle anteprime.
+ * (decifrato, se la playlist usa AES-128) in un file che il lettore di Android sa aprire. Si può usare da più thread insieme.
  */
 class HlsPieces(private val http: OkHttpClient, private val url: String, private val headers: Map<String, String>) {
     /** Un flusso da cui non si possono fare immagini: inutile riprovare. */
@@ -30,7 +30,7 @@ class HlsPieces(private val http: OkHttpClient, private val url: String, private
     private var segments: List<Segment>? = null
     private val keys = HashMap<String, ByteArray>()
 
-    private fun load(): List<Segment> = segments ?: run {
+    @Synchronized private fun load(): List<Segment> = segments ?: run {
         val (text, from) = fetch(url)
         val variant = lightest(text, from)
         (if (variant == null) parse(text, from) else fetch(variant).let { (t, f) -> parse(t, f) }).also { segments = it }
@@ -64,7 +64,7 @@ class HlsPieces(private val http: OkHttpClient, private val url: String, private
         r.body!!.string() to r.request.url.toString()
     }
 
-    private fun keyBytes(k: Key): ByteArray = keys.getOrPut(k.uri) {
+    @Synchronized private fun keyBytes(k: Key): ByteArray = keys.getOrPut(k.uri) {
         request(k.uri).execute().use { r -> if (!r.isSuccessful) throw IOException("HTTP ${r.code}"); r.body!!.bytes() }
     }
 
