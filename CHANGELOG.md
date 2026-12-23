@@ -2,6 +2,10 @@
 
 Una sezione per versione, la più nuova in alto (ADR 0011).
 
+## [0.21.6] - 2026-12-23
+
+- Prova, spenta di default: Impostazioni → Player → «Prova: cerca la sigla dall'audio». Per gli episodi in HLS confronta l'audio con quello del prossimo e mostra dove trova sigla e titoli di coda, accanto ai tempi usati ora. Non cambia i salti.
+
 ## [0.21.5] - 2026-12-23
 
 - Serie: i ritardi dei salti valgono da subito. Prima, aspettando i tempi di AniSkip, il salto (anche automatico) usava per un po' quelli senza ritardo. «Ritardo prossimo episodio» ora vale anche quando non si conoscono i titoli di coda.

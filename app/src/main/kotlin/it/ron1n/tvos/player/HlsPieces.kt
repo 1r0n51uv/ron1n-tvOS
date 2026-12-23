@@ -18,8 +18,9 @@ import javax.crypto.spec.SecretKeySpec
 /**
  * Un video HLS letto per le anteprime (ADR 0044): sceglie la qualità più leggera, trova il pezzo di un punto e salva solo quello
  * (decifrato, se la playlist usa AES-128) in un file che il lettore di Android sa aprire. Si può usare da più thread insieme.
+ * Con [sound] serve solo l'audio (ADR 0046): se la playlist lo ha a parte si legge quello, molto più piccolo.
  */
-class HlsPieces(private val http: OkHttpClient, private val url: String, private val headers: Map<String, String>) {
+class HlsPieces(private val http: OkHttpClient, private val url: String, private val headers: Map<String, String>, private val sound: Boolean = false) {
     /** Un flusso da cui non si possono fare immagini: inutile riprovare. */
     class Unsupported(message: String) : IOException(message)
 
@@ -32,7 +33,7 @@ class HlsPieces(private val http: OkHttpClient, private val url: String, private
 
     @Synchronized private fun load(): List<Segment> = segments ?: run {
         val (text, from) = fetch(url)
-        val variant = lightest(text, from)
+        val variant = (if (sound) soundtrack(text, from) else null) ?: lightest(text, from)
         (if (variant == null) parse(text, from) else fetch(variant).let { (t, f) -> parse(t, f) }).also { segments = it }
     }
 
@@ -51,6 +52,17 @@ class HlsPieces(private val http: OkHttpClient, private val url: String, private
         if (cut) return 0L
         // Un pezzo fMP4 porta i tempi di tutto il video, non i suoi: si prende la sua prima immagine.
         return if (s.initUri != null) 0L else ms - s.startMs
+    }
+
+    fun durationMs(): Long = load().last().let { it.startMs + it.durMs }
+
+    /** I pezzi che toccano il tratto tra [from] e [to] (ms), in ordine. */
+    fun between(from: Long, to: Long): List<Segment> = load().filter { it.startMs < to && it.startMs + it.durMs > from }
+
+    /** Salva in [into] tutto il pezzo [s]. */
+    fun save(s: Segment, into: File) = into.outputStream().buffered().use { out ->
+        s.initUri?.let { copy(it, s.initRange, null, 0L, out) }
+        copy(s.uri, s.range, s.key, s.sequence, out)
     }
 
     private fun request(u: String, r: Range? = null) = http.newCall(Request.Builder().url(u).apply {
@@ -124,6 +136,26 @@ class HlsPieces(private val http: OkHttpClient, private val url: String, private
         private fun range(text: String?, previousEnd: Long): Range? {
             val len = text?.substringBefore('@')?.trim()?.toLongOrNull() ?: return null
             return Range(len, text.substringAfter('@', "").trim().toLongOrNull() ?: previousEnd)
+        }
+
+        /**
+         * L'audio a parte di una playlist principale: la traccia predefinita, o la prima; altrimenti la versione di solo audio.
+         * null se l'audio è insieme al video.
+         */
+        fun soundtrack(text: String, from: String): String? {
+            val tracks = text.lineSequence().map { it.trim() }.filter { it.startsWith("#EXT-X-MEDIA:") }.map(::attrs).filter { it["TYPE"] == "AUDIO" && !it["URI"].isNullOrEmpty() }.toList()
+            (tracks.firstOrNull { it["DEFAULT"] == "YES" } ?: tracks.firstOrNull())?.let { return resolve(from, it.getValue("URI")) }
+            var pending: Map<String, String>? = null
+            for (raw in text.lineSequence()) {
+                val l = raw.trim()
+                if (l.startsWith("#EXT-X-STREAM-INF")) { pending = attrs(l); continue }
+                val a = pending
+                if (a == null || l.isEmpty() || l.startsWith("#")) continue
+                pending = null
+                val codecs = a["CODECS"].orEmpty().lowercase().split(',').map { it.trim() }.filter { it.isNotEmpty() }
+                if (a["RESOLUTION"] == null && codecs.isNotEmpty() && codecs.all { it.startsWith("mp4a") || it.startsWith("ac-3") || it.startsWith("ec-3") }) return resolve(from, l)
+            }
+            return null
         }
 
         /** La versione più leggera con le immagini di una playlist principale; null se [text] è già l'elenco dei pezzi. */

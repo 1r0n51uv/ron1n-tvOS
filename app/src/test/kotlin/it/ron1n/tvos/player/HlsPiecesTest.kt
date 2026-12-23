@@ -30,6 +30,13 @@ class HlsPiecesTest {
         assertNull(HlsPieces.lightest("#EXTM3U\n#EXTINF:4,\na.ts", "https://h/a.m3u8"))
     }
 
+    @Test fun `l'audio a parte si preferisce al video`() {
+        val apart = "#EXTM3U\n#EXT-X-MEDIA:TYPE=AUDIO,GROUP-ID=\"a\",NAME=\"English\",DEFAULT=NO,URI=\"en?t=1\"\n#EXT-X-MEDIA:TYPE=AUDIO,GROUP-ID=\"a\",NAME=\"Italian\",DEFAULT=YES,URI=\"it?t=1\"\n#EXT-X-STREAM-INF:BANDWIDTH=1,RESOLUTION=1x1\nv"
+        assertEquals("https://h/p/it?t=1", HlsPieces.soundtrack(apart, "https://h/p/m"))
+        assertEquals("https://h/playlist/audio", HlsPieces.soundtrack(master, "https://h/playlist/1"))
+        assertNull(HlsPieces.soundtrack("#EXTM3U\n#EXT-X-STREAM-INF:BANDWIDTH=1,CODECS=\"avc1.640028,mp4a.40.2\",RESOLUTION=1x1\nv", "https://h/m"))
+    }
+
     @Test fun `i pezzi hanno inizio, intervallo e numero`() {
         val s = HlsPieces.parse("#EXTM3U\n#EXT-X-MEDIA-SEQUENCE:5\n#EXT-X-MAP:URI=\"i.mp4\",BYTERANGE=\"100@0\"\n#EXTINF:4.5,\n#EXT-X-BYTERANGE:200@100\nv.mp4\n#EXTINF:4.5,\n#EXT-X-BYTERANGE:300\nv.mp4", "https://h/x/a.m3u8")
         assertEquals(listOf(0L, 4_500L), s.map { it.startMs })
