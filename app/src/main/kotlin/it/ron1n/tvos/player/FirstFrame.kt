@@ -109,7 +109,7 @@ class FirstFrame(private val maxW: Int, private val maxH: Int) {
             val r = l + (if (hd) 1836 else 1634) * e
             val g = l - (if (hd) 218 * d + 546 * e else 401 * d + 832 * e)
             val b = l + (if (hd) 2163 else 2066) * d
-            fun c(n: Int) = (n shr 10).coerceIn(0, 255)
+            fun c(n: Int) = (n + 512 shr 10).coerceIn(0, 255)
             return (0xFF shl 24) or (c(r) shl 16) or (c(g) shl 8) or c(b)
         }
     }
