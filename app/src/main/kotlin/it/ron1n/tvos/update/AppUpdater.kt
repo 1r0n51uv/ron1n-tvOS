@@ -40,6 +40,9 @@ class AppUpdater(
         withContext(Dispatchers.IO) { install(apk) }
     }
 
+    /** Confermata, il sistema sta installando davvero: l'avanzamento supera l'80%, dove resta fermo finché si aspetta la conferma. */
+    fun working(): Boolean = runCatching { context.packageManager.packageInstaller.getSessionInfo(currentSession)?.let { it.progress > 0.85f } }.getOrNull() == true
+
     private fun download(release: Release, onProgress: (Float) -> Unit): File {
         val dir = File(context.cacheDir, "updates").apply { deleteRecursively(); mkdirs() }
         val file = File(dir, "ron1n-tvos-${release.version}.apk")
@@ -113,7 +116,8 @@ class InstallStatusReceiver : BroadcastReceiver() {
             PackageInstaller.STATUS_PENDING_USER_ACTION -> {
                 @Suppress("DEPRECATION")
                 val confirm = intent.getParcelableExtra<Intent>(Intent.EXTRA_INTENT)
-                val opened = confirm != null && runCatching { context.startActivity(confirm.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }.isSuccess
+                // CLEAR_TASK: usciti con Home da una conferma di prima, Android riporterebbe davanti quella, di una sessione che non c'è più.
+                val opened = confirm != null && runCatching { context.startActivity(confirm.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK)) }.isSuccess
                 if (opened) updates.confirming() else updates.installEnded(PackageInstaller.STATUS_FAILURE)
             }
             PackageInstaller.STATUS_SUCCESS -> Unit

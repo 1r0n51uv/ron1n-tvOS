@@ -83,6 +83,8 @@ class UpdateCoordinator(private val updater: AppUpdater, private val log: Rotati
         watch?.cancel()
         watch = scope.launch {
             delay(ms)
+            // Su una TV lenta l'installazione vera dura più dell'attesa: finché va avanti non si ripropone niente.
+            if (!failed && updater.working()) { giveUpAfter(INSTALL_MS, failed = true); return@launch }
             val u = _ui.value as? UpdateUi.Installing ?: return@launch
             log.w("Updater", "nessun esito dall'installazione")
             _ui.value = if (failed) UpdateUi.Failed(u.release) else UpdateUi.Available(u.release)
