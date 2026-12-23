@@ -612,7 +612,10 @@ class SeekBarView(c: Context) : View(c) {
 }
 
 /** Un pulsante di vetro col testo (es. «Salta intro»). */
-fun Context.playerPill(text: String, onClick: () -> Unit): GlassButton = glassPill(text, 0, 48, onClick)
+fun Context.playerPill(text: String, onClick: () -> Unit): GlassButton = glassPill(text, 0, 48, PILL_LIFT_DP, onClick)
+
+/** Quanto si alzano «Salta» e «Prossimo episodio»: poco, perché più in alto l'ombra di sistema si sposta di lato e si stringe, più corta del pulsante. */
+const val PILL_LIFT_DP = 6f
 
 /** Toglie una view dal genitore, se ce l'ha. */
 fun View.detach() { (parent as? ViewGroup)?.removeView(this) }

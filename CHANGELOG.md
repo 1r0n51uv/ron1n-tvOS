@@ -2,6 +2,10 @@
 
 Una sezione per versione, la più nuova in alto (ADR 0011).
 
+## [Prossima]
+
+- Player: l'ombra di «Salta» e «Prossimo episodio» è lunga quanto il pulsante. Prima si stringeva e si spostava di lato.
+
 ## [0.21.3] - 2026-12-23
 
 - Player: le anteprime mentre scorri il video arrivano prima. Per i flussi HLS si scarica solo l'inizio di ogni pezzo, senza il tentativo che spesso andava a vuoto; intanto che arriva l'immagine giusta si vede quella più vicina già pronta.

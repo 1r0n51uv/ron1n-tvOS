@@ -147,7 +147,7 @@ open class GlassButton(context: Context, radiusDp: Float) : GlassFrame(context, 
 }
 
 /** Pulsante a pillola in vetro, con icona facoltativa. */
-fun Context.glassPill(text: String, icon: Int = 0, heightDp: Int = 48, onClick: () -> Unit): GlassButton {
+fun Context.glassPill(text: String, icon: Int = 0, heightDp: Int = 48, liftDp: Float = 16f, onClick: () -> Unit): GlassButton {
     val b = GlassButton(this, heightDp / 2f)
     val name = label(text, 17f, bold = true).apply { setSingleLine(); setShadowLayer(0f, 0f, 0f, 0) }
     val glyph = ImageView(this).apply { if (icon != 0) setImageResource(icon) else visibility = View.GONE }
@@ -159,7 +159,7 @@ fun Context.glassPill(text: String, icon: Int = 0, heightDp: Int = 48, onClick: 
         addView(name)
     }, FrameLayout.LayoutParams(WRAP, MATCH, Gravity.CENTER))
     b.contentDescription = text
-    b.focusScale(1.08f)
+    b.focusScale(1.08f, liftDp)
     val prev = b.onFocusChangeListener
     b.setOnFocusChangeListener { v, has ->
         prev?.onFocusChange(v, has)

@@ -76,13 +76,13 @@ fun Context.label(text: CharSequence = "", sizeSp: Float = 16f, bold: Boolean = 
  * Effetto focus comune a tile e card: si ingrandisce un po' e si alza. Il bordo lo disegna
  * [GlassFrame] quando la view è selezionata.
  */
-fun View.focusScale(scale: Float = 1.08f) {
+fun View.focusScale(scale: Float = 1.08f, liftDp: Float = 16f) {
     isFocusable = true
     isFocusableInTouchMode = false
     val previous = onFocusChangeListener
     setOnFocusChangeListener { v, has ->
         previous?.onFocusChange(v, has)
         v.animate().scaleX(if (has) scale else 1f).scaleY(if (has) scale else 1f)
-            .translationZ(if (has) v.dp(16f).toFloat() else 0f).setDuration(140).start()
+            .translationZ(if (has) v.dp(liftDp).toFloat() else 0f).setDuration(140).start()
     }
 }
