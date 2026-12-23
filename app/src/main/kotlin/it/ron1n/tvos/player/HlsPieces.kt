@@ -36,13 +36,19 @@ class HlsPieces(private val http: OkHttpClient, private val url: String, private
         (if (variant == null) parse(text, from) else fetch(variant).let { (t, f) -> parse(t, f) }).also { segments = it }
     }
 
-    /** Salva in [into] il pezzo che contiene [ms]; torna a che punto del pezzo cade, o null se lì non c'è niente. */
-    fun pieceAt(ms: Long, into: File): Long? {
+    /**
+     * Salva in [into] il pezzo che contiene [ms]; torna a che punto del pezzo cade, o null se lì non c'è niente.
+     * Con [head] basta l'inizio del pezzo, dove c'è la sua prima immagine: molto meno da scaricare. I pezzi lunghi si prendono comunque
+     * interi, perché la prima immagine sarebbe troppo lontana dal punto cercato.
+     */
+    fun pieceAt(ms: Long, into: File, head: Boolean = false): Long? {
         val s = load().lastOrNull { it.startMs <= ms }?.takeIf { ms < it.startMs + it.durMs + 1_000 } ?: return null
+        val cut = head && s.durMs <= HEAD_MAX_MS
         into.outputStream().buffered().use { out ->
             s.initUri?.let { copy(it, s.initRange, null, 0L, out) }
-            copy(s.uri, s.range, s.key, s.sequence, out)
+            copy(s.uri, s.range, s.key, s.sequence, out, if (cut) HEAD_BYTES else null)
         }
+        if (cut) return 0L
         // Un pezzo fMP4 porta i tempi di tutto il video, non i suoi: si prende la sua prima immagine.
         return if (s.initUri != null) 0L else ms - s.startMs
     }
@@ -62,12 +68,15 @@ class HlsPieces(private val http: OkHttpClient, private val url: String, private
         request(k.uri).execute().use { r -> if (!r.isSuccessful) throw IOException("HTTP ${r.code}"); r.body!!.bytes() }
     }
 
-    private fun copy(u: String, r: Range?, key: Key?, sequence: Long, out: OutputStream) {
+    /** Con [limit] (un multiplo di 16, il blocco della cifratura) si chiedono e si salvano solo i primi byte. */
+    private fun copy(u: String, r: Range?, key: Key?, sequence: Long, out: OutputStream, limit: Long? = null) {
         // La chiave prima del pezzo: due richieste insieme aprirebbero due connessioni.
         val cipher = key?.let { k ->
-            Cipher.getInstance("AES/CBC/PKCS5Padding").apply { init(Cipher.DECRYPT_MODE, SecretKeySpec(keyBytes(k), "AES"), IvParameterSpec(k.iv ?: iv(sequence))) }
+            // Un pezzo tagliato non ha il riempimento finale da togliere.
+            Cipher.getInstance(if (limit != null) "AES/CBC/NoPadding" else "AES/CBC/PKCS5Padding").apply { init(Cipher.DECRYPT_MODE, SecretKeySpec(keyBytes(k), "AES"), IvParameterSpec(k.iv ?: iv(sequence))) }
         }
-        request(u, r).execute().use { res ->
+        val asked = if (limit == null) r else Range(minOf(r?.length ?: limit, limit), r?.offset ?: 0L)
+        request(u, asked).execute().use { res ->
             if (!res.isSuccessful) throw IOException("HTTP ${res.code}")
             val raw = res.body!!.byteStream()
             (if (cipher != null) CipherInputStream(raw, cipher) else raw).use { input ->
@@ -76,8 +85,11 @@ class HlsPieces(private val http: OkHttpClient, private val url: String, private
                 while (true) {
                     val n = input.read(buf)
                     if (n < 0) break
-                    out.write(buf, 0, n)
-                    total += n
+                    // Un server che ignora l'intervallo manda tutto: ci si ferma lo stesso.
+                    val keep = if (limit == null) n else minOf(n.toLong(), limit - total).toInt()
+                    out.write(buf, 0, keep)
+                    total += keep
+                    if (limit != null && total >= limit) break
                     if (total > MAX_PIECE_BYTES) throw Unsupported("pezzi troppo grandi")
                 }
             }
@@ -86,6 +98,9 @@ class HlsPieces(private val http: OkHttpClient, private val url: String, private
 
     companion object {
         private const val MAX_PIECE_BYTES = 48L * 1024 * 1024
+        /** Quanto basta per la prima immagine di un pezzo, fino al Full HD. */
+        const val HEAD_BYTES = 512L * 1024
+        private const val HEAD_MAX_MS = 15_000L
         private val ATTR = Regex("""([A-Z0-9-]+)=("[^"]*"|[^,]*)""")
 
         private fun attrs(line: String): Map<String, String> = ATTR.findAll(line.substringAfter(':')).associate { it.groupValues[1] to it.groupValues[2].trim('"') }

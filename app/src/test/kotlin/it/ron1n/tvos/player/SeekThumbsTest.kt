@@ -23,6 +23,11 @@ class SeekThumbsTest {
         assertEquals(-1, SeekThumbs.next(ByteArray(20) { 2 }, 7, seeking = true))
     }
 
+    @Test fun `col primo giro fatto c'è un'immagine vicina a ogni punto`() {
+        assertEquals(listOf(9, 10, 8, 11, 7, 12, 6), SeekThumbs.around(9))
+        for (t in 0..100) assertTrue(SeekThumbs.around(t).any { it % 6 == 0 })
+    }
+
     @Test fun `file unici e HLS, non DASH`() {
         assertTrue(SeekThumbs.supported("https://x.com/film.mkv?token=1", null))
         assertTrue(SeekThumbs.supported("https://x.com/film.m3u8?token=1", null))
