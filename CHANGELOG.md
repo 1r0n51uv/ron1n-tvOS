@@ -2,7 +2,7 @@
 
 Una sezione per versione, la più nuova in alto (ADR 0011).
 
-## [Prossima]
+## [0.21.5] - 2026-12-23
 
 - Serie: i ritardi dei salti valgono da subito. Prima, aspettando i tempi di AniSkip, il salto (anche automatico) usava per un po' quelli senza ritardo. «Ritardo prossimo episodio» ora vale anche quando non si conoscono i titoli di coda.
 - Impostazioni → Player → «Salto automatico»: sigla e riassunto hanno ciascuno il suo interruttore. Chi aveva acceso quello unico li ritrova accesi tutti e due.
