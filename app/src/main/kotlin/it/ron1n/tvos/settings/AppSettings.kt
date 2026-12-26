@@ -106,8 +106,6 @@ data class Settings(
     val liveBlur: Boolean = true,
     /** Anteprime sopra la barra di avanzamento mentre ci si sposta (ADR 0044). */
     val seekThumbs: Boolean = true,
-    /** Prova: cerca sigla e titoli di coda confrontando l'audio degli episodi, e li mostra soltanto (ADR 0046). */
-    val soundTimes: Boolean = false,
     /** Comandi del player: 0 a sinistra con il tempo a destra sotto la barra, 1 al centro con i tempi alla fine del vetro. */
     val playerLayout: Int = 0,
     val focusStyle: FocusStyle = FocusStyle.WIDE,

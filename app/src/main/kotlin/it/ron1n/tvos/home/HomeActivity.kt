@@ -642,12 +642,16 @@ open class HomeActivity : Activity(), HomeActions {
         }
     }
 
+    private val titlePrefs by lazy { it.ron1n.tvos.content.DefaultSources(this) }
+    private fun typeOf(e: WatchEntry) = if (e.type == "SERIES") MediaType.SERIES else MediaType.MOVIE
+
     /** Dopo [Settings.trailerDelaySec] secondi col focus fermo sullo stesso titolo parte il trailer nello sfondo. */
     private fun scheduleTrailer(key: String, youtubeId: String, resume: it.ron1n.tvos.player.WatchEntry? = null) {
         trailerJob?.cancel()
         val s = settings.current
         // L'anteprima dell'episodio ha il suo interruttore (Impostazioni → Trailer e salvaschermo), indipendente dai trailer.
-        val preview = resume != null && s.heroEpisodePreview
+        // Si può spegnere anche per un titolo solo, dal menu di «Continua a guardare».
+        val preview = resume != null && s.heroEpisodePreview && !titlePrefs.previewOff(typeOf(resume), resume.tmdbId)
         val withTrailer = s.trailerAuto && youtubeId.isNotEmpty()
         if (!preview && !withTrailer) return
         trailerJob = scope.launch {
@@ -1175,6 +1179,15 @@ open class HomeActivity : Activity(), HomeActions {
                 openTitle(Title(entry.tmdbId, if (entry.type == "SERIES") MediaType.SERIES else MediaType.MOVIE, entry.show.ifEmpty { entry.title }, imdbId = entry.key.substringBefore(':')))
             }
             items += MenuItem(getString(R.string.cw_start_over), R.drawable.ic_swap) { positions.forget(entry.key); openContinue(entry.copy(positionMs = 0)) }
+            // Solo se l'anteprima è accesa nelle impostazioni: spenta lì, non parte niente per nessun titolo.
+            if (entry.tmdbId > 0 && settings.current.heroEpisodePreview) {
+                val off = titlePrefs.previewOff(typeOf(entry), entry.tmdbId)
+                items += MenuItem(getString(if (off) R.string.cw_autoplay_on else R.string.cw_autoplay_off), if (off) R.drawable.ic_play else R.drawable.ic_pause) {
+                    titlePrefs.setPreviewOff(typeOf(entry), entry.tmdbId, !off)
+                    if (!off) stopTrailer()
+                    Toast.makeText(this, if (off) R.string.cw_autoplay_on_done else R.string.cw_autoplay_off_done, Toast.LENGTH_SHORT).show()
+                }
+            }
             items += MenuItem(getString(R.string.detail_watched), R.drawable.ic_eye) {
                 positions.markWatched(entry.key, entry.title, entry.type, entry.tmdbId, entry.show, entry.season, entry.episode, entry.backdrop); loadContent(); showRows()
             }

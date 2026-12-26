@@ -31,9 +31,11 @@ class SourcesSearch(private val addons: AddonRepository, private val sources: So
         fun defaultFirst(list: List<AddonStream>, def: String?): List<AddonStream> =
             if (def == null) list else list.filter { it.addon == def } + list.filter { it.addon != def }
 
-        /** La fonte di [provider] che può partire da sola (i torrent no). */
-        fun autoPick(sorted: List<AddonStream>, provider: String): AddonStream? =
-            sorted.firstOrNull { it.addon == provider && StreamRank.playable(it) && !StreamRank.isTorrent(it) }
+        /** La fonte di [provider] che parte da sola: la migliore con un indirizzo diretto, altrimenti il suo torrent migliore. */
+        fun autoPick(sorted: List<AddonStream>, provider: String): AddonStream? {
+            val own = sorted.filter { it.addon == provider && StreamRank.playable(it) }
+            return own.firstOrNull { !StreamRank.isTorrent(it) } ?: own.firstOrNull()
+        }
 
         /** «4K · ITA · Torrent». */
         fun badges(c: Context, s: AddonStream): String = listOfNotNull(StreamRank.quality(s).label.ifEmpty { null },

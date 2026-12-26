@@ -2,6 +2,13 @@
 
 Una sezione per versione, la più nuova in alto (ADR 0011).
 
+## [0.21.8] - 2026-12-26
+
+- Tolta la prova che cercava la sigla dall'audio degli episodi, con la sua voce nelle impostazioni.
+- «Continua a guardare» e «Riproduci»: una sorgente predefinita che dà solo torrent ora parte da sola, dal punto in cui eri rimasto. Vale anche per il prossimo episodio. Prima si apriva l'elenco delle fonti. Se il torrent non parte o lo annulli, si torna all'elenco.
+- «Continua a guardare»: tenendo premuto un titolo, «Disattiva riproduzione automatica» ferma l'anteprima che parte in alto e l'apertura del player da sola, solo per quel titolo. Per tutti i titoli resta l'interruttore nelle impostazioni.
+- Sottotitoli: se li spegni in un film o in una serie restano spenti, anche negli altri episodi. Per riaverli in automatico basta sceglierne uno dal pannello.
+
 ## [0.21.7] - 2026-12-23
 
 - Prova della sigla dall'audio: la lettura non si ferma più con «IllegalStateException». Android chiudeva il decoder tra il download di un pezzo e l'altro; ora l'audio si decodifica tutto insieme, a download finito.
