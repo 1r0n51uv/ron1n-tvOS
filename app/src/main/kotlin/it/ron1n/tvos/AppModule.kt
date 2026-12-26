@@ -20,6 +20,7 @@ import it.ron1n.tvos.core.content.Cinemeta
 import it.ron1n.tvos.core.nuvio.NuvioAccount
 import it.ron1n.tvos.nuvio.NuvioLink
 import it.ron1n.tvos.core.content.IntroDbClient
+import it.ron1n.tvos.core.content.TheIntroDbClient
 import it.ron1n.tvos.core.content.StremioAddonClient
 import it.ron1n.tvos.core.content.TmdbClient
 import it.ron1n.tvos.player.PlaybackPositions
@@ -55,6 +56,7 @@ val appModule = module {
     single { TmdbClient(get(), get(), BuildConfig.TMDB_API_KEY) }
     single { StremioAddonClient(get(), get()) }
     single { IntroDbClient(get(), get(), BuildConfig.INTRODB_API_URL) }
+    single { TheIntroDbClient(get(), get()) }
     single { AniSkipClient(get(), get(), BuildConfig.TMDB_API_KEY) }
     single { Cinemeta(get(), get()) }
     // Account Nuvio (ADR 0033): indirizzo e chiave pubblica del backend, da local.properties o dai secret della CI.

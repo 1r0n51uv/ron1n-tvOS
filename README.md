@@ -65,7 +65,7 @@ ron1n tvOS prende il posto della home della TV: widget, sfondi e app da una part
 ### Il player
 
 - **ExoPlayer con ffmpeg**: legge anche DTS, TrueHD e i formati che il decoder della TV non conosce.
-- **Salta intro, riassunto e titoli di coda** (IntroDB e AniSkip), anche in automatico. **Prossimo episodio** con conto alla rovescia, e tre ritardi per serie: sigla, riassunto e titoli di coda.
+- **Salta intro, riassunto e titoli di coda** (TheIntroDB, IntroDB e AniSkip), anche in automatico. **Prossimo episodio** con conto alla rovescia, e tre ritardi per serie: sigla, riassunto e titoli di coda.
 - **Sottotitoli** incorporati ed esterni, con ritardo, dimensione, colore e sfondo. **Ritardo dell'audio** regolabile.
 - **Due stili dei comandi**: a sinistra (Play per primo, il tempo a destra sotto la barra) oppure al centro con i tempi nel vetro. La capsula è sempre larga quanto i pulsanti.
 - **«Stai guardando»** in pausa: logo, voti e trama del titolo.
@@ -136,7 +136,7 @@ Per una release si aggiorna [CHANGELOG.md](CHANGELOG.md) e si spinge un tag `vX.
 
 ## 🙌 Crediti
 
-ron1n tvOS riprende idee e codice da [tvOS-Launcher](https://github.com/techgenius1/tvOS-Launcher) di techgenius (Apache-2.0) e da [Nuvio + IPTV](https://github.com/homelessbrian/NuvioPlusIPTV) di homelessbrian, a sua volta basato su [NuvioTV](https://github.com/NuvioMedia/NuvioTV) di NuvioMedia (GPL-3.0). Dati da TMDB, Cinemeta, IntroDB, AniSkip, ESPN e Open-Meteo. Logo di [ron1n-tv](https://github.com/1r0n51uv/ron1n-tv), carattere [Chakra Petch](https://github.com/m4rc1e/Chakra-Petch) (SIL OFL 1.1). Dettagli e immagini in [CREDITS.md](CREDITS.md). ron1n tvOS non è affiliata a nessuno di loro.
+ron1n tvOS riprende idee e codice da [tvOS-Launcher](https://github.com/techgenius1/tvOS-Launcher) di techgenius (Apache-2.0) e da [Nuvio + IPTV](https://github.com/homelessbrian/NuvioPlusIPTV) di homelessbrian, a sua volta basato su [NuvioTV](https://github.com/NuvioMedia/NuvioTV) di NuvioMedia (GPL-3.0). Dati da TMDB, Cinemeta, TheIntroDB, IntroDB, AniSkip, ESPN e Open-Meteo. Logo di [ron1n-tv](https://github.com/1r0n51uv/ron1n-tv), carattere [Chakra Petch](https://github.com/m4rc1e/Chakra-Petch) (SIL OFL 1.1). Dettagli e immagini in [CREDITS.md](CREDITS.md). ron1n tvOS non è affiliata a nessuno di loro.
 
 ## Note legali
 

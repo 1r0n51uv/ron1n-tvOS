@@ -327,7 +327,6 @@ class SettingsActivity : Activity() {
                     item("autoSkipEnd", R.string.set_skip_end, "", s.autoSkipEnd) { settings.edit { it.copy(autoSkipEnd = !it.autoSkipEnd) } }
                     indentLast(18)
                 }
-                item("soundTimes", R.string.set_sound_times, "", s.soundTimes) { settings.edit { it.copy(soundTimes = !it.soundTimes) } }
                 choice("skipFill", R.string.set_skip_fill, SKIP_FILLS, s.skipFillSeconds, { "$it s" }) { v -> settings.edit { it.copy(skipFillSeconds = v) } }
                 // Il prossimo episodio: avvio automatico e pulsante con anteprima.
                 group("nextEp", getString(R.string.set_next_group), listOfNotNull(if (s.autoNext) getString(R.string.next_auto_short) else null, if (s.nextExtended) getString(R.string.next_preview_short) else null).joinToString(" · ").ifEmpty { getString(R.string.off) }) {

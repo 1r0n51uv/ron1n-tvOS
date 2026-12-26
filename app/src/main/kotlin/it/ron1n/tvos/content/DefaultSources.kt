@@ -60,5 +60,19 @@ class DefaultSources(context: Context) {
         prefs.edit().apply { if (on == null) remove(k) else putBoolean(k, on) }.apply()
     }
 
+    /** Dal menu di «Continua a guardare»: questo titolo non parte da solo in alto, né si apre da solo a tutto schermo. */
+    fun previewOff(type: MediaType, tmdbId: Int): Boolean = tmdbId > 0 && prefs.getBoolean("anteprima_spenta:${key(type, tmdbId)}", false)
+    fun setPreviewOff(type: MediaType, tmdbId: Int, off: Boolean) = flag("anteprima_spenta", type, tmdbId, off)
+
+    /** Sottotitoli spenti a mano nel player: per questo titolo (tutti gli episodi) non si riaccendono da soli. */
+    fun subtitlesOff(type: MediaType, tmdbId: Int): Boolean = tmdbId > 0 && prefs.getBoolean("sottotitoli_spenti:${key(type, tmdbId)}", false)
+    fun setSubtitlesOff(type: MediaType, tmdbId: Int, off: Boolean) = flag("sottotitoli_spenti", type, tmdbId, off)
+
+    private fun flag(name: String, type: MediaType, tmdbId: Int, on: Boolean) {
+        if (tmdbId <= 0) return
+        val k = "$name:${key(type, tmdbId)}"
+        prefs.edit().apply { if (on) putBoolean(k, true) else remove(k) }.apply()
+    }
+
     companion object { const val START = 0; const val END = 1; const val RECAP = 2 }
 }

@@ -81,12 +81,6 @@ class PlayerActivity : Activity(), PlayerControls {
     private lateinit var seekHud: SeekHud
     private lateinit var seekPreview: SeekPreview
     private var thumbs: SeekThumbs? = null
-    /** Prova (ADR 0046): i tempi di sigla e coda trovati dall'audio, mostrati in [soundText]. */
-    private var sound: SoundTimes? = null
-    private lateinit var soundText: TextView
-    private var soundNextKnown = false
-    /** Fino a quando la scritta resta anche a comandi chiusi: il risultato si deve vedere quando arriva. */
-    private var soundUntil = 0L
     /** Le anteprime hanno messo in crisi il decoder: spente finché questo player è aperto. */
     private val thumbsOff get() = intent.getBooleanExtra(EXTRA_THUMBS_OFF, false)
     /** Dove ci si è appena spostati (ms) e quando: l'immagine può arrivare un attimo dopo. */
@@ -145,6 +139,7 @@ class PlayerActivity : Activity(), PlayerControls {
     private val defaultSources by lazy { it.ron1n.tvos.content.DefaultSources(this) }
     private val content: it.ron1n.tvos.content.ContentRepository by inject()
     private val introDb: it.ron1n.tvos.core.content.IntroDbClient by inject()
+    private val theIntroDb: it.ron1n.tvos.core.content.TheIntroDbClient by inject()
     private val aniSkip: it.ron1n.tvos.core.content.AniSkipClient by inject()
     private val cinemeta: it.ron1n.tvos.core.content.Cinemeta by inject()
     private val nuvio: it.ron1n.tvos.nuvio.NuvioLink by inject()
@@ -289,8 +284,6 @@ class PlayerActivity : Activity(), PlayerControls {
         root.addView(seekHud, FrameLayout.LayoutParams(MATCH, MATCH))
         seekPreview = SeekPreview(this)
         root.addView(seekPreview, FrameLayout.LayoutParams(MATCH, MATCH))
-        soundText = label("", 13f).apply { visibility = View.GONE; setPadding(dp(12), dp(8), dp(12), dp(8)); setBackgroundColor(0xB3000000.toInt()) }
-        root.addView(soundText, FrameLayout.LayoutParams(WRAP, WRAP, Gravity.TOP or Gravity.START).apply { setMargins(sideX, dp(28), 0, 0) })
         spinner = SpinnerView(this).apply { visibility = View.GONE }
         root.addView(spinner, FrameLayout.LayoutParams(dp(64), dp(64), Gravity.CENTER))
         // Prima del primo fotogramma: sfondo del titolo e logo che pulsa (come Nuvio), mai la scritta «Caricamento».
@@ -439,67 +432,6 @@ class PlayerActivity : Activity(), PlayerControls {
             thumbs = SeekThumbs(this@PlayerActivity, log, url, headers, key + "|" + intent.getStringExtra(EXTRA_SOURCE_LABEL).orEmpty(), dur, hls) { showPreview(arrived = true) }.also { it.start() }
             log.i(TAG, "anteprime: attive" + if (hls != null) " (HLS)" else "")
         }
-    }
-
-    /** Prova (ADR 0046), se accesa nelle impostazioni: solo per gli episodi in HLS. Parte dopo il video, come le anteprime. */
-    private fun startSound(p: ExoPlayer) {
-        val url = p.currentMediaItem?.localConfiguration?.uri?.toString() ?: return
-        val s = season; val e = episode
-        if (live || sound != null || !prefs.current.soundTimes || s == null || e == null || mediaType != it.ron1n.tvos.core.content.MediaType.SERIES) return
-        if (intent.getBooleanExtra(EXTRA_TORRENT, false) || !SeekThumbs.isHls(url, mimeFor(url))) {
-            log.i(TAG, "tempi dall'audio: solo per HLS")
-            soundText.text = getString(R.string.sound_failed, getString(R.string.sound_only_hls)); soundUntil = System.currentTimeMillis() + SOUND_SHOW_MS
-            return
-        }
-        scope.launch {
-            delay(6_000)
-            if (player !== p || sound != null || p.isCurrentMediaItemLive || !iptv.secondStreamAllowed(url)) return@launch
-            if (player !== p || sound != null) return@launch
-            @Suppress("UNCHECKED_CAST")
-            val headers = (intent.getSerializableExtra(EXTRA_HEADERS) as? HashMap<String, String>).orEmpty()
-            val now = SoundTimes.Episode(s, e, intent.getStringExtra(EXTRA_SOURCE_LABEL).orEmpty(), soundPieces(url, headers))
-            sound = SoundTimes(this@PlayerActivity, log, intent.getStringExtra(EXTRA_VIDEO_ID).orEmpty().substringBefore(':'), now, ::showSound).also { it.start() }
-            soundNext()
-        }
-    }
-
-    private fun soundPieces(url: String, headers: Map<String, String>) =
-        HlsPieces(http, url, if (headers.keys.any { it.equals("User-Agent", true) }) headers else headers + ("User-Agent" to "ron1n-tvOS"), sound = true)
-
-    /** Dà a [sound] il prossimo episodio, quando ci sono tutti e due. */
-    private fun soundNext() {
-        val t = sound ?: return
-        if (!soundNextKnown) return
-        val n = next; val st = nextStream
-        if (n == null || st == null) { t.next(null); return }
-        scope.launch {
-            val mime = StreamMime.fromUrl(st.url) ?: withContext(Dispatchers.IO) { probeMime(st.url, st.headers) }
-            val ok = SeekThumbs.isHls(st.url, mime) && iptv.secondStreamAllowed(st.url)
-            t.next(if (ok) SoundTimes.Episode(n.first, n.second, it.ron1n.tvos.core.content.PlayingSource.labelOf(st), soundPieces(st.url, st.headers)) else null)
-        }
-    }
-
-    private fun showSound(s: SoundTimes.State) {
-        fun span(from: Double, to: Double) = fmt((from * 1000).toLong()) + "–" + fmt((to * 1000).toLong())
-        // Accanto, i tempi che l'app usa adesso (coi ritardi), per confrontarli.
-        fun line(name: Int, m: it.ron1n.tvos.core.audio.AudioMatch?, credits: Boolean): String {
-            val used = segments.firstOrNull { if (credits) it.isCredits else it.kind == "intro" }
-            return getString(R.string.sound_line, getString(name), m?.let { span(it.start, it.end) } ?: getString(R.string.sound_none), used?.let { span(it.start, it.end) } ?: getString(R.string.sound_none))
-        }
-        val head = when (s.phase) {
-            SoundTimes.Phase.READING -> getString(R.string.sound_reading, s.percent)
-            SoundTimes.Phase.WAITING -> getString(R.string.sound_waiting)
-            SoundTimes.Phase.READING_NEXT -> getString(R.string.sound_reading_next, s.percent)
-            SoundTimes.Phase.DONE -> getString(R.string.sound_done, s.against)
-            SoundTimes.Phase.FAILED -> getString(R.string.sound_failed, s.why)
-        }
-        soundText.text = listOfNotNull(
-            head,
-            if (s.against > 0) line(R.string.sound_intro, s.intro, false) else null,
-            if (s.against > 0) line(R.string.sound_outro, s.outro, true) else null,
-            getString(R.string.sound_cost, s.bytes / 1_000_000, s.workMs / 1000),
-        ).joinToString("\n")
-        if (s.phase == SoundTimes.Phase.DONE || s.phase == SoundTimes.Phase.FAILED) soundUntil = System.currentTimeMillis() + SOUND_SHOW_MS
     }
 
     /** Un salto con ← → e coi tasti avanti / indietro: 10 s. */
@@ -734,6 +666,17 @@ class PlayerActivity : Activity(), PlayerControls {
                 android.widget.Toast.makeText(this@PlayerActivity, R.string.default_source_failed, android.widget.Toast.LENGTH_LONG).show()
                 openSourcesCurrent(); return@launch
             }
+            if (it.ron1n.tvos.core.content.StreamRank.isTorrent(st)) {
+                // Usciti dall'app durante la ricerca: un torrent non si prepara a schermo spento.
+                if (!inForeground) { finish(); return@launch }
+                log.i(TAG, "predefinita $provider: torrent")
+                // Riprende dal punto salvato (-1). Annullato o fallito: la lista delle fonti.
+                prepareTorrent(st, -1L) { failed ->
+                    if (failed) android.widget.Toast.makeText(this@PlayerActivity, R.string.torrent_failed, android.widget.Toast.LENGTH_LONG).show()
+                    if (inForeground) openSourcesCurrent() else finish()
+                }
+                return@launch
+            }
             putSource(intent, st, st.url, false).putExtra(EXTRA_DEFAULT_TRY, true)
             sourceAudioDelay = st.audioDelayMs
             delayProc.delayMs = deviceAudioDelay + sourceAudioDelay
@@ -770,6 +713,11 @@ class PlayerActivity : Activity(), PlayerControls {
             // I sottotitoli si accendono da soli solo se l'audio non è italiano (vedi [onTracks]).
             .setIgnoredTextSelectionFlags(C.SELECTION_FLAG_DEFAULT or C.SELECTION_FLAG_FORCED)
             .build()
+        // Spenti a mano per questo titolo: restano spenti finché non se ne sceglie uno dal pannello.
+        if (!live && defaultSources.subtitlesOff(mediaType, intent.getIntExtra(EXTRA_TMDB_ID, 0))) {
+            autoSubsDone = true; subtitleChosen = true
+            p.trackSelectionParameters = p.trackSelectionParameters.buildUpon().setTrackTypeDisabled(C.TRACK_TYPE_TEXT, true).build()
+        }
         p.setVideoSurfaceView(surface)
         p.addAnalyticsListener(object : androidx.media3.exoplayer.analytics.AnalyticsListener {
             override fun onDroppedVideoFrames(eventTime: androidx.media3.exoplayer.analytics.AnalyticsListener.EventTime, droppedFrames: Int, elapsedMs: Long) {
@@ -787,7 +735,6 @@ class PlayerActivity : Activity(), PlayerControls {
                 // Il punto di partenza dato è servito: non deve valere anche per il prossimo episodio.
                 intent.removeExtra(EXTRA_START_MS); intent.removeExtra(EXTRA_RESUME_MS)
                 startThumbs(p)
-                startSound(p)
                 firstFrame = true; loading.setProgress(1f); loading.dismiss(); dropHandoff(); spinner.visibility = View.GONE
             }
             override fun onPlaybackStateChanged(state: Int) {
@@ -910,16 +857,25 @@ class PlayerActivity : Activity(), PlayerControls {
                 .mapNotNull { (kind, part) -> defaultSources.autoSkip(mediaType, tmdbId, part)?.let { on -> kind to on } }.toMap()
             val primary = introDb.segments(imdb, season, episode, movie)
             segments = skipDelays.shift(primary)
-            // Anime: AniSkip riempie intro, riassunto e sigla finale che IntroDB non ha.
             val s = season; val e = episode
-            // Prima solo se mancava l'intro: con l'intro da IntroDB il riassunto di AniSkip non arrivava mai.
-            if (!movie && s != null && e != null && listOf("intro", "recap", "outro").any { k -> primary.none { it.kind == k } }) {
-                val times = aniSkip.segments(imdb, s, e)
-                // I tempi si riportano a questo video: serve la sua durata (arriva poco dopo l'avvio).
+            if (!movie && s != null && e != null) {
+                // Gli altri tempi si riportano a questo video: serve la sua durata (arriva poco dopo l'avvio).
                 var dur = player?.duration ?: 0L
-                while (times.length > 0 && dur <= 0 && player != null) { kotlinx.coroutines.delay(250); dur = player?.duration ?: 0L }
-                segments = skipDelays.shift(it.ron1n.tvos.core.content.AniSkipClient.merge(primary, it.ron1n.tvos.core.content.AniSkipClient.align(times, primary, dur / 1000.0)))
-                log.i(TAG, "AniSkip: durata ${times.length.toInt()} s, video ${dur / 1000} s")
+                while (dur <= 0 && player != null) { kotlinx.coroutines.delay(250); dur = player?.duration ?: 0L }
+                val durS = dur / 1000.0
+                val byCut = theIntroDb.segments(imdb, s, e, durS)
+                val known = it.ron1n.tvos.core.content.TheIntroDbClient.merge(primary, byCut, durS)
+                val sameCut = it.ron1n.tvos.core.content.TheIntroDbClient.sameCut(byCut, durS)
+                segments = skipDelays.shift(known)
+                log.i(TAG, "TheIntroDB: ${byCut.segments.size} tempi, durata ${byCut.length.toInt()} s, video ${dur / 1000} s")
+                // Anime: AniSkip riempie intro, riassunto e sigla finale che mancano ancora.
+                // Prima solo se mancava l'intro: con l'intro da IntroDB il riassunto di AniSkip non arrivava mai.
+                if (listOf("intro", "recap", "outro").any { k -> known.none { it.kind == k } }) {
+                    val times = aniSkip.segments(imdb, s, e)
+                    val aligned = it.ron1n.tvos.core.content.AniSkipClient.align(times, if (sameCut) known else primary, durS)
+                    segments = skipDelays.shift(it.ron1n.tvos.core.content.AniSkipClient.merge(known, aligned))
+                    log.i(TAG, "AniSkip: durata ${times.length.toInt()} s, video ${dur / 1000} s")
+                }
             }
             log.i(TAG, "salti: ${segments.map { s -> "${s.kind}@${s.start.toInt()}" }}" + if (skipDelays.none) "" else " (ritardo intro ${skipDelays.intro} s, riassunto ${skipDelays.recap} s, fine ${skipDelays.end} s)")
         }
@@ -935,7 +891,6 @@ class PlayerActivity : Activity(), PlayerControls {
             // La ricerca è una sola richiesta mirata (fonte preferita o in riproduzione): parte poco dopo l'inizio, non solo negli ultimi minuti.
             delay(15_000)
             next?.let { (ns, ne) -> prepareNext(imdb, tmdb, ns, ne) }
-            soundNextKnown = true; soundNext()
         }
     }
 
@@ -1172,6 +1127,7 @@ class PlayerActivity : Activity(), PlayerControls {
             { prefs.edit { it.copy(subtitleBg = 0) }; applySubtitleStyle() })
         overlay.choose(getString(R.string.player_subtitles), names, sel, listOf(delayAdj, sizeAdj, colorAdj, bgAdj)) { which ->
             subtitleChosen = true
+            if (!live) defaultSources.setSubtitlesOff(mediaType, intent.getIntExtra(EXTRA_TMDB_ID, 0), which == 0)
             val b = p.trackSelectionParameters.buildUpon().clearOverridesOfType(C.TRACK_TYPE_TEXT)
             when {
                 which == 0 -> { b.setTrackTypeDisabled(C.TRACK_TYPE_TEXT, true); selectExternal(null) }
@@ -1312,8 +1268,6 @@ class PlayerActivity : Activity(), PlayerControls {
         val pos = p.currentPosition
         overlay.update(pos, dur, p.bufferedPosition, p.playWhenReady)
         thumbs?.update(pos, p.playbackState == Player.STATE_BUFFERING, p.playWhenReady, p.bufferedPosition - pos)
-        sound?.update(p.playbackState == Player.STATE_BUFFERING, p.playWhenReady, p.bufferedPosition - pos)
-        soundText.visibility = if (soundText.text.isNotEmpty() && !overlay.panelOpen && !overlay.pauseShown && (overlay.visible || System.currentTimeMillis() < soundUntil)) View.VISIBLE else View.GONE
         overlay.setNextVisible(next != null)
         overlay.setPrevVisible(prev != null)
         val posS = pos / 1000.0
@@ -1526,7 +1480,6 @@ class PlayerActivity : Activity(), PlayerControls {
         }
         scope.cancel()
         thumbs?.close(); thumbs = null
-        sound?.close(); sound = null
         player?.release()
         player = null
         startBackdrop?.let { b -> Surfaces.setBackdrop(b) }
@@ -1536,7 +1489,6 @@ class PlayerActivity : Activity(), PlayerControls {
 
     companion object {
         private const val SEEK_MS = 10_000L
-        private const val SOUND_SHOW_MS = 20_000L
         const val EXTRA_URL = "url"
         /** Da dove partire (ms) al posto del punto salvato: si arriva dall'anteprima dell'hero, che ha lasciato il suo fotogramma in [PreviewHandoff]. */
         const val EXTRA_START_MS = "startMs"
