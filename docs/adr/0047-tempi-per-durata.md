@@ -1,0 +1,18 @@
+# 0047. Tempi dei salti scelti per durata del video
+
+Stato: Accettato
+
+## Contesto
+IntroDB non dice su quale versione del video sono segnati i tempi, e per gli episodi recenti di One Piece spesso non ne ha. La ricerca della sigla nell'audio è stata scartata ([0046](0046-tempi-dall-audio.md)).
+
+## Decisione
+- Si aggiunge **TheIntroDB** (`api.theintrodb.org/v4/media`, senza chiave), solo per gli episodi. La risposta dice la durata del video su cui sono segnati i tempi.
+- Durata uguale (entro 3 s): i suoi tempi vengono prima di IntroDB. Durata diversa: riempiono solo i tipi che mancano, spostati come quelli di AniSkip.
+- Si scartano le segnalazioni uniche con confidenza sotto 0,7, e i titoli di coda nella prima metà del video.
+- Se IntroDB conosce una scena dopo i titoli, i titoli restano i suoi.
+
+## Conseguenze
+- Una durata uguale non garantisce lo stesso montaggio: restano i ritardi per serie.
+- Quasi tutti gli episodi provati hanno una versione sola: il vantaggio è sapere se è quella giusta, più che scegliere fra tante.
+- Limiti del servizio: 30 richieste ogni 10 s e 5.000 al giorno per indirizzo; l'app ne fa una per episodio avviato.
+- Non abbiamo trovato i termini d'uso dei dati.

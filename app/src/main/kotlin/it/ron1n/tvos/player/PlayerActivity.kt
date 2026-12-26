@@ -139,6 +139,7 @@ class PlayerActivity : Activity(), PlayerControls {
     private val defaultSources by lazy { it.ron1n.tvos.content.DefaultSources(this) }
     private val content: it.ron1n.tvos.content.ContentRepository by inject()
     private val introDb: it.ron1n.tvos.core.content.IntroDbClient by inject()
+    private val theIntroDb: it.ron1n.tvos.core.content.TheIntroDbClient by inject()
     private val aniSkip: it.ron1n.tvos.core.content.AniSkipClient by inject()
     private val cinemeta: it.ron1n.tvos.core.content.Cinemeta by inject()
     private val nuvio: it.ron1n.tvos.nuvio.NuvioLink by inject()
@@ -856,16 +857,25 @@ class PlayerActivity : Activity(), PlayerControls {
                 .mapNotNull { (kind, part) -> defaultSources.autoSkip(mediaType, tmdbId, part)?.let { on -> kind to on } }.toMap()
             val primary = introDb.segments(imdb, season, episode, movie)
             segments = skipDelays.shift(primary)
-            // Anime: AniSkip riempie intro, riassunto e sigla finale che IntroDB non ha.
             val s = season; val e = episode
-            // Prima solo se mancava l'intro: con l'intro da IntroDB il riassunto di AniSkip non arrivava mai.
-            if (!movie && s != null && e != null && listOf("intro", "recap", "outro").any { k -> primary.none { it.kind == k } }) {
-                val times = aniSkip.segments(imdb, s, e)
-                // I tempi si riportano a questo video: serve la sua durata (arriva poco dopo l'avvio).
+            if (!movie && s != null && e != null) {
+                // Gli altri tempi si riportano a questo video: serve la sua durata (arriva poco dopo l'avvio).
                 var dur = player?.duration ?: 0L
-                while (times.length > 0 && dur <= 0 && player != null) { kotlinx.coroutines.delay(250); dur = player?.duration ?: 0L }
-                segments = skipDelays.shift(it.ron1n.tvos.core.content.AniSkipClient.merge(primary, it.ron1n.tvos.core.content.AniSkipClient.align(times, primary, dur / 1000.0)))
-                log.i(TAG, "AniSkip: durata ${times.length.toInt()} s, video ${dur / 1000} s")
+                while (dur <= 0 && player != null) { kotlinx.coroutines.delay(250); dur = player?.duration ?: 0L }
+                val durS = dur / 1000.0
+                val byCut = theIntroDb.segments(imdb, s, e, durS)
+                val known = it.ron1n.tvos.core.content.TheIntroDbClient.merge(primary, byCut, durS)
+                val sameCut = it.ron1n.tvos.core.content.TheIntroDbClient.sameCut(byCut, durS)
+                segments = skipDelays.shift(known)
+                log.i(TAG, "TheIntroDB: ${byCut.segments.size} tempi, durata ${byCut.length.toInt()} s, video ${dur / 1000} s")
+                // Anime: AniSkip riempie intro, riassunto e sigla finale che mancano ancora.
+                // Prima solo se mancava l'intro: con l'intro da IntroDB il riassunto di AniSkip non arrivava mai.
+                if (listOf("intro", "recap", "outro").any { k -> known.none { it.kind == k } }) {
+                    val times = aniSkip.segments(imdb, s, e)
+                    val aligned = it.ron1n.tvos.core.content.AniSkipClient.align(times, if (sameCut) known else primary, durS)
+                    segments = skipDelays.shift(it.ron1n.tvos.core.content.AniSkipClient.merge(known, aligned))
+                    log.i(TAG, "AniSkip: durata ${times.length.toInt()} s, video ${dur / 1000} s")
+                }
             }
             log.i(TAG, "salti: ${segments.map { s -> "${s.kind}@${s.start.toInt()}" }}" + if (skipDelays.none) "" else " (ritardo intro ${skipDelays.intro} s, riassunto ${skipDelays.recap} s, fine ${skipDelays.end} s)")
         }

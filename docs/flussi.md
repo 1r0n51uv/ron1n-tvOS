@@ -76,7 +76,7 @@ stateDiagram-v2
     Pausa --> StaiGuardando: 6 s senza tasti
     StaiGuardando --> Comandi: un tasto
 
-    Riproduzione --> Salta: dentro intro / riassunto / titoli (dati IntroDB + AniSkip)
+    Riproduzione --> Salta: dentro intro / riassunto / titoli (dati TheIntroDB + IntroDB + AniSkip)
     Salta --> Riproduzione: OK (salto preciso) o fine del tratto
     Riproduzione --> Prossimo: inizio dei titoli, o ultimi 90 s / 6%
     Prossimo --> Riproduzione: Indietro (nascosto, torna con i comandi)

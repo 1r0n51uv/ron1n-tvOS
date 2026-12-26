@@ -4,6 +4,7 @@ Una sezione per versione, la più nuova in alto (ADR 0011).
 
 ## [0.21.8] - 2026-12-26
 
+- Salti: nuova fonte di tempi, [TheIntroDB](https://theintrodb.org), per gli episodi. Se i suoi tempi sono stati segnati su un video lungo come quello che guardi, vengono prima di quelli di IntroDB; altrimenti riempiono solo quello che manca. AniSkip completa gli anime come prima.
 - Tolta la prova che cercava la sigla dall'audio degli episodi, con la sua voce nelle impostazioni.
 - «Continua a guardare» e «Riproduci»: una sorgente predefinita che dà solo torrent ora parte da sola, dal punto in cui eri rimasto. Vale anche per il prossimo episodio. Prima si apriva l'elenco delle fonti. Se il torrent non parte o lo annulli, si torna all'elenco.
 - «Continua a guardare»: tenendo premuto un titolo, «Disattiva riproduzione automatica» ferma l'anteprima che parte in alto e l'apertura del player da sola, solo per quel titolo. Per tutti i titoli resta l'interruttore nelle impostazioni.
