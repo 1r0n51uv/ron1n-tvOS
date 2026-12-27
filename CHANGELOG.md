@@ -2,6 +2,10 @@
 
 Una sezione per versione, la più nuova in alto (ADR 0011).
 
+## [0.21.9] - 2026-12-27
+
+- Player: con «Avvio automatico» del prossimo episodio spento, il pulsante «Prossimo episodio» non compare più da solo alla fine, nemmeno con «Anteprima e titolo sul pulsante» acceso. Lo trovi aprendo i comandi; nei titoli di coda resta «Salta i titoli».
+
 ## [0.21.8] - 2026-12-26
 
 - Salti: nuova fonte di tempi, [TheIntroDB](https://theintrodb.org), per gli episodi. Se i suoi tempi sono stati segnati su un video lungo come quello che guardi, vengono prima di quelli di IntroDB; altrimenti riempiono solo quello che manca. AniSkip completa gli anime come prima.

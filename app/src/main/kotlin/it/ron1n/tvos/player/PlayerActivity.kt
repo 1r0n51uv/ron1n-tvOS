@@ -1321,7 +1321,8 @@ class PlayerActivity : Activity(), PlayerControls {
                 if (overlay.panelOpen) nextCard.stopFill() else startNext()
             }
         }
-        val wantNext = next != null && inEnd && !nextStarted && !overlay.pauseShown && !overlay.panelOpen && (!nextHidden || overlay.visible)
+        // Con l'avvio automatico spento non compare da solo: lo si trova aprendo i comandi, come dopo averlo nascosto con Indietro.
+        val wantNext = next != null && inEnd && !nextStarted && !overlay.pauseShown && !overlay.panelOpen && (prefs.current.autoNext && !nextHidden || overlay.visible)
         if (wantNext && nextCard.visibility != View.VISIBLE) {
             val nextLabel = getString(R.string.player_next_label, next?.first ?: 0, next?.second ?: 0)
             if (prefs.current.nextExtended) extendNextCard(nextLabel, nextInfo?.first.orEmpty(), nextInfo?.second.orEmpty())
