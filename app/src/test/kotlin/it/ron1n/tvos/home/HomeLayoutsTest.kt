@@ -35,4 +35,10 @@ class HomeLayoutsTest {
         assertTrue(RowType.BANNER !in HomeLayouts.DEFAULT.rows)
         assertTrue(HomeLayouts.DEFAULT.rows.containsAll(HomeLayouts.RECS))
     }
+
+    @Test fun `«Nuovi episodi» prende il posto salvato di «In onda ora»`() {
+        val rows = HomeLayouts.visibleRows(HomeLayouts.DEFAULT, RowPrefs(order = listOf("ON_AIR", "CONTINUE", "UPCOMING")))
+        assertEquals(listOf(RowType.NEW_EPISODES, RowType.CONTINUE, RowType.UPCOMING), rows.take(3))
+        assertEquals(1, rows.count { it == RowType.NEW_EPISODES })
+    }
 }

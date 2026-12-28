@@ -71,7 +71,7 @@ class TmdbClient(
     }
 
     /** Ultimo e prossimo episodio di una serie (`last_episode_to_air`, `next_episode_to_air`). */
-    suspend fun airing(tvId: Int): Airing = parseAiring(getJson("/tv/$tvId"))
+    suspend fun airing(tvId: Int): Airing = parseAiring(getJson("/tv/$tvId", "append_to_response" to "external_ids"))
 
     /** La data di uscita di un film (`yyyy-MM-dd`), vuota se non c'è. */
     suspend fun movieReleaseDate(id: Int): String = getJson("/movie/$id")["release_date"]?.jsonPrimitive?.contentOrNull.orEmpty()
@@ -191,7 +191,7 @@ class TmdbClient(
                 val d = it.str("air_date").ifEmpty { return null }
                 AiringEpisode(it.int("season_number"), it.int("episode_number"), it.str("name"), d)
             }
-            return Airing(ep("last_episode_to_air"), ep("next_episode_to_air"))
+            return Airing(ep("last_episode_to_air"), ep("next_episode_to_air"), (o["external_ids"] as? JsonObject)?.str("imdb_id").orEmpty())
         }
 
         fun parseEpisodes(o: JsonObject): List<Episode> = o.arr("episodes").map { it.jsonObject }.map {

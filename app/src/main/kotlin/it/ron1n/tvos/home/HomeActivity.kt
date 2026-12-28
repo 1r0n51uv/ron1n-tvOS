@@ -434,11 +434,8 @@ open class HomeActivity : Activity(), HomeActions {
         state.series = content.series.state.value?.data.orEmpty()
         state.library = favorites.all()
         state.channelsFav = iptv.favorites()
-        // In onda: la guida si legge in un altro thread (il database può essere occupato dal download); qui l'ultima copia.
-        state.onAir = state.channelsFav.map { it to onAirNow[it.epgId.ifEmpty { it.id }]?.takeIf { e -> e.endMs > System.currentTimeMillis() } }
-        refreshOnAir()
-        state.upcoming = upcoming.items.state.value?.data.orEmpty()
-        state.favMatches = it.ron1n.tvos.sport.MatchUi.favoriteMatches(football.cache.state.value?.data.orEmpty(), settings.current.footballTeams, 14)
+        updateSchedule()
+        refreshShowGuide()
         state.continueItems = continueList()
         state.recs = List(RecommendationsRepository.SLOTS) { recs.titles(it) }
         state.recTitles = recs.allTitles()
@@ -451,21 +448,40 @@ open class HomeActivity : Activity(), HomeActions {
         if (::adapter.isInitialized) { adapter.refresh(RowType.BANNER) }
     }
 
-    private var onAirNow: Map<String, it.ron1n.tvos.iptv.EpgEntry> = emptyMap()
-    private var onAirAt = 0L
-    private var onAirJob: kotlinx.coroutines.Job? = null
+    /** Rimette ogni evento nella riga giusta per quest'ora («In arrivo», «Nuovi episodi»); `true` se qualcosa è cambiato. */
+    private fun updateSchedule(): Boolean {
+        val now = System.currentTimeMillis()
+        val matches = it.ron1n.tvos.sport.MatchUi.favoriteMatches(football.cache.state.value?.data.orEmpty(), settings.current.footballTeams, 14, now)
+        val next = HomeSchedule.of(upcoming.items.state.value?.data.orEmpty(), matches, showGuide, now, upcoming::isSeen)
+        if (next == state.schedule) return false
+        state.schedule = next
+        return true
+    }
 
-    /** Il programma in onda dei canali preferiti, al più ogni 30 s, fuori dal thread principale. */
-    private fun refreshOnAir() {
-        val fav = state.channelsFav
-        if (fav.isEmpty() || onAirJob?.isActive == true || android.os.SystemClock.uptimeMillis() - onAirAt < 30_000) return
-        onAirAt = android.os.SystemClock.uptimeMillis()
-        onAirJob = scope.launch {
-            val now = withContext(Dispatchers.IO) { runCatching { iptv.nowFor(fav) }.getOrDefault(emptyMap()) }
-            if (now == onAirNow) return@launch
-            onAirNow = now
-            state.onAir = state.channelsFav.map { it to now[it.epgId.ifEmpty { it.id }] }
-            if (::adapter.isInitialized) adapter.refresh(RowType.ON_AIR)
+    /** I programmi della guida, di ieri e di oggi, con il nome di una serie che ha un episodio in quei giorni (per id della serie). */
+    private var showGuide: Map<Int, List<Pair<String, it.ron1n.tvos.iptv.EpgEntry>>> = emptyMap()
+    private var showGuideAt = 0L
+    private var showGuideFor: List<Title> = emptyList()
+    private var showGuideJob: kotlinx.coroutines.Job? = null
+
+    /** Al più ogni 5 minuti (o se cambiano gli episodi del giorno), fuori dal thread principale: il database può essere occupato dal download. */
+    private fun refreshShowGuide() {
+        if (showGuideJob?.isActive == true) return
+        val now = System.currentTimeMillis()
+        val yesterday = HomeSchedule.day(now, -1); val today = HomeSchedule.day(now)
+        val shows = if (!iptv.configured()) emptyList() else upcoming.items.state.value?.data.orEmpty().filter { it.season >= 0 && it.date in yesterday..today }.map { it.title }.distinctBy { it.id }
+        val at = android.os.SystemClock.uptimeMillis()
+        if (shows == showGuideFor && (shows.isEmpty() || at - showGuideAt < 5 * 60_000L)) return
+        showGuideFor = shows; showGuideAt = at
+        showGuideJob = scope.launch {
+            val found = withContext(Dispatchers.IO) {
+                shows.associate { t ->
+                    t.id to runCatching { iptv.epg.search(now - 24 * 3_600_000L, now + 24 * 3_600_000L, listOf(t.name)) }.getOrDefault(emptyList()).filter { (_, p) -> HomeSchedule.isShow(p.title, t.name) }
+                }
+            }
+            if (found == showGuide) return@launch
+            showGuide = found
+            if (updateSchedule()) showRows()
         }
     }
 
@@ -1043,6 +1059,8 @@ open class HomeActivity : Activity(), HomeActions {
             runCatching { weather.refresh() }.onFailure { log.w(TAG, "meteo: ${it.message}") }
             runCatching { football.refresh() }.onFailure { log.w(TAG, "calcio: ${it.message}") }
             runCatching { upcoming.refresh() }.onFailure { log.w(TAG, "in arrivo: ${it.message}") }
+            // Anche senza dati nuovi il tempo passa: una partita inizia o finisce, un giorno finisce.
+            if (page == null) { refreshShowGuide(); if (updateSchedule()) showRows() }
             runCatching { if (iptv.configured()) { iptv.refresh(); iptv.refreshGuide(); loadContent(); showRows() } }.onFailure { log.w(TAG, "iptv: ${it.message}") }
             // Gli elenchi On Demand in sottofondo (non blocca il giro): col provider lento la prima ricerca di fonti non aspetta minuti.
             if (iptv.account() != null && vodWarm?.isActive != true) vodWarm = kotlinx.coroutines.GlobalScope.launch(kotlinx.coroutines.Dispatchers.IO) { iptv.warmVod() }
@@ -1084,6 +1102,13 @@ open class HomeActivity : Activity(), HomeActions {
     override fun openCalendar() = navigate(Intent(this, it.ron1n.tvos.content.CalendarActivity::class.java))
     override fun openSport() = navigate(Intent(this, it.ron1n.tvos.sport.SportActivity::class.java))
     override fun openMatch(m: it.ron1n.tvos.widgets.Match) = it.ron1n.tvos.sport.MatchUi.open(this, scope, iptv, m)
+
+    override fun openLiveEpisode(e: LiveEpisode) {
+        // Lo stesso canale può esserci a più qualità: prima i preferiti, poi la più alta. Su e giù nel player passano agli altri.
+        val same = iptv.all().filter { c -> c.epgId.ifEmpty { c.id } == e.channel }
+            .sortedWith(compareByDescending<it.ron1n.tvos.iptv.IptvChannel> { c -> iptv.isFavorite(c.id) }.thenByDescending { c -> it.ron1n.tvos.sport.MatchChannels.quality(c.name) })
+        if (same.isEmpty()) openTitle(e.item.title) else openChannel(same, 0)
+    }
 
     override fun comingSoon() = Toast.makeText(this, R.string.coming_soon, Toast.LENGTH_SHORT).show()
 
@@ -1210,8 +1235,8 @@ open class HomeActivity : Activity(), HomeActions {
         RowType.SERIES -> R.string.row_series
         RowType.LIBRARY -> R.string.row_library
         RowType.CHANNELS -> R.string.row_channels
-        RowType.ON_AIR -> R.string.row_on_air
         RowType.UPCOMING -> R.string.row_upcoming
+        RowType.NEW_EPISODES -> R.string.row_new_episodes
         else -> R.string.row_recs
     }
 
