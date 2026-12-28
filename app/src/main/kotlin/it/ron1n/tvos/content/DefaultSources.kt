@@ -2,6 +2,7 @@ package it.ron1n.tvos.content
 
 import android.content.Context
 import it.ron1n.tvos.core.content.MediaType
+import it.ron1n.tvos.core.content.SkipSegment
 
 /**
  * La sorgente predefinita di un titolo (come in Nuvio): «Riproduci» chiede prima solo quella; se la trova e parte
@@ -15,8 +16,8 @@ class DefaultSources(context: Context) {
     fun clear(type: MediaType, tmdbId: Int) { prefs.edit().remove(key(type, tmdbId)).apply() }
 
     /**
-     * I ritardi dei salti di una serie, in secondi (positivo: arrivano dopo), da aggiungere ai tempi di IntroDB e AniSkip quando sono
-     * segnati su un'altra versione del video. Tre separati: [START] la sigla, [RECAP] il riassunto (0.20.4; finché non lo si cambia
+     * I ritardi dei salti di una serie, in secondi (positivo: arrivano dopo), da aggiungere ai tempi che non sono sicuramente di questa
+     * versione del video (quelli segnati su un video lungo uguale restano come sono). Tre separati: [START] la sigla, [RECAP] il riassunto (0.20.4; finché non lo si cambia
      * segue la sigla, come prima) e [END] i titoli di coda e il «Prossimo episodio». Il ritardo unico di prima («salti:») vale per
      * tutti finché non se ne cambia uno.
      */
@@ -68,11 +69,27 @@ class DefaultSources(context: Context) {
     fun subtitlesOff(type: MediaType, tmdbId: Int): Boolean = tmdbId > 0 && prefs.getBoolean("sottotitoli_spenti:${key(type, tmdbId)}", false)
     fun setSubtitlesOff(type: MediaType, tmdbId: Int, off: Boolean) = flag("sottotitoli_spenti", type, tmdbId, off)
 
+    /** Le correzioni dei salti fatte dal player per l'episodio [videoId] (vedi [SkipFixes]). */
+    fun skipFixes(videoId: String): List<SkipSegment> = FIX_KINDS.mapNotNull { kind ->
+        val n = prefs.getString("salto_corretto_$kind:$videoId", null)?.split(',')?.mapNotNull { it.toDoubleOrNull() }
+        if (n?.size == 3) SkipSegment(n[0], n[1], kind, n[2]) else null
+    }
+
+    /** Salva la correzione [fix] per il tipo [kind]; null la toglie. */
+    fun setSkipFix(videoId: String, kind: String, fix: SkipSegment?) {
+        val k = "salto_corretto_$kind:$videoId"
+        prefs.edit().apply { if (fix == null) remove(k) else putString(k, "${fix.start},${fix.end},${fix.length}") }.apply()
+    }
+
     private fun flag(name: String, type: MediaType, tmdbId: Int, on: Boolean) {
         if (tmdbId <= 0) return
         val k = "$name:${key(type, tmdbId)}"
         prefs.edit().apply { if (on) putBoolean(k, true) else remove(k) }.apply()
     }
 
-    companion object { const val START = 0; const val END = 1; const val RECAP = 2 }
+    companion object {
+        const val START = 0; const val END = 1; const val RECAP = 2
+        /** I tratti che si correggono dal player. */
+        val FIX_KINDS = listOf("intro", "recap", "outro")
+    }
 }

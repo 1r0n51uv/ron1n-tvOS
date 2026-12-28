@@ -599,6 +599,13 @@
     <string name="skip_delay_recap_item">Recap delay: %1$s</string>
     <string name="skip_delay_recap_saved">Recap delay: %1$s</string>
     <string name="skip_delay_recap_hint">Recap only. Positive: it comes later</string>
+    <string name="player_skips">Skips</string>
+    <string name="skips_intro_ends">The intro ends here (%1$s)</string>
+    <string name="skips_recap_ends">The recap ends here (%1$s)</string>
+    <string name="skips_credits_start">The credits start here (%1$s)</string>
+    <string name="skips_clear">Remove this episode\'s corrections</string>
+    <string name="skips_saved">Saved for this episode</string>
+    <string name="skips_none">No skips to correct at this point</string>
     <string name="player_reconnecting">Stream interrupted: reconnecting… (%1$d of %2$d)</string>
     <string name="sport_last_used">Last used</string>
     <string name="set_iptv_backup">Backup servers</string>

@@ -148,6 +148,10 @@ class PlayerActivity : Activity(), PlayerControls {
     private var segments: List<it.ron1n.tvos.core.content.SkipSegment> = emptyList()
     /** I ritardi dei salti scelti per questa serie (menu di «Riproduci»). */
     private var skipDelays = it.ron1n.tvos.core.content.SkipDelays()
+    /** I tempi come li danno le fonti, prima dei ritardi e delle correzioni; [segments] sono quelli che si usano. */
+    private var sourceSegments: List<it.ron1n.tvos.core.content.SkipSegment> = emptyList()
+    /** Il ritardo della fine che conta ancora: con titoli sicuri o corretti, nessuno. */
+    private var endDelay = 0
     /** Il salto automatico scelto per questo titolo, per tipo di tratto; quello che manca segue le impostazioni. */
     private var ownAutoSkip: Map<String, Boolean> = emptyMap()
     private var skipTarget: it.ron1n.tvos.core.content.SkipSegment? = null
@@ -263,13 +267,14 @@ class PlayerActivity : Activity(), PlayerControls {
         overlay.setLive(live)
         overlay.setSourcesVisible(intent.getBooleanExtra(EXTRA_FROM_SOURCES, false))
         overlay.setEpisodesVisible(!live && season != null && episode != null && intent.getIntExtra(EXTRA_TMDB_ID, 0) > 0)
+        overlay.setSkipsVisible(canFixSkips)
         root.addView(overlay.root, FrameLayout.LayoutParams(MATCH, MATCH))
 
         val dm = resources.displayMetrics
         val sideX = (dm.widthPixels * 130 / 1920f).toInt()
         val above = pillBottom
-        // «Salta»: compare sopra i comandi quando si è dentro un'intro o nei titoli; OK lo preme.
-        skipButton = playerPill(getString(R.string.player_skip)) { skipTarget?.let { skipTo(it); skipButton.visibility = View.GONE } }  .apply { visibility = View.GONE; isFocusable = true; fullFill = true; holdFilledOnFocus = true }
+        // «Salta»: compare sopra i comandi quando si è dentro un'intro o nei titoli; OK lo preme, tenuto premuto apre la correzione.
+        skipButton = playerPill(getString(R.string.player_skip)) { skipTarget?.let { skipTo(it); skipButton.visibility = View.GONE } }  .apply { visibility = View.GONE; isFocusable = true; fullFill = true; holdFilledOnFocus = true; if (canFixSkips) setOnLongClickListener { skips(); true } }
         // A sinistra, come in Nuvio: lo sfondo si riempie di bianco in pochi secondi (il testo si scurisce sopra la parte coperta); il pulsante resta per tutto il tratto.
         root.addView(skipButton, FrameLayout.LayoutParams(WRAP, dp(48), Gravity.BOTTOM or Gravity.START).apply { setMargins(sideX, 0, 0, above) })
         // Prossimo episodio: un pulsante come «Salta» (stesso stile e stessa quota sopra i comandi), a destra; si riempie in 10 s e parte, OK lo avvia subito, Indietro annulla.
@@ -585,6 +590,54 @@ class PlayerActivity : Activity(), PlayerControls {
         skipButton.stopFill(); skipButton.visibility = View.GONE
     }
 
+    /** Si correggono i salti degli episodi: i film hanno solo i titoli e una scena dopo, che resta com'è. */
+    private val canFixSkips get() = !live && mediaType == it.ron1n.tvos.core.content.MediaType.SERIES && season != null && episode != null && intent.getStringExtra(EXTRA_VIDEO_ID).orEmpty().isNotEmpty()
+    private fun durationS() = (player?.duration?.takeIf { it > 0 } ?: 0L) / 1000.0
+
+    /** I tempi da usare: quelli delle fonti coi ritardi della serie (solo sugli incerti), poi le correzioni fatte dal player. */
+    private fun useSegments(fromSources: List<it.ron1n.tvos.core.content.SkipSegment>) {
+        sourceSegments = fromSources
+        val durS = durationS()
+        val fixes = if (canFixSkips) defaultSources.skipFixes(intent.getStringExtra(EXTRA_VIDEO_ID).orEmpty()) else emptyList()
+        segments = it.ron1n.tvos.core.content.SkipFixes.apply(skipDelays.shift(fromSources, durS), fixes, durS)
+        endDelay = if (segments.any { it.isCredits && it.sameCut(durS) }) 0 else skipDelays.end
+    }
+
+    /**
+     * Correzione dei salti di questo episodio, a video fermo o mentre va: «finisce qui» / «iniziano qui» usano il punto in cui si è
+     * aperto il pannello; sotto, ogni tratto si sposta di un secondo con ←/→ e OK lo riporta ai tempi delle fonti.
+     */
+    override fun skips() {
+        val p = player ?: return
+        val durS = durationS()
+        if (!canFixSkips || durS <= 0) return
+        val fixes = it.ron1n.tvos.core.content.SkipFixes
+        val videoId = intent.getStringExtra(EXTRA_VIDEO_ID).orEmpty()
+        val at = p.currentPosition / 1000.0
+        val here = fmt(p.currentPosition)
+        fun of(kind: String) = segments.filter { it.kind == kind }.minByOrNull { it.start }
+        fun save(kind: String, fix: it.ron1n.tvos.core.content.SkipSegment?) { defaultSources.setSkipFix(videoId, kind, fix); useSegments(sourceSegments) }
+        val actions = mutableListOf<Pair<String, () -> Unit>>()
+        // Vicino al tratto: da un altro punto dell'episodio «finisce qui» lo porterebbe lontano per sbaglio.
+        listOf("intro" to R.string.skips_intro_ends, "recap" to R.string.skips_recap_ends).forEach { (kind, text) ->
+            val s = of(kind) ?: return@forEach
+            if (kotlin.math.abs(at - s.end) <= 180) fixes.moved(s, at - s.end, durS)?.let { f -> actions += getString(text, here) to { save(kind, f) } }
+        }
+        fixes.creditsFrom(at, of("outro"), durS)?.let { f -> actions += getString(R.string.skips_credits_start, here) to { save("outro", f) } }
+        if (defaultSources.skipFixes(videoId).isNotEmpty())
+            actions += getString(R.string.skips_clear) to { it.ron1n.tvos.content.DefaultSources.FIX_KINDS.forEach { k -> save(k, null) } }
+        val rows = listOf("intro" to R.string.set_skip_start, "recap" to R.string.set_skip_recap, "outro" to R.string.set_skip_end).filter { of(it.first) != null }.map { (kind, label) ->
+            OverlayAdjuster(getString(label), { of(kind)?.let { s -> fmt((s.start * 1000).toLong()) + " – " + fmt((s.end * 1000).toLong()) }.orEmpty() },
+                { dir -> of(kind)?.let { s -> fixes.moved(s, dir.toDouble(), durS) }?.let { save(kind, it) } }, { save(kind, null) })
+        }
+        if (actions.isEmpty() && rows.isEmpty()) { android.widget.Toast.makeText(this, R.string.skips_none, android.widget.Toast.LENGTH_LONG).show(); return }
+        overlay.choose(getString(R.string.player_skips), actions.map { it.first }, -1, rows) { i ->
+            actions[i].second()
+            android.widget.Toast.makeText(this, R.string.skips_saved, android.widget.Toast.LENGTH_SHORT).show()
+            extend()
+        }
+    }
+
     override fun nextEpisode() { if (next != null) startNext() }
 
     /** L'episodio prima: della stessa stagione o l'ultimo della precedente; parte con la fonte predefinita o apre le fonti. */
@@ -856,7 +909,7 @@ class PlayerActivity : Activity(), PlayerControls {
             ownAutoSkip = it.ron1n.tvos.content.DefaultSources.let { d -> listOf("intro" to d.START, "recap" to d.RECAP, "outro" to d.END, "movie-credits" to d.END) }
                 .mapNotNull { (kind, part) -> defaultSources.autoSkip(mediaType, tmdbId, part)?.let { on -> kind to on } }.toMap()
             val primary = introDb.segments(imdb, season, episode, movie)
-            segments = skipDelays.shift(primary)
+            useSegments(primary)
             val s = season; val e = episode
             if (!movie && s != null && e != null) {
                 // Gli altri tempi si riportano a questo video: serve la sua durata (arriva poco dopo l'avvio).
@@ -866,14 +919,14 @@ class PlayerActivity : Activity(), PlayerControls {
                 val byCut = theIntroDb.segments(imdb, s, e, durS)
                 val known = it.ron1n.tvos.core.content.TheIntroDbClient.merge(primary, byCut, durS)
                 val sameCut = it.ron1n.tvos.core.content.TheIntroDbClient.sameCut(byCut, durS)
-                segments = skipDelays.shift(known)
+                useSegments(known)
                 log.i(TAG, "TheIntroDB: ${byCut.segments.size} tempi, durata ${byCut.length.toInt()} s, video ${dur / 1000} s")
                 // Anime: AniSkip riempie intro, riassunto e sigla finale che mancano ancora.
                 // Prima solo se mancava l'intro: con l'intro da IntroDB il riassunto di AniSkip non arrivava mai.
                 if (listOf("intro", "recap", "outro").any { k -> known.none { it.kind == k } }) {
                     val times = aniSkip.segments(imdb, s, e)
                     val aligned = it.ron1n.tvos.core.content.AniSkipClient.align(times, if (sameCut) known else primary, durS)
-                    segments = skipDelays.shift(it.ron1n.tvos.core.content.AniSkipClient.merge(known, aligned))
+                    useSegments(it.ron1n.tvos.core.content.AniSkipClient.merge(known, aligned))
                     log.i(TAG, "AniSkip: durata ${times.length.toInt()} s, video ${dur / 1000} s")
                 }
             }
@@ -1309,7 +1362,7 @@ class PlayerActivity : Activity(), PlayerControls {
         if (skipButton.visibility == View.VISIBLE && skipButton.translationZ < 1f) { skipButton.translationZ = dp(PILL_LIFT_DP).toFloat(); skipButton.bringToFront() }
 
         // Prossimo episodio: compare all'inizio dei titoli di coda (o verso la fine, se non si conoscono), con o senza comandi aperti.
-        val inEnd = it.ron1n.tvos.core.content.NextEpisode.inEndWindow(segments, pos, dur, skipDelays.end)
+        val inEnd = it.ron1n.tvos.core.content.NextEpisode.inEndWindow(segments, pos, dur, endDelay)
         if (!inEnd) {
             // Tornati indietro (seek): si riparte da capo, il conto alla rovescia si rifarà rientrando nel finale.
             if (nextCountdown) { nextCountdown = false; nextCard.stopFill() }
@@ -1444,7 +1497,7 @@ class PlayerActivity : Activity(), PlayerControls {
         @Suppress("UNCHECKED_CAST")
         val headers = (intent.getSerializableExtra(EXTRA_HEADERS) as? HashMap<String, String>).orEmpty()
         // Nel finale (titoli di coda) conta come visto: si salva la fine.
-        val at = PlaybackPositions.savedPosition(pos, dur, it.ron1n.tvos.core.content.NextEpisode.inEndWindow(segments, pos, dur, skipDelays.end))
+        val at = PlaybackPositions.savedPosition(pos, dur, it.ron1n.tvos.core.content.NextEpisode.inEndWindow(segments, pos, dur, endDelay))
         val entry = WatchEntry(
             key = key, title = title, type = intent.getStringExtra(EXTRA_TYPE) ?: "MOVIE", tmdbId = intent.getIntExtra(EXTRA_TMDB_ID, 0),
             show = intent.getStringExtra(EXTRA_SHOW).orEmpty(), season = season ?: -1, episode = episode ?: -1, positionMs = at, durationMs = dur,

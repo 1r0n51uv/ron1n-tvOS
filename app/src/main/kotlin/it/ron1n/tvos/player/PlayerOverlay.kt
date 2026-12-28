@@ -44,6 +44,7 @@ interface PlayerControls {
     fun previousEpisode()
     fun episodes()
     fun aspect()
+    fun skips()
 }
 
 /**
@@ -82,6 +83,7 @@ class PlayerOverlay(private val c: Context, private val cb: PlayerControls, priv
     private var prevButton: View? = null
     private var sourcesButton: View? = null
     private var episodesButton: View? = null
+    private var skipsButton: View? = null
 
     // «Stai guardando»
     private val pause = FrameLayout(c).apply { visibility = View.GONE; setBackgroundColor(0x8C000000.toInt()) }
@@ -205,6 +207,7 @@ class PlayerOverlay(private val c: Context, private val cb: PlayerControls, priv
         episodesButton = roundButton(R.drawable.ic_list, R.string.player_episodes, size) { cb.episodes() }.first.also { it.visibility = View.GONE; add(left, it) }
         sourcesButton = roundButton(R.drawable.ic_swap, R.string.player_sources, size) { cb.sources() }.first.also { it.visibility = View.GONE; add(left, it) }
         add(left, roundButton(R.drawable.ic_aspect, R.string.player_aspect, size) { cb.aspect() }.first)
+        skipsButton = roundButton(R.drawable.ic_fast_forward, R.string.player_skips, size) { cb.skips() }.first.also { it.visibility = View.GONE; add(left, it) }
         // ⏮ a sinistra di Play, speculare a ⏭ a destra.
         prevButton = roundButton(R.drawable.ic_skip_previous, R.string.player_prev_episode, size) { cb.previousEpisode() }.first.also { it.visibility = View.GONE; add(left, it) }
         nextButton = roundButton(R.drawable.ic_skip_next, R.string.player_next_episode, size) { cb.nextEpisode() }.first.also { it.visibility = View.GONE; add(right, it) }
@@ -267,6 +270,7 @@ class PlayerOverlay(private val c: Context, private val cb: PlayerControls, priv
     fun setPrevVisible(on: Boolean) { val v = if (on) View.VISIBLE else View.GONE; if (prevButton?.visibility != v) { prevButton?.visibility = v; balance() } }
     fun setNextVisible(on: Boolean) { nextButton?.visibility = if (on) View.VISIBLE else View.GONE; balance() }
     fun setSourcesVisible(on: Boolean) { sourcesButton?.visibility = if (on) View.VISIBLE else View.GONE; balance() }
+    fun setSkipsVisible(on: Boolean) { skipsButton?.visibility = if (on) View.VISIBLE else View.GONE; balance() }
     fun setEpisodesVisible(on: Boolean) { episodesButton?.visibility = if (on) View.VISIBLE else View.GONE; balance() }
 
     private var leftGroup: LinearLayout? = null

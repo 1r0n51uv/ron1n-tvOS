@@ -106,18 +106,19 @@ class AniSkipClient(private val http: OkHttpClient, private val json: Json, priv
             fun lengthOf(s: SkipSegment) = if (s.length > 0) s.length else t.length
             val a = primary.firstOrNull { it.kind == "intro" }; val b = t.segments.firstOrNull { it.kind == "intro" }
             val head = if (a != null && b != null && kotlin.math.abs(a.start - b.start) <= 180) a.start - b.start else 0.0
-            fun move(s: SkipSegment, d: Double): SkipSegment? {
+            // Spostato, un tratto non è più quello segnato: resta sicuro solo se la durata è la stessa (finale mosso di 2 s).
+            fun move(s: SkipSegment, d: Double, length: Double = 0.0): SkipSegment? {
                 if (kotlin.math.abs(d) < 1.5) return s
                 var x = (s.start + d).coerceAtLeast(0.0); val y = minOf(s.end + d, durS)
                 if (s.kind == "recap" && a != null && x < a.end && x > a.end - 15) x = a.end
-                return if (y - x >= 3) SkipSegment(x, y, s.kind) else null
+                return if (y - x >= 3) SkipSegment(x, y, s.kind, length) else null
             }
             return t.segments.mapNotNull { s ->
                 val length = lengthOf(s)
                 val byLength = durS - length
                 when {
                     length <= 0 || durS <= 0 || kotlin.math.abs(byLength) > 180 -> s
-                    s.isCredits -> move(s, byLength)
+                    s.isCredits -> move(s, byLength, if (kotlin.math.abs(byLength) <= SAME_CUT_S) durS else 0.0)
                     b != null && kotlin.math.abs(lengthOf(b) - length) <= SAME_CUT_S -> move(s, head)
                     else -> s
                 }

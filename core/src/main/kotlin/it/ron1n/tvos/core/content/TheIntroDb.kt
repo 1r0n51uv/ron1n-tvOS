@@ -47,7 +47,7 @@ class TheIntroDbClient(private val http: OkHttpClient, private val json: Json) {
                 val a = (s.num("start_ms") ?: 0.0) / 1000
                 // Senza fine: i titoli arrivano in fondo al video; una sigla o un riassunto così non dicono dove saltare.
                 val b = s.num("end_ms")?.div(1000) ?: total.takeIf { kind == "outro" && it > 0 } ?: return@mapNotNull null
-                if (a < 0 || b - a < 3 || (kind == "outro" && total > 0 && a < total / 2)) null else votes to SkipSegment(a, b, kind)
+                if (a < 0 || b - a < 3 || (kind == "outro" && total > 0 && a < total / 2)) null else votes to SkipSegment(a, b, kind, length)
             }.maxByOrNull { it.first }?.also { (votes, _) -> if (votes < 2) weak += kind }?.second
             return AniSkipClient.Times(listOfNotNull(best("intro", "intro"), best("recap", "recap"), best("credits", "outro")).sortedBy { it.start }, length, weak = weak)
         }

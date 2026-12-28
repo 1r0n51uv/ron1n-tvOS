@@ -15,21 +15,49 @@ import okhttp3.Request
 
 /**
  * Un tratto da saltare (secondi). [kind]: `intro`, `recap`, `outro`, `movie-credits`, `post-credits`. [length]: la durata del video su
- * cui è stato segnato, se la fonte la dà tratto per tratto (AniSkip); 0 se non si sa.
+ * cui è stato segnato; 0 se non si sa (IntroDB) o se il tratto è stato spostato.
  */
 data class SkipSegment(val start: Double, val end: Double, val kind: String, val length: Double = 0.0) {
     val isCredits get() = kind == "outro" || kind == "movie-credits"
+    /** Segnato su un video lungo come questo ([durS] secondi): non è un tempo incerto. */
+    fun sameCut(durS: Double) = length > 0 && durS > 0 && kotlin.math.abs(length - durS) <= AniSkipClient.SAME_CUT_S
 }
 
 /** I ritardi dei salti scelti per una serie, in secondi (positivo: arrivano dopo). [end] vale per i titoli di coda e «Prossimo episodio». */
 data class SkipDelays(val intro: Int = 0, val recap: Int = 0, val end: Int = 0) {
     val none get() = intro == 0 && recap == 0 && end == 0
 
-    /** I tratti spostati dei loro ritardi; quelli che resterebbero sotto i 3 secondi non servono. */
-    fun shift(segments: List<SkipSegment>): List<SkipSegment> = if (none) segments else segments.mapNotNull { g ->
-        val d = when (g.kind) { "intro" -> intro; "recap" -> recap; else -> end }
-        SkipSegment((g.start + d).coerceAtLeast(0.0), g.end + d, g.kind).takeIf { it.end - it.start >= 3 }
+    /**
+     * I tratti spostati dei loro ritardi; quelli che resterebbero sotto i 3 secondi non servono. I tempi segnati su un video lungo come
+     * questo ([durS] secondi, 0 se non si sa ancora) restano come sono, e con i titoli anche la scena che li segue.
+     */
+    fun shift(segments: List<SkipSegment>, durS: Double = 0.0): List<SkipSegment> {
+        if (none) return segments
+        val creditsSure = segments.any { it.isCredits && it.sameCut(durS) }
+        return segments.mapNotNull { g ->
+            if (g.sameCut(durS) || g.kind == "post-credits" && creditsSure) return@mapNotNull g
+            val d = when (g.kind) { "intro" -> intro; "recap" -> recap; else -> end }
+            SkipSegment((g.start + d).coerceAtLeast(0.0), g.end + d, g.kind).takeIf { it.end - it.start >= 3 }
+        }
     }
+}
+
+/** Le correzioni fatte dal player per un episodio: tratti interi, con la durata del video su cui si è corretto. */
+object SkipFixes {
+    /** I [fixes] fatti su un video lungo come questo prendono il posto dei tratti dello stesso tipo; i titoli non coprono la scena dopo. */
+    fun apply(segments: List<SkipSegment>, fixes: List<SkipSegment>, durS: Double): List<SkipSegment> {
+        val mine = AniSkipClient.clearOfScene(fixes.filter { it.sameCut(durS) }, segments)
+        return segments.filter { s -> mine.none { it.kind == s.kind } } + mine
+    }
+
+    /** Il tratto [seg] spostato di [d] secondi, dentro il video; null se non ne resta abbastanza. */
+    fun moved(seg: SkipSegment, d: Double, durS: Double): SkipSegment? =
+        SkipSegment((seg.start + d).coerceAtLeast(0.0), minOf(seg.end + d, durS), seg.kind, durS).takeIf { it.end - it.start >= 3 }
+
+    /** I titoli che iniziano a [atS]: fino a dove finivano già ([known]) o in fondo al video. Nella prima metà non sono titoli. */
+    fun creditsFrom(atS: Double, known: SkipSegment?, durS: Double): SkipSegment? =
+        if (atS < durS / 2) null
+        else SkipSegment(atS, known?.end?.takeIf { it - atS >= 3 && it <= durS } ?: durS, "outro", durS).takeIf { it.end - it.start >= 3 }
 }
 
 /**
