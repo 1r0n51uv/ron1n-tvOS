@@ -25,9 +25,12 @@ class AniSkipClient(private val http: OkHttpClient, private val json: Json, priv
     private val armCache = HashMap<String, List<JsonObject>>()
     private val seasonsCache = HashMap<Int, List<Pair<Int, Int>>>()
 
-    /** I tratti di AniSkip e la durata dell'episodio su cui sono stati segnati ([length], 0 se non si sa). */
-    /** [anime]: il titolo è un anime (trovato su MyAnimeList), anche se AniSkip non ha tempi per l'episodio. */
-    data class Times(val segments: List<SkipSegment>, val length: Double, val anime: Boolean = false)
+    /**
+     * I tratti di una fonte e la durata dell'episodio su cui sono stati segnati ([length], 0 se non si sa).
+     * [anime]: il titolo è un anime (trovato su MyAnimeList), anche se AniSkip non ha tempi per l'episodio.
+     * [weak]: i tipi con una segnalazione sola, che riempiono quello che manca ma non passano davanti a un'altra fonte.
+     */
+    data class Times(val segments: List<SkipSegment>, val length: Double, val anime: Boolean = false, val weak: Set<String> = emptySet())
 
     suspend fun segments(imdbId: String, season: Int, episode: Int): Times = withContext(Dispatchers.IO) {
         runCatching {
@@ -79,7 +82,7 @@ class AniSkipClient(private val http: OkHttpClient, private val json: Json, priv
                 val b = iv["endTime"]?.jsonPrimitive?.doubleOrNull ?: return@mapNotNull null
                 if (!(b > a && a >= 0)) return@mapNotNull null
                 val kind = when (r["skipType"]?.jsonPrimitive?.contentOrNull) { "op", "mixed-op" -> "intro"; "ed", "mixed-ed" -> "outro"; "recap" -> "recap"; else -> return@mapNotNull null }
-                SkipSegment(a, b, kind)
+                SkipSegment(a, b, kind, r["episodeLength"]?.jsonPrimitive?.doubleOrNull ?: 0.0)
             }.sortedBy { it.start }
         }
 
@@ -95,12 +98,12 @@ class AniSkipClient(private val http: OkHttpClient, private val json: Json, priv
          * AniSkip (One Piece 228: 1 s contro 26,5 s, riassunto 25 s prima). La differenza di durata da sola non basta: i secondi in
          * meno possono stare alla fine (One Piece 229, 23 s in meno ma la sigla che inizia allo stesso punto: spostata, finiva 23 s
          * prima). Il riassunto spostato non comincia prima della fine della sigla di IntroDB. La sigla finale resta alla stessa distanza
-         * dalla fine. Differenze sotto il secondo e mezzo o oltre i tre minuti non spostano nulla.
+         * dalla fine. Differenze sotto il secondo e mezzo o oltre i tre minuti non spostano nulla. Ogni tratto può venire da un video di
+         * durata diversa (One Piece 200: sigla da 1419 s, finale da 1440 s): conta la sua, e la sigla fa da riferimento solo ai
+         * tratti dello stesso video.
          */
         fun align(t: Times, primary: List<SkipSegment>, durS: Double): List<SkipSegment> {
-            if (t.length <= 0 || durS <= 0) return t.segments
-            val byLength = durS - t.length
-            if (kotlin.math.abs(byLength) > 180) return t.segments
+            fun lengthOf(s: SkipSegment) = if (s.length > 0) s.length else t.length
             val a = primary.firstOrNull { it.kind == "intro" }; val b = t.segments.firstOrNull { it.kind == "intro" }
             val head = if (a != null && b != null && kotlin.math.abs(a.start - b.start) <= 180) a.start - b.start else 0.0
             fun move(s: SkipSegment, d: Double): SkipSegment? {
@@ -109,11 +112,29 @@ class AniSkipClient(private val http: OkHttpClient, private val json: Json, priv
                 if (s.kind == "recap" && a != null && x < a.end && x > a.end - 15) x = a.end
                 return if (y - x >= 3) SkipSegment(x, y, s.kind) else null
             }
-            return t.segments.mapNotNull { s -> move(s, if (s.isCredits) byLength else head) }
+            return t.segments.mapNotNull { s ->
+                val length = lengthOf(s)
+                val byLength = durS - length
+                when {
+                    length <= 0 || durS <= 0 || kotlin.math.abs(byLength) > 180 -> s
+                    s.isCredits -> move(s, byLength)
+                    b != null && kotlin.math.abs(lengthOf(b) - length) <= SAME_CUT_S -> move(s, head)
+                    else -> s
+                }
+            }
         }
 
-        /** IntroDB ha la precedenza; AniSkip riempie i tratti che mancano (un tipo per volta). */
+        /** [primary] ha la precedenza; [secondary] riempie i tratti che mancano (un tipo per volta), senza coprire la scena dopo i titoli. */
         fun merge(primary: List<SkipSegment>, secondary: List<SkipSegment>): List<SkipSegment> =
-            primary + secondary.filter { s -> primary.none { it.kind == s.kind } }
+            primary + clearOfScene(secondary.filter { s -> primary.none { it.kind == s.kind } }, primary)
+
+        /** I titoli di [segments] si fermano dove inizia la scena dopo i titoli conosciuta da [known]: saltandoli si perderebbe. */
+        fun clearOfScene(segments: List<SkipSegment>, known: List<SkipSegment>): List<SkipSegment> {
+            val scene = known.firstOrNull { it.kind == "post-credits" } ?: return segments
+            return segments.mapNotNull { s -> if (!s.isCredits || s.end <= scene.start) s else s.copy(end = scene.start).takeIf { it.end - it.start >= 3 } }
+        }
+
+        /** Fino a questa differenza (secondi) due durate sono dello stesso video. */
+        const val SAME_CUT_S = 3.0
     }
 }

@@ -5,6 +5,11 @@ Una sezione per versione, la più nuova in alto (ADR 0011).
 ## [0.21.9] - 2026-12-27
 
 - Player: con «Avvio automatico» del prossimo episodio spento, il pulsante «Prossimo episodio» non compare più da solo alla fine, nemmeno con «Anteprima e titolo sul pulsante» acceso. Lo trovi aprendo i comandi; nei titoli di coda resta «Salta i titoli».
+- Player: con «Avvio automatico» spento, il salto automatico dei titoli di coda funziona anche quando c'è un episodio dopo. Prima quell'interruttore non faceva niente.
+- Salti: i tempi di TheIntroDB con una sola segnalazione non sostituiscono più quelli di IntroDB, riempiono solo quello che manca. Su One Piece 210 la sigla finiva a 171 secondi invece di 102.
+- Salti: i titoli di coda di TheIntroDB valgono anche quando c'è una scena dopo i titoli, e si fermano prima della scena. Su Jujutsu Kaisen 3 «Prossimo episodio» compariva 44 secondi prima dei titoli.
+- Anime: ogni tempo di AniSkip si riporta al tuo video secondo la durata del video su cui è stato segnato. Prima contava una durata sola per tutto l'episodio, e la sigla finale poteva slittare di una ventina di secondi.
+- Salto automatico: se lo annulli con Indietro resta annullato anche quando arrivano i tempi di un'altra fonte, e il pulsante non ricomincia a riempirsi.
 
 ## [0.21.8] - 2026-12-26
 

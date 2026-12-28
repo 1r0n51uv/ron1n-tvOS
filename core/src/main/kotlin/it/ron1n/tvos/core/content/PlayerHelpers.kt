@@ -13,8 +13,11 @@ import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.OkHttpClient
 import okhttp3.Request
 
-/** Un tratto da saltare (secondi). [kind]: `intro`, `recap`, `outro`, `movie-credits`, `post-credits`. */
-data class SkipSegment(val start: Double, val end: Double, val kind: String) {
+/**
+ * Un tratto da saltare (secondi). [kind]: `intro`, `recap`, `outro`, `movie-credits`, `post-credits`. [length]: la durata del video su
+ * cui è stato segnato, se la fonte la dà tratto per tratto (AniSkip); 0 se non si sa.
+ */
+data class SkipSegment(val start: Double, val end: Double, val kind: String, val length: Double = 0.0) {
     val isCredits get() = kind == "outro" || kind == "movie-credits"
 }
 

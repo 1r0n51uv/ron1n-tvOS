@@ -49,6 +49,29 @@ class AniSkipTest {
         assertEquals(125.0, AniSkipClient.align(t, emptyList(), 2900.0).single().start, 0.0)
     }
 
+    @Test fun `ogni tratto si sposta secondo la durata del suo video (One Piece 200)`() {
+        val e = Json.parseToJsonElement("""{"found":true,"results":[
+            {"interval":{"startTime":1,"endTime":110},"skipType":"op","episodeLength":1419},
+            {"interval":{"startTime":110,"endTime":137},"skipType":"recap","episodeLength":1419},
+            {"interval":{"startTime":1328,"endTime":1418},"skipType":"ed","episodeLength":1440}]}""")
+        val t = AniSkipClient.Times(AniSkipClient.parse(e), AniSkipClient.length(e))
+        // Il finale è segnato su 1440 s: lì resta dov'è (prima finiva 21 s dopo, con la durata degli altri tratti).
+        assertEquals(1328.0, AniSkipClient.align(t, emptyList(), 1440.0).single { it.kind == "outro" }.start, 0.01)
+        assertEquals(1307.0, AniSkipClient.align(t, emptyList(), 1419.0).single { it.kind == "outro" }.start, 0.01)
+    }
+
+    @Test fun `la sigla di un altro video non sposta il riassunto`() {
+        val t = AniSkipClient.Times(listOf(SkipSegment(26.0, 116.0, "intro", 1440.0), SkipSegment(125.0, 204.0, "recap", 1464.0)), 1440.0)
+        val a = AniSkipClient.align(t, listOf(SkipSegment(1.0, 91.0, "intro")), 1415.0)
+        assertEquals(1.0, a.single { it.kind == "intro" }.start, 0.01)
+        assertEquals(125.0, a.single { it.kind == "recap" }.start, 0.01)
+    }
+
+    @Test fun `i titoli aggiunti non coprono la scena dopo i titoli`() {
+        val m = AniSkipClient.merge(listOf(SkipSegment(1350.0, 1400.0, "post-credits")), listOf(SkipSegment(1300.0, 1390.0, "outro")))
+        assertEquals(1350.0, m.single { it.kind == "outro" }.end, 0.0)
+    }
+
     @Test fun `durata mediana delle segnalazioni`() = assertEquals(1440.1, AniSkipClient.length(Json.parseToJsonElement(
         """{"found":true,"results":[{"episodeLength":1440.1},{"episodeLength":1420},{"episodeLength":1441}]}""")), 0.0)
 }
