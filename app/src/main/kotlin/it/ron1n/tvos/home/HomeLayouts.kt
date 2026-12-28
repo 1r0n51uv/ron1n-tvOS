@@ -26,8 +26,10 @@ enum class RowType {
     CHANNELS,
     /** Cosa danno ora i canali preferiti (guida XMLTV). */
     ON_AIR,
-    /** Episodi nuovi e in uscita delle serie seguite. */
+    /** Episodi e film in uscita, e le prossime partite delle squadre preferite. */
     UPCOMING,
+    /** Episodi usciti da poco delle serie seguite, non ancora visti. Non è una riga a sé nelle impostazioni: sta dove sta [ON_AIR]. */
+    NEW_EPISODES,
 }
 
 /** Un layout è solo una lista ordinata di righe (ADR 0013). Resta solo il template moderno (ADR 0028): barra a sinistra, hero, widget a destra. */
@@ -55,6 +57,9 @@ object HomeLayouts {
      */
     fun visibleRows(layout: HomeLayout, prefs: RowPrefs?): List<RowType> =
         orderedRows(layout, prefs).filterNot { prefs?.hidden?.contains(it.name) == true || (it in RECS && prefs?.hidden?.contains(RowType.REC1.name) == true) }
+
+    /** «Nuovi episodi» prende il posto di «In onda ora» (che resta sopra solo durante un evento): la segue ovunque, nascosta con lei. */
+    fun withNewEpisodes(rows: List<RowType>): List<RowType> = rows.flatMap { if (it == RowType.ON_AIR) listOf(it, RowType.NEW_EPISODES) else listOf(it) }
 
     /** L'ordine con il blocco dei cataloghi dopo REC1 (le altre posizioni REC si ricavano sempre da lì). */
     fun orderedRows(layout: HomeLayout, prefs: RowPrefs?): List<RowType> =

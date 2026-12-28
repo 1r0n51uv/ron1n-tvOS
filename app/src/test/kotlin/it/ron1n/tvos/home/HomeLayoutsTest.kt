@@ -35,4 +35,11 @@ class HomeLayoutsTest {
         assertTrue(RowType.BANNER !in HomeLayouts.DEFAULT.rows)
         assertTrue(HomeLayouts.DEFAULT.rows.containsAll(HomeLayouts.RECS))
     }
+
+    @Test fun `«Nuovi episodi» sta dove sta «In onda ora» e si nasconde con lei`() {
+        val rows = HomeLayouts.withNewEpisodes(HomeLayouts.visibleRows(HomeLayouts.DEFAULT, null))
+        assertEquals(rows.indexOf(RowType.ON_AIR) + 1, rows.indexOf(RowType.NEW_EPISODES))
+        val hidden = HomeLayouts.hide(HomeLayouts.DEFAULT, null, RowType.ON_AIR)
+        assertTrue(RowType.NEW_EPISODES !in HomeLayouts.withNewEpisodes(HomeLayouts.visibleRows(HomeLayouts.DEFAULT, hidden)))
+    }
 }

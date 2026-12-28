@@ -2,6 +2,14 @@
 
 Una sezione per versione, la più nuova in alto (ADR 0011).
 
+## [0.21.10] - 2026-12-28
+
+- «In arrivo» mostra solo quello che deve ancora iniziare. Prima ci restavano gli episodi già usciti, quelli del giorno prima e le partite iniziate.
+- «In onda ora»: le partite delle squadre preferite ci stanno finché si giocano, poi spariscono. Anche le puntate delle serie che segui, se sono nella guida TV: OK apre il canale.
+- Nuova riga «Nuovi episodi», al posto di «In onda ora»: solo gli episodi delle serie che segui usciti nelle ultime due settimane e non ancora visti. Se intanto è in corso una partita o una puntata, «In onda ora» resta sopra solo con quella. I programmi dei canali preferiti tornano quando non hai episodi nuovi.
+- Un episodio segnato come visto a mano o su Nuvio non risulta più nuovo.
+- Senza rete «In arrivo» tiene l'elenco di prima invece di svuotarsi.
+
 ## [0.21.9] - 2026-12-27
 
 - Player: con «Avvio automatico» del prossimo episodio spento, il pulsante «Prossimo episodio» non compare più da solo alla fine, nemmeno con «Anteprima e titolo sul pulsante» acceso. Lo trovi aprendo i comandi; nei titoli di coda resta «Salta i titoli».

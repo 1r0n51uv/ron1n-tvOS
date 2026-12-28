@@ -215,6 +215,7 @@
     <string name="row_channels">Canali preferiti</string>
     <string name="row_on_air">In onda ora</string>
     <string name="row_upcoming">In arrivo</string>
+    <string name="row_new_episodes">Nuovi episodi</string>
     <string name="upcoming_new">Nuovo</string>
     <string name="iptv_no_guide">Nessuna guida</string>
     <string name="set_iptv_guide">Guida TV (7 giorni)</string>

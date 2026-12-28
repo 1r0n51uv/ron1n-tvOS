@@ -39,7 +39,7 @@ ron1n tvOS prende il posto della home della TV: widget, sfondi e app da una part
 - **Home di sistema**: si imposta come home della TV. Su Fire TV il tasto Home riporta qui in circa mezzo secondo, e le Impostazioni di Fire OS restano raggiungibili.
 - **Banner in alto** con logo, generi, durata, voti IMDb e TMDB e trama del titolo selezionato. Fermandosi su un titolo parte il trailer, o un'anteprima di quello che stavi guardando.
 - **Continua a guardare** dal punto in cui eri, con la stessa fonte. Ogni card mostra l'icona della fonte e quanto manca; i progressi si sincronizzano con l'account Nuvio.
-- **In arrivo**: le prossime puntate delle serie che segui, le partite delle squadre preferite e i programmi della guida TV.
+- **In arrivo**, **In onda ora** e **Nuovi episodi**: le prossime puntate e partite, quello che è in corso adesso, e gli episodi usciti delle serie che segui che non hai ancora visto.
 - **Preferiti e cataloghi** degli addon in righe. Ci sono anche le pagine **Film** e **Serie**, con un carosello in alto.
 - **Liquid Glass**: pannelli, barra laterale e widget in vetro, sopra uno sfondo che segue il titolo selezionato.
 - **Salvaschermo** con gli sfondi dei titoli della home, dopo qualche minuto senza toccare il telecomando.

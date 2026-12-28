@@ -467,6 +467,7 @@ class SettingsActivity : Activity() {
         it.ron1n.tvos.home.RowType.CHANNELS -> R.string.row_channels
         it.ron1n.tvos.home.RowType.ON_AIR -> R.string.row_on_air
         it.ron1n.tvos.home.RowType.UPCOMING -> R.string.row_upcoming
+        it.ron1n.tvos.home.RowType.NEW_EPISODES -> R.string.row_new_episodes
         else -> R.string.row_recs
     }
 
