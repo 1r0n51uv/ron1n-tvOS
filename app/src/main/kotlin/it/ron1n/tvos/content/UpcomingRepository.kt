@@ -20,7 +20,7 @@ data class UpcomingItem(val title: Title, val season: Int, val episode: Int, val
 
 /**
  * Gli episodi delle serie seguite (libreria e quelle che stai guardando) usciti da meno di due settimane e quelli in uscita nel
- * prossimo mese (ADR 0024). In quale riga vanno («In arrivo», «In onda ora», «Nuovi episodi») lo decide [it.ron1n.tvos.home.HomeSchedule].
+ * prossimo mese (ADR 0024). In quale riga vanno («In arrivo», «Nuovi episodi») lo decide [it.ron1n.tvos.home.HomeSchedule].
  */
 class UpcomingRepository(
     context: Context,

@@ -434,9 +434,6 @@ open class HomeActivity : Activity(), HomeActions {
         state.series = content.series.state.value?.data.orEmpty()
         state.library = favorites.all()
         state.channelsFav = iptv.favorites()
-        // In onda: la guida si legge in un altro thread (il database può essere occupato dal download); qui l'ultima copia.
-        state.onAir = state.channelsFav.map { it to onAirNow[it.epgId.ifEmpty { it.id }]?.takeIf { e -> e.endMs > System.currentTimeMillis() } }
-        refreshOnAir()
         updateSchedule()
         refreshShowGuide()
         state.continueItems = continueList()
@@ -451,25 +448,7 @@ open class HomeActivity : Activity(), HomeActions {
         if (::adapter.isInitialized) { adapter.refresh(RowType.BANNER) }
     }
 
-    private var onAirNow: Map<String, it.ron1n.tvos.iptv.EpgEntry> = emptyMap()
-    private var onAirAt = 0L
-    private var onAirJob: kotlinx.coroutines.Job? = null
-
-    /** Il programma in onda dei canali preferiti, al più ogni 30 s, fuori dal thread principale. */
-    private fun refreshOnAir() {
-        val fav = state.channelsFav
-        if (fav.isEmpty() || onAirJob?.isActive == true || android.os.SystemClock.uptimeMillis() - onAirAt < 30_000) return
-        onAirAt = android.os.SystemClock.uptimeMillis()
-        onAirJob = scope.launch {
-            val now = withContext(Dispatchers.IO) { runCatching { iptv.nowFor(fav) }.getOrDefault(emptyMap()) }
-            if (now == onAirNow) return@launch
-            onAirNow = now
-            state.onAir = state.channelsFav.map { it to now[it.epgId.ifEmpty { it.id }] }
-            if (::adapter.isInitialized) adapter.refresh(RowType.ON_AIR)
-        }
-    }
-
-    /** Rimette ogni evento nella riga giusta per quest'ora («In arrivo», «In onda ora», «Nuovi episodi»); `true` se qualcosa è cambiato. */
+    /** Rimette ogni evento nella riga giusta per quest'ora («In arrivo», «Nuovi episodi»); `true` se qualcosa è cambiato. */
     private fun updateSchedule(): Boolean {
         val now = System.currentTimeMillis()
         val matches = it.ron1n.tvos.sport.MatchUi.favoriteMatches(football.cache.state.value?.data.orEmpty(), settings.current.footballTeams, 14, now)
@@ -485,7 +464,7 @@ open class HomeActivity : Activity(), HomeActions {
     private var showGuideFor: List<Title> = emptyList()
     private var showGuideJob: kotlinx.coroutines.Job? = null
 
-    /** Al più ogni 5 minuti (o se cambiano gli episodi del giorno), fuori dal thread principale come [refreshOnAir]. */
+    /** Al più ogni 5 minuti (o se cambiano gli episodi del giorno), fuori dal thread principale: il database può essere occupato dal download. */
     private fun refreshShowGuide() {
         if (showGuideJob?.isActive == true) return
         val now = System.currentTimeMillis()
@@ -945,7 +924,7 @@ open class HomeActivity : Activity(), HomeActions {
 
     private fun showRows() {
         val changed = adapter.submit(if (page != null) listOf(RowType.BANNER) + HomeLayouts.RECS.take(pageSections.size)
-            else HomeLayouts.withNewEpisodes(HomeLayouts.visibleRows(state.layout, settings.current.rows[state.layout.id])))
+            else HomeLayouts.visibleRows(state.layout, settings.current.rows[state.layout.id]))
         // I dati dentro le righe si aggiornano comunque (le righe che restano non vengono ricostruite).
         adapter.refreshData()
         rowAlpha.clear()
@@ -1256,7 +1235,6 @@ open class HomeActivity : Activity(), HomeActions {
         RowType.SERIES -> R.string.row_series
         RowType.LIBRARY -> R.string.row_library
         RowType.CHANNELS -> R.string.row_channels
-        RowType.ON_AIR -> R.string.row_on_air
         RowType.UPCOMING -> R.string.row_upcoming
         RowType.NEW_EPISODES -> R.string.row_new_episodes
         else -> R.string.row_recs

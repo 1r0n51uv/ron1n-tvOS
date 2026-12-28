@@ -13,7 +13,7 @@ import java.util.Locale
 data class LiveEpisode(val item: UpcomingItem, val channel: String, val program: EpgEntry)
 
 /**
- * Dove sta ogni evento della home in questo momento (ADR 0048): «In arrivo» finché deve iniziare, «In onda ora» mentre va in onda,
+ * Dove sta ogni evento della home in questo momento (ADR 0048): «In arrivo» finché non è finito (in testa mentre è in corso),
  * poi sparisce; un episodio uscito e non ancora visto passa in «Nuovi episodi». Si calcola quando si mostra, non quando si scaricano
  * i dati: una copia salvata ore prima non lascia in «In arrivo» cose già passate. Puro, si prova con i test.
  */
@@ -24,6 +24,9 @@ data class HomeSchedule(
     val liveMatches: List<Match> = emptyList(),
     val newEpisodes: List<UpcomingItem> = emptyList(),
 ) {
+    /** C'è qualcosa da mostrare in «In arrivo». */
+    val hasUpcomingRow get() = upcoming.isNotEmpty() || upcomingMatches.isNotEmpty() || liveEpisodes.isNotEmpty() || liveMatches.isNotEmpty()
+
     companion object {
         private const val HOUR = 3_600_000L
         /** Per quanti giorni un episodio uscito è «nuovo». */

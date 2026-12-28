@@ -24,11 +24,9 @@ enum class RowType {
     LIBRARY,
     /** I canali preferiti (IPTV). Si nasconde da sola se non ce ne sono. */
     CHANNELS,
-    /** Cosa danno ora i canali preferiti (guida XMLTV). */
-    ON_AIR,
-    /** Episodi e film in uscita, e le prossime partite delle squadre preferite. */
+    /** Quello che è in corso adesso, poi episodi e film in uscita e le prossime partite delle squadre preferite. */
     UPCOMING,
-    /** Episodi usciti da poco delle serie seguite, non ancora visti. Non è una riga a sé nelle impostazioni: sta dove sta [ON_AIR]. */
+    /** Episodi usciti da poco delle serie seguite, non ancora visti. Si nasconde da sola se non ce ne sono. */
     NEW_EPISODES,
 }
 
@@ -46,7 +44,7 @@ object HomeLayouts {
 
     // Le righe «Film/Serie in tendenza» (TMDB) sono tolte: duplicavano i cataloghi degli addon, che sono le righe di Nuvio.
     // Niente carosello: la prima riga è «Continua a guardare» con l'hero sopra; il carosello sta in Film e Serie (ADR 0036).
-    val TV = HomeLayout("tv", listOf(RowType.CONTINUE, RowType.UPCOMING, RowType.ON_AIR, RowType.CHANNELS, RowType.LIBRARY) + RECS + listOf(RowType.APPS, RowType.SOURCES), bannerHeight = 0.60f)
+    val TV = HomeLayout("tv", listOf(RowType.CONTINUE, RowType.UPCOMING, RowType.NEW_EPISODES, RowType.CHANNELS, RowType.LIBRARY) + RECS + listOf(RowType.APPS, RowType.SOURCES), bannerHeight = 0.60f)
 
     /** L'unica home: le alternative (Cinema, Widget, Scena) sono state tolte. */
     val DEFAULT = TV
@@ -58,16 +56,14 @@ object HomeLayouts {
     fun visibleRows(layout: HomeLayout, prefs: RowPrefs?): List<RowType> =
         orderedRows(layout, prefs).filterNot { prefs?.hidden?.contains(it.name) == true || (it in RECS && prefs?.hidden?.contains(RowType.REC1.name) == true) }
 
-    /** «Nuovi episodi» prende il posto di «In onda ora» (che resta sopra solo durante un evento): la segue ovunque, nascosta con lei. */
-    fun withNewEpisodes(rows: List<RowType>): List<RowType> = rows.flatMap { if (it == RowType.ON_AIR) listOf(it, RowType.NEW_EPISODES) else listOf(it) }
-
     /** L'ordine con il blocco dei cataloghi dopo REC1 (le altre posizioni REC si ricavano sempre da lì). */
     fun orderedRows(layout: HomeLayout, prefs: RowPrefs?): List<RowType> =
         collapsedRows(layout, prefs).flatMap { if (it == RowType.REC1) RECS else listOf(it) }
 
     /** Come [orderedRows] ma con il blocco dei cataloghi come una voce sola (REC1): è quello che si mostra e si sposta nelle impostazioni. */
     fun collapsedRows(layout: HomeLayout, prefs: RowPrefs?): List<RowType> {
-        val saved = prefs?.order.orEmpty().mapNotNull { name -> layout.rows.firstOrNull { it.name == name } }.filter { it !in RECS || it == RowType.REC1 }
+        // «Nuovi episodi» prende il posto che aveva «In onda ora», tolta (ADR 0048).
+        val saved = prefs?.order.orEmpty().map { if (it == "ON_AIR") RowType.NEW_EPISODES.name else it }.mapNotNull { name -> layout.rows.firstOrNull { it.name == name } }.filter { it !in RECS || it == RowType.REC1 }
         val rest = layout.rows.filter { it !in saved && (it !in RECS || it == RowType.REC1) }
         // Un ordine salvato prima dei 12 cataloghi può non avere REC1 ma altre REC: il blocco resta dove stava la prima REC.
         return saved.distinct() + rest
