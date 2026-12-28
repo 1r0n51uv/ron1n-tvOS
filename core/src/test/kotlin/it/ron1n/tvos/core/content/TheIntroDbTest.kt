@@ -39,8 +39,18 @@ class TheIntroDbTest {
         assertEquals(1315.186, m.single { it.kind == "outro" }.start, 0.001)
     }
 
-    @Test fun `con una scena dopo i titoli valgono i titoli di IntroDB`() {
-        val p = listOf(SkipSegment(1300.0, 1350.0, "outro"), SkipSegment(1350.0, 1400.0, "post-credits"))
-        assertEquals(1350.0, TheIntroDbClient.merge(p, parse(answer), 1415.0).single { it.kind == "outro" }.end, 0.0)
+    @Test fun `i titoli si fermano prima della scena dopo i titoli`() {
+        val p = listOf(SkipSegment(1231.0, 1350.0, "outro"), SkipSegment(1350.0, 1400.0, "post-credits"))
+        val o = TheIntroDbClient.merge(p, parse(answer), 1415.0).single { it.kind == "outro" }
+        assertEquals(1290.186, o.start, 0.001)
+        assertEquals(1350.0, o.end, 0.0)
+    }
+
+    // Risposta vera per One Piece S7E210, ridotta.
+    private val one = """{"group_duration_ms":1440000,"intro":[{"start_ms":null,"end_ms":171000,"confidence":0.7,"submission_count":1}]}"""
+
+    @Test fun `una segnalazione sola non passa davanti a IntroDB, ma riempie`() {
+        assertEquals(110.0, TheIntroDbClient.merge(introDb, parse(one, 1440.0), 1440.0).single { it.kind == "intro" }.end, 0.0)
+        assertEquals(171.0, TheIntroDbClient.merge(emptyList(), parse(one, 1440.0), 1440.0).single { it.kind == "intro" }.end, 0.0)
     }
 }

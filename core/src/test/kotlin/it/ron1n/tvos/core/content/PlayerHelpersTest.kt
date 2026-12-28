@@ -75,6 +75,34 @@ class PlayerHelpersTest {
         assertEquals(emptyList<SkipSegment>(), SkipDelays(intro = -30).shift(listOf(SkipSegment(0.0, 31.0, "intro"))))
     }
 
+    @Test fun `i ritardi non toccano i tempi segnati su un video lungo uguale`() {
+        val segs = listOf(SkipSegment(9.0, 96.0, "intro", 1415.0), SkipSegment(96.0, 130.0, "recap", 1440.0), SkipSegment(1290.0, 1350.0, "outro", 1415.0), SkipSegment(1350.0, 1400.0, "post-credits"))
+        val d = SkipDelays(3, 3, -20)
+        assertEquals(listOf(9.0, 99.0, 1290.0, 1350.0), d.shift(segs, 1416.0).map { it.start })
+        // Durata non ancora nota: tutti incerti.
+        assertEquals(listOf(12.0, 99.0, 1270.0, 1330.0), d.shift(segs).map { it.start })
+    }
+
+    @Test fun `le correzioni del player valgono solo per la stessa versione`() {
+        val segs = listOf(SkipSegment(0.0, 171.0, "intro"), SkipSegment(1200.0, 1290.0, "outro"))
+        val fix = SkipFixes.moved(SkipSegment(12.0, 171.0, "intro"), -69.0, 1415.0)!!
+        assertEquals(0.0, fix.start, 0.0)
+        assertEquals(102.0, fix.end, 0.0)
+        assertEquals(102.0, SkipFixes.apply(segs, listOf(fix), 1415.5).single { it.kind == "intro" }.end, 0.0)
+        assertEquals(171.0, SkipFixes.apply(segs, listOf(fix), 1440.0).single { it.kind == "intro" }.end, 0.0)
+        // Corretto è sicuro: i ritardi della serie non lo spostano più.
+        assertTrue(fix.sameCut(1415.0))
+    }
+
+    @Test fun `titoli corretti da un punto del video`() {
+        assertNull(SkipFixes.creditsFrom(300.0, null, 1415.0))
+        assertEquals(1415.0, SkipFixes.creditsFrom(1290.0, null, 1415.0)!!.end, 0.0)
+        assertEquals(1380.0, SkipFixes.creditsFrom(1290.0, SkipSegment(1270.0, 1380.0, "outro"), 1415.0)!!.end, 0.0)
+        // La scena dopo i titoli non si copre.
+        val scene = listOf(SkipSegment(1350.0, 1400.0, "post-credits"))
+        assertEquals(1350.0, SkipFixes.apply(scene, listOf(SkipFixes.creditsFrom(1290.0, null, 1415.0)!!), 1415.0).single { it.kind == "outro" }.end, 0.0)
+    }
+
     @Test fun `il ritardo del prossimo episodio vale anche senza titoli di coda`() {
         val dur = 1_400_000L
         assertFalse(NextEpisode.inEndWindow(emptyList(), 1_320_000, dur, delayS = 20))

@@ -597,6 +597,13 @@
     <string name="skip_delay_recap_item">Ritardo riassunto: %1$s</string>
     <string name="skip_delay_recap_saved">Ritardo riassunto: %1$s</string>
     <string name="skip_delay_recap_hint">Solo il riassunto. Positivo: arriva dopo</string>
+    <string name="player_skips">Salti</string>
+    <string name="skips_intro_ends">La sigla finisce qui (%1$s)</string>
+    <string name="skips_recap_ends">Il riassunto finisce qui (%1$s)</string>
+    <string name="skips_credits_start">I titoli di coda iniziano qui (%1$s)</string>
+    <string name="skips_clear">Togli le correzioni di questo episodio</string>
+    <string name="skips_saved">Salvato per questo episodio</string>
+    <string name="skips_none">Per questo punto non ci sono salti da correggere</string>
     <string name="player_reconnecting">Diretta interrotta: riconnessione… (%1$d di %2$d)</string>
     <string name="sport_last_used">L\'ultimo usato</string>
     <string name="set_iptv_backup">Server di riserva</string>

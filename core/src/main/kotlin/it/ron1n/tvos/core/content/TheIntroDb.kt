@@ -38,6 +38,7 @@ class TheIntroDbClient(private val http: OkHttpClient, private val json: Json) {
             fun JsonObject.num(k: String) = (this[k] as? JsonPrimitive)?.doubleOrNull
             val length = (o.num("group_duration_ms") ?: 0.0) / 1000
             val total = if (length > 0) length else durS
+            val weak = mutableSetOf<String>()
             fun best(key: String, kind: String): SkipSegment? = (o[key] as? JsonArray).orEmpty().mapNotNull { x ->
                 val s = x as? JsonObject ?: return@mapNotNull null
                 val votes = s.num("submission_count") ?: 0.0
@@ -46,22 +47,23 @@ class TheIntroDbClient(private val http: OkHttpClient, private val json: Json) {
                 val a = (s.num("start_ms") ?: 0.0) / 1000
                 // Senza fine: i titoli arrivano in fondo al video; una sigla o un riassunto così non dicono dove saltare.
                 val b = s.num("end_ms")?.div(1000) ?: total.takeIf { kind == "outro" && it > 0 } ?: return@mapNotNull null
-                if (a < 0 || b - a < 3 || (kind == "outro" && total > 0 && a < total / 2)) null else votes to SkipSegment(a, b, kind)
-            }.maxByOrNull { it.first }?.second
-            return AniSkipClient.Times(listOfNotNull(best("intro", "intro"), best("recap", "recap"), best("credits", "outro")).sortedBy { it.start }, length)
+                if (a < 0 || b - a < 3 || (kind == "outro" && total > 0 && a < total / 2)) null else votes to SkipSegment(a, b, kind, length)
+            }.maxByOrNull { it.first }?.also { (votes, _) -> if (votes < 2) weak += kind }?.second
+            return AniSkipClient.Times(listOfNotNull(best("intro", "intro"), best("recap", "recap"), best("credits", "outro")).sortedBy { it.start }, length, weak = weak)
         }
 
         /** I tempi sono stati segnati su un video lungo come questo. */
-        fun sameCut(t: AniSkipClient.Times, durS: Double) = t.length > 0 && durS > 0 && kotlin.math.abs(t.length - durS) <= 3
+        fun sameCut(t: AniSkipClient.Times, durS: Double) = t.length > 0 && durS > 0 && kotlin.math.abs(t.length - durS) <= AniSkipClient.SAME_CUT_S
 
         /**
          * Segnati su questa versione, i tempi di TheIntroDB vengono prima di quelli di IntroDB ([primary]), che non dice su quale video
-         * sono presi; altrimenti riempiono solo quello che manca. I titoli restano di IntroDB se conosce una scena dopo i titoli.
+         * sono presi; altrimenti riempiono solo quello che manca. Riempiono soltanto anche quelli con una segnalazione sola (One Piece
+         * 210: sigla fino a 171 s invece di 102). I titoli si fermano prima della scena dopo i titoli, se IntroDB la conosce.
          */
         fun merge(primary: List<SkipSegment>, t: AniSkipClient.Times, durS: Double): List<SkipSegment> {
             if (!sameCut(t, durS)) return AniSkipClient.merge(primary, AniSkipClient.align(t, primary, durS))
-            val scene = primary.any { it.kind == "post-credits" }
-            return AniSkipClient.merge(t.segments.filter { !(scene && it.isCredits) }, primary)
+            val sure = AniSkipClient.clearOfScene(t.segments.filter { it.kind !in t.weak }, primary)
+            return AniSkipClient.merge(AniSkipClient.merge(sure, primary), t.segments)
         }
     }
 }
