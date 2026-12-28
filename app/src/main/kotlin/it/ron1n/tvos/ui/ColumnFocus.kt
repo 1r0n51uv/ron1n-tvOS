@@ -7,11 +7,10 @@ import android.view.View
 import android.view.ViewGroup
 
 /**
- * Su e giù tra righe diverse (pulsanti, stagioni, episodi, locandine, griglie) non saltano al
- * primo elemento della riga: il focus resta nella stessa colonna e finisce sull'elemento più vicino
- * in orizzontale, come in Nuvio. La colonna si ricorda finché si va solo su e giù.
+ * Su e giù tra righe diverse. Arrivando in una riga che scorre in orizzontale il focus va sempre alla prima card e la riga
+ * lasciata torna all'inizio; fanno eccezione la stagione scelta e l'episodio in corso del dettaglio. Tra pulsanti e griglie vale
+ * [keepColumn]: si resta nella colonna del focus (per il bordo sinistro), altrimenti si va al primo da sinistra.
  */
-/** [keepColumn]: tra le righe si resta nella colonna del focus (per il bordo sinistro: la card allargata non la sposta), come nella Home; altrimenti si va al primo da sinistra. */
 class ColumnFocus(private val keepColumn: Boolean = false) {
     private var x = Int.MIN_VALUE
     /** Il bordo sinistro della colonna ricordata (con [keepColumn]). */
@@ -35,7 +34,12 @@ class ColumnFocus(private val keepColumn: Boolean = false) {
         if (next === from) return false
         val target = best(activity, next, from, dir) ?: return false
         if (target === from) return false
+        val row = RowFocus.rowOf(from)
         target.requestFocus()
+        // La riga lasciata torna all'inizio; entrando in una riga o uscendone la colonna di prima non conta più.
+        val to = RowFocus.rowOf(target)
+        if (row != null && row !== to) RowFocus.toStart(row)
+        if (row != null || to != null) { reset(); return true }
         last = activity.currentFocus ?: target
         return true
     }
@@ -63,6 +67,8 @@ class ColumnFocus(private val keepColumn: Boolean = false) {
         all.filter { v -> (v.tag == "seasonSel" || v.tag == "episodeSel") && v !== from && v.isShown && kotlin.math.abs(yMid(v) - cy) <= tol &&
             (if (dir == View.FOCUS_DOWN) yMid(v) > fromY else yMid(v) < fromY) }
             .let { tagged -> (tagged.firstOrNull { it.tag == "seasonSel" } ?: tagged.firstOrNull { it.tag == "episodeSel" })?.let { return it } }
+        // Una riga che scorre in orizzontale riparte sempre dall'inizio, sulla prima card.
+        (RowFocus.rowOf(next) ?: if (next.isFocusable) null else RowFocus.rowIn(next))?.let { row -> RowFocus.first(row)?.let { return it } }
         val pool = all.filter { v ->
             v !== from && v.isShown && v.getGlobalVisibleRect(r) &&
                 (if (next is ViewGroup && !next.isFocusable) yMid(v) in band.top..band.bottom else kotlin.math.abs(yMid(v) - cy) <= tol) &&

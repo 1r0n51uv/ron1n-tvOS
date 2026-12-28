@@ -2,6 +2,16 @@
 
 Una sezione per versione, la più nuova in alto (ADR 0011).
 
+## [0.21.11] - 2026-12-28
+
+- Righe: ← e → restano nella riga. Sull'ultima card → non passa più a una card di un'altra riga.
+- Righe: su e giù arrivano sempre alla prima card, e la riga che lasci torna all'inizio. Vale in Home, Film, Serie, Dettaglio, Calendario, Cerca e Sport. Nel Dettaglio si arriva ancora sulla stagione scelta e sull'episodio in corso.
+- Barra laterale: si apre sempre al primo ← dal bordo, col focus sulla voce della pagina aperta. Prima ← poteva finire su una card di un'altra riga; dai widget passava dalle righe; nel Dettaglio la barra si apriva senza focus, e durante il caricamento non si apriva.
+- Film e Serie: tolta la card «Vedi tutto» in fondo alle righe, con la griglia che apriva.
+- «Riproduci» e «Riprendi»: il menu di OK tenuto premuto, lo stesso dei tre puntini, si apre anche se il pulsante si aggiorna mentre tieni premuto.
+- Icone nuove per «Ricomincia dall'inizio» e «Rimuovi dalla libreria».
+- Testi: «Rimuovi» al posto di «Togli» ovunque.
+
 ## [0.21.9] - 2026-12-27
 
 - Player: con «Avvio automatico» del prossimo episodio spento, il pulsante «Prossimo episodio» non compare più da solo alla fine, nemmeno con «Anteprima e titolo sul pulsante» acceso. Lo trovi aprendo i comandi; nei titoli di coda resta «Salta i titoli».

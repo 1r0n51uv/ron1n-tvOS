@@ -28,11 +28,8 @@ stateDiagram-v2
     Home --> Salvaschermo: inattività
     Salvaschermo --> Home: un tasto
 
-    Film --> Griglia: «Vedi tutto» di un catalogo (a pagine)
-    Serie --> Griglia
     Film --> Dettaglio
     Serie --> Dettaglio
-    Griglia --> Dettaglio
     Cerca --> Dettaglio
     Cerca --> Player: canale (diretta)
     Calendario --> Dettaglio

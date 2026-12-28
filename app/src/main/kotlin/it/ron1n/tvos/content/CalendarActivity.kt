@@ -49,7 +49,8 @@ import java.util.Locale
  */
 class CalendarActivity : Activity() {
     private lateinit var sidebar: AppSidebar
-    override fun dispatchKeyEvent(event: android.view.KeyEvent) = sidebar.handleKey(event) || super.dispatchKeyEvent(event)
+    private val column = it.ron1n.tvos.ui.ColumnFocus(keepColumn = true)
+    override fun dispatchKeyEvent(event: android.view.KeyEvent) = sidebar.handleKey(event) || (!sidebar.open && column.handle(this, event)) || super.dispatchKeyEvent(event)
 
     private val repo: CalendarRepository by inject()
     private val football: it.ron1n.tvos.widgets.FootballRepository by inject()
@@ -132,7 +133,7 @@ class CalendarActivity : Activity() {
         listBtn.setPillIcon(if (monthMode) 0 else R.drawable.ic_check); monthBtn.setPillIcon(if (monthMode) R.drawable.ic_check else 0)
         content.removeAllViews(); focusTarget = null
         if (monthMode) renderMonth() else renderList()
-        if (focusFirst) content.post { (focusTarget ?: firstFocusable(content))?.requestFocus() }
+        if (focusFirst) content.post { (focusTarget ?: firstFocusable(content))?.let(sidebar::focusContent) }
     }
 
     private fun firstFocusable(v: View): View? {
