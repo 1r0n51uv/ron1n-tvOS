@@ -6,21 +6,21 @@
     <string name="update_later">Più tardi</string>
     <string name="accessibility_missing">Questa TV non ha la pagina Accessibilità: usa il comando adb.</string>
     <string name="all_apps">Altre app</string>
-    <string name="all_apps_hint">OK apre · OK tenuto premuto mette o toglie l\'app dal dock</string>
+    <string name="all_apps_hint">OK apre · OK tenuto premuto aggiunge o rimuove l\'app dal dock</string>
     <string name="app_open_failed">Non riesco ad aprire l\'app</string>
     <string name="city_auto">Automatica (dalla rete)</string>
     <string name="city_hint">Città (vuoto = automatica)</string>
     <string name="city_not_found">Città non trovata</string>
     <string name="clock_weather">%1$d° · %2$s · %3$s</string>
     <string name="dock_added">Aggiunta al dock</string>
-    <string name="dock_removed">Tolta dal dock</string>
+    <string name="dock_removed">Rimossa dal dock</string>
     <string name="homefix_description">Riporta il tasto Home alla home di ron1n tvOS quando la TV apre la sua (Fire TV, Google TV, Android TV). Non legge il contenuto delle finestre.</string>
     <string name="homefix_how">Accendi il servizio \"ron1n tvOS · tasto Home\" in Impostazioni → Accessibilità. Se la TV non lo mostra, dal computer:\n\nadb shell settings put secure enabled_accessibility_services %1$s\nadb shell settings put secure accessibility_enabled 1</string>
     <string name="homefix_needs_service">Acceso, servizio da attivare</string>
     <string name="homefix_service">ron1n tvOS · tasto Home</string>
     <string name="match_finished">Finale</string>
     <string name="menu_app_left">Sposta a sinistra</string>
-    <string name="menu_app_remove">Togli dal dock</string>
+    <string name="menu_app_remove">Rimuovi dal dock</string>
     <string name="menu_app_right">Sposta a destra</string>
     <string name="menu_row_hide">Nascondi la riga</string>
     <string name="menu_row_move">Sposta la riga</string>
@@ -151,7 +151,7 @@
     <string name="player_error">Non riesco a riprodurre questa fonte</string>
     <string name="sec_content">Account</string>
     <string name="set_add_addon_url">Aggiungi un addon dall\'indirizzo</string>
-    <string name="set_addon_remove">Togliere «%1$s»?</string>
+    <string name="set_addon_remove">Rimuovere «%1$s»?</string>
     <string name="addon_default">preinstallato</string>
     <string name="addon_added">Addon aggiunto: %1$s</string>
     <string name="addon_failed">Non riesco ad aggiungere questo addon</string>
@@ -187,13 +187,13 @@
     <string name="iptv_now">Ora</string>
     <string name="iptv_next">Dopo</string>
     <string name="iptv_fav_added">Aggiunto ai preferiti</string>
-    <string name="iptv_fav_removed">Tolto dai preferiti</string>
+    <string name="iptv_fav_removed">Rimosso dai preferiti</string>
     <string name="row_library">La mia libreria</string>
     <string name="next_episode">Prossimo episodio</string>
     <string name="detail_fav">Aggiungi alla libreria</string>
-    <string name="detail_unfav">Togli dalla libreria</string>
+    <string name="detail_unfav">Rimuovi dalla libreria</string>
     <string name="detail_fav_added">Aggiunto alla libreria</string>
-    <string name="detail_fav_removed">Tolto dalla libreria</string>
+    <string name="detail_fav_removed">Rimosso dalla libreria</string>
     <string name="set_backup">Backup, ripristino e log (QR)</string>
     <string name="sync_done">Importate %1$d voci</string>
     <string name="sec_player">Player</string>
@@ -232,7 +232,7 @@
     <string name="player_next_episode">Prossimo episodio</string>
     <string name="player_info">Informazioni</string>
     <string name="detail_library_add">Aggiungi alla libreria</string>
-    <string name="detail_library_remove">Togli dalla libreria</string>
+    <string name="detail_library_remove">Rimuovi dalla libreria</string>
     <string name="sources_all">Tutte</string>
     <string name="kind_movie">Film</string>
     <string name="kind_series">Serie</string>
@@ -312,7 +312,6 @@
     <string name="sec_upcoming">Prossimamente</string>
     <string name="sec_on_air">In onda</string>
     <string name="catalogs_none_type">Nessun catalogo di questo tipo negli addon: aggiungine uno (Impostazioni → Addon).</string>
-    <string name="see_all">Vedi tutto</string>
     <string name="genre_action">Azione</string>
     <string name="genre_comedy">Commedia</string>
     <string name="genre_animation">Animazione</string>
@@ -382,7 +381,7 @@
     <string name="sources_favorite">Preferita</string>
     <string name="sources_default_playing">Provo la sorgente predefinita: %1$s…</string>
     <string name="default_source_set">Imposta «%1$s» come predefinita</string>
-    <string name="default_source_clear">Togli la sorgente predefinita</string>
+    <string name="default_source_clear">Rimuovi la sorgente predefinita</string>
     <string name="play_manually">Riproduci manualmente</string>
     <string name="season_mark_watched">Segna la stagione come vista</string>
     <string name="season_mark_unwatched">Segna la stagione come non vista</string>
@@ -390,7 +389,7 @@
     <string name="season_hide_label">Nascondi l\'etichetta «Stagione»</string>
     <string name="season_show_label">Mostra l\'etichetta «Stagione»</string>
     <string name="set_blur_unseen">Sfoca gli episodi non visti</string>
-    <string name="default_source_cleared">Sorgente predefinita tolta</string>
+    <string name="default_source_cleared">Sorgente predefinita rimossa</string>
     <string name="default_source_is">Sorgente predefinita: %1$s</string>
     <string name="set_hero_source">Carosello in alto</string>
     <string name="hero_mix">Film e serie in tendenza</string>
@@ -600,7 +599,7 @@
     <string name="skips_intro_ends">La sigla finisce qui (%1$s)</string>
     <string name="skips_recap_ends">Il riassunto finisce qui (%1$s)</string>
     <string name="skips_credits_start">I titoli di coda iniziano qui (%1$s)</string>
-    <string name="skips_clear">Togli le correzioni di questo episodio</string>
+    <string name="skips_clear">Rimuovi le correzioni di questo episodio</string>
     <string name="skips_saved">Salvato per questo episodio</string>
     <string name="skips_none">Per questo punto non ci sono salti da correggere</string>
     <string name="player_reconnecting">Diretta interrotta: riconnessione… (%1$d di %2$d)</string>

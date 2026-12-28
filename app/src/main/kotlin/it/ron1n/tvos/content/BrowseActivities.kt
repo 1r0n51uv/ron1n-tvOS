@@ -61,7 +61,7 @@ private fun Activity.browseRoot(): Pair<FrameLayout, LinearLayout> {
 }
 
 /** Griglia di locandine, con la voce in cima. OK apre il dettaglio. */
-private class PosterGrid(private val c: Context, private val onOpen: (Title) -> Unit, private val onEnd: () -> Unit) {
+private class PosterGrid(private val c: Context, private val onOpen: (Title) -> Unit) {
     val items = mutableListOf<Title>()
     val view = RecyclerView(c).apply {
         // Vuoto (in caricamento o senza dati) non deve prendere il focus: sarebbe un focus invisibile; i suoi elementi sì.
@@ -92,7 +92,6 @@ private class PosterGrid(private val c: Context, private val onOpen: (Title) -> 
                 (holder.itemView.tag as ImageView).load(t.poster)
                 holder.itemView.contentDescription = t.name
                 holder.itemView.setOnClickListener { onOpen(t) }
-                if (position >= items.size - COLUMNS) onEnd()
             }
         }
     }
@@ -136,7 +135,7 @@ private fun typeCatalogsAll(addons: AddonRepository, rows: CatalogRows, type: Me
 /**
  * Le pagine Film e Serie: la stessa schermata della Home ([it.ron1n.tvos.home.HomeActivity] con [page]) con in alto il
  * carosello scelto nelle impostazioni e sotto le righe dei cataloghi degli addon di quel tipo, come in ron1n-tv; stesso hero,
- * trailer e card che si allargano. L'ultima card di ogni riga è «Vedi tutto» e apre la griglia completa (ADR 0036).
+ * trailer e card che si allargano (ADR 0036).
  */
 class CatalogActivity : it.ron1n.tvos.home.HomeActivity() {
     override val page: MediaType by lazy { runCatching { MediaType.valueOf(intent.getStringExtra(EXTRA_TYPE).orEmpty()) }.getOrDefault(MediaType.MOVIE) }
@@ -146,63 +145,13 @@ class CatalogActivity : it.ron1n.tvos.home.HomeActivity() {
     }
 }
 
-/** La griglia completa di una sezione, a pagine che si caricano scorrendo. OK apre il dettaglio. */
-class CatalogGridActivity : Activity() {
-    private lateinit var sidebar: it.ron1n.tvos.ui.AppSidebar
-
-    override fun dispatchKeyEvent(event: android.view.KeyEvent) = sidebar.handleKey(event) || super.dispatchKeyEvent(event)
-
-    private val addons: AddonRepository by inject()
-    private val client: it.ron1n.tvos.core.content.StremioAddonClient by inject()
-    private val scope = MainScope()
-    private var skip = 0
-    private var loading = false
-    private var ended = false
-    private lateinit var grid: PosterGrid
-    private lateinit var type: MediaType
-
-    override fun attachBaseContext(newBase: Context) = super.attachBaseContext(AppLocale.wrap(newBase))
-
-    override fun onCreate(savedInstanceState: Bundle?) {
-        super.onCreate(savedInstanceState)
-        type = runCatching { MediaType.valueOf(intent.getStringExtra(CatalogActivity.EXTRA_TYPE).orEmpty()) }.getOrDefault(MediaType.MOVIE)
-        val (root, body) = browseRoot()
-        body.addView(label(intent.getStringExtra(EXTRA_NAME).orEmpty(), 30f, bold = true))
-        grid = PosterGrid(this, ::openTitle, ::more)
-        body.addView(grid.view, LinearLayout.LayoutParams(MATCH, 0, 1f))
-        sidebar = it.ron1n.tvos.ui.AppSidebar(this, root, if (type == MediaType.MOVIE) 2 else 3)
-        setContentView(root)
-        more()
-    }
-
-    /** La pagina dopo del catalogo (`skip=N`, come Stremio); finisce quando l'addon non manda più niente di nuovo. */
-    private fun more() {
-        if (loading || ended) return
-        val m = addons.installedAll().firstOrNull { it.baseUrl == intent.getStringExtra(EXTRA_ADDON) } ?: return
-        loading = true
-        scope.launch {
-            runCatching { client.catalog(m, intent.getStringExtra(EXTRA_CATALOG_TYPE).orEmpty(), intent.getStringExtra(EXTRA_CATALOG).orEmpty(), if (skip > 0) "skip=$skip" else "") }.onSuccess { raw ->
-                val before = grid.items.size
-                skip += raw.size
-                val first = grid.items.isEmpty()
-                grid.add(raw.asTitles())
-                if (raw.isEmpty() || grid.items.size == before) ended = true
-                if (first) grid.view.post { grid.view.getChildAt(0)?.requestFocus() }
-            }.onFailure { ended = true }
-            loading = false
-        }
-    }
-
-    override fun onDestroy() { scope.cancel(); super.onDestroy() }
-
-    companion object { const val EXTRA_ADDON = "addon"; const val EXTRA_CATALOG = "catalog"; const val EXTRA_CATALOG_TYPE = "catalogType"; const val EXTRA_NAME = "name" }
-}
-
 /** Ricerca di film e serie su TMDB (la ricerca negli addon e nei canali arriva dopo). */
 class SearchActivity : Activity() {
     private lateinit var sidebar: it.ron1n.tvos.ui.AppSidebar
 
-    override fun dispatchKeyEvent(event: android.view.KeyEvent) = sidebar.handleKey(event) || super.dispatchKeyEvent(event)
+    private val column = it.ron1n.tvos.ui.ColumnFocus(keepColumn = true)
+
+    override fun dispatchKeyEvent(event: android.view.KeyEvent) = sidebar.handleKey(event) || (!sidebar.open && column.handle(this, event)) || super.dispatchKeyEvent(event)
 
     private val content: ContentRepository by inject()
     private val iptv: IptvRepository by inject()
@@ -247,7 +196,7 @@ class SearchActivity : Activity() {
         body.addView(channelsScroll, LinearLayout.LayoutParams(MATCH, WRAP))
         searchSkeleton = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; visibility = View.GONE; setPadding(0, dp(20), 0, 0); repeat(7) { addView(SkeletonView(context, 12f), LinearLayout.LayoutParams(dp(128), dp(192)).apply { rightMargin = dp(16) }) } }
         body.addView(searchSkeleton)
-        grid = PosterGrid(this, ::openTitle) {}
+        grid = PosterGrid(this, ::openTitle)
         body.addView(grid.view, LinearLayout.LayoutParams(MATCH, 0, 1f))
         sidebar = it.ron1n.tvos.ui.AppSidebar(this, root, 1)
         setContentView(root)

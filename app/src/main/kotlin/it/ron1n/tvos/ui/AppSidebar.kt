@@ -26,7 +26,7 @@ import it.ron1n.tvos.settings.SettingsActivity
  * La barra laterale della home in tutte le altre pagine (tranne le impostazioni): stretta a sinistra con le
  * sole icone, si apre con ← sul bordo e porta alle stesse destinazioni. [selected] è la voce della pagina corrente.
  */
-class AppSidebar(private val activity: Activity, root: FrameLayout, private val selected: Int) {
+class AppSidebar(private val activity: Activity, private val root: FrameLayout, private val selected: Int) {
     private val panel = SidebarPanel(activity)
     private val brand = SidebarBrand(activity)
     private val items = mutableListOf<View>()
@@ -127,6 +127,8 @@ class AppSidebar(private val activity: Activity, root: FrameLayout, private val 
         (before?.takeIf { it.isAttachedToWindow && it.isShown })?.requestFocus()
         before = null
         setOpen(false)
+        // Niente a cui tornare (pagina ancora vuota): il focus non resta su una voce della barra chiusa.
+        if (panel.hasFocus() && !root.requestFocus()) panel.findFocus()?.clearFocus()
     }
 
     private fun View.inside(parent: View): Boolean { var v: View? = this; while (v != null) { if (v === parent) return true; v = v.parent as? View }; return false }
@@ -148,16 +150,18 @@ class AppSidebar(private val activity: Activity, root: FrameLayout, private val 
             return false
         }
         if (e.keyCode == KeyEvent.KEYCODE_DPAD_LEFT) {
-            val from = activity.currentFocus ?: return false
-            val next = from.focusSearch(View.FOCUS_LEFT)
-            val edge = next == null || next === from || run {
-                val a = IntArray(2).also { from.getLocationOnScreen(it) }; val b = IntArray(2).also { next.getLocationOnScreen(it) }; b[0] >= a[0]
-            }
-            if (edge) { openFrom(from); return true }
+            // Senza focus (la pagina sta caricando) si apre lo stesso: prima il primo ← andava perso.
+            val from = activity.currentFocus
+            if (from == null || RowFocus.beside(from, View.FOCUS_LEFT) == null) { openFrom(from); return true }
         }
+        // → sull'ultimo elemento della riga: il focus resta lì.
+        if (e.keyCode == KeyEvent.KEYCODE_DPAD_RIGHT) return activity.currentFocus?.let { RowFocus.atRightEdge(it) } == true
         return false
     }
 
     /** Apre la barra con ← da [from], a cui si torna chiudendola: per le schermate che muovono il focus da sole. */
-    fun openFrom(from: View) { before = from; setOpen(true); items.getOrNull(selected)?.requestFocus(); swallow = KeyEvent.KEYCODE_DPAD_LEFT }
+    fun openFrom(from: View?) { before = from; setOpen(true); items[selected].requestFocus(); swallow = KeyEvent.KEYCODE_DPAD_LEFT }
+
+    /** Il focus a un contenuto arrivato dopo (dati caricati): con la barra aperta non glielo toglie, ci si torna chiudendola. */
+    fun focusContent(v: View) { if (open) before = v else v.requestFocus() }
 }

@@ -24,6 +24,7 @@ import it.ron1n.tvos.clips.ClipsRepository
 import it.ron1n.tvos.iptv.IptvRepository
 import it.ron1n.tvos.settings.AppSettings
 import it.ron1n.tvos.ui.AppSidebar
+import it.ron1n.tvos.ui.RowFocus
 import it.ron1n.tvos.ui.Fonts
 import it.ron1n.tvos.ui.MATCH
 import it.ron1n.tvos.ui.MarginScrollView
@@ -85,8 +86,7 @@ class SportActivity : Activity() {
         return sidebar.handleKey(event) || super.dispatchKeyEvent(event)
     }
 
-    /** La card da cui si è usciti da ogni riga orizzontale (il suo tag), e dalla colonna di sinistra andando alla classifica. */
-    private val lastIn = HashMap<Any, Any?>()
+    /** La card da cui si è usciti dalla colonna di sinistra andando alla classifica (il suo tag). */
     private var lastLeft: Any? = null
 
     /** Le righe della colonna di sinistra, dall'alto: quelle di card (più elementi) e le partite (una per riga). */
@@ -100,8 +100,8 @@ class SportActivity : Activity() {
 
     /**
      * Su e giù una riga alla volta, senza saltare tra la colonna di sinistra e la classifica (la ricerca del focus di Android sceglie
-     * l'elemento più vicino sullo schermo, anche dell'altra colonna). Tra due righe di card si resta nella stessa colonna; arrivando
-     * da una partita si torna sull'ultima card. ← dalla classifica riporta dov'eri a sinistra.
+     * l'elemento più vicino sullo schermo, anche dell'altra colonna). In una riga di card si arriva sempre alla prima.
+     * ← dalla classifica riporta dov'eri a sinistra.
      */
     private fun moveFocus(event: KeyEvent): Boolean {
         if (event.action != KeyEvent.ACTION_DOWN) return false
@@ -119,15 +119,10 @@ class SportActivity : Activity() {
         val at = rows.indexOfFirst { f in it }
         if (at < 0) return false
         val from = rows[at]
-        if (f.parent.parent is HorizontalScrollView) lastIn[(f.parent.parent as View).tag] = f.tag
         val to = rows.getOrNull(at + dir) ?: run { if (dir < 0) leftScroll.smoothScrollTo(0, 0); return true }
-        val strip = to[0].parent.parent as? HorizontalScrollView
-        val target = when {
-            strip == null -> to[0]
-            f.parent.parent is HorizontalScrollView -> nearest(f, to, strip)
-            else -> to.firstOrNull { it.tag == lastIn[strip.tag] } ?: nearest(f, to, strip)
-        }
-        target.requestFocus()
+        // Sempre dalla prima card, e la riga lasciata torna all'inizio.
+        to[0].requestFocus()
+        RowFocus.rowOf(f)?.let(RowFocus::toStart)
         return true
     }
 
@@ -144,13 +139,6 @@ class SportActivity : Activity() {
         fun y(v: View) = IntArray(2).also { v.getLocationOnScreen(it) }[1] + v.height / 2
         (0 until table.childCount).map { table.getChildAt(it) }.filter { it.isFocusable }.minByOrNull { kotlin.math.abs(y(it) - y(f)) }?.requestFocus()
         return true
-    }
-
-    /** Tra le card intere a schermo della riga [to], quella col bordo sinistro più vicino a quello di [from]. */
-    private fun nearest(from: View, to: List<View>, strip: View): View {
-        fun x(v: View) = IntArray(2).also { v.getLocationOnScreen(it) }[0]
-        val left = x(strip) - dp(12)
-        return to.filter { x(it) >= left && x(it) + it.width <= left + strip.width + dp(24) }.ifEmpty { to }.minBy { kotlin.math.abs(x(it) - x(from)) }
     }
 
     /** Il focus aspetta sulla colonna mentre le sue righe si rifanno: altrimenti Android lo sposta da un'altra parte e la pagina scorre. */

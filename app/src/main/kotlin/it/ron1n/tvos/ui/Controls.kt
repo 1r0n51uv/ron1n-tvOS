@@ -9,7 +9,9 @@ import android.graphics.Paint
 import android.graphics.RectF
 import android.graphics.drawable.GradientDrawable
 import android.view.Gravity
+import android.view.KeyEvent
 import android.view.View
+import android.view.ViewConfiguration
 import android.view.ViewGroup
 import android.view.ViewOutlineProvider
 import android.view.animation.DecelerateInterpolator
@@ -57,6 +59,34 @@ open class GlassButton(context: Context, radiusDp: Float) : GlassFrame(context, 
         super.onFocusChanged(gainFocus, direction, previouslyFocusedRect)
         if (!gainFocus && holdFilledOnFocus && fill == null && progress >= 1f) { progress = 0f }
     }
+    /**
+     * OK tenuto premuto si riconosce anche dalle ripetizioni del tasto: l'attesa di Android si annulla se intanto il pulsante perde
+     * lo stato «premuto», e al rilascio partiva il clic (o niente) invece del menu.
+     */
+    private var longDone = false
+
+    override fun performLongClick(): Boolean { longDone = true; return super.performLongClick() }
+
+    private fun isOk(code: Int) = code == KeyEvent.KEYCODE_DPAD_CENTER || code == KeyEvent.KEYCODE_ENTER || code == KeyEvent.KEYCODE_NUMPAD_ENTER
+
+    override fun onKeyDown(keyCode: Int, event: KeyEvent): Boolean {
+        if (isOk(keyCode) && isLongClickable) {
+            if (event.repeatCount == 0) longDone = false
+            else if (!longDone && event.eventTime - event.downTime >= ViewConfiguration.getLongPressTimeout() + LONG_GRACE_MS) { performLongClick(); return true }
+        }
+        return super.onKeyDown(keyCode, event)
+    }
+
+    override fun onKeyUp(keyCode: Int, event: KeyEvent): Boolean {
+        if (isOk(keyCode) && longDone) { longDone = false; isPressed = false; return true }
+        return super.onKeyUp(keyCode, event)
+    }
+
+    private companion object {
+        /** Quanto si lascia in più all'attesa di Android prima di aprire il menu dalle ripetizioni. */
+        const val LONG_GRACE_MS = 60
+    }
+
     private val fillPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0xFFFFFFFF.toInt() }
 
     /** Tutte le scritte del pulsante (la pillola ne ha una, «Prossimo episodio» con anteprima due): sopra il riempimento diventano scure. */
@@ -173,7 +203,7 @@ fun Context.glassPill(text: String, icon: Int = 0, heightDp: Int = 48, liftDp: F
     return b
 }
 
-/** Il testo di una pillola fatta da [glassPill], per cambiarlo dopo (es. «Aggiungi»/«Togli»). */
+/** Il testo di una pillola fatta da [glassPill], per cambiarlo dopo (es. «Aggiungi»/«Rimuovi»). */
 fun GlassButton.setPillText(text: String) {
     ((getChildAt(0) as? LinearLayout)?.getChildAt(1) as? TextView)?.text = text
     contentDescription = text

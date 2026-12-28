@@ -121,7 +121,7 @@ class DetailActivity : Activity() {
             isSmoothScrollingEnabled = true
             addView(body)
         }, FrameLayout.LayoutParams(MATCH, MATCH))
-        sidebar = it.ron1n.tvos.ui.AppSidebar(this, root, -1)
+        sidebar = it.ron1n.tvos.ui.AppSidebar(this, root, if (type == MediaType.MOVIE) 2 else 3)
         setContentView(root)
         showBackdrop(heroBackdrop)
         // Dalla Home: il logo sta già nella posizione e misura che aveva nell'hero (il dettaglio si dispone attorno a lui): nessuno spostamento, il resto scompare e luccicano i segnaposto.
@@ -307,10 +307,10 @@ class DetailActivity : Activity() {
         }
         buttons.addView(play)
         lateinit var fav: GlassButton
-        fav = glassRound(if (favorites.isFavorite(d.title)) R.drawable.ic_check else R.drawable.ic_add,
+        fav = glassRound(if (favorites.isFavorite(d.title)) R.drawable.ic_delete else R.drawable.ic_add,
             getString(if (favorites.isFavorite(d.title)) R.string.detail_unfav else R.string.detail_fav), 52) {
             val on = favorites.toggle(d.title)
-            fav.setRoundIcon(if (on) R.drawable.ic_check else R.drawable.ic_add)
+            fav.setRoundIcon(if (on) R.drawable.ic_delete else R.drawable.ic_add)
             fav.contentDescription = getString(if (on) R.string.detail_unfav else R.string.detail_fav)
             Toast.makeText(this, if (on) R.string.detail_fav_added else R.string.detail_fav_removed, Toast.LENGTH_SHORT).show()
         }
@@ -365,7 +365,8 @@ class DetailActivity : Activity() {
             body.addView(strip(d.similar.map { similarCard(it) }, gap = 18))
         }
         for (i in fadeFrom until body.childCount) body.getChildAt(i).let { v -> v.alpha = 0f; v.animate().alpha(1f).setDuration(280).start() }
-        play.requestFocus()
+        // Se intanto si è aperta la barra laterale il focus resta lì: a «Riproduci» ci si arriva chiudendola.
+        sidebar.focusContent(play)
     }
 
     /** La trama in un riquadro di tre righe: col focus ↑/↓ la fanno scorrere per leggerla tutta, poi il focus prosegue. */
@@ -442,7 +443,7 @@ class DetailActivity : Activity() {
         val items = mutableListOf<MenuItem>()
         items += MenuItem(getString(R.string.episodes_play), R.drawable.ic_play) { openSources("${d.title.name} · S${e.season}E${e.number}", key(e.season, e.number), e.season, e.number, e.stillLarge, episodeTitle = e.name) }
         items += MenuItem(getString(R.string.play_manually), R.drawable.ic_list) { openSources("${d.title.name} · S${e.season}E${e.number}", key(e.season, e.number), e.season, e.number, e.stillLarge, manual = true, episodeTitle = e.name) }
-        if (positions.get(key(e.season, e.number)) != null && !seen) items += MenuItem(getString(R.string.cw_start_over), R.drawable.ic_swap) {
+        if (positions.get(key(e.season, e.number)) != null && !seen) items += MenuItem(getString(R.string.cw_start_over), R.drawable.ic_replay) {
             positions.forget(key(e.season, e.number)); openSources("${d.title.name} · S${e.season}E${e.number}", key(e.season, e.number), e.season, e.number, e.stillLarge)
         }
         items += MenuItem(getString(if (seen) R.string.episodes_mark_unwatched else R.string.episodes_mark_watched), if (seen) R.drawable.ic_eye_off else R.drawable.ic_eye) {

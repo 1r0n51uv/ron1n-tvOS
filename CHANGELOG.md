@@ -9,6 +9,13 @@ Una sezione per versione, la più nuova in alto (ADR 0011).
 - Nuova riga «Nuovi episodi», dov'era «In onda ora»: solo gli episodi delle serie che segui usciti nelle ultime due settimane e non ancora visti.
 - Un episodio segnato come visto a mano o su Nuvio non risulta più nuovo.
 - Senza rete «In arrivo» tiene l'elenco di prima invece di svuotarsi.
+- Righe: ← e → restano nella riga. Sull'ultima card → non passa più a una card di un'altra riga.
+- Righe: su e giù arrivano sempre alla prima card, e la riga che lasci torna all'inizio. Vale in Home, Film, Serie, Dettaglio, Calendario, Cerca e Sport. Nel Dettaglio si arriva ancora sulla stagione scelta e sull'episodio in corso.
+- Barra laterale: si apre sempre al primo ← dal bordo, col focus sulla voce della pagina aperta. Prima ← poteva finire su una card di un'altra riga; dai widget passava dalle righe; nel Dettaglio la barra si apriva senza focus, e durante il caricamento non si apriva.
+- Film e Serie: tolta la card «Vedi tutto» in fondo alle righe, con la griglia che apriva.
+- «Riproduci» e «Riprendi»: il menu di OK tenuto premuto, lo stesso dei tre puntini, si apre anche se il pulsante si aggiorna mentre tieni premuto.
+- Icone nuove per «Ricomincia dall'inizio» e «Rimuovi dalla libreria».
+- Testi: «Rimuovi» al posto di «Togli» ovunque.
 
 ## [0.21.9] - 2026-12-27
 

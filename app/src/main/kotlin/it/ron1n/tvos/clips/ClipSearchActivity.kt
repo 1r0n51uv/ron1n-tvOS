@@ -97,7 +97,7 @@ class ClipSearchActivity : Activity() {
                 val found = clips.search(q)
                 show(found)
                 status.text = if (found.isEmpty()) getString(R.string.search_none) else ""
-                if (focusFirst) results.post { (results.getChildAt(0) as? LinearLayout)?.getChildAt(0)?.requestFocus() }
+                if (focusFirst) results.post { (results.getChildAt(0) as? LinearLayout)?.getChildAt(0)?.let(sidebar::focusContent) }
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {

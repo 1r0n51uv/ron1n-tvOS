@@ -53,6 +53,7 @@ import it.ron1n.tvos.sources.Input
 import it.ron1n.tvos.sources.Inputs
 import it.ron1n.tvos.ui.Blur
 import it.ron1n.tvos.ui.MenuItem
+import it.ron1n.tvos.ui.RowFocus
 import it.ron1n.tvos.ui.glassMenu
 import it.ron1n.tvos.ui.MATCH
 import it.ron1n.tvos.ui.Palette
@@ -114,7 +115,7 @@ open class HomeActivity : Activity(), HomeActions {
     private val addonClient: it.ron1n.tvos.core.content.StremioAddonClient by inject()
     private val nextCache = HashMap<String, WatchEntry?>()
 
-    // Su e giù tra le righe si resta nella colonna della card col focus (prima si tornava sempre alla prima).
+    // Su e giù tra le righe si arriva sempre alla prima card, con la riga riportata all'inizio; la colonna vale solo tra widget e carosello.
     private val column = it.ron1n.tvos.ui.ColumnFocus(keepColumn = true)
     private val state = HomeState()
     private lateinit var adapter: HomeRowsAdapter
@@ -204,7 +205,6 @@ open class HomeActivity : Activity(), HomeActions {
         val dm = resources.displayMetrics
         val safeX = (dm.widthPixels * 130 / 1920f).toInt()
         safeY = (dm.heightPixels * 72 / 1080f).toInt()
-        if (page != null) state.seeAll = ::openSeeAll
         val railLeft = 0
         // Le righe partono a destra della colonna di icone.
         state.inset = railLeft + dp(HomeChrome.RAIL_W) + dp(28)
@@ -593,13 +593,6 @@ open class HomeActivity : Activity(), HomeActions {
             items.map { t -> async { runCatching { content.tmdb.findByImdb(t.imdbId, t.type) }.getOrNull()?.let { f -> f.copy(imdbId = t.imdbId, backdrop = f.backdrop.ifEmpty { t.backdrop }) } } }
                 .mapNotNull { it.await() }
         }.filter { it.backdrop.isNotEmpty() }.distinctBy { it.id }.take(BANNER_MAX)
-    }
-
-    private fun openSeeAll(i: Int) {
-        val ref = pageSections.getOrNull(i) ?: return
-        startActivity(Intent(this, it.ron1n.tvos.content.CatalogGridActivity::class.java).putExtra(it.ron1n.tvos.content.CatalogActivity.EXTRA_TYPE, (page ?: MediaType.MOVIE).name)
-            .putExtra(it.ron1n.tvos.content.CatalogGridActivity.EXTRA_ADDON, ref.addonBase).putExtra(it.ron1n.tvos.content.CatalogGridActivity.EXTRA_CATALOG, ref.id)
-            .putExtra(it.ron1n.tvos.content.CatalogGridActivity.EXTRA_CATALOG_TYPE, ref.type).putExtra(it.ron1n.tvos.content.CatalogGridActivity.EXTRA_NAME, ref.title))
     }
 
     /** Dalle pagine la barra porta alle altre destinazioni ripartendo dalla Home (la pila resta Home → pagina). */
@@ -1193,7 +1186,7 @@ open class HomeActivity : Activity(), HomeActions {
                     loadContent(); showRows()
                 }
             }
-            items += MenuItem(getString(if (fav) R.string.detail_unfav else R.string.detail_fav), if (fav) R.drawable.ic_check else R.drawable.ic_add) {
+            items += MenuItem(getString(if (fav) R.string.detail_unfav else R.string.detail_fav), if (fav) R.drawable.ic_delete else R.drawable.ic_add) {
                 favorites.toggle(title); loadContent(); showRows()
                 Toast.makeText(this, if (fav) R.string.detail_fav_removed else R.string.detail_fav_added, Toast.LENGTH_SHORT).show()
             }
@@ -1203,7 +1196,7 @@ open class HomeActivity : Activity(), HomeActions {
             if (entry.tmdbId > 0) items += MenuItem(getString(R.string.menu_details), R.drawable.ic_info) {
                 openTitle(Title(entry.tmdbId, if (entry.type == "SERIES") MediaType.SERIES else MediaType.MOVIE, entry.show.ifEmpty { entry.title }, imdbId = entry.key.substringBefore(':')))
             }
-            items += MenuItem(getString(R.string.cw_start_over), R.drawable.ic_swap) { positions.forget(entry.key); openContinue(entry.copy(positionMs = 0)) }
+            items += MenuItem(getString(R.string.cw_start_over), R.drawable.ic_replay) { positions.forget(entry.key); openContinue(entry.copy(positionMs = 0)) }
             // Solo se l'anteprima è accesa nelle impostazioni: spenta lì, non parte niente per nessun titolo.
             if (entry.tmdbId > 0 && settings.current.heroEpisodePreview) {
                 val off = titlePrefs.previewOff(typeOf(entry), entry.tmdbId)
@@ -1292,12 +1285,15 @@ open class HomeActivity : Activity(), HomeActions {
     /** ← sul bordo sinistro: non c'è niente più a sinistra del focus, quindi si apre la barra. */
     private fun atLeftEdge(): Boolean {
         val from = currentFocus ?: return true
-        if (from.isInside(chrome.header)) return false
-        val next = from.focusSearch(View.FOCUS_LEFT) ?: return true
-        if (next === from) return true
-        val a = IntArray(2).also { from.getLocationOnScreen(it) }
-        val b = IntArray(2).also { next.getLocationOnScreen(it) }
-        return b[0] >= a[0]
+        // Dai widget si cerca solo tra i widget: prima ← finiva su una card delle righe e ne serviva un altro per la barra.
+        if (from.isInside(chrome.header)) return android.view.FocusFinder.getInstance().findNextFocus(chrome.header, from, View.FOCUS_LEFT) == null
+        return RowFocus.beside(from, View.FOCUS_LEFT) == null
+    }
+
+    /** → sull'ultimo elemento della riga: il focus resta lì (prima passava a una card più a destra di un'altra riga). */
+    private fun atRightEdge(): Boolean {
+        val from = currentFocus ?: return false
+        return !from.isInside(chrome.header) && RowFocus.atRightEdge(from)
     }
 
     private fun View.isInside(parent: View): Boolean {
@@ -1339,7 +1335,7 @@ open class HomeActivity : Activity(), HomeActions {
                 openSidebar()
                 swallowUp = event.keyCode
                 return true
-            }
+            } else if (event.keyCode == KeyEvent.KEYCODE_DPAD_RIGHT && atRightEdge()) return true
         }
         // Il rilascio del tasto già usato per aprire o chiudere la barra non deve fare altro (es. Indietro).
         if (event.action == KeyEvent.ACTION_UP && event.keyCode == swallowUp) { swallowUp = -1; return true }

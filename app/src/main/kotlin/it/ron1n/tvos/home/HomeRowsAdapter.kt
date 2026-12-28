@@ -87,8 +87,6 @@ class HomeState {
     var trailerPlaying: Boolean = false
     var sportAutoExpand: Boolean = true
     var weatherAutoExpand: Boolean = true
-    /** Film e Serie: «Vedi tutto» in fondo alle righe dei cataloghi apre la griglia del catalogo [i]. Nella Home è null. */
-    var seeAll: ((Int) -> Unit)? = null
 }
 
 /** Le azioni della home che le righe chiedono all'Activity. */
@@ -276,6 +274,7 @@ class HomeRowsAdapter(
             isFocusable = true
             setPadding(c.dp(10), c.dp(8), c.dp(4), c.dp(8))
             contentDescription = c.getString(R.string.carousel_dots)
+            tag = it.ron1n.tvos.ui.RowFocus.OWN_ARROWS
         }
         private val playPill = c.glassPill(c.getString(R.string.resume), R.drawable.ic_play, 46) {
             val t = picks().getOrNull(index)?.source
@@ -515,44 +514,16 @@ class HomeRowsAdapter(
             posters.items = items()
         }
 
-        /** In Film e Serie l'ultima card della riga è «Vedi tutto» (il catalogo completo). */
-        private val seeAll get() = state.seeAll?.takeIf { HomeLayouts.RECS.indexOf(type) >= 0 }
-
-        inner class PostersAdapter : RecyclerView.Adapter<RecyclerView.ViewHolder>() {
+        inner class PostersAdapter : RecyclerView.Adapter<PosterCard>() {
             var items: List<Title> = emptyList()
                 set(v) {
                     if (v == field) return
                     field = v
                     notifyDataSetChanged()
                 }
-            override fun getItemCount() = items.size + if (seeAll != null && items.isNotEmpty()) 1 else 0
-            override fun getItemViewType(position: Int) = if (position >= items.size) 1 else 0
-            override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): RecyclerView.ViewHolder =
-                if (viewType == 1) SeeAllCard(parent.context) else PosterCard(parent.context)
-            override fun onBindViewHolder(holder: RecyclerView.ViewHolder, position: Int) { if (holder is PosterCard) holder.bind(items[position]) }
-        }
-
-        inner class SeeAllCard(c: Context) : RecyclerView.ViewHolder(it.ron1n.tvos.ui.GlassButton(c, 12f)) {
-            init {
-                val frame = itemView as it.ron1n.tvos.ui.GlassButton
-                val txt = c.label(c.getString(R.string.see_all), 16f, bold = true).apply { gravity = Gravity.CENTER; setShadowLayer(0f, 0f, 0f, 0) }
-                val icon = ImageView(c).apply { setImageResource(R.drawable.ic_chevron_right) }
-                frame.addView(LinearLayout(c).apply {
-                    orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER
-                    addView(icon, LinearLayout.LayoutParams(c.dp(30), c.dp(30)))
-                    addView(txt, LinearLayout.LayoutParams(WRAP, WRAP).apply { topMargin = c.dp(6) })
-                }, FrameLayout.LayoutParams(MATCH, MATCH))
-                frame.focusScale(1.06f)
-                val prev = frame.onFocusChangeListener
-                frame.setOnFocusChangeListener { v, has ->
-                    prev?.onFocusChange(v, has)
-                    txt.setTextColor(it.ron1n.tvos.ui.Tv.ink(has)); icon.imageTintList = android.content.res.ColorStateList.valueOf(it.ron1n.tvos.ui.Tv.ink(has)); v.invalidate()
-                    if (has) actions.onHero(HeroInfo(c.getString(R.string.see_all)))
-                }
-                frame.contentDescription = c.getString(R.string.see_all)
-                frame.layoutParams = RecyclerView.LayoutParams(c.dp(POSTER_W), c.dp(POSTER_H)).apply { rightMargin = c.dp(16) }
-                frame.setOnClickListener { seeAll?.invoke(HomeLayouts.RECS.indexOf(type)) }
-            }
+            override fun getItemCount() = items.size
+            override fun onCreateViewHolder(parent: ViewGroup, viewType: Int) = PosterCard(parent.context)
+            override fun onBindViewHolder(holder: PosterCard, position: Int) = holder.bind(items[position])
         }
 
         /** Locandina senza cornice (ADR 0032); col focus si allarga o si ingrandisce, e aggiorna lo sfondo. */

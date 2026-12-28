@@ -16,6 +16,7 @@ non si aggiornavano mai e Film e Serie erano sezioni fisse di TMDB.
 - **Titoli** come ron1n-tv: nome in italiano e tipo, «Popolari - Film»; se due addon hanno lo stesso titolo si aggiunge l'addon.
 - **Film e Serie**: hero in alto e sotto i cataloghi degli addon di quel tipo, nell'ordine delle righe; «Vedi tutto» apre il
   catalogo completo a pagine (`skip`). Il dettaglio di un titolo degli addon si trova da TMDB tramite l'id IMDb.
+  (Dalla 0.21.10 «Vedi tutto» e la griglia non ci sono più: le righe mostrano i primi 30 titoli.)
 - **Manifest** riscaricati ogni 12 ore e subito quando cambia il modo di leggerli (`AddonManifest.SCHEMA`); la Home li
   aggiorna per prima cosa.
 - Tolte dalla Home le righe «Film/Serie in tendenza» di TMDB: duplicavano i cataloghi.
