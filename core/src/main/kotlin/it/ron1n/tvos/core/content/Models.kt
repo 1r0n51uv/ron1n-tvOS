@@ -53,7 +53,7 @@ data class AiringEpisode(val season: Int, val episode: Int, val name: String, va
 
 /** Lo stato di uscita di una serie: ultimo episodio andato in onda e prossimo. */
 @Serializable
-data class Airing(val last: AiringEpisode? = null, val next: AiringEpisode? = null)
+data class Airing(val last: AiringEpisode? = null, val next: AiringEpisode? = null, val imdbId: String = "")
 
 @Serializable
 data class Season(val number: Int, val name: String, val episodeCount: Int = 0, val poster: String = "")

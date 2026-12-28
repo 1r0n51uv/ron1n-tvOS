@@ -60,8 +60,8 @@ class HomeState {
     var footballStyle: String = SportWidget.STYLE_HERO
     var footballTeams: List<String> = emptyList()
     var footballTable: Map<String, it.ron1n.tvos.widgets.FootballRepository.Standing> = emptyMap()
-    /** Le prossime partite delle squadre preferite (due settimane), in «In arrivo». */
-    var favMatches: List<Match> = emptyList()
+    /** Cosa è in arrivo, cosa è in onda e quali episodi nuovi ci sono, in questo momento (ADR 0048). */
+    var schedule: HomeSchedule = HomeSchedule()
     var moving: RowType? = null
     /** Titoli veri da TMDB (Fase 2). Vuoti = righe nascoste e banner di prova. */
     var banner: List<BannerPick> = emptyList()
@@ -72,9 +72,6 @@ class HomeState {
     var recs: List<List<Title>> = List(it.ron1n.tvos.content.RecommendationsRepository.SLOTS) { emptyList() }
     var library: List<Title> = emptyList()
     var channelsFav: List<it.ron1n.tvos.iptv.IptvChannel> = emptyList()
-    /** Canali preferiti con il programma in onda (può mancare). */
-    var onAir: List<Pair<it.ron1n.tvos.iptv.IptvChannel, it.ron1n.tvos.iptv.EpgEntry?>> = emptyList()
-    var upcoming: List<it.ron1n.tvos.content.UpcomingItem> = emptyList()
     /** Cosa riprendere: in sospeso e prossimi episodi. Vuoto = riga nascosta. */
     var continueItems: List<it.ron1n.tvos.player.WatchEntry> = emptyList()
     /** All'avvio, con Nuvio collegato e niente da riprendere in locale: la riga mostra uno scheletro finché non arriva la sincronizzazione. */
@@ -114,6 +111,8 @@ interface HomeActions {
     /** I canali dove vedere una partita (pagina Sport, «In arrivo»). */
     fun openMatch(m: it.ron1n.tvos.widgets.Match)
     fun openSport()
+    /** Un episodio in onda: il canale che lo trasmette. */
+    fun openLiveEpisode(e: LiveEpisode)
     /** OK tenuto premuto su una riga; [app] se era su un'app del dock. */
     fun rowMenu(row: RowType, app: AppEntry?, title: Title? = null, entry: it.ron1n.tvos.player.WatchEntry? = null)
     /** L'elemento col focus cambia: lo sfondo della home lo mostra; `null` = si è tornati al carosello. */
@@ -153,7 +152,8 @@ class HomeRowsAdapter(
                 (it != RowType.MOVIES || state.movies.isNotEmpty()) && (it != RowType.SERIES || state.series.isNotEmpty()) &&
                 recIndex(it).let { i -> i < 0 || state.recs[i].isNotEmpty() } &&
                 (it != RowType.LIBRARY || state.library.isNotEmpty()) && (it != RowType.CHANNELS || state.channelsFav.isNotEmpty()) &&
-                (it != RowType.ON_AIR || state.onAir.isNotEmpty()) && (it != RowType.UPCOMING || state.upcoming.isNotEmpty() || state.favMatches.isNotEmpty()) && (it != RowType.CONTINUE || state.continueItems.isNotEmpty() || state.continueLoading)
+                (it != RowType.NEW_EPISODES || state.schedule.newEpisodes.isNotEmpty()) &&
+                (it != RowType.UPCOMING || state.schedule.hasUpcomingRow) && (it != RowType.CONTINUE || state.continueItems.isNotEmpty() || state.continueLoading)
         }
         if (filtered == rows) return false
         // Solo le righe aggiunte o tolte (prima notifyDataSetChanged ricostruiva tutte le righe, anche quella col focus: la card
@@ -173,7 +173,7 @@ class HomeRowsAdapter(
 
     /** Rilegge i dati di tutte le righe che possono cambiare mentre la home è aperta (non il banner, che ricomincerebbe da capo). */
     fun refreshData() = listOf(
-        RowType.CONTINUE, RowType.UPCOMING, RowType.ON_AIR, RowType.CHANNELS, RowType.LIBRARY, *HomeLayouts.RECS.toTypedArray(), RowType.MOVIES, RowType.SERIES,
+        RowType.CONTINUE, RowType.UPCOMING, RowType.NEW_EPISODES, RowType.CHANNELS, RowType.LIBRARY, *HomeLayouts.RECS.toTypedArray(), RowType.MOVIES, RowType.SERIES,
     ).forEach(::refresh)
 
     fun refresh(type: RowType) {
@@ -197,9 +197,9 @@ class HomeRowsAdapter(
             RowType.SOURCES -> SourcesHolder(c)
             RowType.MOVIES -> PosterHolder(c, RowType.MOVIES, { c.getString(R.string.row_movies) }) { state.movies }
             RowType.SERIES -> PosterHolder(c, RowType.SERIES, { c.getString(R.string.row_series) }) { state.series }
-            RowType.CHANNELS -> ChannelsHolder(c, onAir = false)
-            RowType.ON_AIR -> ChannelsHolder(c, onAir = true)
-            RowType.UPCOMING -> UpcomingHolder(c)
+            RowType.CHANNELS -> ChannelsHolder(c)
+            RowType.UPCOMING -> UpcomingHolder(c, fresh = false)
+            RowType.NEW_EPISODES -> UpcomingHolder(c, fresh = true)
             RowType.LIBRARY -> PosterHolder(c, RowType.LIBRARY, { c.getString(R.string.row_library) }) { state.library }
             else -> { // REC1…REC12: i cataloghi degli addon
                 val i = recIndex(type)
@@ -590,23 +590,22 @@ class HomeRowsAdapter(
         setOnFocusChangeListener { v, has -> prev?.onFocusChange(v, has); if (has) onFocus() }
     }
 
-    // ------------------------------------------------------------------ canali preferiti e in onda ora
+    // ------------------------------------------------------------------ canali preferiti
 
-    /** «Canali preferiti» (logo e nome) o «In onda ora» (con il programma e quanto è avanzato). OK apre il live. */
-    inner class ChannelsHolder(c: Context, private val onAir: Boolean) : RowHolder(LinearLayout(c)) {
+    /** «Canali preferiti»: logo e nome. OK apre il live. */
+    inner class ChannelsHolder(c: Context) : RowHolder(LinearLayout(c)) {
         private val box = LinearLayout(c).apply { orientation = LinearLayout.HORIZONTAL; clipChildren = false; clipToPadding = false; setPadding(state.inset, dp(10), state.inset, dp(14)) }
 
         init {
             val scroll = it.ron1n.tvos.ui.InsetHorizontalScrollView(c, state.inset).apply { addView(box) }
-            titled(itemView as LinearLayout, if (onAir) R.string.row_on_air else R.string.row_channels, scroll)
+            titled(itemView as LinearLayout, R.string.row_channels, scroll)
         }
 
         override fun bind() {
             val c = itemView.context
             box.removeAllViews()
-            val items = if (onAir) state.onAir else state.channelsFav.map { it to null }
-            val list = items.map { it.first }
-            items.forEachIndexed { i, (ch, now) ->
+            val list = state.channelsFav
+            list.forEachIndexed { i, ch ->
                 val card = FrameLayout(c).apply { background = GradientDrawable().apply { cornerRadius = c.dp(12f).toFloat(); setColor(0x24FFFFFF) }; rounded(12f) }
                 card.addView(LinearLayout(c).apply {
                     orientation = LinearLayout.VERTICAL
@@ -617,77 +616,66 @@ class HomeRowsAdapter(
                         addView(ImageView(c).apply { scaleType = ImageView.ScaleType.FIT_CENTER; if (ch.logo.isNotEmpty()) load(ch.logo) }, LinearLayout.LayoutParams(c.dp(52), c.dp(36)))
                         addView(c.label(ch.name, 14f, bold = true).apply { maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.END }, LinearLayout.LayoutParams(0, WRAP, 1f).apply { leftMargin = c.dp(10) })
                     })
-                    if (onAir) {
-                        addView(c.label(now?.title ?: c.getString(R.string.iptv_no_guide), 13f, color = Palette.TEXT_DIM).apply { maxLines = 2; ellipsize = android.text.TextUtils.TruncateAt.END },
-                            LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = c.dp(8) })
-                        if (now != null) {
-                            // Quanto del programma è già andato: due barre in proporzione (riempita e vuota).
-                            val frac = ((System.currentTimeMillis() - now.startMs).toFloat() / (now.endMs - now.startMs)).coerceIn(0.02f, 1f)
-                            addView(LinearLayout(c).apply {
-                                orientation = LinearLayout.HORIZONTAL
-                                background = GradientDrawable().apply { cornerRadius = c.dp(2f).toFloat(); setColor(0x33FFFFFF) }
-                                addView(View(c).apply { background = GradientDrawable().apply { cornerRadius = c.dp(2f).toFloat(); setColor(0xFFFFFFFF.toInt()) } }, LinearLayout.LayoutParams(0, MATCH, frac))
-                                addView(View(c), LinearLayout.LayoutParams(0, MATCH, 1f - frac))
-                            }, LinearLayout.LayoutParams(MATCH, c.dp(4)).apply { topMargin = c.dp(8) })
-                        }
-                    }
                 })
                 card.contentDescription = ch.name
-                card.cardFocus {
-                    val hm = SimpleDateFormat("HH:mm", Locale.getDefault())
-                    actions.onHero(HeroInfo(ch.name, now?.let { "${hm.format(Date(it.startMs))} – ${hm.format(Date(it.endMs))}" }.orEmpty(), now?.title.orEmpty()))
-                }
+                card.cardFocus { actions.onHero(HeroInfo(ch.name)) }
                 card.setOnClickListener { actions.openChannel(list, i) }
                 card.rowLongPress()
-                box.addView(card, LinearLayout.LayoutParams(c.dp(if (onAir) 240 else 190), c.dp(if (onAir) 112 else 64)).apply { rightMargin = c.dp(14) })
+                box.addView(card, LinearLayout.LayoutParams(c.dp(190), c.dp(64)).apply { rightMargin = c.dp(14) })
             }
         }
     }
 
     // ------------------------------------------------------------------ in arrivo
 
-    /** «In arrivo»: copertina della serie con «Nuovo · S2 E4» o «S2 E5 · 24 dic». OK apre il dettaglio. */
-    inner class UpcomingHolder(c: Context) : RowHolder(LinearLayout(c)) {
+    /** «In arrivo» (prima quello che è in corso, poi episodi, film e partite nell'ordine dei giorni) o, con [fresh], «Nuovi episodi». OK apre il dettaglio. */
+    inner class UpcomingHolder(c: Context, private val fresh: Boolean) : RowHolder(LinearLayout(c)) {
         private val box = LinearLayout(c).apply { orientation = LinearLayout.HORIZONTAL; clipChildren = false; clipToPadding = false; setPadding(state.inset, dp(10), state.inset, dp(14)) }
 
         init {
             val scroll = it.ron1n.tvos.ui.InsetHorizontalScrollView(c, state.inset).apply { addView(box) }
-            titled(itemView as LinearLayout, R.string.row_upcoming, scroll)
+            titled(itemView as LinearLayout, if (fresh) R.string.row_new_episodes else R.string.row_upcoming, scroll)
         }
 
         override fun bind() {
             val c = itemView.context
             box.removeAllViews()
-            val parse = SimpleDateFormat("yyyy-MM-dd", Locale.US)
-            val show = SimpleDateFormat("d MMM", Locale.getDefault())
-            // Le partite della squadra del cuore stanno tra gli episodi in uscita, nell'ordine dei giorni (dopo quelli già usciti).
-            val aired = state.upcoming.filter { it.aired }
-            val later = state.upcoming.filter { !it.aired }
-            val entries: List<Any> = aired + (later.map { it.date to (it as Any) } + state.favMatches.map { m -> it.ron1n.tvos.sport.MatchUi.dayKey(m) to (m as Any) }).sortedBy { it.first }.map { it.second }
-            entries.forEach { e ->
-                if (e is it.ron1n.tvos.widgets.Match) { box.addView(matchCard(c, e), LinearLayout.LayoutParams(c.dp(CONTINUE_W), c.dp(CONTINUE_H)).apply { rightMargin = c.dp(14) }); return@forEach }
-                val u = e as it.ron1n.tvos.content.UpcomingItem
-                val card = FrameLayout(c).apply { setBackgroundColor(0x1FFFFFFF); rounded(12f) }
-                card.addView(ImageView(c).apply { scaleType = ImageView.ScaleType.CENTER_CROP; load(u.title.backdrop.ifEmpty { u.title.poster }) }, FrameLayout.LayoutParams(MATCH, MATCH))
-                card.addView(View(c).apply { background = GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM, intArrayOf(Color.TRANSPARENT, 0xE6000000.toInt())) }, FrameLayout.LayoutParams(MATCH, c.dp(70), Gravity.BOTTOM))
-                // In basso sempre stagione, episodio e data; «Nuovo» è un'etichetta in alto a destra (prima stava al posto della data).
-                val date = runCatching { show.format(parse.parse(u.date)!!) }.getOrDefault(u.date)
-                val when_ = listOf(if (u.season < 0) c.getString(R.string.cal_film) else "S${u.season} E${u.episode}", date).filter { it.isNotEmpty() }.joinToString(" · ")
-                card.addView(LinearLayout(c).apply {
-                    orientation = LinearLayout.VERTICAL
-                    addView(c.label(u.title.name, 15f, bold = true).apply { maxLines = 1 })
-                    addView(c.label(when_, 12f, color = Palette.TEXT_DIM))
-                }, FrameLayout.LayoutParams(MATCH, WRAP, Gravity.BOTTOM).apply { setMargins(c.dp(12), 0, c.dp(12), c.dp(10)) })
-                // Ogni episodio nuovo (uscito o in uscita) ha l'etichetta «Nuovo»; i film in uscita no.
-                if (u.season >= 0) card.addView(c.chip(c.getString(R.string.upcoming_new).uppercase(), color = 0xFF0B2A1A.toInt(), fill = 0xFF6EE7A8.toInt()),
-                    FrameLayout.LayoutParams(WRAP, WRAP, Gravity.TOP or Gravity.END).apply { setMargins(0, c.dp(10), c.dp(10), 0) })
-                card.contentDescription = if (u.season < 0) u.title.name else "${u.title.name} S${u.season}E${u.episode}"
-                card.cardFocus { actions.onHero(hero(u.title)) }
-                card.setOnClickListener { actions.openTitle(u.title) }
-                card.rowLongPress()
-                box.addView(card, LinearLayout.LayoutParams(c.dp(CONTINUE_W), c.dp(CONTINUE_H)).apply { rightMargin = c.dp(14) })
+            val s = state.schedule
+            val cards: List<Pair<String, () -> View>> = if (fresh) s.newEpisodes.map { u -> u.date to { episodeCard(c, u).apply { rowLongPress() } } }
+            else (s.upcoming.map { u -> u.date to { episodeCard(c, u).apply { rowLongPress() } } } +
+                s.upcomingMatches.map { m -> it.ron1n.tvos.sport.MatchUi.dayKey(m) to { matchCard(c, m) } }).sortedBy { it.first }
+            if (!fresh) {
+                s.liveMatches.forEach { box.addView(matchCard(c, it), eventSize(c)) }
+                s.liveEpisodes.forEach { e -> box.addView(episodeCard(c, e.item, e).apply { rowLongPress() }, eventSize(c)) }
             }
+            cards.forEach { (_, view) -> box.addView(view(), eventSize(c)) }
         }
+    }
+
+    private fun eventSize(c: Context) = LinearLayout.LayoutParams(c.dp(CONTINUE_W), c.dp(CONTINUE_H)).apply { rightMargin = c.dp(14) }
+
+    /** La copertina della serie con stagione, episodio e data; in onda ([live]) l'orario del programma e OK apre il canale. */
+    private fun episodeCard(c: Context, u: it.ron1n.tvos.content.UpcomingItem, live: LiveEpisode? = null): View {
+        val card = FrameLayout(c).apply { setBackgroundColor(0x1FFFFFFF); rounded(12f) }
+        card.addView(ImageView(c).apply { scaleType = ImageView.ScaleType.CENTER_CROP; load(u.title.backdrop.ifEmpty { u.title.poster }) }, FrameLayout.LayoutParams(MATCH, MATCH))
+        card.addView(View(c).apply { background = GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM, intArrayOf(Color.TRANSPARENT, 0xE6000000.toInt())) }, FrameLayout.LayoutParams(MATCH, c.dp(70), Gravity.BOTTOM))
+        // In basso sempre stagione, episodio e data; «Nuovo» è un'etichetta in alto a destra (prima stava al posto della data).
+        val date = if (live != null) "${it.ron1n.tvos.sport.MatchUi.hm(live.program.startMs)} – ${it.ron1n.tvos.sport.MatchUi.hm(live.program.endMs)}"
+        else runCatching { SimpleDateFormat("d MMM", Locale.getDefault()).format(SimpleDateFormat("yyyy-MM-dd", Locale.US).parse(u.date)!!) }.getOrDefault(u.date)
+        val when_ = listOf(if (u.season < 0) c.getString(R.string.cal_film) else "S${u.season} E${u.episode}", date).filter { it.isNotEmpty() }.joinToString(" · ")
+        card.addView(LinearLayout(c).apply {
+            orientation = LinearLayout.VERTICAL
+            addView(c.label(u.title.name, 15f, bold = true).apply { maxLines = 1 })
+            addView(c.label(when_, 12f, color = Palette.TEXT_DIM))
+        }, FrameLayout.LayoutParams(MATCH, WRAP, Gravity.BOTTOM).apply { setMargins(c.dp(12), 0, c.dp(12), c.dp(10)) })
+        // Ogni episodio nuovo (uscito o in uscita) ha l'etichetta «Nuovo», in onda «Live»; i film in uscita no.
+        val chip = if (live != null) c.chip(c.getString(R.string.sport_live).uppercase(), color = Color.WHITE, fill = Palette.LIVE)
+        else if (u.season >= 0) c.chip(c.getString(R.string.upcoming_new).uppercase(), color = 0xFF0B2A1A.toInt(), fill = 0xFF6EE7A8.toInt()) else null
+        if (chip != null) card.addView(chip, FrameLayout.LayoutParams(WRAP, WRAP, Gravity.TOP or Gravity.END).apply { setMargins(0, c.dp(10), c.dp(10), 0) })
+        card.contentDescription = if (u.season < 0) u.title.name else "${u.title.name} S${u.season}E${u.episode}"
+        card.cardFocus { actions.onHero(hero(u.title)) }
+        card.setOnClickListener { if (live != null) actions.openLiveEpisode(live) else actions.openTitle(u.title) }
+        return card
     }
 
     /**

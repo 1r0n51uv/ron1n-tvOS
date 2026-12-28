@@ -2,8 +2,13 @@
 
 Una sezione per versione, la più nuova in alto (ADR 0011).
 
-## [0.21.11] - 2026-12-28
+## [0.21.10] - 2026-12-28
 
+- «In arrivo» mostra solo quello che è in corso o deve ancora iniziare. Prima ci restavano gli episodi già usciti, quelli del giorno prima e le partite finite.
+- La riga «In onda ora» non c'è più. Le partite delle squadre preferite e le puntate delle serie che segui, mentre sono in corso, stanno all'inizio di «In arrivo» e poi spariscono. Per le puntate serve la guida TV, e OK apre il canale.
+- Nuova riga «Nuovi episodi», dov'era «In onda ora»: solo gli episodi delle serie che segui usciti nelle ultime due settimane e non ancora visti.
+- Un episodio segnato come visto a mano o su Nuvio non risulta più nuovo.
+- Senza rete «In arrivo» tiene l'elenco di prima invece di svuotarsi.
 - Righe: ← e → restano nella riga. Sull'ultima card → non passa più a una card di un'altra riga.
 - Righe: su e giù arrivano sempre alla prima card, e la riga che lasci torna all'inizio. Vale in Home, Film, Serie, Dettaglio, Calendario, Cerca e Sport. Nel Dettaglio si arriva ancora sulla stagione scelta e sull'episodio in corso.
 - Barra laterale: si apre sempre al primo ← dal bordo, col focus sulla voce della pagina aperta. Prima ← poteva finire su una card di un'altra riga; dai widget passava dalle righe; nel Dettaglio la barra si apriva senza focus, e durante il caricamento non si apriva.

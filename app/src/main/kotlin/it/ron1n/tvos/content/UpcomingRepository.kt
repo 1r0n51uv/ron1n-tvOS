@@ -3,6 +3,7 @@ package it.ron1n.tvos.content
 import android.content.Context
 import it.ron1n.tvos.core.content.MediaType
 import it.ron1n.tvos.core.content.Title
+import it.ron1n.tvos.home.HomeSchedule
 import it.ron1n.tvos.player.PlaybackPositions
 import it.ron1n.tvos.widgets.CachedData
 import kotlinx.coroutines.Dispatchers
@@ -11,17 +12,15 @@ import kotlinx.serialization.Serializable
 import kotlinx.serialization.builtins.ListSerializer
 import kotlinx.serialization.json.Json
 import java.io.File
-import java.text.SimpleDateFormat
-import java.util.Locale
-import java.util.TimeZone
+import java.io.IOException
 
-/** Una scheda di «In arrivo»: la serie, l'episodio e quando esce (o è uscito). */
+/** Un episodio (o un film, stagione -1) uscito o in uscita: il giorno è [date]; [aired] se per TMDB è già uscito. [imdbId] serve a sapere se l'hai visto. */
 @Serializable
-data class UpcomingItem(val title: Title, val season: Int, val episode: Int, val date: String, val aired: Boolean)
+data class UpcomingItem(val title: Title, val season: Int, val episode: Int, val date: String, val aired: Boolean, val imdbId: String = "")
 
 /**
- * «In arrivo» (ADR 0024): per le serie seguite (libreria e quelle che stai guardando) mostra gli episodi
- * usciti da meno di due settimane che non hai ancora visto e quelli in uscita nel prossimo mese.
+ * Gli episodi delle serie seguite (libreria e quelle che stai guardando) usciti da meno di due settimane e quelli in uscita nel
+ * prossimo mese (ADR 0024). In quale riga vanno («In arrivo», «Nuovi episodi») lo decide [it.ron1n.tvos.home.HomeSchedule].
  */
 class UpcomingRepository(
     context: Context,
@@ -42,33 +41,40 @@ class UpcomingRepository(
 
     suspend fun refresh(force: Boolean = false): Boolean = withContext(Dispatchers.IO) {
         if (!tmdb.enabled) return@withContext false
-        // Se l'elenco delle serie seguite cambia (aggiunta una serie alla libreria) si ricalcola subito.
-        val now = followed().map { it.id }.sorted().joinToString(",")
-        val changed = sig.getString("seguite", null) != now
-        val r = items.refreshIfOlder(if (force || changed) 0 else 6 * 3_600_000L) { compute(System.currentTimeMillis()) }
-        if (changed) sig.edit().putString("seguite", now).apply()
+        // Si ricalcola subito se cambia l'elenco delle serie seguite (aggiunta una alla libreria) o il giorno.
+        val now = System.currentTimeMillis()
+        val key = followed().map { it.id }.sorted().joinToString(",") + "|" + HomeSchedule.day(now)
+        val changed = sig.getString("seguite", null) != key
+        val r = items.refreshIfOlder(if (force || changed) 0 else 6 * 3_600_000L) { compute(now) }
+        if (changed) sig.edit().putString("seguite", key).apply()
         r
     }
 
+    /** Già visto, o iniziato (sta in «Continua a guardare»), lui o uno dopo. */
+    fun isSeen(u: UpcomingItem): Boolean {
+        val mine = positions.all().filter { it.tmdbId == u.title.id && it.isEpisode }
+        if (mine.any { it.season * 10_000 + it.episode >= u.season * 10_000 + u.episode && (PlaybackPositions.finished(it) || PlaybackPositions.resumable(it)) }) return true
+        // I «visti» segnati a mano o arrivati da Nuvio non stanno tra le posizioni: si cercano per id IMDb.
+        return (mine.map { it.key.substringBefore(':') } + u.imdbId + u.title.imdbId).filter { it.isNotEmpty() }.distinct()
+            .any { positions.isWatched("$it:${u.season}:${u.episode}") }
+    }
+
     private suspend fun compute(now: Long): List<UpcomingItem> {
-        val day = SimpleDateFormat("yyyy-MM-dd", Locale.US).apply { timeZone = TimeZone.getTimeZone("UTC") }
-        fun ms(d: String) = runCatching { day.parse(d)!!.time }.getOrDefault(0L)
+        val today = HomeSchedule.day(now); val oldest = HomeSchedule.day(now, -HomeSchedule.NEW_DAYS)
         val out = mutableListOf<UpcomingItem>()
-        followed().forEach { t ->
-            val a = runCatching { tmdb.airing(t.id) }.getOrNull() ?: return@forEach
-            val seen = positions.all().filter { it.tmdbId == t.id && it.isEpisode }.maxOfOrNull { it.season * 10_000 + it.episode } ?: -1
-            a.last?.let { l ->
-                // Nuovo = uscito da meno di 14 giorni e dopo l'ultimo episodio visto.
-                if (now - ms(l.date) in 0..14 * 86_400_000L && l.season * 10_000 + l.episode > seen) out += UpcomingItem(t, l.season, l.episode, l.date, aired = true)
-            }
-            a.next?.let { n -> if (ms(n.date) - now in -86_400_000L..30 * 86_400_000L) out += UpcomingItem(t, n.season, n.episode, n.date, aired = false) }
+        val shows = followed()
+        val airings = shows.map { t -> t to runCatching { tmdb.airing(t.id) }.getOrNull() }
+        // Senza rete resta l'elenco di prima, e si riprova al prossimo giro.
+        if (shows.isNotEmpty() && airings.all { it.second == null }) throw IOException("TMDB non raggiungibile")
+        airings.forEach { (t, a) ->
+            a?.last?.let { l -> if (l.date in oldest..today) out += UpcomingItem(t, l.season, l.episode, l.date, aired = true, imdbId = a.imdbId) }
+            a?.next?.let { n -> if (n.date in oldest..HomeSchedule.day(now, 30)) out += UpcomingItem(t, n.season, n.episode, n.date, aired = false, imdbId = a.imdbId) }
         }
         // I film della libreria che devono ancora uscire (entro due mesi): stagione -1 = film.
         favorites.all().filter { it.type == MediaType.MOVIE }.take(40).forEach { m ->
             val d = runCatching { tmdb.movieReleaseDate(m.id) }.getOrDefault("")
-            if (d.isNotEmpty() && ms(d) - now in -86_400_000L..60 * 86_400_000L) out += UpcomingItem(m, -1, -1, d, aired = false)
+            if (d in today..HomeSchedule.day(now, 60)) out += UpcomingItem(m, -1, -1, d, aired = false)
         }
-        // Prima i nuovi (più recenti in cima), poi quelli in uscita (il più vicino per primo).
-        return out.sortedWith(compareBy<UpcomingItem>({ !it.aired }, { if (it.aired) -ms(it.date) else ms(it.date) }))
+        return out
     }
 }

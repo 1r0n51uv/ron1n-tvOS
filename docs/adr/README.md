@@ -53,5 +53,6 @@ Tutte le decisioni qui sotto sono state prese il 2026-12-16 con un giro di doman
 | [0045](0045-highlights.md) | Highlights da una fonte sostituibile (YouTube) | 0.21 |
 | [0046](0046-tempi-dall-audio.md) | Tempi della sigla dall'audio (scartata) | 0.21 |
 | [0047](0047-tempi-per-durata.md) | Tempi dei salti scelti per durata del video | 0.21 |
+| [0048](0048-in-arrivo-e-nuovi-episodi.md) | In arrivo e Nuovi episodi | 0.21 |
 
 Escluso di proposito: debrid, Usenet, VPN, registrazioni, multiview, debloater, mappatura tasti, App Lock, Trakt, Simkl, watch party, account Stremio, temi colorati (dopo l'MVP).

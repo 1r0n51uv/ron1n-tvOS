@@ -24,10 +24,10 @@ enum class RowType {
     LIBRARY,
     /** I canali preferiti (IPTV). Si nasconde da sola se non ce ne sono. */
     CHANNELS,
-    /** Cosa danno ora i canali preferiti (guida XMLTV). */
-    ON_AIR,
-    /** Episodi nuovi e in uscita delle serie seguite. */
+    /** Quello che è in corso adesso, poi episodi e film in uscita e le prossime partite delle squadre preferite. */
     UPCOMING,
+    /** Episodi usciti da poco delle serie seguite, non ancora visti. Si nasconde da sola se non ce ne sono. */
+    NEW_EPISODES,
 }
 
 /** Un layout è solo una lista ordinata di righe (ADR 0013). Resta solo il template moderno (ADR 0028): barra a sinistra, hero, widget a destra. */
@@ -44,7 +44,7 @@ object HomeLayouts {
 
     // Le righe «Film/Serie in tendenza» (TMDB) sono tolte: duplicavano i cataloghi degli addon, che sono le righe di Nuvio.
     // Niente carosello: la prima riga è «Continua a guardare» con l'hero sopra; il carosello sta in Film e Serie (ADR 0036).
-    val TV = HomeLayout("tv", listOf(RowType.CONTINUE, RowType.UPCOMING, RowType.ON_AIR, RowType.CHANNELS, RowType.LIBRARY) + RECS + listOf(RowType.APPS, RowType.SOURCES), bannerHeight = 0.60f)
+    val TV = HomeLayout("tv", listOf(RowType.CONTINUE, RowType.UPCOMING, RowType.NEW_EPISODES, RowType.CHANNELS, RowType.LIBRARY) + RECS + listOf(RowType.APPS, RowType.SOURCES), bannerHeight = 0.60f)
 
     /** L'unica home: le alternative (Cinema, Widget, Scena) sono state tolte. */
     val DEFAULT = TV
@@ -62,7 +62,8 @@ object HomeLayouts {
 
     /** Come [orderedRows] ma con il blocco dei cataloghi come una voce sola (REC1): è quello che si mostra e si sposta nelle impostazioni. */
     fun collapsedRows(layout: HomeLayout, prefs: RowPrefs?): List<RowType> {
-        val saved = prefs?.order.orEmpty().mapNotNull { name -> layout.rows.firstOrNull { it.name == name } }.filter { it !in RECS || it == RowType.REC1 }
+        // «Nuovi episodi» prende il posto che aveva «In onda ora», tolta (ADR 0048).
+        val saved = prefs?.order.orEmpty().map { if (it == "ON_AIR") RowType.NEW_EPISODES.name else it }.mapNotNull { name -> layout.rows.firstOrNull { it.name == name } }.filter { it !in RECS || it == RowType.REC1 }
         val rest = layout.rows.filter { it !in saved && (it !in RECS || it == RowType.REC1) }
         // Un ordine salvato prima dei 12 cataloghi può non avere REC1 ma altre REC: il blocco resta dove stava la prima REC.
         return saved.distinct() + rest
