@@ -19,6 +19,7 @@ import it.ron1n.tvos.core.content.MediaType
 import it.ron1n.tvos.core.content.SourcesUpdate
 import it.ron1n.tvos.core.content.StreamRank
 import it.ron1n.tvos.player.PlayerActivity
+import it.ron1n.tvos.player.WatchEntry
 import it.ron1n.tvos.ui.GlassFrame
 import it.ron1n.tvos.ui.Tv
 import android.widget.ImageView
@@ -89,17 +90,23 @@ class SourcesActivity : Activity() {
         val tmdbArg = intent.getIntExtra(EXTRA_TMDB_ID, 0)
         val preUrl = intent.getStringExtra(EXTRA_PRE_URL).orEmpty()
         val def = defaults.get(type, tmdbArg)
+        val last = WatchEntry.fromText(intent.getStringExtra(EXTRA_LAST))
         if (preUrl.isNotEmpty()) {
             @Suppress("UNCHECKED_CAST")
-            val s = AddonStream(addon = intent.getStringExtra(EXTRA_PRE_ADDON).orEmpty(), name = intent.getStringExtra(EXTRA_PRE_ADDON).orEmpty(), title = "", url = preUrl,
+            val preAddon = intent.getStringExtra(EXTRA_PRE_ADDON).orEmpty()
+            // Nome e descrizione della fonte salvata: servono a ritrovarla se l'indirizzo è scaduto, e si salvano di nuovo.
+            val label = last?.label.orEmpty()
+            val s = AddonStream(addon = preAddon, name = label.substringBefore('|').ifEmpty { preAddon }, title = label.substringAfter('|', ""), url = preUrl,
                 headers = (intent.getSerializableExtra(EXTRA_PRE_HEADERS) as? HashMap<String, String>).orEmpty(),
                 subtitleUrls = intent.getStringArrayListExtra(EXTRA_PRE_SUBS).orEmpty(), subtitleLangs = intent.getStringArrayListExtra(EXTRA_PRE_SUBLANGS).orEmpty(),
                 audioDelayMs = intent.getIntExtra(EXTRA_PRE_DELAY, 0))
             startPlayer(s, s.url, torrent = false, auto = true, saved = intent.getBooleanExtra(EXTRA_PRE_SAVED, false))
             overridePendingTransition(0, 0); finish(); return
         }
-        if (!intent.getBooleanExtra(EXTRA_MANUAL, false) && def != null) {
-            startPlayer(null, "", torrent = false, auto = true, resolve = def)
+        // Senza predefinita, da «Continua a guardare»: il fornitore dell'ultima fonte riprodotta.
+        val resolve = def ?: last?.addon?.ifEmpty { null }
+        if (!intent.getBooleanExtra(EXTRA_MANUAL, false) && resolve != null) {
+            startPlayer(null, "", torrent = false, auto = true, resolve = resolve)
             overridePendingTransition(0, 0); finish(); return
         }
         val dm = resources.displayMetrics
@@ -502,6 +509,7 @@ class SourcesActivity : Activity() {
         playerLaunched = true
         startActivity(Intent(this, PlayerActivity::class.java).putExtra(PlayerActivity.EXTRA_TITLE, title)
             .putExtra(PlayerActivity.EXTRA_DEFAULT_TRY, auto).putExtra(PlayerActivity.EXTRA_SAVED_SOURCE, saved)
+            .putExtra(PlayerActivity.EXTRA_LAST, intent.getStringExtra(EXTRA_LAST).takeIf { auto })
             .putExtra(PlayerActivity.EXTRA_KEY, intent.getStringExtra(EXTRA_VIDEO_ID).orEmpty())
             .putExtra(PlayerActivity.EXTRA_VIDEO_ID, intent.getStringExtra(EXTRA_VIDEO_ID).orEmpty())
             .putExtra(PlayerActivity.EXTRA_TYPE, type.name)
@@ -533,6 +541,8 @@ class SourcesActivity : Activity() {
         const val EXTRA_PRE_SUBS = "preSubs"; const val EXTRA_PRE_SUBLANGS = "preSubLangs"; const val EXTRA_PRE_DELAY = "preDelay"
         /** La fonte pronta è quella salvata in «Continua a guardare» (può essere scaduta). */
         const val EXTRA_PRE_SAVED = "preSaved"
+        /** L'ultima fonte riprodotta del titolo ([WatchEntry.toText]): senza predefinita si riparte da lì. */
+        const val EXTRA_LAST = "last"
         /** Il punto da cui riprendere (ms) quando si arriva dall'anteprima dell'hero, al posto di quello salvato. */
         const val EXTRA_PRE_START = "preStart"
         /** Dove stava il logo nella schermata di prima (x, y, larghezza, altezza in pixel): il logo si sposta da lì. */

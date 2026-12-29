@@ -404,6 +404,7 @@
     <string name="hero_library">La mia libreria</string>
     <string name="hero_recs">I consigli degli addon</string>
     <string name="default_source_failed">La sorgente predefinita non parte: scegline un\'altra</string>
+    <string name="last_source_failed">L\'ultima fonte usata non parte: scegline un\'altra</string>
     <string name="cal_film">Film</string>
     <string name="cal_list">Elenco</string>
     <string name="cal_month">Mese</string>

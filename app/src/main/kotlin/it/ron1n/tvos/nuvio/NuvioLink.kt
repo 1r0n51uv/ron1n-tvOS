@@ -290,6 +290,7 @@ class NuvioLink(
                 show = if (episode) t.name else "", season = if (episode) p.season!! else -1, episode = if (episode) p.episode!! else -1,
                 positionMs = p.position, durationMs = p.duration, savedAt = p.lastWatched, backdrop = t.backdrop.ifEmpty { t.poster },
                 url = mine?.url.orEmpty(), headers = mine?.headers.orEmpty(), addon = mine?.addon.orEmpty(), quality = mine?.quality.orEmpty(),
+                infoHash = mine?.infoHash.orEmpty(), fileIdx = mine?.fileIdx, label = mine?.label.orEmpty(),
             ))
             n++
         }

@@ -25,10 +25,22 @@ data class WatchEntry(
     val headers: Map<String, String> = emptyMap(),
     val addon: String = "",
     val quality: String = "",
+    /** Per ritrovare la stessa fonte cercandola di nuovo (indirizzo scaduto, torrent): vedi [it.ron1n.tvos.core.content.PlayingSource]. */
+    val infoHash: String = "",
+    val fileIdx: Int? = null,
+    val label: String = "",
 ) {
     val fraction: Float get() = if (durationMs > 0) positionMs.toFloat() / durationMs else 0f
     val isEpisode get() = season >= 0 && episode >= 0
     val minutesLeft get() = ((durationMs - positionMs) / 60_000).toInt().coerceAtLeast(1)
+
+    /** Per passarla da una schermata all'altra. */
+    fun toText(): String = JSON.encodeToString(serializer(), this)
+
+    companion object {
+        private val JSON = Json { ignoreUnknownKeys = true }
+        fun fromText(text: String?): WatchEntry? = if (text.isNullOrEmpty()) null else runCatching { JSON.decodeFromString(serializer(), text) }.getOrNull()
+    }
 }
 
 /**
@@ -72,6 +84,9 @@ class PlaybackPositions(context: Context, private val json: Json = Json { ignore
 
     fun get(key: String): WatchEntry? = read().firstOrNull { it.key == key }
 
+    /** Da dove si è guardato [e] l'ultima volta (vedi [lastSource]). */
+    fun lastSource(e: WatchEntry): WatchEntry? = lastSource(e, all())
+
     /** Gli episodi visti a mano: un insieme a parte senza limite (la lista sopra tiene solo le ultime 60 voci, e One Piece ne ha centinaia). */
     private val seen = context.getSharedPreferences("visti", Context.MODE_PRIVATE)
     private fun seenSet(): Set<String> = seen.getStringSet("chiavi", emptySet()).orEmpty()
@@ -106,6 +121,16 @@ class PlaybackPositions(context: Context, private val json: Json = Json { ignore
         /** Come Nuvio: in sospeso appena c'è un progresso (nessuna soglia minima) e non è finito (90%). */
         fun resumable(e: WatchEntry) = e.positionMs > 1 && e.durationMs > 1 && e.fraction < 0.9f
         fun finished(e: WatchEntry) = e.fraction >= 0.9f
+
+        /**
+         * La voce con l'ultima fonte usata per [e]: lei stessa, o la più recente dello stesso titolo in [all] (dalla più nuova) quando non
+         * ha una fonte: un episodio mai aperto qui, segnato visto a mano o arrivato da Nuvio. Null se il titolo non è mai partito da questa TV.
+         */
+        fun lastSource(e: WatchEntry, all: List<WatchEntry>): WatchEntry? {
+            if (e.addon.isNotEmpty()) return e
+            val id = e.key.substringBefore(':')
+            return all.firstOrNull { it.addon.isNotEmpty() && it.type == e.type && (if (e.tmdbId > 0 && it.tmdbId > 0) it.tmdbId == e.tmdbId else it.key.substringBefore(':') == id) }
+        }
 
         /**
          * Il punto da salvare: nel finale ([inEnd]: dai titoli di coda, o negli ultimi minuti se non si conoscono) la visione conta come
