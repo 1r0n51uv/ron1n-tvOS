@@ -34,7 +34,10 @@ class AddonRepository(
 ) {
     private val file = File(appContext.filesDir, "content/addon-manifests.json")
     private val mutex = Mutex()
-    private var manifests: Map<String, AddonManifest> = readFile()
+    @Volatile private var manifests: Map<String, AddonManifest> = readFile()
+
+    /** L'ultimo tentativo per ogni addon: uno che non risponde non si richiede a ogni giro della home. */
+    private val triedAt = java.util.concurrent.ConcurrentHashMap<String, Long>()
 
     /** Gli indirizzi in uso: preinstallati, poi quelli dell'utente (senza doppioni). */
     fun urls(): List<String> = ((if (linked()) emptyList() else DEFAULTS) + settings.current.addons).map(StremioAddonClient::normalize).distinct()
@@ -79,14 +82,25 @@ class AddonRepository(
     }
 
     /**
-     * Scarica i manifest che mancano, quelli vecchi (più di 12 ore, o letti con una versione precedente) o, con [force], tutti.
+     * Scarica i manifest che mancano, quelli più vecchi di [maxAgeMs] (o letti con una versione precedente) o, con [force], tutti.
+     * La home e le pagine Film e Serie chiedono un'età breve: le righe accese su un addon devono comparire subito, non dopo 12 ore.
      * Prima si scaricavano una volta sola: i cataloghi nuovi o cambiati di un addon (es. Recommendr) non arrivavano mai.
      * Un addon che non risponde si salta e resta quello salvato.
      */
-    suspend fun refresh(force: Boolean = false): Boolean = mutex.withLock {
+    suspend fun refresh(force: Boolean = false, maxAgeMs: Long = MANIFEST_MAX_AGE_MS): Boolean {
+        fun todo(now: Long) = urls().filter { u ->
+            val m = manifests[u]
+            force || m == null || (m.stale(now, maxAgeMs) && (maxAgeMs >= MANIFEST_MAX_AGE_MS || now - (triedAt[u] ?: 0) > maxAgeMs))
+        }
+        // Niente da fare: non si aspetta un aggiornamento in corso (la ricerca delle fonti passa da qui).
+        if (todo(System.currentTimeMillis()).isEmpty()) return false
+        return mutex.withLock { download(todo(System.currentTimeMillis())) }
+    }
+
+    private suspend fun download(todo: List<String>): Boolean {
+        if (todo.isEmpty()) return false
         val now = System.currentTimeMillis()
-        val todo = urls().filter { u -> val m = manifests[u]; force || m == null || m.schema < AddonManifest.SCHEMA || now - m.fetchedAt > MANIFEST_MAX_AGE_MS }
-        if (todo.isEmpty()) return@withLock false
+        todo.forEach { triedAt[it] = now }
         val got = withContext(Dispatchers.IO) {
             coroutineScope {
                 todo.map { u -> async { runCatching { client.manifest(u) }.onFailure { log.w(TAG, "manifest $u: ${it.message}") }.getOrNull() } }.awaitAll()
@@ -94,7 +108,7 @@ class AddonRepository(
         }
         manifests = manifests + got.filterNotNull().map { it.copy(fetchedAt = now, schema = AddonManifest.SCHEMA) }.associateBy { it.baseUrl }
         write()
-        got.any { it != null }
+        return got.any { it != null }
     }
 
     /** Se ogni addon risponde ora (manifest scaricato entro 8 s): per i badge dei servizi nelle impostazioni. */

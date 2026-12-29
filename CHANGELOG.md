@@ -6,6 +6,12 @@ Una sezione per versione, la più nuova in alto (ADR 0011).
 
 - «Continua a guardare» senza sorgente predefinita riparte dall'ultima fonte riprodotta. Prima si apriva l'elenco delle fonti se l'indirizzo era scaduto, se la fonte era un torrent o se toccava all'episodio dopo; ora l'app la cerca di nuovo dallo stesso fornitore e la fa partire dal punto in cui eri. Per l'episodio dopo sceglie, dallo stesso fornitore, la stessa qualità se c'è. L'elenco si apre solo se quel fornitore non trova niente o la fonte non parte.
 
+## [0.23.1] - 2026-12-29
+
+- Film e Serie: le righe delle categorie (Azione, Avventura, Commedia…) e ogni altra riga accesa su un addon compaiono appena apri la pagina. Prima l'app rileggeva l'elenco delle righe solo ogni 12 ore.
+- Home: le righe nuove o tolte su un addon si aggiornano entro dieci minuti.
+- Film e Serie: le righe già note compaiono senza aspettare la risposta degli addon, e se una non si carica l'app la richiede da sola.
+
 ## [0.23.0] - 2026-12-29
 
 - Pannello di casa: con l'indirizzo di un webhook di Home Assistant (Impostazioni → Sistema → «Pannello di casa»), il tablet all'ingresso mostra cosa c'è nel player, dove sei arrivato e se è in pausa. Dal tablet si fa ripartire un titolo di «Continua a guardare».

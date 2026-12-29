@@ -43,6 +43,9 @@ data class AddonManifest(
 ) {
     fun provides(resource: String) = resource in resources
 
+    /** Da riscaricare: letto più di [maxAgeMs] fa o con una versione precedente della lettura. */
+    fun stale(now: Long, maxAgeMs: Long) = schema < SCHEMA || now - fetchedAt > maxAgeMs
+
     companion object {
         /** Sale quando cambia il modo di leggere i manifest (es. parametri dei cataloghi): quelli salvati prima si riscaricano. */
         const val SCHEMA = 2
