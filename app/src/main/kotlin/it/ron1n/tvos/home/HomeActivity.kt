@@ -887,9 +887,12 @@ open class HomeActivity : Activity(), HomeActions {
      * «Continua a guardare»: se c'è la fonte usata l'ultima volta si riparte subito da lì (prima si rifaceva ogni volta la ricerca, lenta);
      * se non va più il player cerca nella predefinita o apre la lista. Senza fonte salvata: predefinita o selezione. Riprende dal punto salvato.
      */
-    override fun openContinue(e: WatchEntry) {
+    override fun openContinue(e: WatchEntry) = openContinue(e, chooseSource = false)
+
+    /** [chooseSource]: «Continua con un'altra fonte», si apre sempre la selezione, senza la fonte salvata né la predefinita. */
+    private fun openContinue(e: WatchEntry, chooseSource: Boolean) {
         val (rect, url) = currentLogo()
-        val saved = e.url.takeIf { reusable(it) }
+        val saved = e.url.takeIf { !chooseSource && reusable(it) }
         // L'anteprima di questo episodio gira nell'hero: il player riparte dallo stesso punto e dal suo ultimo fotogramma, dritto a tutto schermo.
         val from = saved?.let { trailer.streamPosition(it) }
         if (from != null) PreviewHandoff.put(trailer.frame())
@@ -903,7 +906,8 @@ open class HomeActivity : Activity(), HomeActions {
             .putExtra(SourcesActivity.EXTRA_TYPE, e.type).putExtra(SourcesActivity.EXTRA_TITLE, e.title)
             .putExtra(SourcesActivity.EXTRA_VIDEO_ID, e.key).putExtra(SourcesActivity.EXTRA_TMDB_ID, e.tmdbId)
             .putExtra(SourcesActivity.EXTRA_SEASON, e.season).putExtra(SourcesActivity.EXTRA_EPISODE, e.episode)
-            .putExtra(SourcesActivity.EXTRA_SHOW, e.show).putExtra(SourcesActivity.EXTRA_BACKDROP, e.backdrop))
+            .putExtra(SourcesActivity.EXTRA_SHOW, e.show).putExtra(SourcesActivity.EXTRA_BACKDROP, e.backdrop)
+            .putExtra(SourcesActivity.EXTRA_MANUAL, chooseSource))
         if (from != null) overridePendingTransition(0, 0)
     }
 
@@ -1196,6 +1200,7 @@ open class HomeActivity : Activity(), HomeActions {
             if (entry.tmdbId > 0) items += MenuItem(getString(R.string.menu_details), R.drawable.ic_info) {
                 openTitle(Title(entry.tmdbId, if (entry.type == "SERIES") MediaType.SERIES else MediaType.MOVIE, entry.show.ifEmpty { entry.title }, imdbId = entry.key.substringBefore(':')))
             }
+            items += MenuItem(getString(R.string.cw_other_source), R.drawable.ic_swap) { openContinue(entry, chooseSource = true) }
             items += MenuItem(getString(R.string.cw_start_over), R.drawable.ic_replay) { positions.forget(entry.key); openContinue(entry.copy(positionMs = 0)) }
             // Solo se l'anteprima è accesa nelle impostazioni: spenta lì, non parte niente per nessun titolo.
             if (entry.tmdbId > 0 && settings.current.heroEpisodePreview) {
