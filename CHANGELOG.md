@@ -2,6 +2,10 @@
 
 Una sezione per versione, la più nuova in alto (ADR 0011).
 
+## [0.21.11] - 2026-12-29
+
+- «Continua a guardare»: tenendo premuto un titolo, «Continua con un'altra fonte» apre la selezione delle fonti, anche con una fonte salvata o una sorgente predefinita. Il film o l'episodio riprende dal punto in cui eri.
+
 ## [0.21.10] - 2026-12-28
 
 - «In arrivo» mostra solo quello che è in corso o deve ancora iniziare. Prima ci restavano gli episodi già usciti, quelli del giorno prima e le partite finite.

@@ -367,6 +367,7 @@
     <string name="player_aspect_fit_width">Fit width</string>
     <string name="player_aspect_fit_height">Fit height</string>
     <string name="episodes_play">Play</string>
+    <string name="cw_other_source">Continue with another source</string>
     <string name="cw_start_over">Start over</string>
     <string name="cw_autoplay_off">Turn off autoplay</string>
     <string name="cw_autoplay_on">Turn on autoplay</string>

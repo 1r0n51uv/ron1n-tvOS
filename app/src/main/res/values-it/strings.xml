@@ -365,6 +365,7 @@
     <string name="player_aspect_fit_width">Adatta alla larghezza</string>
     <string name="player_aspect_fit_height">Adatta all\'altezza</string>
     <string name="episodes_play">Riproduci</string>
+    <string name="cw_other_source">Continua con un\'altra fonte</string>
     <string name="cw_start_over">Ricomincia dall\'inizio</string>
     <string name="cw_autoplay_off">Disattiva riproduzione automatica</string>
     <string name="cw_autoplay_on">Attiva riproduzione automatica</string>

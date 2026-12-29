@@ -22,7 +22,7 @@ stateDiagram-v2
     Barra --> Sport: «presto disponibile» (solo un messaggio)
 
     Home --> Dettaglio: OK su hero (Altre info) o su una locandina
-    Home --> Fonti: Continua a guardare
+    Home --> Fonti: Continua a guardare / «Continua con un'altra fonte»
     Home --> Player: Continua a guardare con fonte salvata o predefinita
     Home --> Player: canale preferito (diretta)
     Home --> Salvaschermo: inattività
