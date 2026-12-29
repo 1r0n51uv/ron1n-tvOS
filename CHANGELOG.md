@@ -6,6 +6,7 @@ Una sezione per versione, la più nuova in alto (ADR 0011).
 
 - Serie: con «Avvio automatico» spento nelle impostazioni ma acceso per una serie, sui titoli di coda compare subito «Prossimo episodio» e parte da solo. Prima compariva «Salta i titoli». Se per la serie scegli «no», non parte da solo nemmeno con l'interruttore generale acceso.
 - Player: la scritta «Prossimo episodio · S9E269» sulla scheda con anteprima si legge intera anche quando il titolo dell'episodio è corto.
+- Fonti: i filtri in alto (Preferita, Tutte, AnimeUnity…) sfumano ai bordi della loro fila. Prima arrivavano fino al bordo del pannello, tagliati di netto, e finivano sotto il pulsante di ricarica.
 - Serie: nel menu «Salto automatico» la voce si chiama «Titoli di coda e prossimo episodio».
 
 ## [0.21.11] - 2026-12-29

@@ -205,8 +205,11 @@ class SourcesActivity : Activity() {
         val top = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; clipChildren = false; clipToPadding = false }
         top.addView(FrameLayout(this).apply { clipChildren = false; addView(refreshBtn); addView(spinner, FrameLayout.LayoutParams(dp(22), dp(22), Gravity.CENTER)); setPadding(dp(14), dp(12), dp(14), dp(12)) }, LinearLayout.LayoutParams(dp(78), dp(68)))
         // I filtri scorrono dentro il loro spazio: senza ritaglio, andando a destra, finivano sopra il pulsante di ricarica e il cerchio che gira.
-        top.addView(android.widget.HorizontalScrollView(this).apply { isFocusable = false; isHorizontalScrollBarEnabled = false; clipChildren = true; clipToPadding = true
-            isHorizontalFadingEdgeEnabled = true; setFadingEdgeLength(dp(28)); addView(chips) }, LinearLayout.LayoutParams(0, WRAP, 1f))
+        // A ritagliarli è il riquadro attorno: [top] lascia disegnare fuori (per il pulsante di ricarica che si ingrandisce) e da solo lo scorrimento non basta.
+        top.addView(FrameLayout(this).apply { clipChildren = true
+            addView(android.widget.HorizontalScrollView(this@SourcesActivity).apply { isFocusable = false; isHorizontalScrollBarEnabled = false; clipChildren = true; clipToPadding = true
+                isHorizontalFadingEdgeEnabled = true; setFadingEdgeLength(dp(28)); addView(chips) }, FrameLayout.LayoutParams(MATCH, WRAP))
+        }, LinearLayout.LayoutParams(0, WRAP, 1f))
         inner.addView(top)
         // La lista non ritaglia ai suoi margini: la card col focus si ingrandisce e prima ne perdeva bordi e angoli.
         list = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; clipChildren = false; clipToPadding = false; setPadding(dp(18), dp(16), dp(18), dp(28)) }
