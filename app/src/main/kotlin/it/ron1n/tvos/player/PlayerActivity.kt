@@ -380,7 +380,8 @@ class PlayerActivity : Activity(), PlayerControls {
             nextCard.addView(android.widget.LinearLayout(this).apply {
                 orientation = android.widget.LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; setPadding(dp(10), dp(10), dp(24), dp(10))
                 addView(img, android.widget.LinearLayout.LayoutParams(dp(128), dp(72)))
-                addView(android.widget.LinearLayout(context).apply { orientation = android.widget.LinearLayout.VERTICAL; addView(top); addView(title, android.widget.LinearLayout.LayoutParams(WRAP, WRAP).apply { topMargin = dp(3) }) },
+                // WRAP anche sopra: senza, la riga non contava nella larghezza e con un titolo corto si leggeva «Prossimo epis».
+                addView(android.widget.LinearLayout(context).apply { orientation = android.widget.LinearLayout.VERTICAL; addView(top, android.widget.LinearLayout.LayoutParams(WRAP, WRAP)); addView(title, android.widget.LinearLayout.LayoutParams(WRAP, WRAP).apply { topMargin = dp(3) }) },
                     android.widget.LinearLayout.LayoutParams(WRAP, WRAP).apply { leftMargin = dp(14) })
             }, FrameLayout.LayoutParams(WRAP, WRAP))
             nextCard.layoutParams = (nextCard.layoutParams as FrameLayout.LayoutParams).apply { height = WRAP }
