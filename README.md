@@ -73,6 +73,7 @@ ron1n tvOS prende il posto della home della TV: widget, sfondi e app da una part
 ### Il resto
 
 - **Aggiornamenti dall'app**: ogni volta che torni alla home controlla le release su GitHub, e una barra propone di installare la nuova versione.
+- **Pannello di casa**: con [ron1n casa](https://github.com/1r0n51uv/ron1n-home) e Home Assistant, il tablet all'ingresso mostra cosa stai guardando, lo mette in pausa e fa ripartire un titolo.
 - **Configurazione guidata** al primo avvio. **Pagina sul telefono**: un QR apre una pagina servita dalla TV, per configurare l'app, fare il backup e collegare l'account Nuvio.
 - **Italiano**, con l'inglese come riserva.
 

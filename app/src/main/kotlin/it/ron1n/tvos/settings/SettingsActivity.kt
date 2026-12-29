@@ -891,6 +891,8 @@ class SettingsActivity : Activity() {
         }
     }
 
+    private val homePanel: it.ron1n.tvos.homepanel.HomePanelLink by inject()
+
     private fun backupRows() {
         item("backup", R.string.set_backup, "") {
             PhoneLink.show(this, R.string.set_backup, R.string.phone_hint) { req ->
@@ -912,6 +914,14 @@ class SettingsActivity : Activity() {
         }
         backupRows()
         usbRows()
+        item("homePanel", R.string.set_home_panel, getString(if (homePanel.address != null) R.string.home_panel_linked else R.string.off)) {
+            PhoneLink.show(this, R.string.set_home_panel, R.string.phone_hint) { req ->
+                val ok = req.method == "POST" && homePanel.setAddress(req.form["value"].orEmpty())
+                if (ok) runOnUiThread { render() }
+                val msg = getString(when { req.method != "POST" -> R.string.home_panel_help; !ok -> R.string.home_panel_wrong; homePanel.address != null -> R.string.home_panel_linked; else -> R.string.off })
+                HttpResponse(body = PhoneLink.page(getString(R.string.set_home_panel), getString(R.string.home_panel_label), "/", msg)) to false
+            }
+        }
         // «Forza tasto Home» su tutte le TV (ADR 0042): OK accende e spegne; tenuto premuto spiega come attivare il servizio.
         val service = HomeKey.serviceEnabled(this)
         val status = getString(when {

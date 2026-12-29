@@ -56,5 +56,6 @@ Tutte le decisioni qui sotto sono state prese il 2026-12-16 con un giro di doman
 | [0048](0048-in-arrivo-e-nuovi-episodi.md) | In arrivo e Nuovi episodi | 0.21 |
 | [0049](0049-sigla-riconosciuta-mentre-si-guarda.md) | Sigla riconosciuta dall'audio mentre si guarda | 0.21 |
 | [0050](0050-ron1n-metadata-unico-fornitore.md) | ron1n Metadata, unico fornitore di film e serie | 0.22 |
+| [0051](0051-pannello-di-casa.md) | Il pannello di casa vede cosa va in onda e fa partire un titolo | non rilasciato |
 
 Escluso di proposito: debrid, Usenet, VPN, registrazioni, multiview, debloater, mappatura tasti, App Lock, Trakt, Simkl, watch party, account Stremio, temi colorati (dopo l'MVP).

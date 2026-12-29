@@ -143,6 +143,7 @@ class PlayerActivity : Activity(), PlayerControls {
     private val aniSkip: it.ron1n.tvos.core.content.AniSkipClient by inject()
     private val cinemeta: it.ron1n.tvos.core.content.Cinemeta by inject()
     private val nuvio: it.ron1n.tvos.nuvio.NuvioLink by inject()
+    private val homePanel: it.ron1n.tvos.homepanel.HomePanelLink by inject()
     private lateinit var skipButton: it.ron1n.tvos.ui.GlassButton
     private lateinit var nextCard: it.ron1n.tvos.ui.GlassButton
     private var segments: List<it.ron1n.tvos.core.content.SkipSegment> = emptyList()
@@ -1347,8 +1348,40 @@ class PlayerActivity : Activity(), PlayerControls {
         }.onFailure { grabbing = false }
     }
 
+    /** Al pannello di casa (ADR 0051): solo con il video partito e a schermo. */
+    private fun reportHome(p: ExoPlayer) {
+        if (!inForeground || !firstFrame) return
+        val channel = if (live) it.ron1n.tvos.iptv.LiveSession.current() else null
+        val show = intent.getStringExtra(EXTRA_SHOW).orEmpty()
+        homePanel.update(it.ron1n.tvos.core.home.NowPlaying(
+            title = channel?.name ?: if (episode != null) show.ifEmpty { title.substringBefore(" · S") } else title,
+            detail = if (live) "" else subtitleLine(),
+            image = channel?.logo ?: intent.getStringExtra(EXTRA_BACKDROP).orEmpty(),
+            playing = p.playWhenReady,
+            positionMs = p.currentPosition,
+            durationMs = p.duration.coerceAtLeast(0),
+            live = live,
+        ))
+    }
+
+    /**
+     * I tasti multimediali, dal telecomando o dal pannello di casa: fanno sempre quello che dicono, anche con i comandi aperti o
+     * «Stai guardando» a schermo. Play/pausa resta a [dispatchKeyEvent], che lo usa anche per i pulsanti a schermo.
+     */
+    private fun mediaKey(p: ExoPlayer, code: Int): Boolean {
+        when (code) {
+            KeyEvent.KEYCODE_MEDIA_PLAY -> { overlay.hidePause(); p.playWhenReady = true }
+            KeyEvent.KEYCODE_MEDIA_PAUSE -> { if (p.playWhenReady) pausedAt = System.currentTimeMillis(); p.playWhenReady = false; if (!overlay.pauseShown) extend() }
+            KeyEvent.KEYCODE_MEDIA_FAST_FORWARD -> if (!live && !overlay.panelOpen) { overlay.hidePause(); seekBy(seekStepMs()) }
+            KeyEvent.KEYCODE_MEDIA_REWIND -> if (!live && !overlay.panelOpen) { overlay.hidePause(); seekBy(-seekStepMs()) }
+            else -> return false
+        }
+        return true
+    }
+
     private fun tick() {
         val p = player ?: return
+        reportHome(p)
         // Mentre si prepara un torrent c'è la sua schermata: niente pulsanti, focus o «Stai guardando» sotto.
         if (torrents.active) return
         if (!firstFrame && intent.getBooleanExtra(EXTRA_TORRENT, false))
@@ -1477,6 +1510,7 @@ class PlayerActivity : Activity(), PlayerControls {
         val p = player
         if (e.action == KeyEvent.ACTION_DOWN) lastKeyAt = System.currentTimeMillis()
         if (torrents.active) { torrents.handleBack(e); return true }
+        if (p != null && e.action == KeyEvent.ACTION_DOWN && mediaKey(p, e.keyCode)) return true
         if (live && channelList.handle(e)) return true
         // Qualsiasi tasto toglie «Stai guardando» e rimostra i comandi.
         if (e.action == KeyEvent.ACTION_DOWN && overlay.pauseShown && e.keyCode != KeyEvent.KEYCODE_BACK) {
@@ -1527,10 +1561,8 @@ class PlayerActivity : Activity(), PlayerControls {
                     skipTarget?.let { skipTo(it); skipButton.visibility = View.GONE; return true }
                     playPause(); extend(focus = true); return true
                 }
-                KeyEvent.KEYCODE_MEDIA_PLAY -> { p.playWhenReady = true; return true }
-                KeyEvent.KEYCODE_MEDIA_PAUSE -> { p.playWhenReady = false; pausedAt = System.currentTimeMillis(); extend(); return true }
-                KeyEvent.KEYCODE_DPAD_RIGHT, KeyEvent.KEYCODE_MEDIA_FAST_FORWARD -> { seekBy(seekStepMs()); return true }
-                KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_MEDIA_REWIND -> { seekBy(-seekStepMs()); return true }
+                KeyEvent.KEYCODE_DPAD_RIGHT -> { seekBy(seekStepMs()); return true }
+                KeyEvent.KEYCODE_DPAD_LEFT -> { seekBy(-seekStepMs()); return true }
                 KeyEvent.KEYCODE_DPAD_UP, KeyEvent.KEYCODE_DPAD_DOWN, KeyEvent.KEYCODE_MENU -> {
                     val onPill = skipButton.isFocused || nextCard.isFocused
                     // Comandi già aperti e il focus sul pulsante: ci si sposta nel player (e di nuovo sul pulsante) con le frecce.
@@ -1580,6 +1612,7 @@ class PlayerActivity : Activity(), PlayerControls {
         inForeground = false
         if (!switching) savePosition(force = true)
         player?.playWhenReady = false
+        homePanel.closed()
         super.onPause()
     }
 

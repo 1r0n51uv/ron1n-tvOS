@@ -168,12 +168,39 @@ open class HomeActivity : Activity(), HomeActions {
         super.attachBaseContext(AppLocale.wrap(newBase))
     }
 
+    /** Il titolo chiesto dal pannello di casa (ADR 0051), finché non parte. */
+    private var requested: String? = null
+
+    private fun takeRequest(i: Intent) {
+        requested = it.ron1n.tvos.core.home.HomeReport.titleId(i.getStringExtra(EXTRA_PLAY)) ?: return
+        // Una volta sola: ricreando la schermata non deve ripartire.
+        i.removeExtra(EXTRA_PLAY)
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        takeRequest(intent)
+    }
+
+    /** Riprende [id] da «Continua a guardare»; se non c'è ancora aspetta i progressi di Nuvio, e se manca apre la sua scheda. */
+    private suspend fun playRequested(id: String) {
+        fun find() = continueList().firstOrNull { it.key.substringBefore(':') == id }
+        val entry = find() ?: run { runCatching { nuvio.syncProgressIfDue(0) }; find() }
+        if (!foreground) return
+        if (entry != null) { log.i(TAG, "dal pannello di casa: si riprende"); openContinue(entry); return }
+        val title = MediaType.entries.firstNotNullOfOrNull { t -> runCatching { content.metadata.findByImdb(id, t) }.getOrNull() }
+        if (!foreground) return
+        if (title != null) openTitle(title) else Toast.makeText(this, R.string.home_panel_missing, Toast.LENGTH_LONG).show()
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         val t0 = SystemClock.uptimeMillis()
         super.onCreate(savedInstanceState)
+        if (page == null) takeRequest(intent)
         buildViews()
         // All'avvio dell'app (non tornando alla home) l'animazione col logo di ron1n, sopra la home che intanto si prepara.
-        if (savedInstanceState == null && javaClass == HomeActivity::class.java) it.ron1n.tvos.ui.LaunchIntro.show(this)
+        if (savedInstanceState == null && requested == null && javaClass == HomeActivity::class.java) it.ron1n.tvos.ui.LaunchIntro.show(this)
         // Prima i dati salvati: la home è completa anche senza rete (ADR 0015).
         state.weather = weather.cache.state.value?.data
         state.matches = football.pick(football.cache.state.value?.data.orEmpty(), MATCHES)
@@ -1007,6 +1034,7 @@ open class HomeActivity : Activity(), HomeActions {
         refresher = scope.launch { refreshLoop() }
         scope.launch { updates.autoCheck() }
         armIdle()
+        requested?.let { id -> requested = null; scope.launch { playRequested(id) } }
         // La prima volta si apre la configurazione guidata (una volta sola).
         if (!settings.current.wizardDone) { settings.edit { it.copy(wizardDone = true) }; startActivity(Intent(this, it.ron1n.tvos.wizard.WizardActivity::class.java)) }
     }
@@ -1409,6 +1437,8 @@ open class HomeActivity : Activity(), HomeActions {
 
     private companion object {
         const val TAG = "Home"
+        /** L'id IMDb da riprendere: lo manda Home Assistant (ADR 0051), il nome sta anche nel suo script. */
+        const val EXTRA_PLAY = "riproduci"
         /** Le partite del widget calcio: 3 negli stili normali, fino a 7 allargato (SportWidget.EXPANDED_ROWS). */
         const val MATCHES = SportWidget.EXPANDED_ROWS
         const val BANNER_MAX = 8
