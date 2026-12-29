@@ -2,6 +2,10 @@
 
 Una sezione per versione, la più nuova in alto (ADR 0011).
 
+## [0.22.1] - 2026-12-29
+
+- Se la sorgente predefinita non trova niente si apre l'elenco delle fonti. Prima l'app si chiudeva.
+
 ## [0.22.0] - 2026-12-29
 
 - Con l'addon [ron1n Metadata](https://github.com/1r0n51uv/ron1n-metadata) acceso, tutto quello che vedi di film e serie viene da lì: titoli, trame, immagini, stagioni, episodi, cast, trailer, voti, ricerca, carosello e uscite del calendario. Lo stesso titolo è uguale da qualunque riga lo apri.
