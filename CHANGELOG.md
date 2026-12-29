@@ -2,6 +2,12 @@
 
 Una sezione per versione, la più nuova in alto (ADR 0011).
 
+## [0.23.1] - 2026-12-29
+
+- Film e Serie: le righe delle categorie (Azione, Avventura, Commedia…) e ogni altra riga accesa su un addon compaiono appena apri la pagina. Prima l'app rileggeva l'elenco delle righe solo ogni 12 ore.
+- Home: le righe nuove o tolte su un addon si aggiornano entro dieci minuti.
+- Film e Serie: le righe già note compaiono senza aspettare la risposta degli addon, e se una non si carica l'app la richiede da sola.
+
 ## [0.23.0] - 2026-12-29
 
 - Pannello di casa: con l'indirizzo di un webhook di Home Assistant (Impostazioni → Sistema → «Pannello di casa»), il tablet all'ingresso mostra cosa c'è nel player, dove sei arrivato e se è in pausa. Dal tablet si fa ripartire un titolo di «Continua a guardare».

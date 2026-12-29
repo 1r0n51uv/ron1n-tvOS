@@ -18,7 +18,8 @@ non si aggiornavano mai e Film e Serie erano sezioni fisse di TMDB.
   catalogo completo a pagine (`skip`). Il dettaglio di un titolo degli addon si trova da TMDB tramite l'id IMDb.
   (Dalla 0.21.10 «Vedi tutto» e la griglia non ci sono più: le righe mostrano i primi 30 titoli.)
 - **Manifest** riscaricati ogni 12 ore e subito quando cambia il modo di leggerli (`AddonManifest.SCHEMA`); la Home li
-  aggiorna per prima cosa.
+  aggiorna per prima cosa. (Dalla 0.23.1 la Home li rilegge ogni 10 minuti, Film e Serie a ogni apertura: le categorie accese su
+  ron1n Metadata non comparivano per 12 ore.)
 - Tolte dalla Home le righe «Film/Serie in tendenza» di TMDB: duplicavano i cataloghi.
 
 ## Conseguenze

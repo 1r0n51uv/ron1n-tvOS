@@ -558,7 +558,10 @@ open class HomeActivity : Activity(), HomeActions {
     // ------------------------------------------------------------------ pagine Film e Serie
 
     private var pageSections: List<it.ron1n.tvos.content.CatalogRef> = emptyList()
-    private val pageLists = HashMap<Int, List<Title>>()
+    /** I titoli per chiave del catalogo: la posizione cambia quando un addon aggiunge o toglie righe. */
+    private val pageLists = HashMap<String, List<Title>>()
+    private val pageAsked = HashSet<String>()
+    private val pageGate = kotlinx.coroutines.sync.Semaphore(3)
     private var pageBanner: List<Title> = emptyList()
 
     private fun bannerPick(t: Title): BannerPick {
@@ -569,37 +572,59 @@ open class HomeActivity : Activity(), HomeActions {
     }
 
     private fun loadPageContent() {
-        state.recs = List(RecommendationsRepository.SLOTS) { pageLists[it].orEmpty() }
+        state.recs = List(RecommendationsRepository.SLOTS) { i -> pageSections.getOrNull(i)?.let { pageLists[it.key] }.orEmpty() }
         state.recTitles = List(RecommendationsRepository.SLOTS) { pageSections.getOrNull(it)?.title.orEmpty() }
         state.continueItems = continueList()
         state.banner = pageBanner.map(::bannerPick)
         if (::adapter.isInitialized) adapter.refresh(RowType.BANNER)
     }
 
-    /** Film e Serie: i cataloghi degli addon di quel tipo (tre alla volta, ognuno compare appena arriva) e il carosello scelto nelle impostazioni. */
+    /**
+     * Film e Serie: prima i cataloghi già noti, poi quelli dei manifest appena riscaricati (una categoria accesa da poco su
+     * ron1n Metadata compare subito), e il carosello scelto nelle impostazioni.
+     */
     private fun startPage() {
         val type = page ?: return
         scope.launch {
-            runCatching { addonsRepo.refresh() }
-            pageSections = it.ron1n.tvos.content.typeCatalogs(addonsRepo, catalogRows, type, settings.current.pageRows[type.name]).take(RecommendationsRepository.SLOTS)
+            showSections(type)
+            val known = pageSections.isNotEmpty()
+            if (known) launch { startCarousel(type) }
+            runCatching { addonsRepo.refresh(maxAgeMs = PAGE_MANIFEST_MS) }.onFailure { log.w(TAG, "addon: ${it.message}") }
+            showSections(type)
             if (pageSections.isEmpty()) Toast.makeText(this@HomeActivity, R.string.catalogs_none_type, Toast.LENGTH_LONG).show()
-            val manifests = addonsRepo.installed().associateBy { it.baseUrl }
-            launch {
-                pageBanner = runCatching { carouselTitles(type, manifests) }.onFailure { log.w(TAG, "carosello: ${it.message}") }.getOrDefault(emptyList())
-                loadContent(); showRows()
-                prefetchBannerLogos()
-            }
-            val gate = kotlinx.coroutines.sync.Semaphore(3)
-            pageSections.forEachIndexed { i, ref ->
-                launch {
-                    gate.acquire()
-                    try {
-                        val m = manifests[ref.addonBase] ?: return@launch
-                        pageLists[i] = runCatching { addonClient.catalog(m, ref.type, ref.id).asTitles() }.getOrDefault(emptyList()).take(PAGE_ITEMS)
-                        requestRefresh()
-                    } finally { gate.release() }
-                }
-            }
+            if (!known) startCarousel(type)
+        }
+    }
+
+    private suspend fun startCarousel(type: MediaType) {
+        val manifests = addonsRepo.installed().associateBy { it.baseUrl }
+        pageBanner = runCatching { carouselTitles(type, manifests) }.onFailure { log.w(TAG, "carosello: ${it.message}") }.getOrDefault(emptyList())
+        loadContent(); showRows()
+        prefetchBannerLogos()
+    }
+
+    /** Le righe della pagina secondo i manifest di adesso; si chiedono solo i cataloghi non ancora chiesti (tre alla volta, ognuno compare appena arriva). */
+    private fun showSections(type: MediaType) {
+        pageSections = it.ron1n.tvos.content.typeCatalogs(addonsRepo, catalogRows, type, settings.current.pageRows[type.name]).take(RecommendationsRepository.SLOTS)
+        val manifests = addonsRepo.installed().associateBy { it.baseUrl }
+        pageSections.forEach { ref ->
+            val m = manifests[ref.addonBase] ?: return@forEach
+            // Col parametro obbligatorio (es. l'anno di Cinemeta): se cambia, la riga si rilegge.
+            val extra = m.catalogs.firstOrNull { it.type == ref.type && it.id == ref.id }?.defaultExtra.orEmpty()
+            if (pageAsked.add("${ref.key}|$extra")) scope.launch { loadSection(m, ref) }
+        }
+        requestRefresh()
+    }
+
+    /** Un catalogo che non risponde si richiede una volta: prima la riga mancava finché non si riapriva la pagina. */
+    private suspend fun loadSection(m: it.ron1n.tvos.core.content.AddonManifest, ref: it.ron1n.tvos.content.CatalogRef) {
+        for (attempt in 0..1) {
+            pageGate.acquire()
+            val got = try { runCatching { addonClient.catalog(m, ref.type, ref.id).asTitles() } } finally { pageGate.release() }
+            got.onSuccess { pageLists[ref.key] = it.take(PAGE_ITEMS); requestRefresh(); return }
+            // Mai la chiave del catalogo nel log: contiene l'indirizzo dell'addon, col suo segreto.
+            got.onFailure { if (it is kotlinx.coroutines.CancellationException) throw it; log.w(TAG, "catalogo ${ref.label}: ${it.message}") }
+            if (attempt == 0) delay(PAGE_RETRY_MS)
         }
     }
 
@@ -1088,7 +1113,7 @@ open class HomeActivity : Activity(), HomeActions {
     private suspend fun refreshLoop() {
         while (scope.isActive) {
             // Prima i manifest degli addon (quelli vecchi si riscaricano) e le righe dei cataloghi: sono il contenuto principale.
-            runCatching { addonsRepo.refresh() }.onFailure { log.w(TAG, "addon: ${it.message}") }
+            runCatching { addonsRepo.refresh(maxAgeMs = HOME_MANIFEST_MS) }.onFailure { log.w(TAG, "addon: ${it.message}") }
             runCatching { recs.refresh() }.onFailure { log.w(TAG, "consigli: ${it.message}") }
             runCatching { weather.refresh() }.onFailure { log.w(TAG, "meteo: ${it.message}") }
             runCatching { football.refresh() }.onFailure { log.w(TAG, "calcio: ${it.message}") }
@@ -1443,6 +1468,10 @@ open class HomeActivity : Activity(), HomeActions {
         const val MATCHES = SportWidget.EXPANDED_ROWS
         const val BANNER_MAX = 8
         const val PAGE_ITEMS = 30
+        /** Quanto può essere vecchio l'elenco delle righe di un addon: aprendo Film o Serie, e nel giro della home. */
+        const val PAGE_MANIFEST_MS = 60_000L
+        const val HOME_MANIFEST_MS = 10 * 60_000L
+        const val PAGE_RETRY_MS = 5_000L
         const val AUTO_PLAY_MS = 10_000L
     }
 }
