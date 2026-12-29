@@ -51,7 +51,7 @@ import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.conflate
-import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.firstOrNull
 import okhttp3.OkHttpClient
 import org.koin.android.ext.android.inject
 import java.util.Locale
@@ -758,8 +758,8 @@ class PlayerActivity : Activity(), PlayerControls {
         scope.launch {
             var pick: it.ron1n.tvos.core.content.AddonStream? = null
             kotlinx.coroutines.withTimeoutOrNull(30_000) {
-                // Si ferma alla prima fonte riproducibile della predefinita.
-                search.streams(query(), only = provider).first { found ->
+                // Si ferma alla prima fonte riproducibile della predefinita. Non `first`: se nessuna va bene lancia un'eccezione e l'app si chiudeva.
+                search.streams(query(), only = provider).firstOrNull { found ->
                     pick = it.ron1n.tvos.content.SourcesSearch.autoPick(found, provider)
                     pick != null
                 }
