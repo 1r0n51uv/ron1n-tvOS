@@ -92,6 +92,14 @@ data class Settings(
     val autoSkipRecap: Boolean? = null,
     /** Salto automatico della fine (titoli di coda). */
     val autoSkipEnd: Boolean = false,
+    /** Riconosce la sigla dall'audio mentre si guarda (ADR 0049): si indica una volta dal pannello «Salti». */
+    val themeListen: Boolean = false,
+    /** Sperimentale: cerca da sola il tratto che si ripete da un episodio all'altro. Vale solo con [themeListen]. */
+    val themeAuto: Boolean = false,
+    /** Con [themeListen], Dolby e DTS si decodificano nell'app: compressi non si possono ascoltare. */
+    val themeDolby: Boolean = false,
+    /** Quanto essere sicuri prima di mostrare «Salta»: indice in [it.ron1n.tvos.core.audio.Care]. */
+    val themeCare: Int = 1,
     /** Passa da solo al prossimo episodio con il conto alla rovescia (ADR 0020). */
     val autoNext: Boolean = true,
     /** Quanto dura l'animazione (il riempimento) dei pulsanti «Salta» e «Prossimo episodio», in secondi; finita, il salto avviene da solo dove previsto. */

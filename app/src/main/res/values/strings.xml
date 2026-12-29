@@ -620,4 +620,23 @@
     <string name="clips_play_error">This video can\'t be played here</string>
     <string name="update_close">Close</string>
     <string name="set_restart">Restart the app</string>
+    <string name="set_theme">Intro recognition</string>
+    <string name="set_theme_listen">Recognize the intro from the audio</string>
+    <string name="set_theme_auto">Find it on its own (experimental)</string>
+    <string name="set_theme_dolby">Also with Dolby and DTS audio (decoded by the app)</string>
+    <string name="set_theme_care">When to show «Skip»</string>
+    <string name="theme_care_safe">when sure (about 9 s)</string>
+    <string name="theme_care_normal">normal (about 7 s)</string>
+    <string name="theme_care_quick">as soon as possible (about 5 s)</string>
+    <string name="theme_auto_short">automatic</string>
+    <string name="set_theme_clear">Forget the learned intros</string>
+    <plurals name="theme_series"><item quantity="one">%d series</item><item quantity="other">%d series</item></plurals>
+    <string name="theme_starts">The intro starts here (%1$s)</string>
+    <string name="theme_started">Start marked. When the intro ends, open «Skips» again and pick «The intro ends here»</string>
+    <string name="theme_forget">Forget this show\'s intro</string>
+    <string name="theme_forgotten">Intro forgotten</string>
+    <string name="theme_learned">Intro learned: I\'ll recognize it in the other episodes</string>
+    <string name="theme_found">Intro found on its own: I\'ll recognize it in the other episodes</string>
+    <string name="theme_not_heard">Times saved. To recognize the intro in other episodes I need to hear it first: go back to its start and let it play</string>
+    <string name="theme_compressed">I can\'t listen to this audio (Dolby or DTS). Turn on «Also with Dolby and DTS audio» in Settings → Player</string>
 </resources>

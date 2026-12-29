@@ -2,6 +2,13 @@
 
 Una sezione per versione, la più nuova in alto (ADR 0011).
 
+## [0.21.14] - 2026-12-29
+
+- Sigla riconosciuta dall'audio (in prova, spenta di base): Impostazioni → Player → «Riconoscimento della sigla». In un episodio apri «Salti» nel player e scegli «La sigla inizia qui», poi, quando finisce, «La sigla finisce qui». Negli altri episodi l'app la riconosce mentre guardi, anche se parte in un altro momento, e mostra «Salta» fino alla fine giusta. Non scarica niente in più. I ritardi scelti per la serie restano per quando non la riconosce.
+- «Cercala da sola» (sperimentale): l'app cerca il pezzo d'audio che si ripete tra un episodio e l'altro, senza che tu segni niente. Deve sentire la sigla per intero in due episodi, poi la riconosce dal terzo.
+- Si sceglie quanto dev'essere sicura prima di mostrare «Salta», e se decodificare nell'app l'audio Dolby e DTS, che altrimenti non può ascoltare. Le sigle imparate si dimenticano da lì o, per una serie sola, da «Salti».
+- Limiti: quando la sigla cambia va segnata di nuovo; non vale per riassunti e titoli di coda.
+
 ## [0.21.13] - 2026-12-29
 
 - Barra laterale: con la barra aperta, ← non sposta più le card dietro. Il focus resta sulle voci finché non chiudi la barra. Vale nel Dettaglio, in Home e in tutte le altre pagine con la barra.
