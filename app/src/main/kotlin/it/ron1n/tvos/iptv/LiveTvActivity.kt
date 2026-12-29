@@ -138,7 +138,7 @@ class LiveTvActivity : Activity() {
         sidebar = it.ron1n.tvos.ui.AppSidebar(this, root, 4)
         setContentView(root)
         // Senza preferiti si parte da tutti i canali (prima la schermata restava vuota).
-        scope.launch { repo.channels.state.collect { buildCategories(); if (group == FAVORITES && repo.favorites().isEmpty()) group = ALL; showGroup(group); if (shown.isEmpty()) cats.getChildAt(categoryIndex())?.requestFocus() } }
+        scope.launch { repo.channels.state.collect { buildCategories(); if (group == FAVORITES && repo.favorites().isEmpty()) group = ALL; showGroup(group); if (shown.isEmpty()) cats.getChildAt(categoryIndex())?.let(sidebar::focusContent) } }
         scope.launch { runCatching { repo.refresh() }.onFailure { status.text = getString(R.string.detail_error) } }
         if (!repo.configured()) status.text = getString(R.string.iptv_not_configured)
         // L'avanzamento dei programmi si aggiorna da solo.
@@ -219,7 +219,7 @@ class LiveTvActivity : Activity() {
         adapter.notifyDataSetChanged()
         detail.visibility = if (shown.isEmpty()) View.INVISIBLE else View.VISIBLE
         if (shown.isNotEmpty()) {
-            if (!cats.hasFocus()) list.requestFocus()
+            if (!cats.hasFocus()) sidebar.focusContent(list)
             loadPrograms()
             val chs = shown
             scope.launch { val m = withContext(Dispatchers.IO) { runCatching { repo.nowFor(chs) }.getOrDefault(emptyMap()) }; if (shown === chs) { nowMap = m; adapter.notifyDataSetChanged() } }

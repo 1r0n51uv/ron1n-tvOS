@@ -1349,6 +1349,8 @@ open class HomeActivity : Activity(), HomeActions {
                     if (at >= 0 && to != at) items[to].requestFocus()
                     return true
                 }
+                // Il focus resta nella barra: a sinistra ci sono solo le card scorse fuori dallo schermo.
+                KeyEvent.KEYCODE_DPAD_LEFT -> return true
             } else if (event.keyCode == KeyEvent.KEYCODE_DPAD_LEFT && atLeftEdge()) {
                 openSidebar()
                 swallowUp = event.keyCode
