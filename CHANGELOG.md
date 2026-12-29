@@ -2,6 +2,11 @@
 
 Una sezione per versione, la più nuova in alto (ADR 0011).
 
+## [0.21.13] - 2026-12-29
+
+- Barra laterale: con la barra aperta, ← non sposta più le card dietro. Il focus resta sulle voci finché non chiudi la barra. Vale nel Dettaglio, in Home e in tutte le altre pagine con la barra.
+- TV in diretta: i canali che finiscono di caricarsi non tolgono più il focus alla barra aperta.
+
 ## [0.21.12] - 2026-12-29
 
 - Serie: con «Avvio automatico» spento nelle impostazioni ma acceso per una serie, sui titoli di coda compare subito «Prossimo episodio» e parte da solo. Prima compariva «Salta i titoli». Se per la serie scegli «no», non parte da solo nemmeno con l'interruttore generale acceso.

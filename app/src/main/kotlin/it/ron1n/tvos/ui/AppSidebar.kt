@@ -146,6 +146,8 @@ class AppSidebar(private val activity: Activity, private val root: FrameLayout, 
                     if (at >= 0 && to != at) items[to].requestFocus()
                     return true
                 }
+                // A sinistra non c'è altro: Android passerebbe a una card scorsa fuori dallo schermo e muoverebbe la riga dietro.
+                KeyEvent.KEYCODE_DPAD_LEFT -> return true
             }
             return false
         }
