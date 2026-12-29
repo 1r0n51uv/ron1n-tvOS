@@ -18,15 +18,19 @@ class StreamAggregator(
     private val fetch: suspend (AddonManifest, MediaType, String) -> List<AddonStream>,
     private val timeoutMs: Long = 10_000,
 ) {
-    /** Emette la lista completa aggiornata a ogni risposta; termina quando tutti hanno risposto o scaduto. */
-    fun collect(addons: List<AddonManifest>, type: MediaType, videoId: String): Flow<List<AddonStream>> = callbackFlow {
-        val askable = addons.filter { it.provides("stream") && (it.types.isEmpty() || type.stremio in it.types) }
+    /** Gli addon che danno fonti per [type]: gli unici interrogati. */
+    fun askable(addons: List<AddonManifest>, type: MediaType) = addons.filter { it.provides("stream") && (it.types.isEmpty() || type.stremio in it.types) }
+
+    /** Emette la lista completa aggiornata a ogni risposta; termina quando tutti hanno risposto o scaduto. [onAnswer]: la risposta di ciascuno, anche vuota. */
+    fun collect(addons: List<AddonManifest>, type: MediaType, videoId: String, onAnswer: (String, List<AddonStream>) -> Unit = { _, _ -> }): Flow<List<AddonStream>> = callbackFlow {
+        val askable = askable(addons, type)
         val all = mutableListOf<AddonStream>()
         if (askable.isEmpty()) { trySendBlocking(emptyList()); close(); return@callbackFlow }
         val lock = Any()
         val jobs = askable.map { addon ->
             launch(Dispatchers.IO) {
                 val found = withTimeoutOrNull(timeoutMs) { runCatching { fetch(addon, type, videoId) }.getOrDefault(emptyList()) } ?: emptyList()
+                onAnswer(addon.name, found)
                 val snapshot = synchronized(lock) { all += found; all.toList() }
                 trySendBlocking(snapshot)
             }

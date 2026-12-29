@@ -16,6 +16,7 @@ import it.ron1n.tvos.AppLocale
 import it.ron1n.tvos.R
 import it.ron1n.tvos.core.content.AddonStream
 import it.ron1n.tvos.core.content.MediaType
+import it.ron1n.tvos.core.content.SourcesUpdate
 import it.ron1n.tvos.core.content.StreamRank
 import it.ron1n.tvos.player.PlayerActivity
 import it.ron1n.tvos.ui.GlassFrame
@@ -40,8 +41,8 @@ import kotlinx.coroutines.launch
 import org.koin.android.ext.android.inject
 
 /**
- * Le fonti di un film o di un episodio (ADR 0018): chiede a tutti gli addon insieme, la lista si
- * riempie man mano e resta ordinata (italiano, poi qualità). OK avvia la fonte.
+ * Le fonti di un film o di un episodio (ADR 0018): a sinistra del pannello tutti i fornitori interrogati, da subito e ognuno col suo
+ * caricamento; a destra le sorgenti di quello scelto, ordinate (italiano, poi qualità). OK su una sorgente la avvia.
  */
 class SourcesActivity : Activity() {
 
@@ -60,20 +61,21 @@ class SourcesActivity : Activity() {
         super.attachBaseContext(AppLocale.wrap(newBase))
     }
 
-    private lateinit var chips: LinearLayout
+    /** Le voci a sinistra: «Tutte» e un fornitore per riga. */
+    private lateinit var names: LinearLayout
+    private lateinit var nameScroll: ScrollView
     private lateinit var scroll: ScrollView
     private val defaults by lazy { DefaultSources(this) }
     private var defaultName: String? = null
-    private var autoTried = false
-    private var focusedOnce = false
     private var renderQueued = false
     private var lastRender = 0L
-    /** Finché gli addon e i plugin rispondono, in fondo alla lista restano dei segnaposto che luccicano. */
-    private var loadingDone = false
     private var all: List<AddonStream> = emptyList()
-    /** Il fornitore scelto nei filtri in alto; `null` = tutte le fonti. */
+    /** Chi non ha ancora risposto. */
+    private var pending: Set<String> = emptySet()
+    /** Il fornitore scelto a sinistra; `null` = tutte le fonti. */
     private var filter: String? = null
-    private var chipsFor: List<String> = emptyList()
+    /** Le voci già costruite a sinistra, per nome (`null` = «Tutte»). */
+    private val nameViews = LinkedHashMap<String?, NameRow>()
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -198,88 +200,53 @@ class SourcesActivity : Activity() {
 
         val panel = GlassFrame(this, 28f, lensDp = 12f).apply { shade = 0xB3000000.toInt() }
         val inner = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; clipChildren = false; clipToPadding = false; setPadding(dp(18), dp(16), dp(18), dp(8)) }
-        chips = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; clipChildren = false; clipToPadding = false; setPadding(dp(6), dp(6), dp(6), dp(6)) }
-        // In alto i filtri e il pulsante di ricarica (fissi); sotto, in un riquadro a parte che ritaglia, le fonti: scorrendo non finiscono mai sotto i filtri.
+        // A sinistra i fornitori, con sopra il pulsante di ricarica; a destra, in un riquadro a parte che ritaglia, le sorgenti di quello scelto.
         refreshBtn = glassRound(R.drawable.ic_swap, getString(R.string.sources_reload), 38) { reload() }
-        spinner = it.ron1n.tvos.player.SpinnerView(this).apply { visibility = View.GONE }
-        val top = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; clipChildren = false; clipToPadding = false }
-        top.addView(FrameLayout(this).apply { clipChildren = false; addView(refreshBtn); addView(spinner, FrameLayout.LayoutParams(dp(22), dp(22), Gravity.CENTER)); setPadding(dp(14), dp(12), dp(14), dp(12)) }, LinearLayout.LayoutParams(dp(78), dp(68)))
-        // I filtri scorrono dentro il loro spazio: senza ritaglio, andando a destra, finivano sopra il pulsante di ricarica e il cerchio che gira.
-        top.addView(android.widget.HorizontalScrollView(this).apply { isFocusable = false; isHorizontalScrollBarEnabled = false; clipChildren = true; clipToPadding = true
-            isHorizontalFadingEdgeEnabled = true; setFadingEdgeLength(dp(28)); addView(chips) }, LinearLayout.LayoutParams(0, WRAP, 1f))
-        inner.addView(top)
-        // La lista non ritaglia ai suoi margini: la card col focus si ingrandisce e prima ne perdeva bordi e angoli.
-        list = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; clipChildren = false; clipToPadding = false; setPadding(dp(18), dp(16), dp(18), dp(28)) }
-        val box = FrameLayout(this).apply {
+        inner.addView(FrameLayout(this).apply { clipChildren = false; clipToPadding = false; setPadding(dp(14), dp(4), dp(14), dp(10)); addView(refreshBtn) }, LinearLayout.LayoutParams(WRAP, WRAP))
+        fun column(l: LinearLayout, s: ScrollView) = FrameLayout(this).apply {
             clipChildren = true
-            background = GradientDrawable().apply { cornerRadius = dp(20f).toFloat(); setColor(0x33000000) }
-            addView(ScrollView(this@SourcesActivity).also { scroll = it }.apply { isFocusable = false; clipChildren = false
-                isVerticalScrollBarEnabled = false
-                isSmoothScrollingEnabled = true
-                addView(list)
-            }, FrameLayout.LayoutParams(MATCH, MATCH))
+            addView(s.apply { isFocusable = false; clipChildren = false; isVerticalScrollBarEnabled = false; isSmoothScrollingEnabled = true; addView(l) }, FrameLayout.LayoutParams(MATCH, MATCH))
         }
-        inner.addView(box, LinearLayout.LayoutParams(MATCH, 0, 1f).apply { topMargin = dp(8) })
+        names = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; clipChildren = false; clipToPadding = false; setPadding(dp(6), dp(4), dp(6), dp(24)) }
+        nameScroll = ScrollView(this)
+        // La lista non ritaglia ai suoi margini: la card col focus si ingrandisce e prima ne perdeva bordi e angoli.
+        list = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; clipChildren = false; clipToPadding = false; setPadding(dp(12), dp(12), dp(12), dp(28)) }
+        scroll = ScrollView(this)
+        val columns = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; clipChildren = false }
+        columns.addView(column(names, nameScroll), LinearLayout.LayoutParams(dp(178), MATCH).apply { rightMargin = dp(8) })
+        columns.addView(column(list, scroll).apply { background = GradientDrawable().apply { cornerRadius = dp(20f).toFloat(); setColor(0x33000000) } }, LinearLayout.LayoutParams(0, MATCH, 1f))
+        inner.addView(columns, LinearLayout.LayoutParams(MATCH, 0, 1f))
         panel.addView(inner, FrameLayout.LayoutParams(MATCH, MATCH))
         root.addView(panel, FrameLayout.LayoutParams(panelW, MATCH, Gravity.END).apply { setMargins(0, safeY, safeX, safeY) })
         setContentView(root)
         reload()
     }
 
-    /** Il caricamento a tutto schermo che copre la selezione quando parte una fonte predefinita. */
-    private var loader: View? = null
     private lateinit var refreshBtn: View
-    private lateinit var spinner: View
     private var videoIdArg = ""
 
-    /** Avvia (o rifà) la ricerca delle fonti: mentre va, il pulsante mostra il cerchio che gira. */
+    /** Avvia (o rifà) la ricerca: i fornitori si vedono tutti subito, col cerchio che gira finché non rispondono. */
     private fun reload() {
         job?.cancel()
-        all = emptyList(); loadingDone = false; filter = null; chipsFor = emptyList()
-        showLoading()
-        refreshBtn.visibility = View.INVISIBLE; spinner.visibility = View.VISIBLE
-        val videoId = videoIdArg
+        val tmdb = intent.getIntExtra(EXTRA_TMDB_ID, 0)
+        val query = SourcesQuery(type, videoIdArg, tmdb, intent.getIntExtra(EXTRA_SEASON, -1).takeIf { it >= 0 }, intent.getIntExtra(EXTRA_EPISODE, -1).takeIf { it >= 0 },
+            intent.getStringExtra(EXTRA_SHOW) ?: title.substringBefore(" · S"), intent.getStringExtra(EXTRA_YEAR).orEmpty())
+        defaultName = defaults.get(type, tmdb)
+        all = emptyList(); rowViews.clear()
+        status.text = getString(R.string.sources_searching)
+        val asked = search.providers(query)
+        pending = asked.toSet()
+        showNames(asked)
+        renderNow()
+        // Il focus parte da sinistra e da lì non si muove da solo: né quando arrivano le sorgenti, né quando un altro fornitore finisce prima.
+        nameViews[filter]?.view?.requestFocus()
         job = scope.launch {
-            var last = emptyList<AddonStream>()
-            val tmdb = intent.getIntExtra(EXTRA_TMDB_ID, 0)
-            defaultName = defaults.get(type, tmdb)
-            val query = SourcesQuery(type, videoId, tmdb, intent.getIntExtra(EXTRA_SEASON, -1).takeIf { it >= 0 }, intent.getIntExtra(EXTRA_EPISODE, -1).takeIf { it >= 0 },
-                intent.getStringExtra(EXTRA_SHOW) ?: title.substringBefore(" · S"), intent.getStringExtra(EXTRA_YEAR).orEmpty())
-            val manual = intent.getBooleanExtra(EXTRA_MANUAL, false)
-            // Fonte predefinita: si cerca solo lì, e appena c'è una fonte riproducibile parte (senza lista); se non ne esce nulla si passa alla ricerca completa.
-            val def0 = defaultName
-            if (!manual && !autoTried && def0 != null) {
-                var picked = false
-                search.streams(query, only = def0).collect { found ->
-                    val pick = SourcesSearch.autoPick(found, def0)
-                    if (pick != null && !picked) { picked = true; autoTried = true; status.text = getString(R.string.sources_default_playing, def0); show(found); play(pick, auto = true) }
-                }
-                if (!picked) loader?.visibility = View.GONE
-            } else if (loader != null && autoTried) { /* la fonte pronta sta già partendo */ } else loader?.visibility = View.GONE
-            search.streams(query).collect {
-                last = it
-                // Con una sorgente predefinita si prova solo quella: appena c'è una fonte sua riproducibile parte, senza lista.
-                val def = defaultName
-                if (!manual && !autoTried && def != null) {
-                    val pick = SourcesSearch.autoPick(it, def)
-                    if (pick != null) { autoTried = true; status.text = getString(R.string.sources_default_playing, def); show(it); play(pick, auto = true); return@collect }
-                }
-                show(it)
-            }
-            autoTried = true
-            loadingDone = true
-            refreshBtn.visibility = View.VISIBLE; spinner.visibility = View.GONE
-            status.text = if (last.isEmpty()) getString(R.string.sources_none) else ""
-            if (all.isEmpty()) { list.removeAllViews(); chips.removeAllViews() } else { renderNow() }
+            search.updates(query).collect { show(it) }
+            pending = emptySet()
+            paintNames()
+            status.text = if (all.isEmpty()) getString(R.string.sources_none) else ""
+            renderNow()
         }
-    }
-
-    /** Prima della prima fonte: il pannello è già pieno di righe-segnaposto e di filtri che luccicano, non vuoto. */
-    private fun showLoading() {
-        chips.removeAllViews()
-        listOf(70, 120, 150, 110).forEach { w -> chips.addView(it.ron1n.tvos.ui.SkeletonView(this, 20f), LinearLayout.LayoutParams(dp(w), dp(40)).apply { rightMargin = dp(10) }) }
-        list.removeAllViews()
-        repeat(7) { list.addView(skeletonRow(), LinearLayout.LayoutParams(MATCH, dp(84)).apply { bottomMargin = dp(8) }) }
     }
 
     private fun skeletonRow(): View = it.ron1n.tvos.ui.SkeletonView(this, 18f, base = 0x24FFFFFF)
@@ -288,8 +255,6 @@ class SourcesActivity : Activity() {
         super.onResume()
         // Il player è passato al prossimo episodio: questa selezione è di quello di prima, Indietro non deve tornarci.
         if (playerLaunched && PlayerActivity.lastVideoId.let { it != null && it != videoIdArg }) { finish(); overridePendingTransition(0, 0); return }
-        // Tornando dal player (errore o Indietro) si vede la selezione, non il caricamento.
-        if (playerLaunched) loader?.visibility = View.GONE
     }
 
     override fun onDestroy() {
@@ -297,77 +262,149 @@ class SourcesActivity : Activity() {
         super.onDestroy()
     }
 
-    private fun show(streams: List<AddonStream>) {
-        // La sorgente predefinita sta prima di tutte (l'ordine delle altre resta quello di prima).
-        val def = defaultName
-        all = SourcesSearch.defaultFirst(streams, def)
-        status.text = ""
-        // Filtri: la preferita (se c'è), «Tutte» e un fornitore per addon/plugin, nell'ordine in cui compaiono.
-        val names = streams.map { it.addon }.filter { it.isNotEmpty() }.distinct()
-        if (names != chipsFor) {
-            chipsFor = names
-            chips.removeAllViews()
-            val firsts: List<String?> = (if (def != null && def in names) listOf<String?>(FAV) else emptyList()) + listOf<String?>(null)
-            (firsts + names).forEach { n ->
-                chips.addView(chip(n), LinearLayout.LayoutParams(WRAP, dp(40)).apply { rightMargin = dp(10) })
-            }
-        }
+    private fun show(u: SourcesUpdate) {
+        all = SourcesSearch.defaultFirst(u.streams, defaultName)
+        pending = u.pending
+        if (all.isNotEmpty()) status.text = ""
+        showNames(u.providers)
         // Le fonti arrivano a raffica: la lista si ridisegna al più ogni 700 ms, così le righe non «ballano» mentre si carica.
         val now = android.os.SystemClock.uptimeMillis()
         if (now - lastRender > 700) renderNow()
         else if (!renderQueued) { renderQueued = true; list.postDelayed({ renderQueued = false; renderNow() }, 700) }
     }
 
-    private fun renderNow() { lastRender = android.os.SystemClock.uptimeMillis(); renderList() }
+    private fun renderNow() { list.removeCallbacks(renderPicked); lastRender = android.os.SystemClock.uptimeMillis(); renderList() }
 
-    private fun chip(name: String?): View {
-        val text = if (name == FAV) getString(R.string.sources_favorite) else name ?: getString(R.string.sources_all)
-        val v = label(text, 15f, bold = true).apply { gravity = Gravity.CENTER; setPadding(dp(18), 0, dp(18), 0); setSingleLine(); setShadowLayer(0f, 0f, 0f, 0) }
-        fun paint(focused: Boolean) {
-            val selected = filter == name
-            v.background = GradientDrawable().apply { cornerRadius = dp(20f).toFloat(); setColor(if (focused) Tv.FOCUS_FILL else if (selected) 0x40FFFFFF else 0x14FFFFFF) }
-            v.setTextColor(if (focused) Tv.DARK else Palette.TEXT)
+    /** Una voce a sinistra: il nome e, a destra, il cerchio mentre cerca o quante sorgenti ha trovato. */
+    private inner class NameRow(val name: String?) {
+        private val text = label(name ?: getString(R.string.sources_all), 16f, bold = true).apply { maxLines = 2; ellipsize = android.text.TextUtils.TruncateAt.END; setShadowLayer(0f, 0f, 0f, 0) }
+        private val note = label(getString(R.string.sources_favorite), 12f, color = Palette.TEXT_DIM).apply { setSingleLine(); setShadowLayer(0f, 0f, 0f, 0) }
+        private val count = label("", 14f, bold = true, color = Palette.TEXT_DIM).apply { setSingleLine(); setShadowLayer(0f, 0f, 0f, 0) }
+        private val spinner = it.ron1n.tvos.player.SpinnerView(this@SourcesActivity)
+        private val dark = android.graphics.Paint().apply { colorFilter = android.graphics.PorterDuffColorFilter(Tv.DARK, android.graphics.PorterDuff.Mode.SRC_IN) }
+        val view = LinearLayout(this@SourcesActivity).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            minimumHeight = dp(48)
+            setPadding(dp(14), dp(9), dp(12), dp(9))
+            addView(LinearLayout(context).apply { orientation = LinearLayout.VERTICAL; addView(text, LinearLayout.LayoutParams(MATCH, WRAP)); addView(note, LinearLayout.LayoutParams(MATCH, WRAP)) }, LinearLayout.LayoutParams(0, WRAP, 1f))
+            addView(count, LinearLayout.LayoutParams(WRAP, WRAP).apply { leftMargin = dp(8) })
+            addView(spinner, LinearLayout.LayoutParams(dp(20), dp(20)).apply { leftMargin = dp(8) })
+            isFocusable = true; isFocusableInTouchMode = false
+            setOnFocusChangeListener { v, has ->
+                v.animate().scaleX(if (has) 1.03f else 1f).scaleY(if (has) 1.03f else 1f).setDuration(140).start()
+                if (has) { pick(name); nameScroll.smoothScrollTo(0, (v.top - (nameScroll.height - v.height) / 2).coerceAtLeast(0)) }
+                paint()
+            }
+            // Come →: si entra nelle sorgenti, se ci sono; mentre carica si resta qui.
+            setOnClickListener { enterList() }
         }
-        v.tag = "chip"
-        paint(false)
-        // Solo ingrandito, senza alzarlo (translationZ): un filtro «alzato» si disegnava sopra il pulsante di ricarica e sopra i
-        // filtri vicini mentre la fila scorreva in orizzontale.
-        v.isFocusable = true; v.isFocusableInTouchMode = false
-        v.setOnFocusChangeListener { x, has ->
-            x.animate().scaleX(if (has) 1.06f else 1f).scaleY(if (has) 1.06f else 1f).setDuration(140).start()
-            paint(has)
+
+        fun paint() {
+            val has = view.hasFocus()
+            val n = if (name == null) all.size else all.count { it.addon == name }
+            val loading = if (name == null) pending.isNotEmpty() else name in pending
+            view.background = GradientDrawable().apply { cornerRadius = dp(16f).toFloat(); setColor(if (has) Tv.FOCUS_FILL else if (filter == name) 0x40FFFFFF else 0x14FFFFFF) }
+            text.setTextColor(Tv.ink(has))
+            listOf(note, count).forEach { it.setTextColor(if (has) 0xB3101218.toInt() else Palette.TEXT_DIM) }
+            note.visibility = if (name != null && name == defaultName) View.VISIBLE else View.GONE
+            spinner.visibility = if (loading) View.VISIBLE else View.GONE
+            // Il cerchio è bianco: sulla voce col focus, bianca, si tinge di scuro.
+            spinner.setLayerType(if (has) View.LAYER_TYPE_HARDWARE else View.LAYER_TYPE_NONE, if (has) dark else null)
+            count.text = if (n > 0 || !loading) n.toString() else ""
+            view.alpha = if (n == 0 && !loading && !has) 0.55f else 1f
+            view.contentDescription = "${text.text} ${count.text}"
         }
-        v.setOnClickListener {
-            filter = name
-            (0 until chips.childCount).forEach { i -> chips.getChildAt(i).let { c -> c.onFocusChangeListener?.onFocusChange(c, c.hasFocus()) } }
-            renderList()
-            list.getChildAt(0)?.requestFocus()
+    }
+
+    private fun paintNames() = nameViews.values.forEach { it.paint() }
+
+    /** «Tutte», la predefinita, poi gli altri nel loro ordine. Le voci già a schermo restano dove sono: nessuna compare o si sposta quando risponde. */
+    private fun showNames(providers: List<String>) = settle {
+        val def = defaultName
+        val order = listOf<String?>(null) + (if (def != null && def in providers) listOf(def) else emptyList()) + providers.filter { it != def }
+        if (filter !in order) filter = null
+        nameViews.keys.toList().filter { it !in order }.forEach { k -> nameViews.remove(k)?.let { names.removeView(it.view) } }
+        order.forEachIndexed { i, n ->
+            val v = nameViews.getOrPut(n) { NameRow(n) }.view
+            if (names.getChildAt(i) === v) return@forEachIndexed
+            val had = v.hasFocus()
+            (v.parent as? android.view.ViewGroup)?.removeView(v)
+            names.addView(v, i, LinearLayout.LayoutParams(MATCH, WRAP).apply { bottomMargin = dp(6) })
+            if (had) v.requestFocus()
         }
-        return v
+        paintNames()
+    }
+
+    /** Il fornitore le cui sorgenti sono a destra adesso (resta indietro di un attimo rispetto a [filter]). */
+    private var shown: String? = null
+    /** Spostando una riga col focus, Android lo dà per un attimo a un'altra voce: in quel momento non vale come scelta. */
+    private var settling = false
+    private inline fun settle(block: () -> Unit) { val was = settling; settling = true; try { block() } finally { settling = was } }
+
+    private val renderPicked = Runnable { renderNow() }
+
+    /** Sceglie un fornitore: le sue sorgenti a destra. Scorrendo in fretta l'elenco si disegna solo dove ci si ferma. */
+    private fun pick(name: String?) {
+        if (settling || filter == name) return
+        filter = name
+        paintNames()
+        list.removeCallbacks(renderPicked); list.postDelayed(renderPicked, 80)
+    }
+
+    /** Il focus passa alle sorgenti del fornitore scelto; se non ce ne sono (ancora) resta dov'è. */
+    private fun enterList() {
+        if (shown != filter) renderPicked.run()
+        (0 until list.childCount).map { list.getChildAt(it) }.firstOrNull { it.isFocusable }?.requestFocus()
     }
 
     /** Le righe già costruite, per fonte: si riusano a ogni aggiornamento (prima la lista si svuotava e ricostruiva, e la card col focus tremolava). */
     private val rowViews = HashMap<String, View>()
 
-    private fun renderList() {
-        val chipFocused = chips.hasFocus()
-        val focusedRow = (0 until list.childCount).map { list.getChildAt(it) }.firstOrNull { it.hasFocus() }
-        val wanted = all.filter { filter == null || (if (filter == FAV) it.addon == defaultName else it.addon == filter) }
+    private fun renderList() = settle {
+        if (shown != filter) scroll.scrollTo(0, 0)
+        shown = filter
+        val focused = (0 until list.childCount).map { list.getChildAt(it) }.firstOrNull { it.hasFocus() }
+        val wanted = all.filter { filter == null || it.addon == filter }.distinctBy { SourcesSearch.keyOf(it) }
+        val loading = if (filter == null) pending.isNotEmpty() else filter in pending
+        // Senza sorgenti: segnaposto finché il fornitore sta cercando, poi una riga che lo dice.
+        if (wanted.isEmpty()) {
+            list.removeAllViews()
+            if (loading) repeat(6) { list.addView(skeletonRow(), LinearLayout.LayoutParams(MATCH, dp(84)).apply { bottomMargin = dp(8) }) }
+            else list.addView(label(getString(R.string.sources_none), 16f, color = Palette.TEXT_DIM).apply { setPadding(dp(8), dp(12), dp(8), 0) }, LinearLayout.LayoutParams(MATCH, WRAP))
+            if (focused != null) nameViews[filter]?.view?.requestFocus()
+            return@settle
+        }
         val views = wanted.map { s -> rowViews.getOrPut(SourcesSearch.keyOf(s)) { row(s) } }
-        // Finché la ricerca non è finita, senza fonti restano i segnaposto (prima per un attimo il pannello restava vuoto).
-        if (views.isEmpty() && !loadingDone) return
-        // Le righe tolte dalla lista (segnaposto, altro filtro) vanno via; quelle che restano non si staccano se non serve.
-        (0 until list.childCount).map { list.getChildAt(it) }.filter { it !in views }.forEach { list.removeView(it) }
+        val keep = views.toHashSet()
+        // Le righe tolte dalla lista (segnaposto, altro fornitore) vanno via; quelle che restano non si staccano se non serve.
+        (0 until list.childCount).map { list.getChildAt(it) }.filter { it !in keep }.forEach { list.removeView(it) }
         views.forEachIndexed { i, v ->
             if (list.getChildAt(i) === v) return@forEachIndexed
             (v.parent as? android.view.ViewGroup)?.removeView(v)
             list.addView(v, i, LinearLayout.LayoutParams(MATCH, WRAP).apply { bottomMargin = dp(8) })
         }
-        // Il focus resta sulla stessa fonte (non sulla stessa posizione); la prima volta va sulla migliore.
-        if (!chipFocused && list.childCount > 0 && list.getChildAt(0).isFocusable) {
-            if (focusedRow != null && focusedRow.parent === list) { if (!focusedRow.hasFocus()) focusedRow.requestFocus() }
-            // Appena c'è la prima fonte vera prende il focus (prima solo a ricerca finita: per 20-30 s la schermata restava senza focus).
-            else if (!focusedOnce && (loadingDone || currentFocus == null)) { focusedOnce = true; list.getChildAt(0)?.requestFocus() }
+        // Il focus resta sulla stessa sorgente (non sulla stessa posizione), al centro anche quando ne arrivano altre sopra.
+        if (focused != null) {
+            val target = if (focused.parent === list) focused else list.getChildAt(0)
+            if (!target.hasFocus()) target.requestFocus()
+            list.post { if (target.hasFocus()) center(target) }
+        }
+    }
+
+    private fun center(v: View) = scroll.smoothScrollTo(0, (v.top - (scroll.height - v.height) / 2).coerceAtLeast(0))
+
+    /** ← e → passano tra le due colonne: ← torna sempre al fornitore scelto, non a quello alla stessa altezza; su e giù restano nella colonna. */
+    private fun moveBetween(e: android.view.KeyEvent): Boolean {
+        if (e.action != android.view.KeyEvent.ACTION_DOWN || !::names.isInitialized) return false
+        val row = (0 until list.childCount).firstOrNull { list.getChildAt(it).hasFocus() }
+        return when (e.keyCode) {
+            android.view.KeyEvent.KEYCODE_DPAD_LEFT -> if (row != null) { nameViews[filter]?.view?.requestFocus(); true } else names.hasFocus()
+            android.view.KeyEvent.KEYCODE_DPAD_RIGHT -> if (names.hasFocus()) { enterList(); true } else row != null
+            android.view.KeyEvent.KEYCODE_DPAD_UP -> row == 0
+            android.view.KeyEvent.KEYCODE_DPAD_DOWN -> if (refreshBtn.hasFocus()) { nameViews[filter]?.view?.requestFocus(); true }
+                else row == list.childCount - 1 || (names.hasFocus() && names.getChildAt(names.childCount - 1).hasFocus())
+            else -> false
         }
     }
 
@@ -414,7 +451,7 @@ class SourcesActivity : Activity() {
         card.setOnFocusChangeListener { v, has ->
             prev?.onFocusChange(v, has); paint(has)
             // La riga col focus resta al centro del pannello: scorrendo non finisce sotto i bordi.
-            if (has) scroll.smoothScrollTo(0, (v.top - (scroll.height - v.height) / 2).coerceAtLeast(0))
+            if (has) center(v)
         }
         card.setOnClickListener { play(s) }
         card.setOnLongClickListener {
@@ -424,7 +461,8 @@ class SourcesActivity : Activity() {
                 MenuItem(getString(if (isDef) R.string.default_source_clear else R.string.default_source_set, s.addon), R.drawable.ic_check) {
                     val tmdb = intent.getIntExtra(EXTRA_TMDB_ID, 0)
                     if (isDef) { defaults.clear(type, tmdb); defaultName = null } else { defaults.set(type, tmdb, s.addon); defaultName = s.addon }
-                    chipsFor = emptyList(); show(all)
+                    all = SourcesSearch.defaultFirst(StreamRank.sorted(all), defaultName)
+                    showNames(nameViews.keys.filterNotNull()); renderNow()
                 },
             ))
             true
@@ -438,7 +476,7 @@ class SourcesActivity : Activity() {
     /** Il logo arrivato dal dettaglio (da «Continua a guardare» non c'è nell'intent). */
     private var shownLogo = ""
 
-    override fun dispatchKeyEvent(event: android.view.KeyEvent): Boolean = torrents.handleBack(event) || super.dispatchKeyEvent(event)
+    override fun dispatchKeyEvent(event: android.view.KeyEvent): Boolean = torrents.handleBack(event) || moveBetween(event) || super.dispatchKeyEvent(event)
 
     /** Avvia un torrent (vedi [TorrentStarter]), poi il player. */
     private fun playTorrent(s: AddonStream) {
@@ -478,7 +516,6 @@ class SourcesActivity : Activity() {
     }
 
     companion object {
-        const val FAV = "\u0000fav"
         const val EXTRA_TYPE = "type"
         const val EXTRA_TITLE = "title"
         const val EXTRA_VIDEO_ID = "videoId"

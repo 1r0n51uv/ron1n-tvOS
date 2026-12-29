@@ -2,9 +2,15 @@ package it.ron1n.tvos.content
 
 import it.ron1n.tvos.core.content.AddonStream
 import it.ron1n.tvos.core.content.MediaType
+import it.ron1n.tvos.core.content.SourcesProgress
+import it.ron1n.tvos.core.content.SourcesUpdate
 import it.ron1n.tvos.plugins.PluginManager
+import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.buffer
 import kotlinx.coroutines.flow.channelFlow
+import kotlinx.coroutines.flow.collect
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 
 /**
@@ -29,24 +35,41 @@ class SourcesRepository(private val addons: AddonRepository, private val plugins
     suspend fun iptvVod(tmdbId: Int, title: String, year: String, series: Boolean, season: Int?, episode: Int?, absolute: Int?): List<AddonStream> =
         if (title.isEmpty()) emptyList() else kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { iptv.vod(tmdbId, title, year, series, season, episode, absolute) }
 
+    private fun mediaType(type: MediaType) = if (type == MediaType.MOVIE) "movie" else "tv"
+
+    /** Chi verrà interrogato, per gruppo: addon, plugin, On Demand del provider IPTV. Si sa subito, prima di chiedere. */
+    private fun groups(type: MediaType, videoId: String, tmdbId: Int, title: String, only: String?): List<List<String>> = listOf(
+        if (videoId.isNotEmpty()) addons.streamProviders(type, only) else emptyList(),
+        if (tmdbId > 0) plugins.streamProviders(mediaType(type), only) else emptyList(),
+        if (iptv.account() != null && title.isNotEmpty() && (only == null || only.contains(ON_DEMAND, true))) listOf(ON_DEMAND) else emptyList(),
+    )
+
+    /** I fornitori di fonti per questo titolo, nell'ordine in cui si mostrano. */
+    fun providers(type: MediaType, videoId: String, tmdbId: Int, title: String): List<String> = groups(type, videoId, tmdbId, title, null).flatten().distinct()
+
+    /** Le fonti che arrivano man mano, senza dire chi manca (vedi [updates]). */
+    fun streams(type: MediaType, videoId: String, tmdbId: Int, season: Int?, episode: Int?, title: String = "", year: String = "", absolute: Int? = null, only: String? = null): Flow<List<AddonStream>> =
+        updates(type, videoId, tmdbId, season, episode, title, year, absolute, only).map { it.streams }
+
     /**
-     * [videoId] è per gli addon (`tt123` o `tt123:1:2`); [tmdbId], [season] ed [episode] per i plugin.
+     * Le fonti trovate e chi deve ancora rispondere, a ogni risposta. [videoId] è per gli addon (`tt123` o `tt123:1:2`);
+     * [tmdbId], [season] ed [episode] per i plugin.
      */
-    fun streams(type: MediaType, videoId: String, tmdbId: Int, season: Int?, episode: Int?, title: String = "", year: String = "", absolute: Int? = null, only: String? = null): Flow<List<AddonStream>> = channelFlow {
-        val parts = arrayOf(emptyList<AddonStream>(), emptyList<AddonStream>(), emptyList<AddonStream>())
+    fun updates(type: MediaType, videoId: String, tmdbId: Int, season: Int?, episode: Int?, title: String = "", year: String = "", absolute: Int? = null, only: String? = null): Flow<SourcesUpdate> = channelFlow {
+        val asked = groups(type, videoId, tmdbId, title, only)
+        val progress = SourcesProgress(asked)
         val lock = Any()
-        fun publish(i: Int, list: List<AddonStream>) {
-            val merged = synchronized(lock) { parts[i] = list; parts.flatMap { it } }
-            trySend(merged)
-        }
-        val a = launch { if (videoId.isNotEmpty()) addons.streams(type, videoId, only).collect { publish(0, it) } }
-        val p = launch {
-            if (tmdbId > 0) plugins.streams(if (type == MediaType.MOVIE) "movie" else "tv", tmdbId.toString(), season, episode, only).collect { publish(1, it) }
-        }
+        // L'elenco e l'invio insieme: due risposte nello stesso istante non arrivano scambiate.
+        fun answer(group: Int, name: String, found: List<AddonStream>) { synchronized(lock) { trySend(progress.answer(group, name, found)) } }
+        trySend(progress.now())
+        if (asked[0].isNotEmpty()) launch { addons.streams(type, videoId, only) { n, found -> answer(0, n, found) }.collect() }
+        if (asked[1].isNotEmpty()) launch { plugins.streams(mediaType(type), tmdbId.toString(), season, episode, only) { n, found -> answer(1, n, found) }.collect() }
         // VOD del provider IPTV (ADR 0023): per id TMDB o titolo e anno, accanto ad addon e plugin.
-        val v = launch {
-            if (iptv.account() != null && title.isNotEmpty() && (only == null || only.contains("On Demand", true))) publish(2, iptv.vod(tmdbId, title, year, type == MediaType.SERIES, season, episode, absolute))
-        }
-        a.join(); p.join(); v.join()
+        if (asked[2].isNotEmpty()) launch { answer(2, ON_DEMAND, iptv.vod(tmdbId, title, year, type == MediaType.SERIES, season, episode, absolute)) }
+    }.buffer(Channel.UNLIMITED)
+
+    private companion object {
+        /** Il fornitore scritto nelle fonti del provider IPTV (vedi XtreamClient). */
+        const val ON_DEMAND = "On Demand"
     }
 }

@@ -95,6 +95,11 @@ class DetailActivity : Activity() {
         val root = FrameLayout(this).apply { setBackgroundColor(0xFF000000.toInt()) }
         backdrop = ImageView(this).apply { scaleType = ImageView.ScaleType.CENTER_CROP }
         root.addView(backdrop, FrameLayout.LayoutParams(MATCH, MATCH))
+        // Dalla Home: l'immagine dell'hero resta dov'era e sfuma quando lo sfondo della pagina è pronto (vedi HomeActivity.openTitle).
+        if (savedInstanceState == null) it.ron1n.tvos.player.PreviewHandoff.take()?.let { bmp ->
+            still = it.ron1n.tvos.ui.FadedImageView(this).apply { scaleType = ImageView.ScaleType.CENTER_CROP; setImageBitmap(bmp) }
+            root.addView(still, FrameLayout.LayoutParams((dm.widthPixels * 0.62f).toInt(), (dm.heightPixels * 0.82f).toInt(), Gravity.TOP or Gravity.END))
+        }
         root.addView(View(this).apply {
             background = GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT, intArrayOf(0xF5000000.toInt(), 0xCC000000.toInt(), 0x40000000, 0x00000000))
         }, FrameLayout.LayoutParams(MATCH, MATCH))
@@ -406,13 +411,13 @@ class DetailActivity : Activity() {
         glassMenu(name, getString(when (part) { DefaultSources.END -> R.string.skip_delay_end_hint; DefaultSources.RECAP -> R.string.skip_delay_recap_hint; else -> R.string.skip_delay_intro_hint }), items)
     }
 
-    /** Il salto automatico di questo titolo: ogni tratto segue le impostazioni finché non se ne sceglie uno suo. */
+    /** Il salto automatico di questo titolo: ogni tratto segue le impostazioni finché non se ne sceglie uno suo. In una serie la fine è anche il prossimo episodio. */
     private fun autoSkipMenu(name: String, tmdbId: Int) {
         val general = settings.current
         fun yesNo(on: Boolean) = getString(if (on) R.string.on else R.string.off)
-        fun asGeneral(kind: String) = getString(R.string.auto_skip_general, yesNo(general.autoSkips(kind)))
+        fun asGeneral(kind: String) = getString(R.string.auto_skip_general, yesNo(if (kind == "outro") general.autoNext || general.autoSkipEnd else general.autoSkips(kind)))
         val parts = if (type == MediaType.MOVIE) listOf(Triple(DefaultSources.END, R.string.set_skip_end, "movie-credits"))
-            else listOf(Triple(DefaultSources.START, R.string.set_skip_start, "intro"), Triple(DefaultSources.RECAP, R.string.set_skip_recap, "recap"), Triple(DefaultSources.END, R.string.set_skip_end, "outro"))
+            else listOf(Triple(DefaultSources.START, R.string.set_skip_start, "intro"), Triple(DefaultSources.RECAP, R.string.set_skip_recap, "recap"), Triple(DefaultSources.END, R.string.auto_skip_end_series, "outro"))
         glassMenu(name, getString(R.string.auto_skip_item), parts.map { (part, label, kind) ->
             val now = defaults.autoSkip(type, tmdbId, part)
             MenuItem("${getString(label)}: ${now?.let(::yesNo) ?: asGeneral(kind)}") {
@@ -538,7 +543,16 @@ class DetailActivity : Activity() {
     private fun showBackdrop(url: String) {
         if (url.isEmpty() || url == shownBackdrop) return
         shownBackdrop = url
-        backdrop.loadBackdrop(url, scope)
+        backdrop.loadBackdrop(url, scope) { blurred -> it.ron1n.tvos.ui.Surfaces.setBackdrop(blurred); dropStill() }
+    }
+
+    /** L'immagine arrivata dall'hero della Home, finché non c'è lo sfondo della pagina. */
+    private var still: ImageView? = null
+
+    private fun dropStill() {
+        val v = still ?: return
+        still = null
+        v.animate().alpha(0f).setDuration(350).withEndAction { (v.parent as? ViewGroup)?.removeView(v) }.start()
     }
 
     private var shownBackdrop = ""

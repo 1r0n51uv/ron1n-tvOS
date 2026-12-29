@@ -2,6 +2,15 @@
 
 Una sezione per versione, la più nuova in alto (ADR 0011).
 
+## [0.21.12] - 2026-12-29
+
+- Serie: con «Avvio automatico» spento nelle impostazioni ma acceso per una serie, sui titoli di coda compare subito «Prossimo episodio» e parte da solo. Prima compariva «Salta i titoli». Se per la serie scegli «no», non parte da solo nemmeno con l'interruttore generale acceso.
+- Player: la scritta «Prossimo episodio · S9E269» sulla scheda con anteprima si legge intera anche quando il titolo dell'episodio è corto.
+- Fonti: a sinistra tutti i fornitori (AnimeUnity, AnimeSaturn…), a destra le sorgenti di quello scelto. Si vedono tutti da subito, ognuno col suo caricamento e poi col numero di sorgenti trovate; chi non trova niente resta in elenco, attenuato. Se ne scegli uno che sta ancora cercando resti lì, e le sue sorgenti compaiono a destra quando arrivano. «Tutte» le mostra insieme. I filtri in alto, che uscivano tagliati, non ci sono più.
+- Da «Continua a guardare» alla pagina del titolo non si passa più da una schermata nera: l'immagine che si vede (anche quella dell'anteprima in corso) resta finché non è pronto lo sfondo della pagina.
+- Home: quando un'anteprima o un trailer si ferma, il video sfuma sull'immagine del titolo invece di passare dal nero.
+- Serie: nel menu «Salto automatico» la voce si chiama «Titoli di coda e prossimo episodio».
+
 ## [0.21.11] - 2026-12-29
 
 - «Continua a guardare»: tenendo premuto un titolo, «Continua con un'altra fonte» apre la selezione delle fonti, anche con una fonte salvata o una sorgente predefinita. Il film o l'episodio riprende dal punto in cui eri.

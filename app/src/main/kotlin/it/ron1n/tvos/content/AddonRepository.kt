@@ -127,9 +127,12 @@ class AddonRepository(
 
     private val aggregator = StreamAggregator({ a, t, id -> client.streams(a, t, id) })
 
-    /** Le fonti di [videoId] (`tt123` o `tt123:1:2`), che arrivano man mano. */
-    /** [only]: solo l'addon con questo nome (per cercare in anticipo la fonte preferita). */
-    fun streams(type: MediaType, videoId: String, only: String? = null): Flow<List<AddonStream>> = aggregator.collect(installed().filter { only == null || it.name == only }, type, videoId)
+    /** I nomi degli addon che [streams] interroga. */
+    fun streamProviders(type: MediaType, only: String? = null): List<String> = aggregator.askable(installed(), type).map { it.name }.filter { only == null || it == only }
+
+    /** Le fonti di [videoId] (`tt123` o `tt123:1:2`), che arrivano man mano; [only]: solo l'addon con questo nome (per cercare in anticipo la fonte preferita). */
+    fun streams(type: MediaType, videoId: String, only: String? = null, onAnswer: (String, List<AddonStream>) -> Unit = { _, _ -> }): Flow<List<AddonStream>> =
+        aggregator.collect(installed().filter { only == null || it.name == only }, type, videoId, onAnswer)
 
     private fun readFile(): Map<String, AddonManifest> =
         runCatching { json.decodeFromString(ListSerializer(AddonManifest.serializer()), file.readText()).associateBy { it.baseUrl } }.getOrDefault(emptyMap())

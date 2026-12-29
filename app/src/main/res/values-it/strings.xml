@@ -380,7 +380,6 @@
     <string name="player_skip_to_post_credits">Vai alla scena dopo i titoli</string>
     <string name="player_skip_recap">Salta riassunto</string>
     <string name="sources_favorite">Preferita</string>
-    <string name="sources_default_playing">Provo la sorgente predefinita: %1$s…</string>
     <string name="default_source_set">Imposta «%1$s» come predefinita</string>
     <string name="default_source_clear">Rimuovi la sorgente predefinita</string>
     <string name="play_manually">Riproduci manualmente</string>
@@ -603,6 +602,7 @@
     <string name="skips_clear">Rimuovi le correzioni di questo episodio</string>
     <string name="skips_saved">Salvato per questo episodio</string>
     <string name="skips_none">Per questo punto non ci sono salti da correggere</string>
+    <string name="auto_skip_end_series">Titoli di coda e prossimo episodio</string>
     <string name="player_reconnecting">Diretta interrotta: riconnessione… (%1$d di %2$d)</string>
     <string name="sport_last_used">L\'ultimo usato</string>
     <string name="set_iptv_backup">Server di riserva</string>
