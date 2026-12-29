@@ -2,6 +2,10 @@
 
 Una sezione per versione, la più nuova in alto (ADR 0011).
 
+## [Non pubblicata]
+
+- Le righe e le categorie che accendi, spegni o rinomini nella paginetta di ron1n Metadata compaiono entro 10 minuti, tornando in Home. Prima ci volevano fino a 12 ore.
+
 ## [0.22.1] - 2026-12-29
 
 - Se la sorgente predefinita non trova niente si apre l'elenco delle fonti. Prima l'app si chiudeva.

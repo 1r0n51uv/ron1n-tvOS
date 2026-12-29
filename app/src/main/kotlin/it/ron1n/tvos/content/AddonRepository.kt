@@ -85,7 +85,7 @@ class AddonRepository(
      */
     suspend fun refresh(force: Boolean = false): Boolean = mutex.withLock {
         val now = System.currentTimeMillis()
-        val todo = urls().filter { u -> val m = manifests[u]; force || m == null || m.schema < AddonManifest.SCHEMA || now - m.fetchedAt > MANIFEST_MAX_AGE_MS }
+        val todo = urls().filter { u -> val m = manifests[u]; force || m == null || m.schema < AddonManifest.SCHEMA || now - m.fetchedAt > maxAge(m) }
         if (todo.isEmpty()) return@withLock false
         val got = withContext(Dispatchers.IO) {
             coroutineScope {
@@ -159,6 +159,10 @@ class AddonRepository(
         )
     }
 }
+
+/** ron1n Metadata si regola dalla sua paginetta: una riga accesa lì deve comparire presto, non dopo mezza giornata. */
+private fun maxAge(m: AddonManifest) = if (m.id == MetadataClient.ADDON_ID) METADATA_MAX_AGE_MS else MANIFEST_MAX_AGE_MS
+private const val METADATA_MAX_AGE_MS = 10 * 60_000L
 
 /** Dopo quanto un manifest salvato si riscarica (in background, all'apertura della Home). */
 private const val MANIFEST_MAX_AGE_MS = 12 * 3_600_000L
