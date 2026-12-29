@@ -7,6 +7,7 @@ import androidx.media3.common.audio.AudioProcessor.AudioFormat
 import androidx.media3.common.audio.BaseAudioProcessor
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.DefaultRenderersFactory
+import androidx.media3.exoplayer.audio.AudioCapabilities
 import androidx.media3.exoplayer.audio.AudioSink
 import androidx.media3.exoplayer.audio.DefaultAudioSink
 import java.nio.ByteBuffer
@@ -52,13 +53,20 @@ class DelayAudioProcessor : BaseAudioProcessor() {
     }
 }
 
-/** Il sink audio di ExoPlayer con il nostro ritardo; il resto (ffmpeg per DTS, TrueHD…) è quello di sempre. */
+/**
+ * Il sink audio di ExoPlayer con il nostro ritardo; il resto (ffmpeg per DTS, TrueHD…) è quello di sempre. [listener] sente l'audio
+ * decodificato (ADR 0049); con [decodeAll] anche Dolby e DTS si decodificano qui, invece di passare compressi alla TV.
+ */
 @UnstableApi
-class DelayRenderersFactory(context: Context, private val delay: DelayAudioProcessor) : DefaultRenderersFactory(context) {
-    override fun buildAudioSink(context: Context, enableFloatOutput: Boolean, enableAudioTrackPlaybackParams: Boolean): AudioSink =
-        DefaultAudioSink.Builder(context)
+class DelayRenderersFactory(context: Context, private val delay: DelayAudioProcessor, private val listener: ThemeListener? = null, private val decodeAll: Boolean = false) : DefaultRenderersFactory(context) {
+    override fun buildAudioSink(context: Context, enableFloatOutput: Boolean, enableAudioTrackPlaybackParams: Boolean): AudioSink {
+        // Senza contesto il sink non chiede alla TV quali formati compressi accetta: vale solo il PCM.
+        @Suppress("DEPRECATION")
+        val sink = (if (decodeAll && listener != null) DefaultAudioSink.Builder().setAudioCapabilities(AudioCapabilities.DEFAULT_AUDIO_CAPABILITIES) else DefaultAudioSink.Builder(context))
             .setEnableFloatOutput(enableFloatOutput)
             .setEnableAudioTrackPlaybackParams(enableAudioTrackPlaybackParams)
             .setAudioProcessors(arrayOf(delay))
             .build()
+        return if (listener == null) sink else ListeningAudioSink(sink, listener)
+    }
 }

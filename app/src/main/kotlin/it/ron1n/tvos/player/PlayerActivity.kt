@@ -150,6 +150,12 @@ class PlayerActivity : Activity(), PlayerControls {
     private var skipDelays = it.ron1n.tvos.core.content.SkipDelays()
     /** I tempi come li danno le fonti, prima dei ritardi e delle correzioni; [segments] sono quelli che si usano. */
     private var sourceSegments: List<it.ron1n.tvos.core.content.SkipSegment> = emptyList()
+    /** Chi riconosce la sigla dall'audio (ADR 0049); null se è spento o non è un episodio. */
+    private var themes: ThemeListener? = null
+    /** La sigla riconosciuta in questo episodio: prende il posto di quella delle fonti. */
+    private var heardIntro: it.ron1n.tvos.core.content.SkipSegment? = null
+    /** «La sigla inizia qui», in attesa di «finisce qui» (secondi). */
+    private var themeFrom: Double? = null
     /** Il ritardo della fine che conta ancora: con titoli sicuri o corretti, nessuno. */
     private var endDelay = 0
     /** Il salto automatico scelto per questo titolo, per tipo di tratto; quello che manca segue le impostazioni. */
@@ -602,8 +608,32 @@ class PlayerActivity : Activity(), PlayerControls {
         sourceSegments = fromSources
         val durS = durationS()
         val fixes = if (canFixSkips) defaultSources.skipFixes(intent.getStringExtra(EXTRA_VIDEO_ID).orEmpty()) else emptyList()
-        segments = it.ron1n.tvos.core.content.SkipFixes.apply(skipDelays.shift(fromSources, durS), fixes, durS)
+        val shifted = skipDelays.shift(fromSources, durS)
+        val withTheme = heardIntro?.let { h -> shifted.filter { it.kind != "intro" } + h } ?: shifted
+        segments = it.ron1n.tvos.core.content.SkipFixes.apply(withTheme, fixes, durS)
         endDelay = if (segments.any { it.isCredits && it.sameCut(durS) }) 0 else skipDelays.end
+    }
+
+    /** L'ascolto della sigla per questo episodio, se è acceso nelle impostazioni. */
+    private fun listenForTheme(): ThemeListener? {
+        val s = prefs.current
+        val tmdb = intent.getIntExtra(EXTRA_TMDB_ID, 0)
+        if (!s.themeListen || !canFixSkips || tmdb <= 0) return null
+        val videoId = intent.getStringExtra(EXTRA_VIDEO_ID).orEmpty()
+        val cares = it.ron1n.tvos.core.audio.Care.entries
+        return ThemeListener(ThemeStore(this), log, tmdb, videoId, s.themeAuto, cares[s.themeCare.coerceIn(cares.indices)], onSpot = { start, end ->
+            val durS = durationS()
+            if (durS > 0) {
+                heardIntro = it.ron1n.tvos.core.content.SkipSegment(start.coerceAtLeast(0.0), minOf(end, durS), "intro", durS).takeIf { it.end - it.start >= 3 }
+                useSegments(sourceSegments)
+            }
+        }, onNews = { news ->
+            android.widget.Toast.makeText(this, when (news) {
+                ThemeListener.News.LEARNED -> R.string.theme_learned
+                ThemeListener.News.FOUND -> R.string.theme_found
+                ThemeListener.News.NOT_HEARD -> R.string.theme_not_heard
+            }, android.widget.Toast.LENGTH_LONG).show()
+        })
     }
 
     /**
@@ -619,16 +649,28 @@ class PlayerActivity : Activity(), PlayerControls {
         val at = p.currentPosition / 1000.0
         val here = fmt(p.currentPosition)
         fun of(kind: String) = segments.filter { it.kind == kind }.minByOrNull { it.start }
-        fun save(kind: String, fix: it.ron1n.tvos.core.content.SkipSegment?) { defaultSources.setSkipFix(videoId, kind, fix); useSegments(sourceSegments) }
+        fun save(kind: String, fix: it.ron1n.tvos.core.content.SkipSegment?) {
+            defaultSources.setSkipFix(videoId, kind, fix); useSegments(sourceSegments)
+            // La sigla corretta qui è anche quella da riconoscere negli altri episodi.
+            if (kind == "intro") themes?.let { t -> if (fix == null) t.unmark() else if (!t.compressed) t.mark(fix.start, fix.end) }
+        }
         val actions = mutableListOf<Pair<String, () -> Unit>>()
+        // Con il riconoscimento acceso la sigla si segna anche dove le fonti non ce l'hanno: prima l'inizio, poi la fine.
+        val marked = themeFrom?.takeIf { from -> at - from in it.ron1n.tvos.core.audio.Theme.MIN_S..it.ron1n.tvos.core.audio.Theme.MAX_S }
+        if (marked != null) actions += getString(R.string.skips_intro_ends, here) to { themeFrom = null; save("intro", it.ron1n.tvos.core.content.SkipSegment(marked, at, "intro", durS)) }
+        var starting = -1
+        if (themes != null && at < durS / 2) { starting = actions.size; actions += getString(R.string.theme_starts, here) to { themeFrom = at } }
         // Vicino al tratto: da un altro punto dell'episodio «finisce qui» lo porterebbe lontano per sbaglio.
         listOf("intro" to R.string.skips_intro_ends, "recap" to R.string.skips_recap_ends).forEach { (kind, text) ->
             val s = of(kind) ?: return@forEach
+            if (kind == "intro" && marked != null) return@forEach
             if (kotlin.math.abs(at - s.end) <= 180) fixes.moved(s, at - s.end, durS)?.let { f -> actions += getString(text, here) to { save(kind, f) } }
         }
         fixes.creditsFrom(at, of("outro"), durS)?.let { f -> actions += getString(R.string.skips_credits_start, here) to { save("outro", f) } }
         if (defaultSources.skipFixes(videoId).isNotEmpty())
             actions += getString(R.string.skips_clear) to { it.ron1n.tvos.content.DefaultSources.FIX_KINDS.forEach { k -> save(k, null) } }
+        var forget = -1
+        if (themes?.knows == true) { forget = actions.size; actions += getString(R.string.theme_forget) to { themes?.forget(); heardIntro = null; useSegments(sourceSegments) } }
         val rows = listOf("intro" to R.string.set_skip_start, "recap" to R.string.set_skip_recap, "outro" to R.string.set_skip_end).filter { of(it.first) != null }.map { (kind, label) ->
             OverlayAdjuster(getString(label), { of(kind)?.let { s -> fmt((s.start * 1000).toLong()) + " – " + fmt((s.end * 1000).toLong()) }.orEmpty() },
                 { dir -> of(kind)?.let { s -> fixes.moved(s, dir.toDouble(), durS) }?.let { save(kind, it) } }, { save(kind, null) })
@@ -636,7 +678,12 @@ class PlayerActivity : Activity(), PlayerControls {
         if (actions.isEmpty() && rows.isEmpty()) { android.widget.Toast.makeText(this, R.string.skips_none, android.widget.Toast.LENGTH_LONG).show(); return }
         overlay.choose(getString(R.string.player_skips), actions.map { it.first }, -1, rows) { i ->
             actions[i].second()
-            android.widget.Toast.makeText(this, R.string.skips_saved, android.widget.Toast.LENGTH_SHORT).show()
+            val compressed = themes?.compressed == true
+            android.widget.Toast.makeText(this, when (i) {
+                starting -> if (compressed) R.string.theme_compressed else R.string.theme_started
+                forget -> R.string.theme_forgotten
+                else -> R.string.skips_saved
+            }, if (i == starting) android.widget.Toast.LENGTH_LONG else android.widget.Toast.LENGTH_SHORT).show()
             extend()
         }
     }
@@ -757,7 +804,7 @@ class PlayerActivity : Activity(), PlayerControls {
     private fun start(url: String) {
         if (url.isEmpty()) { finish(); return }
         // Audio: ffmpeg in aiuto al decoder di sistema per DTS, TrueHD, E-AC3 (ADR 0019).
-        val renderers = DelayRenderersFactory(this, delayProc).setExtensionRendererMode(DefaultRenderersFactory.EXTENSION_RENDERER_MODE_ON)
+        val renderers = DelayRenderersFactory(this, delayProc, listenForTheme().also { themes?.close(); themes = it }, prefs.current.themeDolby).setExtensionRendererMode(DefaultRenderersFactory.EXTENSION_RENDERER_MODE_ON)
         @Suppress("UNCHECKED_CAST")
         val headers = (intent.getSerializableExtra(EXTRA_HEADERS) as? HashMap<String, String>).orEmpty()
         val data = DefaultDataSource.Factory(this, OkHttpDataSource.Factory(http).setUserAgent(headers.entries.firstOrNull { it.key.equals("User-Agent", true) }?.value ?: "ron1n-tvOS")
@@ -860,6 +907,8 @@ class PlayerActivity : Activity(), PlayerControls {
             else positions.get(key)?.takeIf { PlaybackPositions.resumable(it) }?.let { p.seekTo(it.positionMs) }
             p.prepare()
             p.playWhenReady = true
+            // Una correzione fatta quando il riconoscimento era spento: la sigla si impara riascoltandola.
+            if (themes != null) defaultSources.skipFixes(intent.getStringExtra(EXTRA_VIDEO_ID).orEmpty()).firstOrNull { it.kind == "intro" }?.let { themes?.mark(it.start, it.end, asked = false) }
             log.i(TAG, "avvio: ${if (url.startsWith("data:")) "data-uri" else Uri.parse(url).host} (${mimeFor(url) ?: "auto"})")
             if (!live) loadExtras(p, url, own)
         }
@@ -1326,6 +1375,7 @@ class PlayerActivity : Activity(), PlayerControls {
         thumbs?.update(pos, p.playbackState == Player.STATE_BUFFERING, p.playWhenReady, p.bufferedPosition - pos)
         overlay.setNextVisible(next != null)
         overlay.setPrevVisible(prev != null)
+        themes?.durationS = dur / 1000.0
         val posS = pos / 1000.0
         // Se due tratti si sovrappongono (es. l'intro di una fonte che comprende il riassunto di un'altra) vale quello iniziato dopo, il più preciso: il riassunto non resta nascosto sotto l'intro.
         // La scena dopo i titoli non si salta: è il contenuto da vedere (prima compariva «Salta i titoli» anche lì).
@@ -1542,6 +1592,7 @@ class PlayerActivity : Activity(), PlayerControls {
         }
         scope.cancel()
         thumbs?.close(); thumbs = null
+        themes?.close(); themes = null
         player?.release()
         player = null
         startBackdrop?.let { b -> Surfaces.setBackdrop(b) }

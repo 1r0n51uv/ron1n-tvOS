@@ -618,4 +618,23 @@
     <string name="clips_play_error">Questo video non si può riprodurre qui</string>
     <string name="update_close">Chiudi</string>
     <string name="set_restart">Riavvia l\'app</string>
+    <string name="set_theme">Riconoscimento della sigla</string>
+    <string name="set_theme_listen">Riconosci la sigla dall\'audio</string>
+    <string name="set_theme_auto">Cercala da sola (sperimentale)</string>
+    <string name="set_theme_dolby">Anche con audio Dolby e DTS (lo decodifica l\'app)</string>
+    <string name="set_theme_care">Quando mostrare «Salta»</string>
+    <string name="theme_care_safe">quando è sicura (circa 9 s)</string>
+    <string name="theme_care_normal">normale (circa 7 s)</string>
+    <string name="theme_care_quick">il prima possibile (circa 5 s)</string>
+    <string name="theme_auto_short">automatico</string>
+    <string name="set_theme_clear">Dimentica le sigle imparate</string>
+    <plurals name="theme_series"><item quantity="one">%d serie</item><item quantity="many">%d serie</item><item quantity="other">%d serie</item></plurals>
+    <string name="theme_starts">La sigla inizia qui (%1$s)</string>
+    <string name="theme_started">Inizio segnato. Quando la sigla finisce, riapri «Salti» e scegli «La sigla finisce qui»</string>
+    <string name="theme_forget">Dimentica la sigla di questa serie</string>
+    <string name="theme_forgotten">Sigla dimenticata</string>
+    <string name="theme_learned">Sigla imparata: la riconosco negli altri episodi</string>
+    <string name="theme_found">Sigla trovata da sola: la riconosco negli altri episodi</string>
+    <string name="theme_not_heard">Tempi salvati. Per riconoscere la sigla negli altri episodi devo prima sentirla: torna all\'inizio e lasciala andare</string>
+    <string name="theme_compressed">Con questo audio (Dolby o DTS) non posso ascoltare. Accendi «Anche con audio Dolby e DTS» in Impostazioni → Player</string>
 </resources>

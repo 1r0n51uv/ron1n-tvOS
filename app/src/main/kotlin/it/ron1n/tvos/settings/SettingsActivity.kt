@@ -74,6 +74,7 @@ class SettingsActivity : Activity() {
     }
 
     private val settings: AppSettings by inject()
+    private val themes by lazy { it.ron1n.tvos.player.ThemeStore(this) }
     private val wallpapers: WallpaperRepository by inject()
     private val weather: WeatherRepository by inject()
     private val football: it.ron1n.tvos.widgets.FootballRepository by inject()
@@ -326,6 +327,25 @@ class SettingsActivity : Activity() {
                     indentLast(18)
                     item("autoSkipEnd", R.string.set_skip_end, "", s.autoSkipEnd) { settings.edit { it.copy(autoSkipEnd = !it.autoSkipEnd) } }
                     indentLast(18)
+                }
+                // La sigla riconosciuta dall'audio (ADR 0049).
+                group("theme", getString(R.string.set_theme), if (!s.themeListen) getString(R.string.off) else listOfNotNull(getString(R.string.on), if (s.themeAuto) getString(R.string.theme_auto_short) else null).joinToString(" · ")) {
+                    val cares = listOf(R.string.theme_care_safe, R.string.theme_care_normal, R.string.theme_care_quick)
+                    item("themeListen", R.string.set_theme_listen, "", s.themeListen) { settings.edit { it.copy(themeListen = !it.themeListen) } }
+                    indentLast(18)
+                    if (s.themeListen) {
+                        item("themeAuto", R.string.set_theme_auto, "", s.themeAuto) { settings.edit { it.copy(themeAuto = !it.themeAuto) } }
+                        indentLast(18)
+                        item("themeDolby", R.string.set_theme_dolby, "", s.themeDolby) { settings.edit { it.copy(themeDolby = !it.themeDolby) } }
+                        indentLast(18)
+                        choice("themeCare", R.string.set_theme_care, cares.indices.toList(), s.themeCare.coerceIn(cares.indices), { getString(cares[it]) }) { v -> settings.edit { it.copy(themeCare = v) } }
+                        indentLast(18)
+                    }
+                    val known = themes.count()
+                    if (known > 0) {
+                        item("themeClear", R.string.set_theme_clear, resources.getQuantityString(R.plurals.theme_series, known, known)) { themes.clear(); render() }
+                        indentLast(18)
+                    }
                 }
                 choice("skipFill", R.string.set_skip_fill, SKIP_FILLS, s.skipFillSeconds, { "$it s" }) { v -> settings.edit { it.copy(skipFillSeconds = v) } }
                 // Il prossimo episodio: avvio automatico e pulsante con anteprima.
