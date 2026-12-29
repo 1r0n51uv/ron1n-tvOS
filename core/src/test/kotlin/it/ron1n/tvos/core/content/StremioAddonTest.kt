@@ -3,6 +3,7 @@ package it.ron1n.tvos.core.content
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.jsonObject
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -40,5 +41,12 @@ class StremioAddonTest {
         assertEquals("https://v/1.mp4", s[0].url)
         assertEquals(3, s[1].fileIdx)
         assertEquals("Addon", s[1].name)
+    }
+
+    @Test fun `un manifest si riscarica se è vecchio o letto con una versione precedente`() {
+        val m = AddonManifest("https://a.it", "a", "A", fetchedAt = 1_000, schema = AddonManifest.SCHEMA)
+        assertFalse(m.stale(now = 61_000, maxAgeMs = 60_000))
+        assertTrue(m.stale(now = 61_001, maxAgeMs = 60_000))
+        assertTrue(m.copy(schema = AddonManifest.SCHEMA - 1).stale(now = 1_000, maxAgeMs = 60_000))
     }
 }
