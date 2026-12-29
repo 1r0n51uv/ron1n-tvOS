@@ -24,7 +24,7 @@ data class UpcomingItem(val title: Title, val season: Int, val episode: Int, val
  */
 class UpcomingRepository(
     context: Context,
-    private val tmdb: it.ron1n.tvos.core.content.TmdbClient,
+    private val metadata: it.ron1n.tvos.core.content.MetadataClient,
     private val favorites: FavoritesRepository,
     private val positions: PlaybackPositions,
     json: Json,
@@ -40,7 +40,7 @@ class UpcomingRepository(
     }
 
     suspend fun refresh(force: Boolean = false): Boolean = withContext(Dispatchers.IO) {
-        if (!tmdb.enabled) return@withContext false
+        if (!metadata.enabled) return@withContext false
         // Si ricalcola subito se cambia l'elenco delle serie seguite (aggiunta una alla libreria) o il giorno.
         val now = System.currentTimeMillis()
         val key = followed().map { it.id }.sorted().joinToString(",") + "|" + HomeSchedule.day(now)
@@ -63,7 +63,7 @@ class UpcomingRepository(
         val today = HomeSchedule.day(now); val oldest = HomeSchedule.day(now, -HomeSchedule.NEW_DAYS)
         val out = mutableListOf<UpcomingItem>()
         val shows = followed()
-        val airings = shows.map { t -> t to runCatching { tmdb.airing(t.id) }.getOrNull() }
+        val airings = shows.map { t -> t to runCatching { metadata.airing(t.id) }.getOrNull() }
         // Senza rete resta l'elenco di prima, e si riprova al prossimo giro.
         if (shows.isNotEmpty() && airings.all { it.second == null }) throw IOException("TMDB non raggiungibile")
         airings.forEach { (t, a) ->
@@ -72,7 +72,7 @@ class UpcomingRepository(
         }
         // I film della libreria che devono ancora uscire (entro due mesi): stagione -1 = film.
         favorites.all().filter { it.type == MediaType.MOVIE }.take(40).forEach { m ->
-            val d = runCatching { tmdb.movieReleaseDate(m.id) }.getOrDefault("")
+            val d = runCatching { metadata.movieReleaseDate(m.id) }.getOrDefault("")
             if (d in today..HomeSchedule.day(now, 60)) out += UpcomingItem(m, -1, -1, d, aired = false)
         }
         return out

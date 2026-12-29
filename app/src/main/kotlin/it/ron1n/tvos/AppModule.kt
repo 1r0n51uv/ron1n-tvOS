@@ -17,6 +17,8 @@ import it.ron1n.tvos.content.UpcomingRepository
 import it.ron1n.tvos.content.CalendarRepository
 import it.ron1n.tvos.core.content.AniSkipClient
 import it.ron1n.tvos.core.content.Cinemeta
+import it.ron1n.tvos.core.content.MetadataClient
+import it.ron1n.tvos.core.log.RotatingLog
 import it.ron1n.tvos.core.nuvio.NuvioAccount
 import it.ron1n.tvos.nuvio.NuvioLink
 import it.ron1n.tvos.core.content.IntroDbClient
@@ -54,6 +56,11 @@ val appModule = module {
     single<ClipSource> { YouTubeClips(get(), get()) }
     single { ClipsRepository(get()) }
     single { TmdbClient(get(), get(), BuildConfig.TMDB_API_KEY) }
+    // Schede, ricerca e uscite (ADR 0050): prima l'addon ron1n Metadata, poi TMDB.
+    single {
+        val addons = get<AddonRepository>(); val cinemeta = get<Cinemeta>(); val log = get<RotatingLog>()
+        MetadataClient(get(), get(), get(), addons::metadataBase, cinemeta::remember, { log.w("Metadata", it) })
+    }
     single { StremioAddonClient(get(), get()) }
     single { IntroDbClient(get(), get(), BuildConfig.INTRODB_API_URL) }
     single { TheIntroDbClient(get(), get()) }

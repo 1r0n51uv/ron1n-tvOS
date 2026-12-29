@@ -590,7 +590,7 @@ open class HomeActivity : Activity(), HomeActions {
         }
         val items = addonClient.catalog(m, ref.type, ref.id).asTitles().take(BANNER_MAX + 4)
         return kotlinx.coroutines.coroutineScope {
-            items.map { t -> async { runCatching { content.tmdb.findByImdb(t.imdbId, t.type) }.getOrNull()?.let { f -> f.copy(imdbId = t.imdbId, backdrop = f.backdrop.ifEmpty { t.backdrop }) } } }
+            items.map { t -> async { runCatching { content.metadata.findByImdb(t.imdbId, t.type) }.getOrNull()?.let { f -> f.copy(imdbId = t.imdbId, backdrop = f.backdrop.ifEmpty { t.backdrop }) } } }
                 .mapNotNull { it.await() }
         }.filter { it.backdrop.isNotEmpty() }.distinctBy { it.id }.take(BANNER_MAX)
     }
@@ -750,7 +750,7 @@ open class HomeActivity : Activity(), HomeActions {
             // una richiesta annullata (ci si è spostati, o la rete era occupata dal trailer) o fallita prima si salvava come «non c'è», e quel titolo
             // restava per sempre senza logo, dati e trama nell'hero.
             val id = t.id.takeIf { it > 0 } ?: tmdbIds[t.imdbId] ?: if (t.imdbId.isEmpty()) 0 else {
-                val r = try { content.tmdb.findByImdb(t.imdbId, t.type)?.id ?: 0 }
+                val r = try { content.metadata.findByImdb(t.imdbId, t.type)?.id ?: 0 }
                     catch (c: kotlinx.coroutines.CancellationException) { throw c }
                     catch (e: Exception) { log.w(TAG, "hero: abbinamento ${t.imdbId}: ${e.message}"); -1 }
                 if (r >= 0) tmdbIds[t.imdbId] = r

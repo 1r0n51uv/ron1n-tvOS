@@ -4,6 +4,7 @@ import android.content.Context
 import it.ron1n.tvos.core.content.AddonManifest
 import it.ron1n.tvos.core.content.AddonStream
 import it.ron1n.tvos.core.content.MediaType
+import it.ron1n.tvos.core.content.MetadataClient
 import it.ron1n.tvos.core.content.StreamAggregator
 import it.ron1n.tvos.core.content.StremioAddonClient
 import it.ron1n.tvos.core.log.RotatingLog
@@ -56,6 +57,9 @@ class AddonRepository(
 
     /** Solo gli addon accesi: sono quelli che le fonti, i sottotitoli e i consigli interrogano. */
     fun installed(): List<AddonManifest> = installedAll().filter { it.baseUrl !in settings.current.addonsOff }
+
+    /** L'indirizzo di ron1n Metadata, l'addon che dà tutte le schede (ADR 0050); `null` se non c'è o è spento. */
+    fun metadataBase(): String? = installed().firstOrNull { it.id == MetadataClient.ADDON_ID }?.baseUrl
 
     fun isEnabled(url: String) = StremioAddonClient.normalize(url) !in settings.current.addonsOff
 

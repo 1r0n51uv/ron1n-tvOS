@@ -51,7 +51,17 @@ data class AddonManifest(
 
 /** Un elemento di catalogo di un addon (id di solito IMDb, es. `tt0068646`). */
 @Serializable
-data class AddonItem(val id: String, val type: MediaType, val name: String, val poster: String, val background: String, val year: String)
+data class AddonItem(
+    val id: String, val type: MediaType, val name: String, val poster: String, val background: String, val year: String,
+    /** Il numero TMDB, se l'addon lo dice: la scheda si apre senza cercare il titolo. */
+    val tmdbId: Int = 0,
+) {
+    /** Le immagini di TMDB nelle misure dell'app: alcuni addon mandano gli sfondi in 4K. */
+    fun toTitle() = Title(
+        id = tmdbId, type = type, name = name, year = year, poster = MetadataClient.sized(poster, "w342"),
+        backdrop = MetadataClient.sized(background, "w1280"), imdbId = id.takeUnless { it.startsWith("tmdb:") }.orEmpty(),
+    )
+}
 
 /** Un sottotitolo di un addon: indirizzo e lingua (codice a 2 o 3 lettere). */
 data class AddonSubtitle(val url: String, val lang: String)
@@ -151,7 +161,7 @@ class StremioAddonClient(private val http: OkHttpClient, private val json: Json)
         fun parseCatalog(o: JsonObject): List<AddonItem> = o.arr("metas").map { it.jsonObject }.mapNotNull {
             val type = MediaType.fromStremio(it.str("type")) ?: return@mapNotNull null
             val id = it.str("id").ifEmpty { return@mapNotNull null }
-            AddonItem(id, type, it.str("name"), it.str("poster"), it.str("background"), it.str("releaseInfo").take(4))
+            AddonItem(id, type, it.str("name"), it.str("poster"), it.str("background"), it.str("releaseInfo").take(4), MetadataClient.tmdbId(it))
         }
 
         fun parseSubtitles(o: JsonObject): List<AddonSubtitle> = o.arr("subtitles").map { it.jsonObject }.mapNotNull {

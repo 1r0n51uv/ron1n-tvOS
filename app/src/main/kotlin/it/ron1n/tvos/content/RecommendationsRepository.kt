@@ -65,9 +65,7 @@ class RecommendationsRepository(
         if (chosen.any { it.key != ref.key && it.title == ref.title }) "${ref.title} · ${ref.addonName}" else ref.title
 
     /** Gli elementi di una riga come titoli; la locandina viene dall'addon, il dettaglio da TMDB. */
-    fun titles(i: Int): List<Title> = slots[i].state.value?.data?.items.orEmpty().filter { it.poster.isNotEmpty() }.map {
-        Title(id = 0, type = it.type, name = it.name, year = it.year, poster = it.poster, backdrop = it.background, imdbId = it.id)
-    }
+    fun titles(i: Int): List<Title> = slots[i].state.value?.data?.items.orEmpty().filter { it.poster.isNotEmpty() }.map { it.toTitle() }
 
     /** I titoli di tutte le righe in un colpo (i cataloghi assegnati si calcolano una volta sola, non riga per riga). */
     fun allTitles(): List<String> {

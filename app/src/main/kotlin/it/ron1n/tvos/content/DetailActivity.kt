@@ -143,7 +143,7 @@ class DetailActivity : Activity() {
         scope.launch {
             runCatching {
                 // Dai consigli di un addon arriva solo l'id IMDb: si abbina prima a TMDB.
-                if (id == 0 && imdb.isNotEmpty()) id = content.tmdb.findByImdb(imdb, type)?.id ?: error("titolo non trovato su TMDB")
+                if (id == 0 && imdb.isNotEmpty()) id = content.metadata.findByImdb(imdb, type)?.id ?: error("titolo non trovato su TMDB")
                 content.detail(type, id).also { d ->
                     // Il «prossimo episodio» si calcola sugli episodi veri (vedi ContentRepository.nextEpisode).
                     if (type == MediaType.SERIES && d.imdbId.isNotEmpty()) {

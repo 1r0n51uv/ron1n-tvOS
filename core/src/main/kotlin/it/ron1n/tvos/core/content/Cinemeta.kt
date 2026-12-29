@@ -19,6 +19,9 @@ class Cinemeta(private val http: OkHttpClient, private val json: Json, private v
 
     fun cached(imdb: String): String? = synchronized(cache) { cache[imdb] }
 
+    /** Un voto già letto altrove (le schede di ron1n Metadata ce l'hanno): non serve chiederlo. */
+    fun remember(imdb: String, rating: String) = synchronized(cache) { cache[imdb] = rating }
+
     /** Il voto IMDb («8.8») o stringa vuota se non c'è. */
     suspend fun imdbRating(type: MediaType, imdb: String): String {
         if (imdb.isEmpty()) return ""
