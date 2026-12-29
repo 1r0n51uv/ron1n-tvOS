@@ -196,6 +196,12 @@
     <string name="detail_unfav">Remove from library</string>
     <string name="detail_fav_added">Added to your library</string>
     <string name="detail_fav_removed">Removed from your library</string>
+    <string name="set_home_panel">Home panel</string>
+    <string name="home_panel_linked">Connected</string>
+    <string name="home_panel_label">Webhook address</string>
+    <string name="home_panel_help">Paste the Home Assistant webhook address. Leave empty to disconnect</string>
+    <string name="home_panel_wrong">This is not a Home Assistant webhook address</string>
+    <string name="home_panel_missing">This title is not in Continue watching</string>
     <string name="set_backup">Backup, restore and logs (QR)</string>
     <string name="sync_done">Imported %1$d items</string>
     <string name="sec_player">Player</string>

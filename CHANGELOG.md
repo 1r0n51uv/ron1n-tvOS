@@ -2,6 +2,11 @@
 
 Una sezione per versione, la più nuova in alto (ADR 0011).
 
+## [Non rilasciato]
+
+- Pannello di casa: con l'indirizzo di un webhook di Home Assistant (Impostazioni → Sistema → «Pannello di casa»), il tablet all'ingresso mostra cosa c'è nel player, dove sei arrivato e se è in pausa. Dal tablet si fa ripartire un titolo di «Continua a guardare».
+- Player: i tasti play, pausa, avanti e indietro valgono sempre. Prima, con i comandi aperti o con «Stai guardando» a schermo, play non faceva ripartire il video.
+
 ## [0.22.1] - 2026-12-29
 
 - Se la sorgente predefinita non trova niente si apre l'elenco delle fonti. Prima l'app si chiudeva.

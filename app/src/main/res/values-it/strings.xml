@@ -194,6 +194,12 @@
     <string name="detail_unfav">Rimuovi dalla libreria</string>
     <string name="detail_fav_added">Aggiunto alla libreria</string>
     <string name="detail_fav_removed">Rimosso dalla libreria</string>
+    <string name="set_home_panel">Pannello di casa</string>
+    <string name="home_panel_linked">Collegato</string>
+    <string name="home_panel_label">Indirizzo del webhook</string>
+    <string name="home_panel_help">Incolla l\'indirizzo del webhook di Home Assistant. Vuoto per scollegare</string>
+    <string name="home_panel_wrong">Non è l\'indirizzo di un webhook di Home Assistant</string>
+    <string name="home_panel_missing">Il titolo non è in «Continua a guardare»</string>
     <string name="set_backup">Backup, ripristino e log (QR)</string>
     <string name="sync_done">Importate %1$d voci</string>
     <string name="sec_player">Player</string>
