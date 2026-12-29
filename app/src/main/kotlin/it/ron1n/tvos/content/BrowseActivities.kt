@@ -113,9 +113,7 @@ private fun Activity.openTitle(t: Title) = startActivity(
 )
 
 /** Gli elementi di un catalogo di un addon come titoli: locandina dall'addon, dettaglio da TMDB tramite l'id IMDb. */
-internal fun List<it.ron1n.tvos.core.content.AddonItem>.asTitles() = filter { it.poster.isNotEmpty() }.map {
-    Title(id = 0, type = it.type, name = it.name, year = it.year, poster = it.poster, backdrop = it.background, imdbId = it.id)
-}
+internal fun List<it.ron1n.tvos.core.content.AddonItem>.asTitles() = filter { it.poster.isNotEmpty() }.map { it.toTitle() }
 
 /**
  * I cataloghi di un tipo per le pagine Film e Serie, come in ron1n-tv: tutti quelli degli addon attivi di quel tipo (anche se
@@ -237,8 +235,8 @@ class SearchActivity : Activity() {
             searchSkeleton.visibility = View.VISIBLE
             // Film e serie alternati, ciascuno nell'ordine di pertinenza di TMDB (ordinare per voto mette in cima titoli sconosciuti).
             runCatching {
-                val movies = content.tmdb.search(q.trim(), MediaType.MOVIE)
-                val series = content.tmdb.search(q.trim(), MediaType.SERIES)
+                val movies = content.metadata.search(q.trim(), MediaType.MOVIE)
+                val series = content.metadata.search(q.trim(), MediaType.SERIES)
                 (0 until maxOf(movies.size, series.size)).flatMap { i -> listOfNotNull(movies.getOrNull(i), series.getOrNull(i)) }
             }
                 .onSuccess { r -> searchSkeleton.visibility = View.GONE; grid.clear(); grid.add(r); status.text = if (r.isEmpty()) getString(R.string.search_none) else "" }

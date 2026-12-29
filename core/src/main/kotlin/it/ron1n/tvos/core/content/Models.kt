@@ -24,7 +24,7 @@ data class Title(
     val poster: String = "",
     val backdrop: String = "",
     val rating: Double = 0.0,
-    /** Solo per i titoli che arrivano da un addon (id IMDb): il dettaglio li abbina a TMDB. */
+    /** Solo per i titoli che arrivano da un addon (id IMDb): senza [id] il dettaglio li abbina a TMDB. */
     val imdbId: String = "",
 )
 
@@ -84,4 +84,6 @@ data class TitleDetail(
     val status: String = "",
     /** Titoli simili: i consigli di TMDB («recommendations»), o i «similar» se non ce ne sono (come ron1n-tv). */
     val similar: List<Title> = emptyList(),
+    /** Il voto IMDb, se la scheda arriva da ron1n Metadata (TMDB non ce l'ha). */
+    val imdbRating: String = "",
 )

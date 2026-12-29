@@ -3,7 +3,7 @@ package it.ron1n.tvos.content
 import android.content.Context
 import it.ron1n.tvos.core.content.Episode
 import it.ron1n.tvos.core.content.MediaType
-import it.ron1n.tvos.core.content.TmdbClient
+import it.ron1n.tvos.core.content.MetadataClient
 import it.ron1n.tvos.core.content.Title
 import it.ron1n.tvos.core.content.TitleDetail
 import it.ron1n.tvos.core.log.RotatingLog
@@ -15,25 +15,25 @@ import kotlinx.serialization.json.Json
 import java.io.File
 
 /**
- * I contenuti della home (ADR 0016): film e serie in tendenza da TMDB, con copia su disco come i
+ * I contenuti della home (ADR 0016): film e serie in tendenza da ron1n Metadata (o TMDB, ADR 0050), con copia su disco come i
  * widget (ADR 0015): la home mostra subito l'ultima copia e la rete rinfresca dopo.
  */
-class ContentRepository(private val context: Context, val tmdb: TmdbClient, private val json: Json, private val log: RotatingLog) {
+class ContentRepository(private val context: Context, val metadata: MetadataClient, private val json: Json, private val log: RotatingLog) {
     private fun cache(name: String) = CachedData(File(context.filesDir, "content/$name.json"), ListSerializer(Title.serializer()), json)
 
     val movies = cache("film-tendenza")
     val series = cache("serie-tendenza")
 
-    /** Rinfresca le righe se hanno più di [REFRESH_MS]. Senza chiave TMDB non fa nulla. */
+    /** Rinfresca le righe se hanno più di [REFRESH_MS]. Senza una fonte non fa nulla. */
     suspend fun refresh(force: Boolean = false): Boolean = withContext(Dispatchers.IO) {
-        if (!tmdb.enabled) return@withContext false
+        if (!metadata.enabled) return@withContext false
         val age = if (force) 0 else REFRESH_MS
-        val a = movies.refreshIfOlder(age) { tmdb.trending(MediaType.MOVIE) }
-        val b = series.refreshIfOlder(age) { tmdb.trending(MediaType.SERIES) }
+        val a = movies.refreshIfOlder(age) { metadata.trending(MediaType.MOVIE) }
+        val b = series.refreshIfOlder(age) { metadata.trending(MediaType.SERIES) }
         a || b
     }
 
-    suspend fun warmUp() { if (tmdb.enabled) runCatching { tmdb.warmUp() } }
+    suspend fun warmUp() { if (metadata.enabled) runCatching { metadata.warmUp() } }
 
     /** I titoli del banner: i più in vista tra film e serie, in alternanza, solo con sfondo. */
     fun banner(): List<Title> {
@@ -51,12 +51,12 @@ class ContentRepository(private val context: Context, val tmdb: TmdbClient, priv
 
     suspend fun detail(type: MediaType, id: Int): TitleDetail {
         cachedDetail(type, id)?.let { return it }
-        return timed("dettaglio $type $id") { tmdb.detail(type, id) }.also { synchronized(details) { details["$type:$id"] = it } }
+        return timed("dettaglio $type $id") { metadata.detail(type, id) }.also { synchronized(details) { details["$type:$id"] = it } }
     }
     private val episodeCache = HashMap<String, List<Episode>>()
 
     suspend fun episodes(tvId: Int, season: Int): List<Episode> =
-        synchronized(episodeCache) { episodeCache["$tvId:$season"] } ?: timed("episodi $tvId S$season") { tmdb.episodes(tvId, season) }.also { list -> synchronized(episodeCache) { episodeCache["$tvId:$season"] = list } }
+        synchronized(episodeCache) { episodeCache["$tvId:$season"] } ?: timed("episodi $tvId S$season") { metadata.episodes(tvId, season) }.also { list -> synchronized(episodeCache) { episodeCache["$tvId:$season"] = list } }
 
     /**
      * L'episodio dopo [episode] guardando gli episodi veri della stagione: i numeri non sono sempre 1…N (One Piece su TMDB ha la stagione 7

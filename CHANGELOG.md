@@ -2,6 +2,14 @@
 
 Una sezione per versione, la più nuova in alto (ADR 0011).
 
+## [0.22.0] - 2026-12-29
+
+- Con l'addon [ron1n Metadata](https://github.com/1r0n51uv/ron1n-metadata) acceso, tutto quello che vedi di film e serie viene da lì: titoli, trame, immagini, stagioni, episodi, cast, trailer, voti, ricerca, carosello e uscite del calendario. Lo stesso titolo è uguale da qualunque riga lo apri.
+- I titoli simili, il carosello e il calendario non mostrano più le lingue che nascondi nella paginetta di ron1n Metadata.
+- Se l'addon non risponde si usa TMDB, come prima.
+- Si aprono anche i titoli che gli addon danno senza id IMDb: prima la scheda dava errore.
+- Righe: le immagini si scaricano nella misura giusta anche dagli addon che le mandano in 4K.
+
 ## [0.21.14] - 2026-12-29
 
 - Sigla riconosciuta dall'audio (in prova, spenta di base): Impostazioni → Player → «Riconoscimento della sigla». In un episodio apri «Salti» nel player e scegli «La sigla inizia qui», poi, quando finisce, «La sigla finisce qui». Negli altri episodi l'app la riconosce mentre guardi, anche se parte in un altro momento, e mostra «Salta» fino alla fine giusta. Non scarica niente in più. I ritardi scelti per la serie restano per quando non la riconosce.

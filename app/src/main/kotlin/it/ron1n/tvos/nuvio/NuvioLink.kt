@@ -200,7 +200,7 @@ class NuvioLink(
 
     /** Porta nei preferiti gli elementi della libreria di Nuvio che mancano qui; torna quanti. */
     private suspend fun importLibrary(items: List<it.ron1n.tvos.core.nuvio.NuvioLibraryItem>): Int {
-        if (!content.tmdb.enabled) return 0
+        if (!content.metadata.enabled) return 0
         val have = favorites.all()
         val mine = have.mapNotNull { it.imdbId.ifEmpty { null } }.toSet()
         val add = mutableListOf<Title>()
@@ -208,7 +208,7 @@ class NuvioLink(
             if (add.size >= MAX_NEW) break
             if (!it.id.startsWith("tt") || it.id in mine) continue
             val type = when (it.type.lowercase()) { "movie" -> MediaType.MOVIE; "series", "tv" -> MediaType.SERIES; else -> continue }
-            val t = runCatching { content.tmdb.findByImdb(it.id, type) }.getOrNull() ?: continue
+            val t = runCatching { content.metadata.findByImdb(it.id, type) }.getOrNull() ?: continue
             if (have.any { h -> h.id == t.id && h.type == t.type }) continue
             add += t.copy(imdbId = it.id)
         }
@@ -284,7 +284,7 @@ class NuvioLink(
             val mine = positions.get(key)
             if (mine != null && mine.savedAt >= p.lastWatched - 1_000) { older++; continue }
             val type = if (p.contentType.equals("movie", true)) MediaType.MOVIE else MediaType.SERIES
-            val t = runCatching { content.tmdb.findByImdb(p.contentId, type) }.getOrNull() ?: run { noMatch++; null } ?: continue
+            val t = runCatching { content.metadata.findByImdb(p.contentId, type) }.getOrNull() ?: run { noMatch++; null } ?: continue
             positions.saveRaw(it.ron1n.tvos.player.WatchEntry(
                 key = key, title = if (episode) "${t.name} · S${p.season}E${p.episode}" else t.name, type = type.name, tmdbId = t.id,
                 show = if (episode) t.name else "", season = if (episode) p.season!! else -1, episode = if (episode) p.episode!! else -1,
