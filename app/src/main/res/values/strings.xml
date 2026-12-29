@@ -382,7 +382,6 @@
     <string name="player_skip_to_post_credits">Skip to post-credits scene</string>
     <string name="player_skip_recap">Skip recap</string>
     <string name="sources_favorite">Preferred</string>
-    <string name="sources_default_playing">Trying the default source: %1$s…</string>
     <string name="default_source_set">Set \'%1$s\' as default</string>
     <string name="default_source_clear">Clear default source</string>
     <string name="play_manually">Play manually</string>

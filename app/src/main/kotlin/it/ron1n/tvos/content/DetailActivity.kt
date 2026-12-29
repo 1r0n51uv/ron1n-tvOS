@@ -95,6 +95,11 @@ class DetailActivity : Activity() {
         val root = FrameLayout(this).apply { setBackgroundColor(0xFF000000.toInt()) }
         backdrop = ImageView(this).apply { scaleType = ImageView.ScaleType.CENTER_CROP }
         root.addView(backdrop, FrameLayout.LayoutParams(MATCH, MATCH))
+        // Dalla Home: l'immagine dell'hero resta dov'era e sfuma quando lo sfondo della pagina è pronto (vedi HomeActivity.openTitle).
+        if (savedInstanceState == null) it.ron1n.tvos.player.PreviewHandoff.take()?.let { bmp ->
+            still = it.ron1n.tvos.ui.FadedImageView(this).apply { scaleType = ImageView.ScaleType.CENTER_CROP; setImageBitmap(bmp) }
+            root.addView(still, FrameLayout.LayoutParams((dm.widthPixels * 0.62f).toInt(), (dm.heightPixels * 0.82f).toInt(), Gravity.TOP or Gravity.END))
+        }
         root.addView(View(this).apply {
             background = GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT, intArrayOf(0xF5000000.toInt(), 0xCC000000.toInt(), 0x40000000, 0x00000000))
         }, FrameLayout.LayoutParams(MATCH, MATCH))
@@ -538,7 +543,16 @@ class DetailActivity : Activity() {
     private fun showBackdrop(url: String) {
         if (url.isEmpty() || url == shownBackdrop) return
         shownBackdrop = url
-        backdrop.loadBackdrop(url, scope)
+        backdrop.loadBackdrop(url, scope) { blurred -> it.ron1n.tvos.ui.Surfaces.setBackdrop(blurred); dropStill() }
+    }
+
+    /** L'immagine arrivata dall'hero della Home, finché non c'è lo sfondo della pagina. */
+    private var still: ImageView? = null
+
+    private fun dropStill() {
+        val v = still ?: return
+        still = null
+        v.animate().alpha(0f).setDuration(350).withEndAction { (v.parent as? ViewGroup)?.removeView(v) }.start()
     }
 
     private var shownBackdrop = ""

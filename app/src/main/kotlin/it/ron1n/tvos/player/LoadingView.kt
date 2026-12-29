@@ -144,9 +144,13 @@ class SpinnerView(c: Context) : View(c) {
             addUpdateListener { angle = it.animatedValue as Float; invalidate() }
             start()
         }
+        if (!isShown) anim?.pause()
     }
 
     override fun onDetachedFromWindow() { anim?.cancel(); super.onDetachedFromWindow() }
+
+    /** Nascosto non gira: nella selezione delle fonti ce n'è uno per fornitore. */
+    override fun onVisibilityAggregated(isVisible: Boolean) { super.onVisibilityAggregated(isVisible); if (isVisible) anim?.resume() else anim?.pause() }
 
     override fun onDraw(canvas: Canvas) {
         val pad = paint.strokeWidth

@@ -4,6 +4,7 @@ import android.content.Context
 import it.ron1n.tvos.R
 import it.ron1n.tvos.core.content.AddonStream
 import it.ron1n.tvos.core.content.MediaType
+import it.ron1n.tvos.core.content.SourcesUpdate
 import it.ron1n.tvos.core.content.StreamRank
 import it.ron1n.tvos.core.content.StreamSize
 import kotlinx.coroutines.flow.Flow
@@ -18,12 +19,18 @@ data class SourcesQuery(val type: MediaType, val videoId: String, val tmdbId: In
 class SourcesSearch(private val addons: AddonRepository, private val sources: SourcesRepository, private val content: ContentRepository) {
 
     /** L'elenco che si riempie man mano, già ordinato (ADR 0022). [only]: solo quel fornitore. */
-    fun streams(q: SourcesQuery, only: String? = null): Flow<List<AddonStream>> = flow {
+    fun streams(q: SourcesQuery, only: String? = null): Flow<List<AddonStream>> = updates(q, only).map { it.streams }
+
+    /** I fornitori che verranno interrogati, da mostrare subito in caricamento. */
+    fun providers(q: SourcesQuery): List<String> = sources.providers(q.type, q.videoId, q.tmdbId, q.show)
+
+    /** Come [streams], e in più chi deve ancora rispondere. */
+    fun updates(q: SourcesQuery, only: String? = null): Flow<SourcesUpdate> = flow {
         addons.refresh()
         val detail = content.cachedDetail(q.type, q.tmdbId)
         // Numero assoluto dell'episodio (serie lunghe: i provider On Demand lo usano al posto di stagione + episodio).
         val absolute = if (q.season != null && q.episode != null) detail?.seasons?.filter { it.number in 1 until q.season }?.sumOf { it.episodeCount }?.plus(q.episode) else null
-        emitAll(sources.streams(q.type, q.videoId, q.tmdbId, q.season, q.episode, q.show, q.year.ifEmpty { detail?.title?.year.orEmpty() }, absolute, only).map { StreamRank.sorted(it) })
+        emitAll(sources.updates(q.type, q.videoId, q.tmdbId, q.season, q.episode, q.show, q.year.ifEmpty { detail?.title?.year.orEmpty() }, absolute, only).map { it.copy(streams = StreamRank.sorted(it.streams)) })
     }
 
     companion object {

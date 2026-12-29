@@ -124,18 +124,26 @@ class PluginManager(
 
     fun scrapers(): List<Pair<PluginRepo, ScraperInfo>> = if (!enabled) emptyList() else repos.filter { it.enabled }.flatMap { r -> r.scrapers.filter { it.enabled }.map { r to it } }
 
-    /**
-     * Le fonti dei plugin per un film o un episodio; la lista cresce man mano che rispondono.
-     * [mediaType] è `movie` o `tv`; [tmdbId] è l'identificativo TMDB.
-     */
-    fun streams(mediaType: String, tmdbId: String, season: Int?, episode: Int?, only: String? = null): Flow<List<AddonStream>> = callbackFlow {
+    /** I plugin che [streams] interroga per [mediaType]. */
+    private fun askable(mediaType: String, only: String?): List<Pair<PluginRepo, ScraperInfo>> {
         val wantSeries = mediaType == "tv"
         // Con [only] (la sorgente predefinita) solo quel plugin: senza parentesi partivano tutti, e la ricerca completa subito dopo li
         // rilanciava di nuovo; col motore dei plugin carico il doppio, i più lenti scadevano senza fonti.
-        val todo = scrapers().filter { (_, s) ->
+        return scrapers().filter { (_, s) ->
             (only == null || s.name == only) &&
                 (s.supportedTypes.isEmpty() || s.supportedTypes.any { t -> if (wantSeries) t == "series" || t == "tv" else t == "movie" })
         }
+    }
+
+    /** I nomi dei plugin che [streams] interroga, nello stesso ordine. */
+    fun streamProviders(mediaType: String, only: String? = null): List<String> = askable(mediaType, only).map { it.second.name }
+
+    /**
+     * Le fonti dei plugin per un film o un episodio; la lista cresce man mano che rispondono.
+     * [mediaType] è `movie` o `tv`; [tmdbId] è l'identificativo TMDB. [onAnswer]: la risposta di ciascun plugin, anche vuota.
+     */
+    fun streams(mediaType: String, tmdbId: String, season: Int?, episode: Int?, only: String? = null, onAnswer: (String, List<AddonStream>) -> Unit = { _, _ -> }): Flow<List<AddonStream>> = callbackFlow {
+        val todo = askable(mediaType, only)
         val all = mutableListOf<AddonStream>()
         if (todo.isEmpty()) { trySendBlocking(emptyList()); close(); return@callbackFlow }
         val lock = Any()
@@ -147,6 +155,7 @@ class PluginManager(
                     catch (e: Throwable) { log.w(TAG, "${scraper.name}: ${e.message}"); emptyList() }
                 } ?: emptyList<AddonStream>().also { log.w(TAG, "${scraper.name}: nessuna risposta in ${timeoutMs / 1000} s") }
                 log.i(TAG, "${scraper.name}: ${found.size} fonti")
+                onAnswer(scraper.name, found)
                 val snapshot = synchronized(lock) { all += found; all.toList() }
                 trySendBlocking(snapshot)
             }

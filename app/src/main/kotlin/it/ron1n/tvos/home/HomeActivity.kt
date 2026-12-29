@@ -696,11 +696,15 @@ open class HomeActivity : Activity(), HomeActions {
 
     /** Il trailer parte: sparisce l'immagine del carosello e i widget; quando finisce tornano. */
     private fun trailerOnScreen(on: Boolean) {
+        val was = state.trailerPlaying
         chrome.hideWidgets(on)
         adapter.banner?.bannerImage?.animate()?.alpha(if (on) 0f else 1f)?.setDuration(400)?.start()
         state.trailerPlaying = on
         // Con il trailer l'immagine di sfondo sparisce del tutto (resta solo il video).
-        if (heroOn) heroImage.animate().alpha(if (on) 0f else 1f).setDuration(400).start()
+        if (!heroOn) return
+        // Il video sfuma sopra l'immagine già accesa: accendendola insieme, a metà si vedeva il nero.
+        if (was && !on) { heroImage.animate().cancel(); heroImage.alpha = 1f }
+        else heroImage.animate().alpha(if (on) 0f else 1f).setDuration(400).start()
     }
 
     private fun playTrailer(id: String) {
@@ -792,6 +796,8 @@ open class HomeActivity : Activity(), HomeActions {
     )
 
     private var lastHero: HeroInfo? = null
+    /** L'immagine dell'hero adesso a schermo, da passare al dettaglio (vedi [openTitle]). */
+    private var heroBitmap: Bitmap? = null
 
     private fun showHero(info: HeroInfo) {
         lastHero = info
@@ -822,17 +828,19 @@ open class HomeActivity : Activity(), HomeActions {
             }
         }
         info.backdropDrawable?.let { d ->
+            heroBitmap = null
             heroImage.tag = d; heroImage.setImageDrawable(d)
             if (!state.trailerPlaying) heroImage.animate().alpha(1f).setDuration(220).start()
             return
         }
         if (info.backdrop.isEmpty()) {
             // In caricamento resta l'immagine di prima finché non arriva quella giusta.
-            if (!heroLoading) { heroImage.animate().alpha(0f).setDuration(220).start(); heroImage.tag = null; wallpaperBlur?.let { Surfaces.setBackdrop(it) } }
+            if (!heroLoading) { heroImage.animate().alpha(0f).setDuration(220).start(); heroImage.tag = null; heroBitmap = null; wallpaperBlur?.let { Surfaces.setBackdrop(it) } }
             return
         }
         if (heroImage.tag == info.backdrop) return
         heroImage.tag = info.backdrop
+        heroBitmap = null
         heroImage.load(info.backdrop) {
             crossfade(300)
             allowHardware(false)
@@ -840,6 +848,7 @@ open class HomeActivity : Activity(), HomeActions {
                 if (!state.trailerPlaying) heroImage.animate().alpha(1f).setDuration(220).start()
                 // Il vetro della colonna e dei widget prende i colori dello sfondo nuovo.
                 val bmp = (r.image as? coil3.BitmapImage)?.bitmap ?: return@listener
+                heroBitmap = bmp
                 scope.launch {
                     val blurred = withContext(Dispatchers.Default) { Blur.glass(bmp, saturation = 0.9f, gain = 0.6f, lift = 4f) }
                     heroBlur = blurred
@@ -1129,6 +1138,10 @@ open class HomeActivity : Activity(), HomeActions {
     override fun openTitle(title: Title) {
         // Il logo che si vede (hero della riga o carosello) passa al dettaglio, che lo sposta al suo posto mentre il resto sfuma.
         val (rect, url) = currentLogo()
+        // Quello che si vede nell'hero resta a schermo finché il dettaglio non ha il suo sfondo. In «Continua a guardare» di solito gira
+        // l'anteprima dell'episodio: si fermava uscendo, l'immagine sotto era spenta e si passava dal nero.
+        val still = if (state.trailerPlaying) trailer.frame() ?: heroBitmap.takeIf { heroOn } else heroBitmap.takeIf { heroOn }
+        PreviewHandoff.put(still)
         // Lo sfondo che si vede nell'hero resta quello del dettaglio.
         val bg = (if (heroOn) lastHero?.backdrop else adapter.banner?.backdropUrl).orEmpty().ifEmpty { title.backdrop }
         startActivity(
@@ -1137,7 +1150,7 @@ open class HomeActivity : Activity(), HomeActions {
                 .apply { if (rect != null) { putExtra(DetailActivity.EXTRA_LOGO_RECT, rect); putExtra(DetailActivity.EXTRA_LOGO_URL, url) } },
         )
         // Niente dissolvenza incrociata: il dettaglio appare subito con lo stesso sfondo; il logo si sposta, il resto scompare e luccicano i segnaposto.
-        if (rect != null) overridePendingTransition(0, 0)
+        if (rect != null || still != null) overridePendingTransition(0, 0)
     }
 
     private var heroLogoUrl = ""

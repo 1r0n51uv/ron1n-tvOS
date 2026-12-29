@@ -380,7 +380,6 @@
     <string name="player_skip_to_post_credits">Vai alla scena dopo i titoli</string>
     <string name="player_skip_recap">Salta riassunto</string>
     <string name="sources_favorite">Preferita</string>
-    <string name="sources_default_playing">Provo la sorgente predefinita: %1$s…</string>
     <string name="default_source_set">Imposta «%1$s» come predefinita</string>
     <string name="default_source_clear">Rimuovi la sorgente predefinita</string>
     <string name="play_manually">Riproduci manualmente</string>
