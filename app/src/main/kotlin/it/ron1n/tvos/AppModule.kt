@@ -66,10 +66,8 @@ val appModule = module {
     single { StremioAddonClient(get(), get()) }
     single { IntroDbClient(get(), get(), BuildConfig.INTRODB_API_URL) }
     single { TheIntroDbClient(get(), get()) }
-    single {
-        val log = get<RotatingLog>(); val warn = { m: String -> log.w("Salti", m) }
-        AniSkipClient(get(), get(), BuildConfig.TMDB_API_KEY, AnimeIds(get(), get(), java.io.File(androidContext().filesDir, "anime-ids.tsv"), warn), warn)
-    }
+    single { val log = get<RotatingLog>(); AnimeIds(get(), get(), java.io.File(androidContext().filesDir, "anime-ids.tsv"), { log.w("Salti", it) }) }
+    single { val log = get<RotatingLog>(); AniSkipClient(get(), get(), BuildConfig.TMDB_API_KEY, get(), { log.w("Salti", it) }) }
     single { Cinemeta(get(), get()) }
     // Account Nuvio (ADR 0033): indirizzo e chiave pubblica del backend, da local.properties o dai secret della CI.
     single { NuvioAccount(get(), get(), BuildConfig.NUVIO_SUPABASE_URL, BuildConfig.NUVIO_SUPABASE_ANON_KEY) }
