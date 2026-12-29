@@ -921,7 +921,8 @@ open class HomeActivity : Activity(), HomeActions {
 
     /**
      * «Continua a guardare»: se c'è la fonte usata l'ultima volta si riparte subito da lì (prima si rifaceva ogni volta la ricerca, lenta);
-     * se non va più il player cerca nella predefinita o apre la lista. Senza fonte salvata: predefinita o selezione. Riprende dal punto salvato.
+     * se non va più (indirizzo scaduto) o non si può riusare (torrent, episodio dopo) la si cerca di nuovo: nella predefinita o, se non c'è, dal
+     * fornitore dell'ultima fonte riprodotta. La selezione si apre solo se non si trova niente. Riprende dal punto salvato.
      */
     override fun openContinue(e: WatchEntry) = openContinue(e, chooseSource = false)
 
@@ -943,7 +944,8 @@ open class HomeActivity : Activity(), HomeActions {
             .putExtra(SourcesActivity.EXTRA_VIDEO_ID, e.key).putExtra(SourcesActivity.EXTRA_TMDB_ID, e.tmdbId)
             .putExtra(SourcesActivity.EXTRA_SEASON, e.season).putExtra(SourcesActivity.EXTRA_EPISODE, e.episode)
             .putExtra(SourcesActivity.EXTRA_SHOW, e.show).putExtra(SourcesActivity.EXTRA_BACKDROP, e.backdrop)
-            .putExtra(SourcesActivity.EXTRA_MANUAL, chooseSource))
+            .putExtra(SourcesActivity.EXTRA_MANUAL, chooseSource)
+            .putExtra(SourcesActivity.EXTRA_LAST, if (chooseSource) null else positions.lastSource(e)?.toText()))
         if (from != null) overridePendingTransition(0, 0)
     }
 

@@ -4,9 +4,11 @@ import android.content.Context
 import it.ron1n.tvos.R
 import it.ron1n.tvos.core.content.AddonStream
 import it.ron1n.tvos.core.content.MediaType
+import it.ron1n.tvos.core.content.PlayingSource
 import it.ron1n.tvos.core.content.SourcesUpdate
 import it.ron1n.tvos.core.content.StreamRank
 import it.ron1n.tvos.core.content.StreamSize
+import it.ron1n.tvos.player.WatchEntry
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.emitAll
 import kotlinx.coroutines.flow.flow
@@ -42,6 +44,18 @@ class SourcesSearch(private val addons: AddonRepository, private val sources: So
         fun autoPick(sorted: List<AddonStream>, provider: String): AddonStream? {
             val own = sorted.filter { it.addon == provider && StreamRank.playable(it) }
             return own.firstOrNull { !StreamRank.isTorrent(it) } ?: own.firstOrNull()
+        }
+
+        /**
+         * L'ultima fonte usata ([last]) tra quelle appena cercate dal suo fornitore: proprio quella se c'è ancora (anche con un indirizzo
+         * nuovo), altrimenti (un altro episodio, o tolta) la migliore dello stesso genere, torrent o diretta, con la stessa qualità se c'è.
+         */
+        fun lastPick(sorted: List<AddonStream>, last: WatchEntry): AddonStream? {
+            val own = sorted.filter { it.addon == last.addon && StreamRank.playable(it) }
+            PlayingSource(last.addon, last.url, last.infoHash, last.fileIdx, last.label).find(own)?.let { return it }
+            val torrent = last.infoHash.isNotEmpty()
+            val same = own.filter { StreamRank.isTorrent(it) == torrent }
+            return same.firstOrNull { StreamRank.quality(it).name == last.quality } ?: same.firstOrNull() ?: autoPick(own, last.addon)
         }
 
         /** «4K · ITA · Torrent». */

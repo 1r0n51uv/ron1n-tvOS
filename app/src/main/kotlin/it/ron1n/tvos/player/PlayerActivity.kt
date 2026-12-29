@@ -564,7 +564,7 @@ class PlayerActivity : Activity(), PlayerControls {
     /** Passa a un'altra fonte dello stesso contenuto, dallo stesso punto. Scelta a mano: se non parte resta l'errore a schermo, e da «Fonti» se ne prende un'altra. */
     private fun switchTo(s: it.ron1n.tvos.core.content.AddonStream, url: String, isTorrent: Boolean, at: Long) {
         val go = Intent(intent).putExtra(EXTRA_DEFAULT_TRY, false).putExtra(EXTRA_SAVED_SOURCE, false).putExtra(EXTRA_RESUME_MS, at)
-        go.removeExtra(EXTRA_RESOLVE); go.removeExtra(EXTRA_START_MS)
+        go.removeExtra(EXTRA_RESOLVE); go.removeExtra(EXTRA_START_MS); go.removeExtra(EXTRA_LAST)
         restartWith(putSource(go, s, url, isTorrent))
     }
 
@@ -754,26 +754,35 @@ class PlayerActivity : Activity(), PlayerControls {
         finish()
     }
 
-    /** Cerca solo nella fonte predefinita e fa partire la prima fonte riproducibile; se non c'è, apre la selezione fonti. */
+    /** L'ultima fonte riprodotta di questo titolo, quando si arriva da «Continua a guardare». */
+    private fun lastSource() = WatchEntry.fromText(intent.getStringExtra(EXTRA_LAST))?.takeIf { it.addon.isNotEmpty() }
+
+    private fun sourceFailedText() = if (defaultSources.get(mediaType, intent.getIntExtra(EXTRA_TMDB_ID, 0)) == null && lastSource() != null) R.string.last_source_failed else R.string.default_source_failed
+
+    /**
+     * Cerca solo in [provider] (la fonte predefinita o, senza, quella dell'ultima visione) e fa partire l'ultima fonte riprodotta se è sua,
+     * altrimenti la prima riproducibile; se non c'è, apre la selezione fonti.
+     */
     private fun resolveAndStart(provider: String) {
+        val last = lastSource()?.takeIf { it.addon == provider }
         scope.launch {
             var pick: it.ron1n.tvos.core.content.AddonStream? = null
             kotlinx.coroutines.withTimeoutOrNull(30_000) {
                 // Si ferma alla prima fonte riproducibile della predefinita. Non `first`: se nessuna va bene lancia un'eccezione e l'app si chiudeva.
                 search.streams(query(), only = provider).firstOrNull { found ->
-                    pick = it.ron1n.tvos.content.SourcesSearch.autoPick(found, provider)
+                    pick = it.ron1n.tvos.content.SourcesSearch.run { if (last != null) lastPick(found, last) else autoPick(found, provider) }
                     pick != null
                 }
             }
             val st = pick
             if (st == null) {
-                android.widget.Toast.makeText(this@PlayerActivity, R.string.default_source_failed, android.widget.Toast.LENGTH_LONG).show()
+                android.widget.Toast.makeText(this@PlayerActivity, sourceFailedText(), android.widget.Toast.LENGTH_LONG).show()
                 openSourcesCurrent(); return@launch
             }
             if (it.ron1n.tvos.core.content.StreamRank.isTorrent(st)) {
                 // Usciti dall'app durante la ricerca: un torrent non si prepara a schermo spento.
                 if (!inForeground) { finish(); return@launch }
-                log.i(TAG, "predefinita $provider: torrent")
+                log.i(TAG, "${if (last != null) "ultima fonte" else "predefinita"} $provider: torrent")
                 // Riprende dal punto salvato (-1). Annullato o fallito: la lista delle fonti.
                 prepareTorrent(st, -1L) { failed ->
                     if (failed) android.widget.Toast.makeText(this@PlayerActivity, R.string.torrent_failed, android.widget.Toast.LENGTH_LONG).show()
@@ -881,15 +890,15 @@ class PlayerActivity : Activity(), PlayerControls {
                 stateText.text = getString(R.string.player_error)
                 // La sorgente predefinita non parte: si torna alla lista per sceglierne un'altra (ripiego, come in Nuvio).
                 if (intent.getBooleanExtra(EXTRA_DEFAULT_TRY, false)) {
-                    // La fonte salvata di «Continua a guardare» non va più (indirizzo scaduto): si cerca nella predefinita, in questa schermata.
-                    val def = defaultSources.get(mediaType, intent.getIntExtra(EXTRA_TMDB_ID, 0))
+                    // La fonte salvata di «Continua a guardare» non va più (indirizzo scaduto): si cerca nella predefinita o, senza, di nuovo nella stessa, in questa schermata.
+                    val def = defaultSources.get(mediaType, intent.getIntExtra(EXTRA_TMDB_ID, 0)) ?: lastSource()?.addon
                     if (intent.getBooleanExtra(EXTRA_SAVED_SOURCE, false) && def != null) {
                         log.i(TAG, "fonte salvata non valida: si cerca in $def")
                         savePosition(force = true)
                         restartWith(Intent(intent).putExtra(EXTRA_URL, "").putExtra(EXTRA_RESOLVE, def).putExtra(EXTRA_SAVED_SOURCE, false))
                         return
                     }
-                    android.widget.Toast.makeText(this@PlayerActivity, R.string.default_source_failed, android.widget.Toast.LENGTH_LONG).show()
+                    android.widget.Toast.makeText(this@PlayerActivity, sourceFailedText(), android.widget.Toast.LENGTH_LONG).show()
                     openSourcesCurrent()
                 }
             }
@@ -1106,6 +1115,8 @@ class PlayerActivity : Activity(), PlayerControls {
                 .putExtra(EXTRA_TITLE, "$show · S${ns}E$ne").putExtra(EXTRA_KEY, "$imdb:$ns:$ne").putExtra(EXTRA_VIDEO_ID, "$imdb:$ns:$ne")
                 .putExtra(EXTRA_SEASON, ns).putExtra(EXTRA_EPISODE, ne).putExtra(EXTRA_DEFAULT_TRY, true)
                 .putExtra(EXTRA_BACKDROP, e?.stillLarge.orEmpty().ifEmpty { intent.getStringExtra(EXTRA_BACKDROP).orEmpty() })
+            // L'ultima fonte era dell'episodio di prima.
+            go.removeExtra(EXTRA_LAST)
             if (st != null) go.putExtra(EXTRA_URL, st.url).putExtra(EXTRA_ADDON, st.addon).putExtra(EXTRA_HEADERS, HashMap(st.headers))
                 .putExtra(EXTRA_SOURCE_LABEL, it.ron1n.tvos.core.content.PlayingSource.labelOf(st))
                 .putStringArrayListExtra(EXTRA_SUBTITLES, ArrayList(st.subtitleUrls)).putStringArrayListExtra(EXTRA_SUBTITLE_LANGS, ArrayList(st.subtitleLangs))
@@ -1588,6 +1599,7 @@ class PlayerActivity : Activity(), PlayerControls {
             show = intent.getStringExtra(EXTRA_SHOW).orEmpty(), season = season ?: -1, episode = episode ?: -1, positionMs = at, durationMs = dur,
             backdrop = intent.getStringExtra(EXTRA_BACKDROP).orEmpty(), url = intent.getStringExtra(EXTRA_URL).orEmpty(), headers = headers,
             addon = intent.getStringExtra(EXTRA_ADDON).orEmpty(), quality = intent.getStringExtra(EXTRA_QUALITY).orEmpty(),
+            infoHash = playing().infoHash, fileIdx = playing().fileIdx, label = playing().label,
         )
         positions.save(entry)
         // Anche su Nuvio, se l'account è collegato: «Continua a guardare» uguale sui due dispositivi.
@@ -1670,8 +1682,10 @@ class PlayerActivity : Activity(), PlayerControls {
         /** Partito dalla sorgente predefinita: se non va si torna alla lista delle fonti. */
         const val EXTRA_DEFAULT_TRY = "defaultTry"
         const val EXTRA_AUDIO_DELAY = "audioDelay"
-        /** Partito dalla fonte salvata in «Continua a guardare»: se non va, prima la predefinita e poi la lista. */
+        /** Partito dalla fonte salvata in «Continua a guardare»: se non va, prima la predefinita (o di nuovo il suo fornitore) e poi la lista. */
         const val EXTRA_SAVED_SOURCE = "savedSource"
+        /** L'ultima fonte riprodotta del titolo ([WatchEntry.toText]), da «Continua a guardare». */
+        const val EXTRA_LAST = "last"
         const val EXTRA_AUDIO_DELAY_LANG = "audioDelayLang"
 
         /** Mette in [i] la fonte da riprodurre ([url] è quello locale per i torrent); null = ancora da cercare. */

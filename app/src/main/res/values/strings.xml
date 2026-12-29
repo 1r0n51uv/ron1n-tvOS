@@ -406,6 +406,7 @@
     <string name="hero_library">My library</string>
     <string name="hero_recs">Addon recommendations</string>
     <string name="default_source_failed">The default source failed: pick another one</string>
+    <string name="last_source_failed">The last source you used failed: pick another one</string>
     <string name="cal_film">Movie</string>
     <string name="cal_list">List</string>
     <string name="cal_month">Month</string>

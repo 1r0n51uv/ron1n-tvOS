@@ -22,8 +22,8 @@ stateDiagram-v2
     Barra --> Sport: «presto disponibile» (solo un messaggio)
 
     Home --> Dettaglio: OK su hero (Altre info) o su una locandina
-    Home --> Fonti: Continua a guardare / «Continua con un'altra fonte»
-    Home --> Player: Continua a guardare con fonte salvata o predefinita
+    Home --> Fonti: Continua a guardare mai riprodotto qui / «Continua con un'altra fonte»
+    Home --> Player: Continua a guardare con fonte salvata, predefinita o ultima riprodotta
     Home --> Player: canale preferito (diretta)
     Home --> Salvaschermo: inattività
     Salvaschermo --> Home: un tasto
@@ -58,13 +58,13 @@ Nelle fonti il focus parte dall'elenco dei fornitori a sinistra e non si sposta 
 ```mermaid
 stateDiagram-v2
     [*] --> Caricamento: sfondo e logo che pulsa
-    Caricamento --> Ricerca: senza indirizzo, con fonte predefinita
+    Caricamento --> Ricerca: senza indirizzo, con fonte predefinita o ultima riprodotta
     Ricerca --> Caricamento: trovata
     Ricerca --> Fonti: non trovata in 30 s
     Caricamento --> Riproduzione: primo fotogramma
     Caricamento --> Errore
-    Errore --> Ricerca: fonte salvata scaduta e c'è una predefinita
-    Errore --> Fonti: fonte predefinita che non parte
+    Errore --> Ricerca: fonte salvata scaduta (nella predefinita o, senza, dallo stesso fornitore)
+    Errore --> Fonti: predefinita o ultima fonte che non parte
 
     Riproduzione --> Comandi: ↑ ↓ MENU (focus su Play)
     Comandi --> Riproduzione: 5 s senza tasti / Indietro
