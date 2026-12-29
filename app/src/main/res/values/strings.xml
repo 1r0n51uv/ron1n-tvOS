@@ -605,6 +605,7 @@
     <string name="skips_clear">Remove this episode\'s corrections</string>
     <string name="skips_saved">Saved for this episode</string>
     <string name="skips_none">No skips to correct at this point</string>
+    <string name="auto_skip_end_series">End credits and next episode</string>
     <string name="player_reconnecting">Stream interrupted: reconnecting… (%1$d of %2$d)</string>
     <string name="sport_last_used">Last used</string>
     <string name="set_iptv_backup">Backup servers</string>

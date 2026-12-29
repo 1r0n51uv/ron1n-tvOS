@@ -24,6 +24,9 @@ class SidebarStyleTest {
 
     @Test fun `ogni tratto segue il suo interruttore`() {
         val s = Settings(autoSkip = false, autoSkipRecap = true, autoSkipEnd = false)
+        // Il prossimo episodio: la scelta della serie vale più di quella generale.
+        assertEquals(listOf(false, true, false), listOf(null, true, false).map(s.copy(autoNext = false)::startsNext))
+        assertEquals(listOf(true, true, false), listOf(null, true, false).map(s.copy(autoNext = true)::startsNext))
         assertEquals(listOf(false, true, false, false), listOf("intro", "recap", "outro", "movie-credits").map(s::autoSkips))
     }
 

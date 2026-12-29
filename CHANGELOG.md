@@ -2,6 +2,11 @@
 
 Una sezione per versione, la più nuova in alto (ADR 0011).
 
+## [0.21.12] - 2026-12-29
+
+- Serie: con «Avvio automatico» spento nelle impostazioni ma acceso per una serie, sui titoli di coda compare subito «Prossimo episodio» e parte da solo. Prima compariva «Salta i titoli». Se per la serie scegli «no», non parte da solo nemmeno con l'interruttore generale acceso.
+- Serie: nel menu «Salto automatico» la voce si chiama «Titoli di coda e prossimo episodio».
+
 ## [0.21.11] - 2026-12-29
 
 - «Continua a guardare»: tenendo premuto un titolo, «Continua con un'altra fonte» apre la selezione delle fonti, anche con una fonte salvata o una sorgente predefinita. Il film o l'episodio riprende dal punto in cui eri.

@@ -84,6 +84,7 @@ stateDiagram-v2
 
 Regole dei pulsanti «Salta» e «Prossimo»:
 - «Salta intro» / «Salta riassunto» / «Salta i titoli» / «Vai alla scena dopo i titoli» secondo il tratto; durante la scena dopo i titoli non c'è.
+- Per l'avvio automatico la scelta della serie («Titoli di coda e prossimo episodio») vale più di quella generale.
 - Con «Avvio automatico» spento «Prossimo episodio» non compare da solo: c'è solo a comandi aperti.
 - Con «Prossimo episodio» a schermo «Salta i titoli» non compare.
 - A comandi chiusi il focus sta su «Prossimo» o, se non c'è, su «Salta»; ←/→ passano dall'uno all'altro.

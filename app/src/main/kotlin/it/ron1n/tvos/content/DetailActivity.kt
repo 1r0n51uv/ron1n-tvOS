@@ -406,13 +406,13 @@ class DetailActivity : Activity() {
         glassMenu(name, getString(when (part) { DefaultSources.END -> R.string.skip_delay_end_hint; DefaultSources.RECAP -> R.string.skip_delay_recap_hint; else -> R.string.skip_delay_intro_hint }), items)
     }
 
-    /** Il salto automatico di questo titolo: ogni tratto segue le impostazioni finché non se ne sceglie uno suo. */
+    /** Il salto automatico di questo titolo: ogni tratto segue le impostazioni finché non se ne sceglie uno suo. In una serie la fine è anche il prossimo episodio. */
     private fun autoSkipMenu(name: String, tmdbId: Int) {
         val general = settings.current
         fun yesNo(on: Boolean) = getString(if (on) R.string.on else R.string.off)
-        fun asGeneral(kind: String) = getString(R.string.auto_skip_general, yesNo(general.autoSkips(kind)))
+        fun asGeneral(kind: String) = getString(R.string.auto_skip_general, yesNo(if (kind == "outro") general.autoNext || general.autoSkipEnd else general.autoSkips(kind)))
         val parts = if (type == MediaType.MOVIE) listOf(Triple(DefaultSources.END, R.string.set_skip_end, "movie-credits"))
-            else listOf(Triple(DefaultSources.START, R.string.set_skip_start, "intro"), Triple(DefaultSources.RECAP, R.string.set_skip_recap, "recap"), Triple(DefaultSources.END, R.string.set_skip_end, "outro"))
+            else listOf(Triple(DefaultSources.START, R.string.set_skip_start, "intro"), Triple(DefaultSources.RECAP, R.string.set_skip_recap, "recap"), Triple(DefaultSources.END, R.string.auto_skip_end_series, "outro"))
         glassMenu(name, getString(R.string.auto_skip_item), parts.map { (part, label, kind) ->
             val now = defaults.autoSkip(type, tmdbId, part)
             MenuItem("${getString(label)}: ${now?.let(::yesNo) ?: asGeneral(kind)}") {

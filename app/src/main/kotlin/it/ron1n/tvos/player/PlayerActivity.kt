@@ -154,6 +154,8 @@ class PlayerActivity : Activity(), PlayerControls {
     private var endDelay = 0
     /** Il salto automatico scelto per questo titolo, per tipo di tratto; quello che manca segue le impostazioni. */
     private var ownAutoSkip: Map<String, Boolean> = emptyMap()
+    /** Il prossimo episodio parte da solo: la scelta di questa serie, o quella delle impostazioni. */
+    private val autoNext get() = prefs.current.startsNext(ownAutoSkip["outro"])
     private var skipTarget: it.ron1n.tvos.core.content.SkipSegment? = null
     private var skipSeg: it.ron1n.tvos.core.content.SkipSegment? = null
     /** Il pulsante si sta riempiendo per il salto automatico: alla fine salta, Indietro lo annulla. */
@@ -798,7 +800,7 @@ class PlayerActivity : Activity(), PlayerControls {
                 if (state == Player.STATE_READY && !live && !firstFrame) { /* l'audio parte prima del video: il fotogramma chiude il caricamento */ }
                 // Una diretta non finisce: il server ha chiuso il flusso.
                 if (state == Player.STATE_ENDED && live) { liveDropped("flusso chiuso"); return }
-                if (state == Player.STATE_ENDED) { saveEntry(p.duration, p.duration); if (next != null && prefs.current.autoNext && !nextCancelled) startNext() else finish() }
+                if (state == Player.STATE_ENDED) { saveEntry(p.duration, p.duration); if (next != null && autoNext && !nextCancelled) startNext() else finish() }
             }
             override fun onIsPlayingChanged(isPlaying: Boolean) {
                 if (!live) return
@@ -1332,7 +1334,7 @@ class PlayerActivity : Activity(), PlayerControls {
         // Salto automatico (Impostazioni → Player) di intro e riassunto; i titoli solo se non c'è un episodio dopo (lì c'è «Prossimo episodio»).
         // Sigla, riassunto e fine (titoli) hanno ciascuno il suo interruttore; i titoli con un episodio dopo li gestisce «Prossimo episodio», se parte da solo.
         // La scelta fatta per il titolo (menu di «Riproduci») vale più di quella generale.
-        val auto = seg != null && (ownAutoSkip[seg.kind] ?: prefs.current.autoSkips(seg.kind)) && (!seg.isCredits || next == null || !prefs.current.autoNext) && seg.kind !in skipCancelled
+        val auto = seg != null && (ownAutoSkip[seg.kind] ?: prefs.current.autoSkips(seg.kind)) && (!seg.isCredits || next == null || !autoNext) && seg.kind !in skipCancelled
         val shownSeg = skipTarget
         // Il salto automatico aspetta che il pulsante si riempia; in pausa o con un pannello aperto il conto si ferma e poi ricomincia.
         val counting = auto && p.playWhenReady && !overlay.panelOpen && !overlay.pauseShown
@@ -1371,7 +1373,7 @@ class PlayerActivity : Activity(), PlayerControls {
         val canGo = nextStream != null || defaultSources.get(mediaType, intent.getIntExtra(EXTRA_TMDB_ID, 0)) != null
         // Con una scena dopo i titoli ancora da vedere niente conto alla rovescia (partirebbe prima della scena): il pulsante c'è, e a fine file si passa da soli.
         val sceneAhead = segments.any { it.kind == "post-credits" && it.start * 1000 < dur && posS < it.end - 1 }
-        if (next != null && inEnd && canGo && !sceneAhead && prefs.current.autoNext && !nextCancelled && !nextCountdown && !nextStarted && !overlay.panelOpen) {
+        if (next != null && inEnd && canGo && !sceneAhead && autoNext && !nextCancelled && !nextCountdown && !nextStarted && !overlay.panelOpen) {
             nextCountdown = true
             nextCard.fillProgress(pillFillMs()) {
                 nextCountdown = false
@@ -1380,7 +1382,7 @@ class PlayerActivity : Activity(), PlayerControls {
             }
         }
         // Con l'avvio automatico spento non compare da solo: lo si trova aprendo i comandi, come dopo averlo nascosto con Indietro.
-        val wantNext = next != null && inEnd && !nextStarted && !overlay.pauseShown && !overlay.panelOpen && (prefs.current.autoNext && !nextHidden || overlay.visible)
+        val wantNext = next != null && inEnd && !nextStarted && !overlay.pauseShown && !overlay.panelOpen && (autoNext && !nextHidden || overlay.visible)
         if (wantNext && nextCard.visibility != View.VISIBLE) {
             val nextLabel = getString(R.string.player_next_label, next?.first ?: 0, next?.second ?: 0)
             if (prefs.current.nextExtended) extendNextCard(nextLabel, nextInfo?.first.orEmpty(), nextInfo?.second.orEmpty())

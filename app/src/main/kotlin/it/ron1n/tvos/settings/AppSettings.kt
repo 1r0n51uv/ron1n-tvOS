@@ -174,6 +174,9 @@ data class Settings(
     val wizardDone: Boolean = false,
 ) {
     /** Il salto automatico di un tratto ([it.ron1n.tvos.core.content.SkipSegment.kind]): sigla, riassunto o titoli di coda. */
+    /** Se il prossimo episodio parte da solo: la scelta della serie ([own], «Titoli di coda» nel suo menu) vale più di quella generale. */
+    fun startsNext(own: Boolean?): Boolean = own ?: autoNext
+
     fun autoSkips(kind: String): Boolean = when (kind) {
         "recap" -> autoSkipRecap ?: autoSkip
         "outro", "movie-credits" -> autoSkipEnd
