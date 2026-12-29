@@ -17,12 +17,10 @@ import okhttp3.Request
 
 /**
  * Salto di sigle e riassunti per gli anime da AniSkip (ADR 0020). AniSkip parla in id MyAnimeList:
- * l'id si ricava dall'IMDb con ARM (arm.haglund.dev) e, per le serie con una sola voce MyAnimeList,
- * l'episodio «assoluto» si calcola dalle stagioni TMDB (One Piece S22E5 → episodio 1090).
+ * l'id si ricava dall'IMDb con [AnimeIds] e, per le serie con una sola voce MyAnimeList, l'episodio «assoluto» si calcola dalle stagioni TMDB (One Piece S22E5 → episodio 1090).
  * Portato da ron1n-tv (`RonAnimeIds`).
  */
-class AniSkipClient(private val http: OkHttpClient, private val json: Json, private val tmdbApiKey: String) {
-    private val armCache = HashMap<String, List<JsonObject>>()
+class AniSkipClient(private val http: OkHttpClient, private val json: Json, private val tmdbApiKey: String, private val ids: AnimeIds, private val log: (String) -> Unit = {}) {
     private val seasonsCache = HashMap<Int, List<Pair<Int, Int>>>()
 
     /**
@@ -38,31 +36,25 @@ class AniSkipClient(private val http: OkHttpClient, private val json: Json, priv
             val url = "https://api.aniskip.com/v2/skip-times/$mal/$ep?types[]=op&types[]=ed&types[]=recap&types[]=mixed-op&types[]=mixed-ed&episodeLength=0"
             val e = json.parseToJsonElement(get(url) ?: return@runCatching Times(emptyList(), 0.0, anime = true))
             Times(parse(e), length(e), anime = true)
-        }.getOrDefault(Times(emptyList(), 0.0))
+        }.getOrElse { log("AniSkip S${season}E$episode: ${it.message ?: it.javaClass.simpleName}"); Times(emptyList(), 0.0) }
     }
 
-    private fun malEpisode(imdbId: String, season: Int, episode: Int): Pair<String, Int>? {
-        val entries = armCache.getOrPut(imdbId) {
-            val a = json.parseToJsonElement(get("https://arm.haglund.dev/api/v2/imdb?id=$imdbId") ?: "[]") as? JsonArray ?: JsonArray(emptyList())
-            a.map { it.jsonObject }.filter { (it["myanimelist"]?.jsonPrimitive?.contentOrNull) != null }
-        }
-        if (entries.isEmpty()) return null
-        // Una voce MyAnimeList per stagione: l'episodio resta com'è.
-        entries.firstOrNull { it["themoviedb-season"]?.jsonPrimitive?.intOrNull == season }?.let { return it["myanimelist"]!!.jsonPrimitive.content to episode }
-        if (entries.size != 1) return null
-        val e = entries[0]
-        val mal = e["myanimelist"]!!.jsonPrimitive.content
-        val tmdb = e["themoviedb"]?.jsonPrimitive?.intOrNull ?: -1
-        if (season <= 1 || tmdb <= 0 || tmdbApiKey.isBlank()) return mal to episode
-        val list = seasonsCache.getOrPut(tmdb) {
-            val o = json.parseToJsonElement(get("https://api.themoviedb.org/3/tv/$tmdb?api_key=$tmdbApiKey") ?: "{}") as? JsonObject
+    private suspend fun malEpisode(imdbId: String, season: Int, episode: Int): Pair<Int, Int>? {
+        val entries = ids.of(imdbId)
+        AnimeIds.inSeason(entries, season, episode)?.let { (e, n) -> return e.mal to n }
+        val e = AnimeIds.whole(entries) ?: return null
+        if (season <= 1 || e.tmdbId <= 0 || tmdbApiKey.isBlank()) return e.mal to episode
+        // Si tengono solo le risposte vere: un errore di rete tenuto da parte toglieva i salti della serie fino al riavvio dell'app.
+        val list = seasonsCache[e.tmdbId] ?: run {
+            val o = json.parseToJsonElement(get("https://api.themoviedb.org/3/tv/${e.tmdbId}?api_key=$tmdbApiKey") ?: return null) as? JsonObject
             (o?.get("seasons") as? JsonArray).orEmpty().map { it.jsonObject }.map { (it["season_number"]?.jsonPrimitive?.intOrNull ?: 0) to (it["episode_count"]?.jsonPrimitive?.intOrNull ?: 0) }
+                .also { if (it.isNotEmpty()) seasonsCache[e.tmdbId] = it }
         }
         if (list.isEmpty()) return null
-        return mal to absoluteEpisode(season, episode, list)
+        return e.mal to absoluteEpisode(season, episode, list)
     }
 
-    private fun get(url: String): String? = http.newCall(Request.Builder().url(url).header("User-Agent", "ron1n-tvOS").build()).execute().use { r -> if (r.isSuccessful) r.body!!.string() else null }
+    private fun get(url: String): String? = http.newCall(Request.Builder().url(url).header("User-Agent", "ron1n-tvOS").build()).execute().use { r -> if (r.isSuccessful) r.body!!.string() else { if (r.code != 404) log("${r.request.url.host}: HTTP ${r.code}"); null } }
 
     companion object {
         private fun JsonArray?.orEmpty() = this ?: JsonArray(emptyList())

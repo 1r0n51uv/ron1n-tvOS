@@ -7,6 +7,10 @@ ron1n-tvOS riscrive da zero idee e codice di due fork (ADR 0002). Ogni file copi
 
 Il codice di ron1n-tvOS è distribuito sotto GPL-3.0 (vedi `LICENSE`).
 
+## Dati scaricati dall'app
+
+- Abbinamenti tra IMDb e MyAnimeList: [Fribb/anime-lists](https://github.com/Fribb/anime-lists), Open Database License (ODbL).
+
 ## Immagini dei dispositivi HDMI (`app/src/main/assets/sources/`)
 
 Solo i loghi, su sfondo trasparente: il riquadro mette sotto il colore del tipo.

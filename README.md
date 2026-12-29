@@ -137,7 +137,7 @@ Per una release si aggiorna [CHANGELOG.md](CHANGELOG.md) e si spinge un tag `vX.
 
 ## 🙌 Crediti
 
-ron1n tvOS riprende idee e codice da [tvOS-Launcher](https://github.com/techgenius1/tvOS-Launcher) di techgenius (Apache-2.0) e da [Nuvio + IPTV](https://github.com/homelessbrian/NuvioPlusIPTV) di homelessbrian, a sua volta basato su [NuvioTV](https://github.com/NuvioMedia/NuvioTV) di NuvioMedia (GPL-3.0). Dati da TMDB, Cinemeta, TheIntroDB, IntroDB, AniSkip, ESPN e Open-Meteo. Logo di [ron1n-tv](https://github.com/1r0n51uv/ron1n-tv), carattere [Chakra Petch](https://github.com/m4rc1e/Chakra-Petch) (SIL OFL 1.1). Dettagli e immagini in [CREDITS.md](CREDITS.md). ron1n tvOS non è affiliata a nessuno di loro.
+ron1n tvOS riprende idee e codice da [tvOS-Launcher](https://github.com/techgenius1/tvOS-Launcher) di techgenius (Apache-2.0) e da [Nuvio + IPTV](https://github.com/homelessbrian/NuvioPlusIPTV) di homelessbrian, a sua volta basato su [NuvioTV](https://github.com/NuvioMedia/NuvioTV) di NuvioMedia (GPL-3.0). Dati da TMDB, Cinemeta, TheIntroDB, IntroDB, AniSkip, Fribb/anime-lists, ESPN e Open-Meteo. Logo di [ron1n-tv](https://github.com/1r0n51uv/ron1n-tv), carattere [Chakra Petch](https://github.com/m4rc1e/Chakra-Petch) (SIL OFL 1.1). Dettagli e immagini in [CREDITS.md](CREDITS.md). ron1n tvOS non è affiliata a nessuno di loro.
 
 ## Note legali
 
