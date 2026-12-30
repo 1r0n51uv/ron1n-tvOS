@@ -170,7 +170,7 @@ data class Settings(
     val blurUnseen: Boolean = false,
     /** Cosa mostra il carosello in alto: mix (film e serie in tendenza), movies, series, library, recs. Non più usato: la Home non ha il carosello (ADR 0036). */
     val heroSource: String = "mix",
-    /** Il carosello delle pagine Film e Serie (chiave "MOVIE"/"SERIES"): la chiave di un catalogo di un addon; assente = in tendenza su TMDB. */
+    /** Il carosello delle pagine Film e Serie (chiave "MOVIE"/"SERIES"): la chiave di una riga di ron1n Metadata (o di un addon, senza); assente = di tendenza. */
     val carousels: Map<String, String> = emptyMap(),
     /** Le righe delle pagine Film e Serie (chiave "MOVIE"/"SERIES"): quali cataloghi degli addon e in che ordine (Impostazioni → Film e Serie). */
     val pageRows: Map<String, PageRows> = emptyMap(),

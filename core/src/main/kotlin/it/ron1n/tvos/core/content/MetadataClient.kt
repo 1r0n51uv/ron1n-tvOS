@@ -38,10 +38,20 @@ class MetadataClient(
 
     val enabled: Boolean get() = tmdb.enabled || base() != null
 
-    suspend fun warmUp() { if (tmdb.enabled) tmdb.warmUp() }
+    /** ron1n Metadata è installato e acceso: righe, caroselli e salvaschermo vengono solo da lì. */
+    val hasAddon: Boolean get() = base() != null
 
-    suspend fun trending(type: MediaType): List<Title> =
-        from("tendenza", { titles("/catalog/${type.stremio}/tendenza.json", type) }) { tmdb.trending(type) }
+    /** Prepara la connessione a TMDB, solo se è lui la fonte. */
+    suspend fun warmUp() { if (tmdb.enabled && !hasAddon) tmdb.warmUp() }
+
+    /** I titoli in tendenza di ron1n Metadata, o i popolari se quella riga non c'è; `null` se l'addon non li dà. */
+    suspend fun trending(type: MediaType): List<Title>? = row(type, "tendenza") ?: row(type, "popolari")
+
+    /** Una riga di ron1n Metadata, con trama, voto e sfondo già pronti; `null` se l'addon non la dà. */
+    suspend fun row(type: MediaType, id: String): List<Title>? = fromAddon("riga $id") { titles("/catalog/${type.stremio}/$id.json", type) }
+
+    /** Le tendenze di TMDB: solo senza ron1n Metadata, o finché non ha mai risposto. */
+    suspend fun tmdbTrending(type: MediaType): List<Title> = tmdb.trending(type)
 
     suspend fun search(query: String, type: MediaType): List<Title> =
         from("ricerca", { titles("/catalog/${type.stremio}/cerca/search=${encode(query)}.json", type, emptyOk = true) }) { tmdb.search(query, type) }
@@ -68,19 +78,22 @@ class MetadataClient(
         }) { tmdb.upcomingMovies() }
 
     /** Prova l'addon; se non ha la risposta ([addon] dà `null`) o fallisce, [fallback]. */
-    private suspend fun <T> from(what: String, addon: suspend () -> T?, fallback: suspend () -> T): T {
+    private suspend fun <T> from(what: String, addon: suspend () -> T?, fallback: suspend () -> T): T = fromAddon(what, addon) ?: fallback()
+
+    /** La risposta dell'addon, o `null` se non c'è, non la sa o non risponde. */
+    private suspend fun <T> fromAddon(what: String, addon: suspend () -> T?): T? {
         if (base() != null && now() >= pausedUntil) {
             try {
-                addon()?.let { return it }
+                return addon()
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
                 // Un 404 è una risposta: il titolo non c'è, ma l'addon funziona. Altrimenti per un po' si va diretti a TMDB.
                 if ((e as? AddonHttpException)?.code != 404) pausedUntil = now() + PAUSE_MS
-                log("$what: ${e.message}, uso TMDB")
+                log("$what: ${e.message}, uso la riserva")
             }
         }
-        return fallback()
+        return null
     }
 
     private class AddonHttpException(val code: Int) : IOException("addon HTTP $code")
@@ -102,6 +115,13 @@ class MetadataClient(
 
     companion object {
         const val ADDON_ID = "space.ron1n.metadata"
+        /**
+         * Gli addon che danno le righe di Home, Film e Serie: solo ron1n Metadata, che unisce già i cataloghi degli altri.
+         * Tutti, se non c'è o se non ha righe (es. account Nuvio non ancora collegato alla sua paginetta).
+         */
+        fun rowAddons(installed: List<AddonManifest>): List<AddonManifest> =
+            installed.filter { it.id == ADDON_ID && it.catalogs.any { c -> !c.needsExtra } }.take(1).ifEmpty { installed }
+
         const val CALL_TIMEOUT_MS = 6_000L
         const val PAUSE_MS = 60_000L
 

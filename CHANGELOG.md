@@ -2,6 +2,15 @@
 
 Una sezione per versione, la più nuova in alto (ADR 0011).
 
+## [0.24.0] - 2026-12-30
+
+- Con [ron1n Metadata](https://github.com/1r0n51uv/ron1n-metadata) acceso, tutte le righe di Home, Film e Serie vengono da lì, che unisce già i cataloghi degli altri addon. Le righe prese direttamente dagli altri addon non compaiono più: si scelgono dalla paginetta di ron1n Metadata.
+- Il carosello di Film e quello di Serie mostrano le tendenze di ron1n Metadata o un'altra sua riga. Se avevi scelto il catalogo di un altro addon si torna a «Di tendenza».
+- Salvaschermo: i titoli sono quelli di tendenza di ron1n Metadata e la tua libreria, con nomi e sfondi di ron1n Metadata. Non arrivano più dalle tendenze di TMDB.
+- Se ron1n Metadata non risponde, righe, carosello e salvaschermo tengono l'ultima copia salvata invece di passare a TMDB.
+- Gli altri addon continuano a dare fonti e sottotitoli. Senza ron1n Metadata l'app funziona come prima.
+- Il log non contiene più gli indirizzi degli addon, che possono avere dentro una chiave.
+
 ## [0.23.3] - 2026-12-29
 
 - Anime: «Salta riassunto» funziona di nuovo, e con lui le sigle che solo AniSkip conosce. Il servizio che abbinava ogni anime ai suoi tempi risponde vuoto per tutti i titoli; ora l'app legge gli abbinamenti dall'elenco originale, lo tiene in memoria e lo rinnova ogni settimana.

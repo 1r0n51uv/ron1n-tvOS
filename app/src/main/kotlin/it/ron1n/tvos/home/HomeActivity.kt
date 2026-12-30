@@ -626,17 +626,23 @@ open class HomeActivity : Activity(), HomeActions {
             got.onFailure { if (it is kotlinx.coroutines.CancellationException) throw it; log.w(TAG, "catalogo ${ref.label}: ${it.message}") }
             if (attempt == 0) delay(PAGE_RETRY_MS)
         }
+        // L'addon non risponde (es. mini PC spento): vale la copia della riga che c'è già in Home.
+        recs.saved(ref.key)?.let { pageLists[ref.key] = it.take(PAGE_ITEMS); requestRefresh() }
     }
 
     /**
-     * I titoli del carosello di Film o Serie (Impostazioni → Aspetto): i più visti su TMDB o un catalogo di un addon.
-     * Gli elementi degli addon hanno solo l'id IMDb: si abbinano a TMDB (sfondo, trama, logo e voti come nella Home).
+     * I titoli del carosello di Film o Serie (Impostazioni → Film e Serie): quelli di tendenza o un'altra riga di ron1n Metadata,
+     * che li dà già completi. Senza ron1n Metadata gli elementi degli altri addon hanno solo l'id IMDb e si abbinano a TMDB.
      */
     private suspend fun carouselTitles(type: MediaType, manifests: Map<String, it.ron1n.tvos.core.content.AddonManifest>): List<Title> {
         val key = settings.current.carousels[type.name].orEmpty()
         val ref = pageSections.firstOrNull { it.key == key } ?: catalogRows.available().firstOrNull { it.key == key }
         val m = ref?.let { manifests[it.addonBase] }
-        if (ref == null || m == null) {
+        val fromMetadata = m != null && m.baseUrl == addonsRepo.metadataBase()
+        if (ref != null && fromMetadata) {
+            content.metadata.row(type, ref.id)?.filter { it.backdrop.isNotEmpty() }?.take(BANNER_MAX)?.takeIf { it.isNotEmpty() }?.let { return it }
+        }
+        if (ref == null || m == null || fromMetadata) {
             runCatching { content.refresh() }
             return (if (type == MediaType.MOVIE) content.movies else content.series).state.value?.data.orEmpty().filter { it.backdrop.isNotEmpty() }.take(BANNER_MAX)
         }
@@ -1090,7 +1096,7 @@ open class HomeActivity : Activity(), HomeActions {
             if (!foreground || isFinishing) return@launch
             it.ron1n.tvos.screensaver.ScreensaverSession.slides = pool.map { t ->
                 val d = content.cachedDetail(t.type, t.id)
-                it.ron1n.tvos.screensaver.Slide(t.name, t.backdrop, d?.logo.orEmpty(), d?.genres.orEmpty().take(3),
+                it.ron1n.tvos.screensaver.Slide(d?.title?.name ?: t.name, d?.title?.backdrop.orEmpty().ifEmpty { t.backdrop }, d?.logo.orEmpty(), d?.genres.orEmpty().take(3),
                     parts = if (d != null) detailParts(t.type, d) else listOf(t.year), overview = d?.title?.overview.orEmpty().ifEmpty { t.overview },
                     imdb = d?.let { cinemeta.cached(it.imdbId) }.orEmpty(), tmdb = t.rating, cert = d?.certification.orEmpty())
             }

@@ -123,7 +123,7 @@ internal fun typeCatalogs(addons: AddonRepository, rows: CatalogRows, type: Medi
     (page ?: it.ron1n.tvos.settings.PageRows()).apply(typeCatalogsAll(addons, rows, type), { it.key }, includeHidden)
 
 private fun typeCatalogsAll(addons: AddonRepository, rows: CatalogRows, type: MediaType): List<CatalogRef> {
-    val all = addons.installed().flatMap { m ->
+    val all = addons.rowAddons().flatMap { m ->
         m.catalogs.filter { !it.needsExtra && it.id.isNotEmpty() && MediaType.fromStremio(it.type) == type }.map { CatalogRef(m.baseUrl, m.name, it.type, it.id, it.name) }
     }.distinctBy { it.key }
     val order = rows.ordered().map { it.key }
