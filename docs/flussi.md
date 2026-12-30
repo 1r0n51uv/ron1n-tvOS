@@ -51,7 +51,7 @@ stateDiagram-v2
 
 Film e Serie sono hero più i cataloghi degli addon di quel tipo (ADR 0035). Indietro torna alla schermata di prima; dalla barra laterale si parte sempre dalla Home (la pila resta Home → pagina).
 Dopo il passaggio al prossimo episodio la selezione fonti dell'episodio di prima si chiude da sola.
-Nelle fonti il focus parte dall'elenco dei fornitori a sinistra e non si sposta da solo: → o OK entra nelle sorgenti (se ce ne sono già), ← torna al fornitore scelto.
+Nelle fonti, a sinistra, i fornitori con sorgenti salgono in alto man mano che rispondono (il predefinito per primo); in fondo restano chi cerca ancora e chi non ha trovato niente. Il focus parte da quell'elenco e segue sempre lo stesso fornitore: → o OK entra nelle sorgenti (se ce ne sono già), ← torna al fornitore scelto.
 
 ## Player
 

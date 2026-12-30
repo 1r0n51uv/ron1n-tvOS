@@ -71,8 +71,9 @@ class SourcesActivity : Activity() {
     private var renderQueued = false
     private var lastRender = 0L
     private var all: List<AddonStream> = emptyList()
-    /** Chi non ha ancora risposto. */
-    private var pending: Set<String> = emptySet()
+    /** L'ultimo aggiornamento della ricerca: chi è stato interrogato, chi non ha ancora risposto, chi ha già sorgenti. */
+    private var progress = SourcesUpdate(emptyList(), emptySet(), emptyList())
+    private val pending get() = progress.pending
     /** Il fornitore scelto a sinistra; `null` = tutte le fonti. */
     private var filter: String? = null
     /** Le voci già costruite a sinistra, per nome (`null` = «Tutte»). */
@@ -242,15 +243,15 @@ class SourcesActivity : Activity() {
         all = emptyList(); rowViews.clear()
         status.text = getString(R.string.sources_searching)
         val asked = search.providers(query)
-        pending = asked.toSet()
-        showNames(asked)
+        progress = SourcesUpdate(asked, asked.toSet(), emptyList())
+        showNames()
         renderNow()
         // Il focus parte da sinistra e da lì non si muove da solo: né quando arrivano le sorgenti, né quando un altro fornitore finisce prima.
         nameViews[filter]?.view?.requestFocus()
         job = scope.launch {
             search.updates(query).collect { show(it) }
-            pending = emptySet()
-            paintNames()
+            progress = progress.copy(pending = emptySet())
+            showNames()
             status.text = if (all.isEmpty()) getString(R.string.sources_none) else ""
             renderNow()
         }
@@ -271,9 +272,9 @@ class SourcesActivity : Activity() {
 
     private fun show(u: SourcesUpdate) {
         all = SourcesSearch.defaultFirst(u.streams, defaultName)
-        pending = u.pending
+        progress = u
         if (all.isNotEmpty()) status.text = ""
-        showNames(u.providers)
+        showNames()
         // Le fonti arrivano a raffica: la lista si ridisegna al più ogni 700 ms, così le righe non «ballano» mentre si carica.
         val now = android.os.SystemClock.uptimeMillis()
         if (now - lastRender > 700) renderNow()
@@ -300,7 +301,7 @@ class SourcesActivity : Activity() {
             isFocusable = true; isFocusableInTouchMode = false
             setOnFocusChangeListener { v, has ->
                 v.animate().scaleX(if (has) 1.03f else 1f).scaleY(if (has) 1.03f else 1f).setDuration(140).start()
-                if (has) { pick(name); nameScroll.smoothScrollTo(0, (v.top - (nameScroll.height - v.height) / 2).coerceAtLeast(0)) }
+                if (has) { pick(name); centerName(v) }
                 paint()
             }
             // Come →: si entra nelle sorgenti, se ci sono; mentre carica si resta qui.
@@ -324,23 +325,33 @@ class SourcesActivity : Activity() {
         }
     }
 
+    private fun centerName(v: View) = nameScroll.smoothScrollTo(0, (v.top - (nameScroll.height - v.height) / 2).coerceAtLeast(0))
+
     private fun paintNames() = nameViews.values.forEach { it.paint() }
 
-    /** «Tutte», la predefinita, poi gli altri nel loro ordine. Le voci già a schermo restano dove sono: nessuna compare o si sposta quando risponde. */
-    private fun showNames(providers: List<String>) = settle {
-        val def = defaultName
-        val order = listOf<String?>(null) + (if (def != null && def in providers) listOf(def) else emptyList()) + providers.filter { it != def }
+    /**
+     * «Tutte», poi i fornitori con sorgenti, uno dopo l'altro come arrivano (il predefinito per primo); in fondo chi cerca ancora e chi non ha
+     * trovato niente. Il focus segue la sua voce: quella non si stacca mai, si spostano le altre.
+     */
+    private fun showNames() = settle {
+        val order = listOf<String?>(null) + progress.ordered(defaultName)
+        var moved = false
         if (filter !in order) filter = null
         nameViews.keys.toList().filter { it !in order }.forEach { k -> nameViews.remove(k)?.let { names.removeView(it.view) } }
         order.forEachIndexed { i, n ->
             val v = nameViews.getOrPut(n) { NameRow(n) }.view
             if (names.getChildAt(i) === v) return@forEachIndexed
-            val had = v.hasFocus()
+            moved = true
+            if (v.hasFocus()) {
+                // Sale lei: quelle davanti passano in coda e i prossimi giri le rimettono in ordine.
+                while (names.getChildAt(i) !== v) { val o = names.getChildAt(i); names.removeViewAt(i); names.addView(o) }
+                return@forEachIndexed
+            }
             (v.parent as? android.view.ViewGroup)?.removeView(v)
             names.addView(v, i, LinearLayout.LayoutParams(MATCH, WRAP).apply { bottomMargin = dp(6) })
-            if (had) v.requestFocus()
         }
         paintNames()
+        if (moved) names.focusedChild?.let { v -> names.post { if (v.hasFocus()) centerName(v) } }
     }
 
     /** Il fornitore le cui sorgenti sono a destra adesso (resta indietro di un attimo rispetto a [filter]). */
@@ -469,7 +480,7 @@ class SourcesActivity : Activity() {
                     val tmdb = intent.getIntExtra(EXTRA_TMDB_ID, 0)
                     if (isDef) { defaults.clear(type, tmdb); defaultName = null } else { defaults.set(type, tmdb, s.addon); defaultName = s.addon }
                     all = SourcesSearch.defaultFirst(StreamRank.sorted(all), defaultName)
-                    showNames(nameViews.keys.filterNotNull()); renderNow()
+                    showNames(); renderNow()
                 },
             ))
             true
