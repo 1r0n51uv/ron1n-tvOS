@@ -2,6 +2,12 @@
 
 Una sezione per versione, la più nuova in alto (ADR 0011).
 
+## [0.23.3] - 2026-12-29
+
+- Anime: «Salta riassunto» funziona di nuovo, e con lui le sigle che solo AniSkip conosce. Il servizio che abbinava ogni anime ai suoi tempi risponde vuoto per tutti i titoli; ora l'app legge gli abbinamenti dall'elenco originale, lo tiene in memoria e lo rinnova ogni settimana.
+- Anime: i salti arrivano anche per le serie con speciali legati allo stesso titolo (Naruto) e per le stagioni divise in due parti.
+- Un errore di rete non toglie più i salti di una serie fino al riavvio dell'app.
+
 ## [0.23.2] - 2026-12-29
 
 - «Continua a guardare» senza sorgente predefinita riparte dall'ultima fonte riprodotta. Prima si apriva l'elenco delle fonti se l'indirizzo era scaduto, se la fonte era un torrent o se toccava all'episodio dopo; ora l'app la cerca di nuovo dallo stesso fornitore e la fa partire dal punto in cui eri. Per l'episodio dopo sceglie, dallo stesso fornitore, la stessa qualità se c'è. L'elenco si apre solo se quel fornitore non trova niente o la fonte non parte.
