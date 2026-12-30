@@ -9,13 +9,15 @@ import it.ron1n.tvos.core.content.TitleDetail
 import it.ron1n.tvos.core.log.RotatingLog
 import it.ron1n.tvos.widgets.CachedData
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.builtins.ListSerializer
 import kotlinx.serialization.json.Json
 import java.io.File
 
 /**
- * I contenuti della home (ADR 0016): film e serie in tendenza da ron1n Metadata (o TMDB, ADR 0050), con copia su disco come i
+ * I contenuti della home (ADR 0016): film e serie in tendenza da ron1n Metadata (da TMDB solo senza, ADR 0053), con copia su disco come i
  * widget (ADR 0015): la home mostra subito l'ultima copia e la rete rinfresca dopo.
  */
 class ContentRepository(private val context: Context, val metadata: MetadataClient, private val json: Json, private val log: RotatingLog) {
@@ -27,10 +29,36 @@ class ContentRepository(private val context: Context, val metadata: MetadataClie
     /** Rinfresca le righe se hanno più di [REFRESH_MS]. Senza una fonte non fa nulla. */
     suspend fun refresh(force: Boolean = false): Boolean = withContext(Dispatchers.IO) {
         if (!metadata.enabled) return@withContext false
-        val age = if (force) 0 else REFRESH_MS
-        val a = movies.refreshIfOlder(age) { metadata.trending(MediaType.MOVIE) }
-        val b = series.refreshIfOlder(age) { metadata.trending(MediaType.SERIES) }
-        a || b
+        // Home e pagina Film/Serie possono chiederlo insieme: il secondo trova la copia fresca.
+        refreshing.withLock {
+            val a = refresh(MediaType.MOVIE, movies, force)
+            val b = refresh(MediaType.SERIES, series, force)
+            a || b
+        }
+    }
+
+    private val refreshing = Mutex()
+    /** Per ogni tipo, se la copia salvata viene da ron1n Metadata. */
+    private val origin = context.getSharedPreferences("tendenza", Context.MODE_PRIVATE)
+
+    /**
+     * Con ron1n Metadata la copia presa da TMDB si sostituisce subito, e quella dell'addon resta se l'addon non risponde:
+     * nel carosello e nel salvaschermo non tornano i titoli di TMDB (ADR 0053).
+     */
+    private suspend fun refresh(type: MediaType, cache: CachedData<List<Title>>, force: Boolean): Boolean {
+        val ours = origin.getBoolean(type.name, false) && cache.state.value != null
+        if (metadata.hasAddon) {
+            if (ours && !force && cache.age() < REFRESH_MS) return false
+            metadata.trending(type)?.let { list ->
+                cache.refreshIfOlder(0) { list }
+                origin.edit().putBoolean(type.name, true).apply()
+                return true
+            }
+            if (ours) return false
+        }
+        val changed = cache.refreshIfOlder(if (force || ours) 0 else REFRESH_MS) { metadata.tmdbTrending(type) }
+        if (changed) origin.edit().putBoolean(type.name, false).apply()
+        return changed
     }
 
     suspend fun warmUp() { if (metadata.enabled) runCatching { metadata.warmUp() } }

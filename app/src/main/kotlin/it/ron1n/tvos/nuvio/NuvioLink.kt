@@ -133,7 +133,7 @@ class NuvioLink(
             val wantedAddons = remoteAddons.map { it.url.trim() }.toSet()
             val nowAddons = managedAddons.toMutableMap()
             wantedAddons.forEach { u ->
-                if (u !in nowAddons) addons.add(u).onSuccess { nowAddons[u] = it.baseUrl }.onFailure { log.w(TAG, "addon $u: ${it.message}") }
+                if (u !in nowAddons) addons.add(u).onSuccess { nowAddons[u] = it.baseUrl }.onFailure { log.w(TAG, "addon ${u.substringAfter("://").substringBefore('/')}: ${it.message}") }
             }
             (managedAddons.keys - wantedAddons).forEach { u -> managedAddons[u]?.let(addons::remove); nowAddons.remove(u) }
             saveManaged("addons", nowAddons)
@@ -172,7 +172,7 @@ class NuvioLink(
             }
             account.pushAddons(t, patched, clientId, pid)
             addons.setEnabled(url, on)
-        }.onFailure { log.w(TAG, "addon $url → ${if (on) "acceso" else "spento"}: ${it.message}") }
+        }.onFailure { log.w(TAG, "addon ${url.substringAfter("://").substringBefore('/')} → ${if (on) "acceso" else "spento"}: ${it.message}") }
     }
 
     /** Come [setAddonEnabled] ma per un repository di plugin. */

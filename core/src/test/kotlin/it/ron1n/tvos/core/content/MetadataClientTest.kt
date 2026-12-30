@@ -17,6 +17,7 @@ class MetadataClientTest {
     private val json = Json { ignoreUnknownKeys = true }
     private val asked = mutableListOf<String>()
     private var addonCode = 200
+    private var rows = mapOf<String, String>()
     private var clock = 0L
     private var base: String? = "https://addon.it/a/segreto"
     private val ratings = mutableMapOf<String, String>()
@@ -27,8 +28,10 @@ class MetadataClientTest {
         val url = chain.request().url
         asked += url.host + url.encodedPath
         val addon = url.host == "addon.it"
-        val body = if (addon) CARD else """{"id":7,"name":"Da TMDB","poster_path":"/p.jpg","tv_results":[]}"""
-        Response.Builder().request(chain.request()).protocol(Protocol.HTTP_1_1).message("").code(if (addon) addonCode else 200)
+        val row = url.encodedPath.substringAfter("/catalog/", "").removeSuffix(".json")
+        val code = if (addon) { if (addonCode == 200 && row.isNotEmpty() && row !in rows) 404 else addonCode } else 200
+        val body = if (addon) rows[row] ?: CARD else """{"id":7,"name":"Da TMDB","poster_path":"/p.jpg","tv_results":[]}"""
+        Response.Builder().request(chain.request()).protocol(Protocol.HTTP_1_1).message("").code(code)
             .body(body.toResponseBody("application/json".toMediaType())).build()
     }.build()
 
@@ -76,6 +79,32 @@ class MetadataClientTest {
         assertTrue(asked.all { it.startsWith("tmdb.it") })
     }
 
+    @Test fun `le tendenze vengono solo dall'addon, o dai suoi popolari`() = runBlocking {
+        rows = mapOf("movie/popolari" to ROW)
+        val t = client.trending(MediaType.MOVIE)!!.single()
+        assertEquals(listOf("addon.it/a/segreto/catalog/movie/tendenza.json", "addon.it/a/segreto/catalog/movie/popolari.json"), asked)
+        assertEquals("Trama", t.overview)
+        assertEquals(12, t.id)
+        assertEquals("https://image.tmdb.org/t/p/w1280/b.jpg", t.backdrop)
+    }
+
+    @Test fun `con l'addon spento le righe non passano da TMDB`() = runBlocking {
+        addonCode = 530
+        assertNull(client.trending(MediaType.MOVIE))
+        assertNull(client.row(MediaType.SERIES, "anime"))
+        assertTrue(asked.all { it.startsWith("addon.it") })
+    }
+
+    @Test fun `le righe sono solo di ron1n Metadata, se ne ha`() {
+        fun addon(id: String, vararg c: AddonCatalog) = AddonManifest("https://$id", id, id, catalogs = c.toList())
+        val other = addon("altro", AddonCatalog("movie", "top"))
+        val ours = addon(MetadataClient.ADDON_ID, AddonCatalog("movie", "tendenza"), AddonCatalog("movie", "cerca", needsExtra = true))
+        val empty = addon(MetadataClient.ADDON_ID, AddonCatalog("movie", "cerca", needsExtra = true))
+        assertEquals(listOf(ours), MetadataClient.rowAddons(listOf(other, ours)))
+        assertEquals(listOf(other), MetadataClient.rowAddons(listOf(other)))
+        assertEquals(listOf(other, empty), MetadataClient.rowAddons(listOf(other, empty)))
+    }
+
     @Test fun `episodi e uscite`() {
         val meta = json.parseToJsonElement(CARD).jsonObject["meta"]!!.jsonObject
         val e = MetadataClient.parseEpisodes(meta).single()
@@ -95,6 +124,8 @@ class MetadataClientTest {
     }
 
     private companion object {
+        const val ROW = """{"metas":[{"id":"tmdb:12","type":"movie","name":"Film","description":"Trama","poster":"https://image.tmdb.org/t/p/w500/p.jpg",
+            "background":"https://image.tmdb.org/t/p/original/b.jpg"}]}"""
         const val CARD = """{"meta":{"id":"tt7","type":"series","name":"Serie","poster":"https://image.tmdb.org/t/p/w500/p.jpg",
             "background":"https://image.tmdb.org/t/p/w1920_and_h1080_multi_faces/b.jpg","imdbRating":"8.5","runtime":"24min","country":"JP, US",
             "released":"2020-10-03T00:00:00.000Z","releaseInfo":"2020-","trailers":[{"source":"yt","type":"Trailer"}],

@@ -428,13 +428,14 @@
     <string name="set_catalogs_group">Add-on catalogs</string>
     <string name="catalogs_none">No catalogs: add an add-on in Nuvio and sync</string>
     <string name="catalogs_hint">Each catalog is a Home row. Turn on the ones you want; hold to move them.</string>
+    <string name="catalogs_hint_metadata">Rows come from ron1n Metadata, which merges the catalogs of your add-ons. Turn on the ones you want; hold to move them.</string>
     <string name="nuvio_no_confirm">Nuvio did not confirm: nothing was changed</string>
     <string name="repo_active">Repository enabled</string>
     <string name="repo_off">off</string>
     <string name="player_next_label">Next episode · S%1$dE%2$d</string>
     <string name="set_carousel_movies">Movies carousel</string>
     <string name="set_carousel_series">Series carousel</string>
-    <string name="carousel_trending">Trending (TMDB)</string>
+    <string name="carousel_trending">Trending</string>
     <string name="set_ui_zoom">Interface scale</string>
     <string name="more_options">More options</string>
     <string name="carousel_dots">Carousel titles</string>

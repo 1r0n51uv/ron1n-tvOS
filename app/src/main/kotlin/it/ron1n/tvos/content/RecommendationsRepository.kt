@@ -55,7 +55,7 @@ class RecommendationsRepository(
                 slots[i].refreshIfOlder(if (force || moved) 0 else REFRESH_MS) {
                     RecSlot(rowTitle(ref, chosen), client.catalog(addon, ref.type, ref.id))
                 }.also { if (it) sig.edit().putString("slot$i", ref.key).apply() }
-            }.onFailure { log.w("Cataloghi", "${ref.key}: ${it.message}") }.getOrDefault(false) || changed
+            }.onFailure { log.w("Cataloghi", "${ref.label}: ${it.message}") }.getOrDefault(false) || changed
         }
         changed
     }
@@ -66,6 +66,10 @@ class RecommendationsRepository(
 
     /** Gli elementi di una riga come titoli; la locandina viene dall'addon, il dettaglio da TMDB. */
     fun titles(i: Int): List<Title> = slots[i].state.value?.data?.items.orEmpty().filter { it.poster.isNotEmpty() }.map { it.toTitle() }
+
+    /** La copia salvata di un catalogo che è anche una riga della Home; `null` se non c'è. */
+    fun saved(key: String): List<Title>? =
+        (0 until SLOTS).firstOrNull { sig.getString("slot$it", null) == key }?.let(::titles)?.takeIf { it.isNotEmpty() }
 
     /** I titoli di tutte le righe in un colpo (i cataloghi assegnati si calcolano una volta sola, non riga per riga). */
     fun allTitles(): List<String> {

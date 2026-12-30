@@ -444,7 +444,7 @@ class SettingsActivity : Activity() {
         val all = catalogRows.ordered()
         group("catalogRows", getString(R.string.set_catalogs_group), "${catalogRows.enabled().size}/${all.size}") {
             if (all.isEmpty()) { item("catalogsNone", R.string.catalogs_none, "") { }; return@group }
-            item("catalogsHint", R.string.catalogs_hint, "") { }
+            item("catalogsHint", if (addonRepo.metadataBase() == all.first().addonBase) R.string.catalogs_hint_metadata else R.string.catalogs_hint, "") { }
             val position = all.withIndex().associate { (i, r) -> r.key to i + 1 }
             all.groupBy { it.addonBase }.forEach { (base, refs) ->
                 val on = refs.count { catalogRows.isOn(it) }
@@ -518,7 +518,7 @@ class SettingsActivity : Activity() {
             val all = it.ron1n.tvos.content.typeCatalogs(addonRepo, catalogRows, type, prefs, includeHidden = true)
             val on = all.count { it.key !in prefs.hidden }
             group("page:${type.name}", getString(name), "$on/${all.size}") {
-                // Il carosello in cima alla pagina: i più visti su TMDB o un catalogo di un addon.
+                // Il carosello in cima alla pagina: i titoli di tendenza o un'altra riga di ron1n Metadata (di un addon, senza).
                 val refs = catalogRows.available().filter { r -> it.ron1n.tvos.core.content.MediaType.fromStremio(r.type) == type }
                 val label = if (type == it.ron1n.tvos.core.content.MediaType.MOVIE) R.string.set_carousel_movies else R.string.set_carousel_series
                 // "" = in tendenza (anche se il catalogo scelto non c'è più).

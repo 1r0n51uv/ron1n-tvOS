@@ -12,7 +12,7 @@ data class CatalogRef(val addonBase: String, val addonName: String, val type: St
 }
 
 /**
- * Le righe della home date dai cataloghi degli addon installati, come in Nuvio: ogni catalogo di ogni addon attivo è una riga
+ * Le righe della home date dai cataloghi di ron1n Metadata (ADR 0053) o, senza, di tutti gli addon installati, come in Nuvio: ogni catalogo di ogni addon attivo è una riga
  * (tranne quelli che chiedono un parametro, come la ricerca, o che il manifest esclude con `showInHome: false`). Sono tutte
  * accese finché non se ne spegne qualcuna dalle Impostazioni; si riordinano da lì. Prima se ne accendevano solo le prime 6
  * e i cataloghi di un addon aggiunto dopo (es. Recommendr) restavano spenti.
@@ -21,7 +21,7 @@ class CatalogRows(context: Context, private val addons: AddonRepository) {
     private val prefs = context.getSharedPreferences("catalogi_home", Context.MODE_PRIVATE)
 
     /** I cataloghi dei consigli (Recommendr: «Per te» e le righe tematiche) vengono prima degli altri: sono quelli che la home mostrava già. */
-    fun available(): List<CatalogRef> = addons.installed().flatMap { m ->
+    fun available(): List<CatalogRef> = addons.rowAddons().flatMap { m ->
         m.catalogs.filter { !it.needsExtra && it.showInHome && it.id.isNotEmpty() }.map { CatalogRef(m.baseUrl, m.name, it.type, it.id, it.name) }
     }.distinctBy { it.key }.let { all ->
         val recs = all.filter { it.type == "recommendr" }

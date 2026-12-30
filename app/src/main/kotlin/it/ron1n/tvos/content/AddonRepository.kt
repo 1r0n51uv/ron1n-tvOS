@@ -64,6 +64,9 @@ class AddonRepository(
     /** L'indirizzo di ron1n Metadata, l'addon che dà tutte le schede (ADR 0050); `null` se non c'è o è spento. */
     fun metadataBase(): String? = installed().firstOrNull { it.id == MetadataClient.ADDON_ID }?.baseUrl
 
+    /** Gli addon da cui vengono le righe e i caroselli: solo ron1n Metadata, se c'è (ADR 0053). */
+    fun rowAddons(): List<AddonManifest> = MetadataClient.rowAddons(installed())
+
     fun isEnabled(url: String) = StremioAddonClient.normalize(url) !in settings.current.addonsOff
 
     fun setEnabled(url: String, on: Boolean) {
@@ -103,7 +106,7 @@ class AddonRepository(
         todo.forEach { triedAt[it] = now }
         val got = withContext(Dispatchers.IO) {
             coroutineScope {
-                todo.map { u -> async { runCatching { client.manifest(u) }.onFailure { log.w(TAG, "manifest $u: ${it.message}") }.getOrNull() } }.awaitAll()
+                todo.map { u -> async { runCatching { client.manifest(u) }.onFailure { log.w(TAG, "manifest ${manifests[u]?.name ?: u.substringAfter("://").substringBefore('/')}: ${it.message}") }.getOrNull() } }.awaitAll()
             }
         }
         manifests = manifests + got.filterNotNull().map { it.copy(fetchedAt = now, schema = AddonManifest.SCHEMA) }.associateBy { it.baseUrl }
