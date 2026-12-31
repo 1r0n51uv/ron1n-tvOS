@@ -1,4 +1,4 @@
-package it.ron1n.tvos.sources
+package it.ron1n.tvos.inputs
 
 // Preso da tvOS-Launcher (1r0n51uv/tvOS-Launcher@3190b16, src/com/techgenius/tvoslauncher/Inputs.java):
 // elenco degli ingressi dal TV input framework, ordine, nomi, USB e apertura. Tolti per ora
@@ -79,6 +79,10 @@ class Inputs(private val context: Context, private val profile: DeviceProfile) {
         val launch = launchIntent(pkg) ?: return false
         return start(launch.putExtra(TvInputInfo.EXTRA_INPUT_ID, input.id).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
     }
+
+    /** Un dispositivo del widget HDMI: come [open]; se il lettore della TV non lo mostra lo si mostra da sé. */
+    fun open(d: HdmiInputs.Device): Boolean =
+        open(Input(d.inputId, d.name, TvInputInfo.TYPE_HDMI, passthrough = true)) || SourcePlayerActivity.start(context, d.inputId, d.name)
 
     private fun openUsb(): Boolean {
         for (pkg in USB_APPS) {

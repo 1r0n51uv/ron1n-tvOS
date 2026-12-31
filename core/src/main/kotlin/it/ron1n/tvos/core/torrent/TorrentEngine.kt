@@ -1,6 +1,7 @@
 package it.ron1n.tvos.core.torrent
 
 import kotlinx.coroutines.flow.StateFlow
+import java.net.URLDecoder
 import java.net.URLEncoder
 
 /** Quello che l'overlay mostra mentre un torrent si prepara e si guarda (ADR 0022). */
@@ -30,6 +31,18 @@ interface TorrentEngine {
 }
 
 object TorrentMagnet {
+    data class Parts(val infoHash: String, val trackers: List<String>)
+
+    private val HASH = Regex("""xt=urn:btih:([0-9a-fA-F]{40}|[A-Za-z2-7]{32})(?=&|$)""")
+
+    /** Hash e tracker di un magnet; `null` se [url] non lo è. */
+    fun parse(url: String): Parts? {
+        if (!url.startsWith("magnet:", true)) return null
+        val hash = HASH.find(url)?.groupValues?.get(1) ?: return null
+        val tr = Regex("[?&]tr(?:\\.\\d+)?=([^&]+)").findAll(url).mapNotNull { m -> runCatching { URLDecoder.decode(m.groupValues[1], "UTF-8") }.getOrNull() }.toList()
+        return Parts(hash, tr)
+    }
+
     /** Tracker pubblici aggiunti a ogni magnet (stessi di ron1n-tv). */
     val DEFAULT_TRACKERS = listOf(
         "udp://tracker.opentrackr.org:1337/announce",

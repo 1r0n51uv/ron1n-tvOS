@@ -60,7 +60,7 @@ class TorrentStarter(private val activity: Activity, private val scope: Coroutin
                     .setNegativeButton(R.string.torrent_change) { _, _ -> cancel() }
                     .show()
             }
-            val url = try { engine.start(s.infoHash, s.fileIdx, null) } catch (e: CancellationException) { throw e } catch (e: Exception) { null }
+            val url = try { engine.start(s.infoHash, s.fileIdx, s.filename.ifEmpty { null }, s.trackers) } catch (e: CancellationException) { throw e } catch (e: Exception) { null }
             finally { watcher.cancel(); asker.cancel(); runCatching { dialog?.dismiss() } }
             ended = null
             if (url != null) { lv.setProgress(TorrentFill.READY); onReady(url) } else { hide(); onEnd(true) }

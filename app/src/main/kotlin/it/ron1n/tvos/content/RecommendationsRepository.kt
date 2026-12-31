@@ -68,7 +68,13 @@ class RecommendationsRepository(
         if (chosen.any { it.key != ref.key && it.title == ref.title }) "${ref.title} · ${ref.addonName}" else ref.title
 
     /** Gli elementi di una riga come titoli; la locandina viene dall'addon, il dettaglio da TMDB. */
-    fun titles(i: Int): List<Title> = slots[i].state.value?.data?.items.orEmpty().filter { it.poster.isNotEmpty() }.map { it.toTitle() }
+    fun titles(i: Int): List<Title> {
+        val saved = slots[i].state.value ?: return emptyList()
+        // La Home le chiede tutte a ogni rientro: finché la copia è quella, l'elenco già pronto (e la riga vede subito che è lo stesso).
+        ready[i]?.let { (from, list) -> if (from === saved) return list }
+        return saved.data.items.filter { it.poster.isNotEmpty() }.map { it.toTitle() }.also { ready[i] = saved to it }
+    }
+    private val ready = arrayOfNulls<Pair<Any, List<Title>>>(SLOTS)
 
     /** La copia salvata di un catalogo che è anche una riga della Home; `null` se non c'è. */
     fun saved(key: String): List<Title>? =

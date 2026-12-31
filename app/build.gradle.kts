@@ -61,7 +61,10 @@ android {
 
     buildTypes {
         release {
-            isMinifyEnabled = false
+            // R8 toglie il codice e le risorse che non servono (regole e motivi in proguard-rules.pro).
+            isMinifyEnabled = true
+            isShrinkResources = true
+            proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
             signingConfig = signingConfigs.findByName("release") ?: signingConfigs.getByName("debug")
         }
     }

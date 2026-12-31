@@ -12,6 +12,7 @@ import it.ron1n.tvos.core.log.RotatingLog
 import it.ron1n.tvos.core.torrent.TorrentEngine
 import it.ron1n.tvos.core.torrent.TorrentMagnet
 import it.ron1n.tvos.core.torrent.TorrentStats
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -19,6 +20,7 @@ import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -66,11 +68,20 @@ class NuvioTorrentEngine(private val context: Context, private val log: Rotating
             poller = scope.launch { e.stats.collect { s ->
                 _stats.value = TorrentStats(s.downloadRateBytesPerSecond, s.uploadRateBytesPerSecond, s.connectedPeers, s.connectedSeeds, (s.totalPayloadDownloadBytes - baseline).coerceAtLeast(0))
             } }
+            val t0 = System.currentTimeMillis()
+            // Se non parte, il log dice a che punto era: senza metadati, senza peer o senza dati.
+            val watch = scope.launch { while (true) { delay(10_000); e.stats.value.let { s ->
+                log.i(TAG, "in preparazione da ${(System.currentTimeMillis() - t0) / 1000} s: peer ${s.connectedPeers} (trovati ${s.knownPeers}), ${s.downloadRateBytesPerSecond / 1024} KB/s, tracker ${s.trackerReplyEvents} ok e ${s.trackerErrorEvents} errori")
+            } } }
+            try {
             val id = e.addMagnet(TorrentMagnet.build(infoHash, trackers))
             val st = e.prepareStream(torrentId = id, fileIndex = fileIdx, filenameHint = filename)
             stream = st
-            log.i(TAG, "pronto: file ${st.fileIndex}, ${st.fileSize / MIB} MB")
+            log.i(TAG, "pronto: file ${st.fileIndex}, ${st.fileSize / MIB} MB, dopo ${System.currentTimeMillis() - t0} ms")
             st.url
+            } catch (c: CancellationException) { throw c }
+            catch (x: Exception) { log.w(TAG, "non parte dopo ${System.currentTimeMillis() - t0} ms: ${x.message}"); throw x }
+            finally { watch.cancel() }
         }
     }
 

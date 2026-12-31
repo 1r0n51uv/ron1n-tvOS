@@ -34,6 +34,8 @@ class SourcePlayerActivity : Activity() {
     private var inputId: String? = null
     private var stopped = false
 
+    override fun attachBaseContext(newBase: Context) = super.attachBaseContext(it.ron1n.tvos.AppLocale.wrap(newBase))
+
     override fun onCreate(b: Bundle?) {
         super.onCreate(b)
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
@@ -85,16 +87,10 @@ class SourcePlayerActivity : Activity() {
     companion object {
         const val EXTRA_INPUT = "input_id"; const val EXTRA_LABEL = "label"
 
-        /** Apre l'ingresso: sulla Fire TV qui; altrove col lettore della TV (e se non c'è, qui). */
-        fun open(c: Context, d: HdmiInputs.Device) {
-            val fire = c.packageManager.hasSystemFeature("amazon.hardware.fire_tv")
-            if (!fire) {
-                val uri = TvContract.buildChannelUriForPassthroughInput(d.inputId)
-                val ok = runCatching { c.startActivity(Intent(Intent.ACTION_VIEW, uri).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }.isSuccess
-                if (ok) return
-            }
-            c.startActivity(Intent(c, SourcePlayerActivity::class.java).putExtra(EXTRA_INPUT, d.inputId).putExtra(EXTRA_LABEL, d.name)
+        /** Mostra l'ingresso qui. Chi lo apre passa da [Inputs.open], che sceglie tra questa schermata e il lettore della TV. */
+        fun start(c: Context, inputId: String, label: String): Boolean = runCatching {
+            c.startActivity(Intent(c, SourcePlayerActivity::class.java).putExtra(EXTRA_INPUT, inputId).putExtra(EXTRA_LABEL, label)
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP))
-        }
+        }.isSuccess
     }
 }

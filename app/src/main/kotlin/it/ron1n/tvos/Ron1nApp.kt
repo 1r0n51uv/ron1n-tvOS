@@ -74,7 +74,9 @@ class Ron1nApp : Application() {
                 .crossfade(true)
                 .build()
         }
-        MainWatchdog.start()
+        MainWatchdog.start(log)
+        // Lo sfondo personalizzato non c'è più (0.25.0): si libera il posto della sua immagine.
+        Thread { java.io.File(filesDir, "sfondo").deleteRecursively() }.apply { priority = Thread.MIN_PRIORITY }.start()
         Thread.setDefaultUncaughtExceptionHandler(CrashLogger(log, Thread.getDefaultUncaughtExceptionHandler()))
     }
 }

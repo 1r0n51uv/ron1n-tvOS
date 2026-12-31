@@ -49,8 +49,8 @@ import it.ron1n.tvos.core.log.RotatingLog
 import it.ron1n.tvos.settings.AppSettings
 import it.ron1n.tvos.settings.Settings
 import it.ron1n.tvos.settings.SettingsActivity
-import it.ron1n.tvos.sources.Input
-import it.ron1n.tvos.sources.Inputs
+import it.ron1n.tvos.inputs.Input
+import it.ron1n.tvos.inputs.Inputs
 import it.ron1n.tvos.ui.Blur
 import it.ron1n.tvos.ui.MenuItem
 import it.ron1n.tvos.ui.RowFocus
@@ -66,7 +66,6 @@ import it.ron1n.tvos.ui.Fonts
 import it.ron1n.tvos.ui.prettyDate
 import it.ron1n.tvos.ui.skeletonLines
 import it.ron1n.tvos.ui.prettyRuntime
-import it.ron1n.tvos.wallpaper.WallpaperRepository
 import it.ron1n.tvos.widgets.FootballRepository
 import it.ron1n.tvos.widgets.WeatherRepository
 import kotlinx.coroutines.Dispatchers
@@ -102,7 +101,7 @@ open class HomeActivity : Activity(), HomeActions {
     private val inputs: Inputs by inject()
     private val weather: WeatherRepository by inject()
     private val football: FootballRepository by inject()
-    private val wallpapers: WallpaperRepository by inject()
+    private val saved: SavedHome by inject()
     private val addonsRepo: it.ron1n.tvos.content.AddonRepository by inject()
     private val content: ContentRepository by inject()
     private val recs: RecommendationsRepository by inject()
@@ -122,8 +121,6 @@ open class HomeActivity : Activity(), HomeActions {
     private val state = HomeState()
     private lateinit var adapter: HomeRowsAdapter
     private lateinit var list: RecyclerView
-    private lateinit var wallpaper: ImageView
-    private lateinit var veil: View
     private lateinit var hint: TextView
     private lateinit var chrome: HomeChrome
     private lateinit var scrim: View
@@ -147,8 +144,8 @@ open class HomeActivity : Activity(), HomeActions {
     private var heroKey: String? = null
     private val tmdbIds = HashMap<String, Int>()
     private val rowAlpha = java.util.WeakHashMap<View, Float>()
-    /** Lo sfondo della home sfocato: torna sotto il vetro quando lo sfondo dinamico si spegne. */
-    private var wallpaperBlur: Bitmap? = null
+    /** I colori di base del vetro: tornano quando lo sfondo dinamico si spegne. */
+    private var baseGlass: Bitmap? = null
     private var heroBlur: Bitmap? = null
     private var bannerBlur: Bitmap? = null
     private var bannerJob: Job? = null
@@ -164,7 +161,8 @@ open class HomeActivity : Activity(), HomeActions {
     private var refresher: Job? = null
     private val idle = Runnable { startScreensaver() }
     private var shown: Settings? = null
-    private var wallpaperLoaded = false
+    /** Le copie salvate sono state lette ([SavedHome]): prima la schermata c'è già, ma senza righe. */
+    private var loaded = false
 
     override fun attachBaseContext(newBase: Context) {
         super.attachBaseContext(AppLocale.wrap(newBase))
@@ -203,31 +201,39 @@ open class HomeActivity : Activity(), HomeActions {
         buildViews()
         // All'avvio dell'app (non tornando alla home) l'animazione col logo di ron1n, sopra la home che intanto si prepara.
         if (savedInstanceState == null && requested == null && javaClass == HomeActivity::class.java) it.ron1n.tvos.ui.LaunchIntro.show(this)
-        // Prima i dati salvati: la home è completa anche senza rete (ADR 0015).
-        state.weather = weather.cache.state.value?.data
-        state.matches = football.pick(football.cache.state.value?.data.orEmpty(), MATCHES)
-        loadContent()
         applySettings(settings.current)
-        observe()
-        startPage()
+        // Prima i dati salvati: la home è completa anche senza rete (ADR 0015). Al primo avvio si leggono fuori dal thread principale,
+        // mentre si vede l'animazione; dopo sono già in memoria.
+        if (saved.ready) savedReady()
+        else scope.launch {
+            saved.load()
+            savedReady()
+            // Il focus parte dalla prima riga, come quando i dati ci sono già.
+            list.scrollToPosition(0)
+            list.post { if (!sidebarOpen) list.requestFocus() }
+            log.i(TAG, "dati salvati in ${SystemClock.uptimeMillis() - t0} ms")
+        }
         if (Build.VERSION.SDK_INT >= 33) {
             onBackInvokedDispatcher.registerOnBackInvokedCallback(OnBackInvokedDispatcher.PRIORITY_DEFAULT) { onBack() }
         }
         list.post { log.i(TAG, "home pronta in ${SystemClock.uptimeMillis() - t0} ms") }
     }
 
+    /** I dati salvati sono in memoria: le righe compaiono e da qui la schermata segue gli aggiornamenti. */
+    private fun savedReady() {
+        loaded = true
+        state.weather = weather.cache.state.value?.data
+        state.matches = football.pick(football.cache.state.value?.data.orEmpty(), MATCHES)
+        loadContent()
+        showRows()
+        chrome.bind(state)
+        observe()
+        startPage()
+        if (foreground) resumeContent()
+    }
+
     private fun buildViews() {
         val root = FrameLayout(this).apply { clipChildren = false }
-        wallpaper = ImageView(this).apply {
-            scaleType = ImageView.ScaleType.CENTER_CROP
-            setImageDrawable(defaultWallpaper())
-        }
-        root.addView(wallpaper, FrameLayout.LayoutParams(MATCH, MATCH))
-        // Velo scuro in basso per leggere bene righe e widget.
-        veil = View(this).apply {
-            background = GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM, intArrayOf(0x33000000, 0x8C000000.toInt(), 0xD9000000.toInt()))
-        }
-        root.addView(veil, FrameLayout.LayoutParams(MATCH, MATCH))
         root.setBackgroundColor(0xFF000000.toInt())
 
         // Area sicura di tvOS (1920×1080: 90 px ai lati, 60 px sopra e sotto): niente sulle cornici dei TV con overscan.
@@ -354,9 +360,19 @@ open class HomeActivity : Activity(), HomeActions {
         setContentView(outer)
     }
 
-    private fun defaultWallpaper() = GradientDrawable(
-        GradientDrawable.Orientation.TL_BR, intArrayOf(0xFF1B2440.toInt(), 0xFF0E1222.toInt(), 0xFF2A1638.toInt()),
-    )
+    private fun loadBaseGlass() {
+        if (baseGlass != null) return
+        scope.launch {
+            val blurred = withContext(Dispatchers.Default) {
+                val src = Bitmap.createBitmap(192, 108, Bitmap.Config.ARGB_8888)
+                GradientDrawable(GradientDrawable.Orientation.TL_BR, intArrayOf(0xFF1B2440.toInt(), 0xFF0E1222.toInt(), 0xFF2A1638.toInt()))
+                    .apply { setBounds(0, 0, src.width, src.height) }.draw(android.graphics.Canvas(src))
+                Blur.glass(src)
+            }
+            baseGlass = blurred
+            if (!heroOn && bannerBlur == null) Surfaces.setBackdrop(blurred)
+        }
+    }
 
     private fun observe() {
         scope.launch { settings.state.collect { applySettings(it) } }
@@ -395,7 +411,7 @@ open class HomeActivity : Activity(), HomeActions {
      * non serve: [onResume] rilegge tutto.
      */
     private fun requestRefresh() {
-        if (refreshQueued || !foreground) return
+        if (refreshQueued || !foreground || !loaded) return
         refreshQueued = true
         list.post { refreshQueued = false; loadContent(); showRows() }
     }
@@ -441,9 +457,6 @@ open class HomeActivity : Activity(), HomeActions {
         }
         if (old == null || old.rows != s.rows) {
             state.layout = HomeLayouts.DEFAULT
-            // Con la barra nera e lo sfondo sfumato il fondo è nero puro: lo sfondo del tema non deve fare da «stacco» dietro la sfumatura.
-            wallpaper.visibility = View.GONE
-            veil.visibility = View.GONE
             // Il banner parte dal bordo alto.
             list.setPadding(0, if (page == null) heroRowTop else 0, 0, dp(80))
             showRows()
@@ -517,18 +530,8 @@ open class HomeActivity : Activity(), HomeActions {
         }
     }
 
-    /** I titoli del carosello in alto, secondo la scelta in Impostazioni → Aspetto (tendenza, solo film, solo serie, libreria, consigli). */
-    private fun bannerTitles(): List<Title> {
-        if (page != null) return pageBanner
-        val pool = when (settings.current.heroSource) {
-            "movies" -> state.movies
-            "series" -> state.series
-            "library" -> state.library
-            "recs" -> state.recs.flatten()
-            else -> return content.banner()
-        }
-        return pool.filter { it.backdrop.isNotEmpty() }.distinctBy { it.type to it.id }.take(BANNER_MAX).ifEmpty { content.banner() }
-    }
+    /** I titoli del carosello di Film e Serie; nella Home (che non ha il carosello, ADR 0036) servono al salvaschermo. */
+    private fun bannerTitles(): List<Title> = if (page != null) pageBanner else content.banner()
 
     /** In sospeso (oltre 2 minuti, sotto il 90%) e, per le serie finite, il prossimo episodio (ADR 0024). */
     private fun continueList(): List<WatchEntry> {
@@ -694,7 +697,7 @@ open class HomeActivity : Activity(), HomeActions {
             heroKey = null
             heroJob?.cancel()
             listOf(heroImage, heroShade, heroText).forEach { it.animate().alpha(0f).setDuration(220).start() }
-            (bannerBlur ?: wallpaperBlur)?.let { Surfaces.setBackdrop(it) }
+            (bannerBlur ?: baseGlass)?.let { Surfaces.setBackdrop(it) }
             return
         }
         val key = info.title?.let { "${it.type}:${it.id}:${it.imdbId}:${it.name}:${info.episode}" } ?: info.name
@@ -900,7 +903,7 @@ open class HomeActivity : Activity(), HomeActions {
         }
         if (info.backdrop.isEmpty()) {
             // In caricamento resta l'immagine di prima finché non arriva quella giusta.
-            if (!heroLoading) { heroImage.animate().alpha(0f).setDuration(220).start(); heroImage.tag = null; heroBitmap = null; wallpaperBlur?.let { Surfaces.setBackdrop(it) } }
+            if (!heroLoading) { heroImage.animate().alpha(0f).setDuration(220).start(); heroImage.tag = null; heroBitmap = null; baseGlass?.let { Surfaces.setBackdrop(it) } }
             return
         }
         if (heroImage.tag == info.backdrop) return
@@ -996,7 +999,8 @@ open class HomeActivity : Activity(), HomeActions {
     }
 
     private fun showRows() {
-        val changed = adapter.submit(if (page != null) listOf(RowType.BANNER) + HomeLayouts.RECS.take(pageSections.size)
+        if (!loaded) return
+        adapter.submit(if (page != null) listOf(RowType.BANNER) + HomeLayouts.RECS.take(pageSections.size)
             else HomeLayouts.visibleRows(state.layout, settings.current.rows[state.layout.id]))
         // I dati dentro le righe si aggiornano comunque (le righe che restano non vengono ricostruite).
         adapter.refreshData()
@@ -1016,7 +1020,7 @@ open class HomeActivity : Activity(), HomeActions {
         inputsJob = scope.launch {
             delay(400)
             val list = withContext(Dispatchers.IO) { runCatching { it.ron1n.tvos.inputs.HdmiInputs.connected(this@HomeActivity) }.getOrDefault(emptyList()) }
-            chrome.bindInputs(list, { d -> it.ron1n.tvos.inputs.SourcePlayerActivity.open(this@HomeActivity, d) }, ::configureInput)
+            chrome.bindInputs(list, { d -> if (!inputs.open(d)) Toast.makeText(this@HomeActivity, R.string.source_unavailable, Toast.LENGTH_SHORT).show() }, ::configureInput)
         }
     }
 
@@ -1047,8 +1051,13 @@ open class HomeActivity : Activity(), HomeActions {
         refreshInputs()
         if (stopInputs == null && page == null) stopInputs = it.ron1n.tvos.inputs.HdmiInputs.watch(this) { refreshInputs() }
         // Le altre schermate cambiano la base del vetro: qui torna quella della home.
-        (if (heroOn) heroBlur else bannerBlur ?: wallpaperBlur)?.let { Surfaces.setBackdrop(it) }
+        (if (heroOn) heroBlur else bannerBlur ?: baseGlass)?.let { Surfaces.setBackdrop(it) }
         chrome.bind(state)
+        if (loaded) resumeContent()
+    }
+
+    /** La parte del rientro che usa i dati: subito se ci sono, altrimenti appena letti ([savedReady]). */
+    private fun resumeContent() {
         if (page != null) { loadContent(); showRows(); prefetchOnce(); return }
         // Tornando dal player la riga «Continua a guardare» e i preferiti vanno riletti.
         // «Continua a guardare» è la prima cosa che si vede: con Nuvio collegato e niente in locale, scheletro finché non arriva la sincronizzazione (al più 4 s).
@@ -1073,7 +1082,7 @@ open class HomeActivity : Activity(), HomeActions {
             showRows()
             adapter.refresh(RowType.SOURCES)
         }
-        if (!wallpaperLoaded) loadWallpaper()
+        loadBaseGlass()
         // Al primo avvio subito; tornando qui, solo se ci si resta: chi passa dalla Home per cambiare HDMI non fa partire niente.
         val settle = if (resumedOnce) RETURN_SETTLE_MS else 0L
         resumedOnce = true
@@ -1150,7 +1159,7 @@ open class HomeActivity : Activity(), HomeActions {
         try { block() } catch (e: Throwable) { currentCoroutineContext().ensureActive(); log.w(TAG, "$what: ${e.message}") }
     }
 
-    /** Finché la home è visibile: meteo, calcio e sfondo si rinfrescano quando sono vecchi. Le righe si ridisegnano solo se è cambiato qualcosa. */
+    /** Finché la home è visibile: meteo e calcio si rinfrescano quando sono vecchi. Le righe si ridisegnano solo se è cambiato qualcosa. */
     private suspend fun refreshLoop() {
         while (true) {
             // Prima i manifest degli addon (quelli vecchi si riscaricano) e le righe dei cataloghi: sono il contenuto principale.
@@ -1175,27 +1184,6 @@ open class HomeActivity : Activity(), HomeActions {
             step("contenuti") { content.refresh() }
             step("connessione") { content.warmUp() }
             delay(60_000)
-        }
-    }
-
-    private fun loadWallpaper() {
-        scope.launch {
-            val dm = resources.displayMetrics
-            val bmp: Bitmap? = wallpapers.load(dm.widthPixels, dm.heightPixels)
-            if (bmp == null) {
-                wallpaper.setImageDrawable(defaultWallpaper())
-            } else {
-                wallpaper.alpha = 0f
-                wallpaper.setImageBitmap(bmp)
-                wallpaper.animate().alpha(1f).setDuration(600).start()
-            }
-            wallpaperLoaded = true
-            val source = bmp ?: Bitmap.createBitmap(192, 108, Bitmap.Config.ARGB_8888).also {
-                defaultWallpaper().apply { setBounds(0, 0, 192, 108) }.draw(android.graphics.Canvas(it))
-            }
-            val blurred = withContext(Dispatchers.Default) { Blur.glass(source) }
-            wallpaperBlur = blurred
-            if (!heroOn && bannerBlur == null) Surfaces.setBackdrop(blurred)
         }
     }
 

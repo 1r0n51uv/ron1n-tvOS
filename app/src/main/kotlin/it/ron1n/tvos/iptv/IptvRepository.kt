@@ -114,7 +114,16 @@ class IptvRepository(
         return now
     }
 
-    fun favorites(): List<IptvChannel> { val f = favoriteIds(); return all().filter { it.id in f } }
+    /** L'ultimo elenco dei preferiti, con i canali e gli id da cui viene: i canali sono migliaia e la Home lo chiede a ogni rientro. */
+    @Volatile private var favCache: Triple<List<IptvChannel>, Set<String>, List<IptvChannel>>? = null
+
+    fun favorites(): List<IptvChannel> {
+        val f = favoriteIds()
+        if (f.isEmpty()) return emptyList()
+        val all = all()
+        favCache?.let { (a, ids, list) -> if (a === all && ids == f) return list }
+        return all.filter { it.id in f }.also { favCache = Triple(all, f.toSet(), it) }
+    }
 
     // ------------------------------------------------------------------ guida
 

@@ -78,6 +78,10 @@ class LiveTvActivity : Activity() {
     private var shown: List<IptvChannel> = emptyList()
     /** Il numero di ogni canale: la sua posizione nella lista completa (come i numeri del telecomando). */
     private var numbers: Map<String, Int> = emptyMap()
+    /** I canali di ogni categoria, preparati una volta sola quando arriva l'elenco (sono migliaia: prima si ripassavano a ogni categoria). */
+    private var byGroup: Map<String, List<IptvChannel>> = emptyMap()
+    private var groupNames: List<String> = emptyList()
+    private var clock: Job? = null
     private var nowMap: Map<String, EpgEntry> = emptyMap()
     private var group = FAVORITES
     private var sel = 0
@@ -138,11 +142,44 @@ class LiveTvActivity : Activity() {
         sidebar = it.ron1n.tvos.ui.AppSidebar(this, root, 4)
         setContentView(root)
         // Senza preferiti si parte da tutti i canali (prima la schermata restava vuota).
-        scope.launch { repo.channels.state.collect { buildCategories(); if (group == FAVORITES && repo.favorites().isEmpty()) group = ALL; showGroup(group); if (shown.isEmpty()) cats.getChildAt(categoryIndex())?.let(sidebar::focusContent) } }
+        scope.launch { repo.channels.state.collect { index(); buildCategories(); if (group == FAVORITES && repo.favorites().isEmpty()) group = ALL; showGroup(group); if (shown.isEmpty()) cats.getChildAt(categoryIndex())?.let(sidebar::focusContent) } }
         scope.launch { runCatching { repo.refresh() }.onFailure { status.text = getString(R.string.detail_error) } }
         if (!repo.configured()) status.text = getString(R.string.iptv_not_configured)
-        // L'avanzamento dei programmi si aggiorna da solo.
-        scope.launch { while (true) { delay(30_000); adapter.notifyDataSetChanged(); showDetail() } }
+    }
+
+    override fun onStart() {
+        super.onStart()
+        // L'avanzamento dei programmi si aggiorna da solo, finché la guida si vede (non dietro al player).
+        clock = scope.launch {
+            if (shown.isNotEmpty()) refreshNow()
+            while (true) { delay(30_000); refreshNow() }
+        }
+    }
+
+    override fun onStop() { clock?.cancel(); super.onStop() }
+
+    /** I programmi in onda adesso, riletti, e le barre delle sole righe a schermo. */
+    private suspend fun refreshNow() {
+        val chs = shown
+        if (chs.isEmpty()) return
+        val m = withContext(Dispatchers.IO) { runCatching { repo.nowFor(chs) }.getOrNull() }
+        if (shown !== chs) return
+        if (m != null) nowMap = m
+        val lm = list.layoutManager as LinearLayoutManager
+        val first = lm.findFirstVisibleItemPosition(); val last = lm.findLastVisibleItemPosition()
+        if (first >= 0) adapter.notifyItemRangeChanged(first, last - first + 1)
+        showDetail()
+    }
+
+    private suspend fun index() {
+        val all = repo.all()
+        val other = getString(R.string.iptv_other)
+        withContext(Dispatchers.Default) {
+            val n = HashMap<String, Int>(all.size * 2)
+            all.forEachIndexed { i, c -> n[c.id] = i + 1 }
+            val g = all.groupBy { it.group.ifEmpty { other } }
+            Triple(n, g, g.keys.sorted())
+        }.let { (n, g, names) -> numbers = n; byGroup = g; groupNames = names }
     }
 
     override fun onDestroy() { scope.cancel(); super.onDestroy() }
@@ -178,7 +215,7 @@ class LiveTvActivity : Activity() {
 
     // ------------------------------------------------------------------ dati
 
-    private fun groups(): List<String> = listOf(FAVORITES, ALL) + repo.all().map { it.group.ifEmpty { getString(R.string.iptv_other) } }.distinct().sorted()
+    private fun groups(): List<String> = listOf(FAVORITES, ALL) + groupNames
 
     private fun buildCategories() {
         cats.removeAllViews()
@@ -202,12 +239,10 @@ class LiveTvActivity : Activity() {
 
     private fun showGroup(g: String) {
         group = g
-        val all = repo.all()
-        numbers = all.withIndex().associate { (i, c) -> c.id to i + 1 }
         shown = when (g) {
             FAVORITES -> repo.favorites()
-            ALL -> all
-            else -> all.filter { it.group.ifEmpty { getString(R.string.iptv_other) } == g }
+            ALL -> repo.all()
+            else -> byGroup[g].orEmpty()
         }
         setupButton.visibility = if (repo.configured()) View.GONE else View.VISIBLE
         status.text = if (!repo.configured()) getString(R.string.iptv_not_configured)

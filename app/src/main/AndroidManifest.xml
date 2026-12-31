@@ -122,12 +122,6 @@
             android:exported="false"
             android:screenOrientation="landscape" />
 
-        <activity
-            android:name=".sources.SourcePlayerActivity"
-            android:exported="false"
-            android:launchMode="singleTask"
-            android:screenOrientation="landscape" />
-
         <!-- «Forza tasto Home» (ADR 0007, 0042): riporta qui il tasto Home su Fire TV, Google TV e Android TV, se acceso. -->
         <service
             android:name=".firetv.HomeFixService"

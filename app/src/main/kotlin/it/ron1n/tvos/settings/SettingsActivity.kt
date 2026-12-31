@@ -42,7 +42,6 @@ import it.ron1n.tvos.ui.WRAP
 import it.ron1n.tvos.ui.dp
 import it.ron1n.tvos.ui.focusScale
 import it.ron1n.tvos.ui.label
-import it.ron1n.tvos.wallpaper.WallpaperRepository
 import it.ron1n.tvos.widgets.FootballRepository
 import it.ron1n.tvos.widgets.WeatherRepository
 import kotlinx.coroutines.MainScope
@@ -75,7 +74,6 @@ class SettingsActivity : Activity() {
 
     private val settings: AppSettings by inject()
     private val themes by lazy { it.ron1n.tvos.player.ThemeStore(this) }
-    private val wallpapers: WallpaperRepository by inject()
     private val weather: WeatherRepository by inject()
     private val football: it.ron1n.tvos.widgets.FootballRepository by inject()
     private val profile: DeviceProfile by inject()
