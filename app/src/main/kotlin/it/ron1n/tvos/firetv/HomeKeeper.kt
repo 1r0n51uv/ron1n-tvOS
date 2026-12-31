@@ -1,7 +1,12 @@
 package it.ron1n.tvos.firetv
 
 import android.Manifest
+import android.app.job.JobInfo
+import android.app.job.JobParameters
+import android.app.job.JobScheduler
+import android.app.job.JobService
 import android.content.BroadcastReceiver
+import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
@@ -12,6 +17,7 @@ import android.os.SystemClock
 import android.provider.Settings as SystemSettings
 import it.ron1n.tvos.core.log.RotatingLog
 import it.ron1n.tvos.settings.AppSettings
+import org.koin.android.ext.android.inject
 
 /**
  * Tiene acceso il servizio del tasto Home (ADR 0055): se sparisce dall'elenco di Accessibilità, o resta nell'elenco ma il
@@ -35,6 +41,7 @@ class HomeKeeper(private val context: Context, private val settings: AppSettings
                 override fun onChange(selfChange: Boolean) = checkSoon()
             },
         )
+        HomeKeeperJob.schedule(context)
         checkSoon()
     }
 
@@ -59,7 +66,11 @@ class HomeKeeper(private val context: Context, private val settings: AppSettings
             return
         }
         // Un'altra app che riscrive l'elenco non deve far partire un tira e molla senza fine.
-        if (!limit.tryAt(SystemClock.elapsedRealtime())) { log.w(TAG, "servizio $problem, troppi tentativi: riprovo più tardi"); return }
+        if (!limit.tryAt(SystemClock.elapsedRealtime())) {
+            log.w(TAG, "servizio $problem, troppi tentativi: riprovo tra dieci minuti")
+            handler.postDelayed(check, RETRY_MS)
+            return
+        }
         write(problem)
     }
 
@@ -90,6 +101,7 @@ class HomeKeeper(private val context: Context, private val settings: AppSettings
         /** Più lungo di [REBIND_MS]: il controllo non deve scattare mentre il servizio è tolto apposta. */
         const val LOST_MS = 1_500L
         const val REBIND_MS = 700L
+        const val RETRY_MS = 10 * 60_000L
     }
 }
 
@@ -124,4 +136,38 @@ class RestoreLimit(private val max: Int = 4, private val windowMs: Long = 10 * 6
 /** All'accensione della TV e dopo un aggiornamento l'app si avvia quel tanto che basta: il controllo parte da `Ron1nApp`. */
 class HomeKeeperReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) = Unit
+}
+
+/**
+ * L'elenco può essere svuotato mentre l'app è chiusa per poca memoria, e allora nessuno se ne accorge: questo lavoro la fa
+ * ripartire quando l'elenco cambia. Vale per una modifica sola, quindi si rimette ogni volta.
+ */
+class HomeKeeperJob : JobService() {
+    private val keeper: HomeKeeper by inject()
+    private val handler = Handler(Looper.getMainLooper())
+
+    override fun onStartJob(params: JobParameters): Boolean {
+        schedule(this)
+        keeper.checkSoon()
+        // Il processo resta vivo il tempo del controllo.
+        handler.postDelayed({ jobFinished(params, false) }, KEEP_MS)
+        return true
+    }
+
+    override fun onStopJob(params: JobParameters) = false
+
+    companion object {
+        private const val ID = 5501
+        private const val KEEP_MS = 15_000L
+
+        fun schedule(context: Context) {
+            val uri = SystemSettings.Secure.getUriFor(SystemSettings.Secure.ENABLED_ACCESSIBILITY_SERVICES)
+            val job = JobInfo.Builder(ID, ComponentName(context, HomeKeeperJob::class.java))
+                .addTriggerContentUri(JobInfo.TriggerContentUri(uri, 0))
+                .setTriggerContentUpdateDelay(1_000)
+                .setTriggerContentMaxDelay(5_000)
+                .build()
+            runCatching { context.getSystemService(JobScheduler::class.java)?.schedule(job) }
+        }
+    }
 }

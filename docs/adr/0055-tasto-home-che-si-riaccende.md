@@ -3,13 +3,15 @@
 Stato: Accettato (estende ADR 0042)
 
 ## Contesto
-A volte il tasto Home torna ad aprire la home di Amazon: il servizio di accessibilità non lavora più. Android lo toglie
-dall'elenco dopo un arresto forzato, un'altra app può riscrivere l'elenco, e un servizio caduto può restare nell'elenco senza
-ripartire. La Fire TV non mostra il servizio in Accessibilità, quindi dal telecomando non si poteva riaccendere.
+A volte il tasto Home torna ad aprire la home di Amazon: il servizio di accessibilità non lavora più. Sulla
+TV di riferimento (letta via adb il 2026-12-31) l'elenco dei servizi accesi era vuoto e l'ultima a scriverlo era
+`com.amazon.logan`, l'app di accessibilità di Amazon, che parte più volte al giorno anche a schermo spento. In più Android toglie
+il servizio dopo un arresto forzato, e chiude spesso l'app per poca memoria. La Fire TV non mostra il servizio in Accessibilità, quindi dal telecomando non si poteva riaccendere.
 
 ## Decisione
 - `HomeKeeper` controlla il servizio all'avvio dell'app, all'accensione della TV, dopo un aggiornamento e a ogni modifica
   dell'elenco. Se `forceHome` è acceso e il servizio manca o non è avviato, lo toglie e lo rimette, lasciando stare gli altri.
+- Un lavoro di `JobScheduler` legato all'elenco fa ripartire l'app se cambia mentre è chiusa.
 - Serve `WRITE_SECURE_SETTINGS`, che si dà una volta sola via adb, come `DUMP`. Senza, l'app lo segnala nel log e in Impostazioni.
 - Al più quattro tentativi ogni dieci minuti, per non litigare con un'altra app che riscrive l'elenco.
 
