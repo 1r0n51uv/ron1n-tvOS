@@ -2,10 +2,17 @@
 
 Una sezione per versione, la più nuova in alto (ADR 0011).
 
-## [0.24.2] - 2026-12-31
+## [0.24.3] - 2026-12-31
 
 - Pannello di casa: un titolo fatto partire dal tablet a TV spenta parte anche se la TV si è appena accesa. L'app aspetta la rete, tiene la richiesta finché il titolo non si apre e non resta più ferma ad aspettare la sincronizzazione completa con Nuvio.
 - Pannello di casa: un titolo che sulla TV non risulta a metà parte lo stesso, invece di fermarsi sulla scheda. Se non è mai partito da questa TV e non ha una fonte predefinita, la fonte si sceglie ancora dall'elenco.
+
+## [0.24.2] - 2026-12-31
+
+- Passando da un HDMI all'altro la Home fa meno lavoro a ogni rientro: le righe si ridisegnano solo se è cambiato qualcosa, e gli aggiornamenti in rete ripartono solo se ci resti almeno un secondo e mezzo.
+- Guida TV: uscendo e rientrando mentre si scaricava, ogni passaggio metteva in coda un altro scaricamento intero. Ora è uno solo.
+- Mentre guardi un HDMI o un video, le animazioni della Home nascosta si fermano, e l'app non rilegge più i dispositivi collegati a ogni avviso della TV.
+- Film e Serie: il carosello non cambia più immagine mentre hai un'altra schermata davanti.
 
 ## [0.24.1] - 2026-12-30
 

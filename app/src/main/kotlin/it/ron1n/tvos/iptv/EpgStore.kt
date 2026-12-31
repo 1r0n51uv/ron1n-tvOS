@@ -27,6 +27,9 @@ class EpgStore(context: Context) : SQLiteOpenHelper(context, "guida.db", null, 3
     /** Quanti programmi ci sono (0 = la guida non è ancora stata scaricata). */
     fun count(): Long = readableDatabase.rawQuery("SELECT COUNT(*) FROM prog", null).use { if (it.moveToFirst()) it.getLong(0) else 0L }
 
+    /** Se c'è almeno un programma: senza contarli tutti (la Home lo chiede ogni minuto). */
+    fun hasPrograms(): Boolean = readableDatabase.rawQuery("SELECT 1 FROM prog LIMIT 1", null).use { it.moveToFirst() }
+
     /**
      * Sostituisce i programmi della guida [src] con quelli che [fill] scrive; le altre guide non si toccano. Tutto in una transazione:
      * se il download si interrompe ([fill] torna `false`) resta la guida di prima, a meno che quella nuova ne abbia comunque di più
