@@ -2,6 +2,11 @@
 
 Una sezione per versione, la più nuova in alto (ADR 0011).
 
+## [0.25.1] - 2026-12-31
+
+- Fonti: i plugin danno di nuovo le loro sorgenti. Nella 0.25.0 rispondevano, ma l'app non riusciva a leggere la risposta e restava solo On Demand.
+- Il log scrive quante fonti dà ogni addon.
+
 ## [0.25.0] - 2026-12-31
 
 - Avvio: righe, canali, meteo e partite salvati si leggono mentre si vede l'animazione, non più uno dopo l'altro sul thread dell'interfaccia.

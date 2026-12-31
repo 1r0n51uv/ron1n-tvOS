@@ -10,9 +10,9 @@ internal class PluginResults(private val gson: Gson) {
 
     fun parseJsonResults(json: String): List<LocalScraperResult> {
         return try {
-            val listType = object : com.google.gson.reflect.TypeToken<List<Map<String, Any?>>>() {}.type
-            val results: List<Map<String, Any?>>? = gson.fromJson(json, listType)
-            results?.mapNotNull { item ->
+            // Niente TypeToken: il tipo generico si legge a runtime e R8 lo toglie dalla build di release (0.25.0: nessun plugin dava fonti).
+            val results: List<*>? = gson.fromJson(json, List::class.java)
+            results?.mapNotNull { it as? Map<*, *> }?.mapNotNull { item ->
                 // Handle URL - could be string or object with url property
                 val urlValue = item["url"]
                 val url = when (urlValue) {
@@ -55,7 +55,7 @@ internal class PluginResults(private val gson: Gson) {
                 )
             }?.filter { it.url.isNotBlank() } ?: emptyList()
         } catch (e: Exception) {
-            Log.e(TAG, "Failed to parse results: ${e.message}")
+            Log.e(TAG, "Failed to parse results: ${e.message}", e)
             emptyList()
         }
     }

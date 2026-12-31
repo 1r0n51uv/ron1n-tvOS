@@ -146,7 +146,12 @@ class AddonRepository(
             }.awaitAll().flatten()
         }.orEmpty().filter { it.lang.lowercase().take(2) in setOf("it", "en") }.distinctBy { it.url }
 
-    private val aggregator = StreamAggregator({ a, t, id -> client.streams(a, t, id) })
+    private val aggregator = StreamAggregator({ a, t, id ->
+        runCatching { client.streams(a, t, id) }
+            .onSuccess { log.i(TAG, "${a.name}: ${it.size} fonti") }
+            .onFailure { if (it !is kotlinx.coroutines.CancellationException) log.w(TAG, "${a.name}: ${it.javaClass.simpleName}") }
+            .getOrThrow()
+    })
 
     /** I nomi degli addon che [streams] interroga. */
     fun streamProviders(type: MediaType, only: String? = null): List<String> = aggregator.askable(installed(), type).map { it.name }.filter { only == null || it == only }
