@@ -370,7 +370,7 @@ class WizardActivity : Activity() {
         subtitle(getString(if (profile.isFireTv) R.string.wizard_home_sub_fire else R.string.wizard_home_sub))
         val l = list()
         val force = settings.current.forceHome
-        val service = HomeKey.serviceEnabled(this)
+        val service = HomeKey.working(this)
         val detail = getString(when {
             !force -> R.string.wizard_force_home_off
             service -> R.string.on
@@ -378,8 +378,8 @@ class WizardActivity : Activity() {
         })
         option(l, getString(R.string.set_homefix), detail, force && service) {
             when {
-                !force -> { settings.edit { it.copy(forceHome = true) }; if (!service) HomeKey.showHowTo(this) }
-                !service -> HomeKey.showHowTo(this)
+                !force -> { settings.edit { it.copy(forceHome = true) }; if (!service) HomeKey.turnOn(this) { show(index, 0) } }
+                !service -> HomeKey.turnOn(this) { show(index, 0) }
                 else -> settings.edit { it.copy(forceHome = false) }
             }
             show(index, 0)
