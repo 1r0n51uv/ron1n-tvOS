@@ -123,6 +123,12 @@ class PlaybackPositions(context: Context, private val json: Json = Json { ignore
         fun finished(e: WatchEntry) = e.fraction >= 0.9f
 
         /**
+         * Da dove riprendere il titolo [imdbId] in [all] (dalla più nuova), anche se in «Continua a guardare» non c'è. Conta solo l'ultima
+         * visione: se è finita è null, e non si torna a un episodio lasciato a metà prima.
+         */
+        fun resumeFor(imdbId: String, all: List<WatchEntry>): WatchEntry? = all.firstOrNull { it.key.substringBefore(':') == imdbId }?.takeIf(::resumable)
+
+        /**
          * La voce con l'ultima fonte usata per [e]: lei stessa, o la più recente dello stesso titolo in [all] (dalla più nuova) quando non
          * ha una fonte: un episodio mai aperto qui, segnato visto a mano o arrivato da Nuvio. Null se il titolo non è mai partito da questa TV.
          */

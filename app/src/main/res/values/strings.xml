@@ -201,7 +201,8 @@
     <string name="home_panel_label">Webhook address</string>
     <string name="home_panel_help">Paste the Home Assistant webhook address. Leave empty to disconnect</string>
     <string name="home_panel_wrong">This is not a Home Assistant webhook address</string>
-    <string name="home_panel_missing">This title is not in Continue watching</string>
+    <string name="home_panel_opening">Opening from the home panel</string>
+    <string name="home_panel_missing">This title could not be opened from the home panel</string>
     <string name="set_backup">Backup, restore and logs (QR)</string>
     <string name="sync_done">Imported %1$d items</string>
     <string name="sec_player">Player</string>
