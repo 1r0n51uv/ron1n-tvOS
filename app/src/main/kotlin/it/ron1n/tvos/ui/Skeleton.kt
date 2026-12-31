@@ -23,7 +23,12 @@ class SkeletonView(context: Context, private val radiusDp: Float = 8f, private v
     private val matrix = Matrix()
     private val tick: () -> Unit = { invalidate() }
 
-    override fun onAttachedToWindow() { super.onAttachedToWindow(); Shimmer.attach(tick) }
+    // Solo mentre si vede davvero: i segnaposto dell'hero restano nella schermata, nascosti, e tenevano l'animazione accesa per sempre,
+    // anche dietro un ingresso HDMI o il player.
+    override fun onVisibilityAggregated(isVisible: Boolean) {
+        super.onVisibilityAggregated(isVisible)
+        if (isVisible) Shimmer.attach(tick) else Shimmer.detach(tick)
+    }
     override fun onDetachedFromWindow() { Shimmer.detach(tick); super.onDetachedFromWindow() }
 
     override fun onDraw(canvas: Canvas) {

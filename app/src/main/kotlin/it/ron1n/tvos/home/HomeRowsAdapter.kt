@@ -310,7 +310,8 @@ class HomeRowsAdapter(
         var backdropUrl = ""
         private val advance = object : Runnable {
             override fun run() {
-                if (state.trailerPlaying || dots.hasFocus()) { frame.postDelayed(this, 3_000); return }
+                // Con un'altra schermata davanti il carosello aspetta: non scarica e non sfoca immagini che nessuno vede.
+                if (state.trailerPlaying || dots.hasFocus() || frame.windowVisibility != View.VISIBLE) { frame.postDelayed(this, 3_000); return }
                 show(index + 1)
                 frame.postDelayed(this, carouselMs())
             }
@@ -601,10 +602,15 @@ class HomeRowsAdapter(
             titled(itemView as LinearLayout, R.string.row_channels, scroll)
         }
 
+        private var last: List<it.ron1n.tvos.iptv.IptvChannel>? = null
+
         override fun bind() {
             val c = itemView.context
-            box.removeAllViews()
             val list = state.channelsFav
+            // Come in «Continua a guardare»: con gli stessi dati le card restano, col loro focus e le loro immagini.
+            if (box.childCount > 0 && list == last) return
+            last = list
+            box.removeAllViews()
             list.forEachIndexed { i, ch ->
                 val card = FrameLayout(c).apply { background = GradientDrawable().apply { cornerRadius = c.dp(12f).toFloat(); setColor(0x24FFFFFF) }; rounded(12f) }
                 card.addView(LinearLayout(c).apply {
@@ -637,10 +643,17 @@ class HomeRowsAdapter(
             titled(itemView as LinearLayout, if (fresh) R.string.row_new_episodes else R.string.row_upcoming, scroll)
         }
 
+        private var last: List<Any>? = null
+
         override fun bind() {
             val c = itemView.context
-            box.removeAllViews()
             val s = state.schedule
+            // Le card dipendono solo da questi dati e dal giorno («Oggi», «Domani»): se sono gli stessi non si ricostruiscono.
+            val key: List<Any> = if (fresh) listOf(s.newEpisodes)
+            else listOf(s.upcoming, s.upcomingMatches, s.liveEpisodes, s.liveMatches, state.footballTeams, HomeSchedule.day(System.currentTimeMillis()))
+            if (box.childCount > 0 && key == last) return
+            last = key
+            box.removeAllViews()
             val cards: List<Pair<String, () -> View>> = if (fresh) s.newEpisodes.map { u -> u.date to { episodeCard(c, u).apply { rowLongPress() } } }
             else (s.upcoming.map { u -> u.date to { episodeCard(c, u).apply { rowLongPress() } } } +
                 s.upcomingMatches.map { m -> it.ron1n.tvos.sport.MatchUi.dayKey(m) to { matchCard(c, m) } }).sortedBy { it.first }
@@ -927,8 +940,12 @@ class HomeRowsAdapter(
             titled(itemView as LinearLayout, R.string.row_sources, scroll)
         }
 
+        private var last: List<Input>? = null
+
         override fun bind() {
             val c = itemView.context
+            if (box.childCount > 0 && state.inputs == last) return
+            last = state.inputs
             box.removeAllViews()
             state.inputs.forEach { input ->
                 val tile = FrameLayout(c).apply { background = GradientDrawable().apply { cornerRadius = c.dp(12f).toFloat(); setColor(0x24FFFFFF) }; rounded(12f) }

@@ -115,7 +115,8 @@ object HdmiInputs {
      */
     fun cecDump(c: Context): String {
         if (c.checkSelfPermission("android.permission.DUMP") != PackageManager.PERMISSION_GRANTED) return ""
-        return Runtime.getRuntime().exec(arrayOf("dumpsys", "hdmi_control")).inputStream.bufferedReader().use { it.readText() }
+        val p = Runtime.getRuntime().exec(arrayOf("dumpsys", "hdmi_control"))
+        return try { p.inputStream.bufferedReader().use { it.readText() } } finally { p.destroy() }
     }
 
     private val deviceLine = Regex("""logical_address: 0x([0-9a-fA-F]+).*?vendor_id: (\d+) display_name: (.*?) power_status.*?physical_address: 0x([0-9a-fA-F]+)""")

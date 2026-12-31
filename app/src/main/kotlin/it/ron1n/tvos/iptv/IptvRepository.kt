@@ -5,6 +5,8 @@ import it.ron1n.tvos.core.log.RotatingLog
 import it.ron1n.tvos.core.net.HostFailover
 import it.ron1n.tvos.widgets.CachedData
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.builtins.ListSerializer
 import kotlinx.serialization.json.Json
@@ -124,12 +126,19 @@ class IptvRepository(
      * Scarica la guida XMLTV (provider più indirizzo extra) e la scrive a flusso nel database: solo i
      * canali della lista e solo i prossimi 7 giorni. Si rifà ogni 12 ore, o subito con [force]. Torna i programmi salvati, -1 se
      * non è arrivato niente di buono e resta la guida di prima.
+     *
+     * Uno scaricamento alla volta: uscendo dalla Home quello in corso arriva comunque in fondo, e prima ogni rientro (es. passando da un
+     * HDMI all'altro) ne metteva in coda un altro intero. Chi aspetta ricontrolla la data e trova la guida già fresca.
      */
-    suspend fun refreshGuide(force: Boolean = false): Int = withContext(Dispatchers.IO) {
+    suspend fun refreshGuide(force: Boolean = false): Int = withContext(Dispatchers.IO) { guideLock.withLock { downloadGuide(force) } }
+
+    private val guideLock = Mutex()
+
+    private fun downloadGuide(force: Boolean): Int {
         val urls = listOfNotNull(account()?.let { xtream.xmltvUrl(it) }, extraXmltv())
-        if (urls.isEmpty()) return@withContext 0
+        if (urls.isEmpty()) return 0
         val last = prefs.getLong("guida_ts", 0)
-        if (!force && System.currentTimeMillis() - last < GUIDE_EVERY_MS && epg.count() > 0) return@withContext 0
+        if (!force && System.currentTimeMillis() - last < GUIDE_EVERY_MS && epg.hasPrograms()) return 0
         val wanted = all().map { it.epgId }.filter { it.isNotEmpty() }.toHashSet()
         val now = System.currentTimeMillis()
         val horizon = now + 7 * 24 * 3_600_000L
@@ -161,7 +170,7 @@ class IptvRepository(
         }
         // Tutto a posto: si rifà tra 12 ore. Se qualcosa non è arrivato si riprova tra mezz'ora, non a ogni ritorno sulla home.
         prefs.edit().putLong("guida_ts", if (got.all { it.second }) now else now - GUIDE_EVERY_MS + GUIDE_RETRY_MS).apply()
-        n
+        return n
     }
 
     /** Il nome di una guida nel database: non l'indirizzo, che ha dentro la password. */
