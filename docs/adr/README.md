@@ -60,5 +60,6 @@ Tutte le decisioni qui sotto sono state prese il 2026-12-16 con un giro di doman
 | [0052](0052-abbinamenti-degli-anime.md) | Gli abbinamenti degli anime da Fribb/anime-lists, non da ARM | 0.23.3 |
 | [0053](0053-righe-e-caroselli-da-ron1n-metadata.md) | Righe, caroselli e salvaschermo solo da ron1n Metadata | 0.24 |
 | [0055](0055-tasto-home-che-si-riaccende.md) | Il servizio del tasto Home si riaccende da solo | 0.25.2 |
+| [0056](0056-ricontrollo-del-tasto-home.md) | Dopo ogni pressione di Home si ricontrolla chi è davanti | 0.25.3 |
 
 Escluso di proposito: debrid, Usenet, VPN, registrazioni, multiview, debloater, mappatura tasti, App Lock, Trakt, Simkl, watch party, account Stremio, temi colorati (dopo l'MVP).

@@ -16,7 +16,7 @@
     <string name="clock_weather">%1$d° · %2$s · %3$s</string>
     <string name="dock_added">Added to the dock</string>
     <string name="dock_removed">Removed from the dock</string>
-    <string name="homefix_description">Sends the Home button back to the ron1n tvOS home when the TV opens its own (Fire TV, Google TV, Android TV). It does not read window content.</string>
+    <string name="homefix_description">Sends the Home button back to the ron1n tvOS home when the TV opens its own (Fire TV, Google TV, Android TV). It only checks which app is in front, not what it shows.</string>
     <string name="homefix_how">Turn on \"ron1n tvOS · Home button\" in Settings → Accessibility. If the TV doesn\'t list it, or turns it off now and then, grant this permission once from a computer: ron1n tvOS will turn it back on by itself.\n\nadb shell pm grant %1$s android.permission.WRITE_SECURE_SETTINGS</string>
     <string name="homefix_how_fire">The TV can turn this service off, and Fire TV doesn\'t list it under Accessibility. Grant the permission once from a computer: from then on ron1n tvOS turns it back on by itself.\n\nadb shell pm grant %1$s android.permission.WRITE_SECURE_SETTINGS\n\nThen come back here and press OK again.</string>
     <string name="homefix_needs_service">On, service to enable</string>

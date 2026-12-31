@@ -14,7 +14,7 @@
     <string name="clock_weather">%1$d° · %2$s · %3$s</string>
     <string name="dock_added">Aggiunta al dock</string>
     <string name="dock_removed">Rimossa dal dock</string>
-    <string name="homefix_description">Riporta il tasto Home alla home di ron1n tvOS quando la TV apre la sua (Fire TV, Google TV, Android TV). Non legge il contenuto delle finestre.</string>
+    <string name="homefix_description">Riporta il tasto Home alla home di ron1n tvOS quando la TV apre la sua (Fire TV, Google TV, Android TV). Guarda solo quale app è davanti, non quello che mostra.</string>
     <string name="homefix_how">Accendi il servizio \"ron1n tvOS · tasto Home\" in Impostazioni → Accessibilità. Se la TV non lo mostra, o lo spegne ogni tanto, dai questo permesso una volta sola dal computer: ron1n tvOS lo riaccenderà da sola.\n\nadb shell pm grant %1$s android.permission.WRITE_SECURE_SETTINGS</string>
     <string name="homefix_how_fire">La TV può spegnere questo servizio, e la Fire TV non lo mostra in Accessibilità. Dai il permesso una volta sola dal computer: da quel momento ron1n tvOS lo riaccende da sola.\n\nadb shell pm grant %1$s android.permission.WRITE_SECURE_SETTINGS\n\nPoi torna qui e premi di nuovo OK.</string>
     <string name="homefix_needs_service">Acceso, servizio da attivare</string>

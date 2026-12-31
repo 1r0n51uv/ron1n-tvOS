@@ -2,6 +2,12 @@
 
 Una sezione per versione, la più nuova in alto (ADR 0011).
 
+## [0.25.3] - 2026-12-31
+
+- Tasto Home: a volte, per esempio uscendo da una sorgente HDMI, la TV restava sulla home di Amazon e premere ancora Home non serviva. Ora a ogni pressione l'app ricontrolla per qualche secondo chi è davanti e torna a ron1n tvOS. Le Impostazioni della TV restano raggiungibili.
+- Il servizio del tasto Home ora può vedere quale app è davanti. Non legge quello che mostra.
+- Il log scrive ogni pressione di Home e cosa ha deciso il servizio.
+
 ## [0.25.2] - 2026-12-31
 
 - Tasto Home: se la TV spegne il servizio che lo riporta a ron1n tvOS, l'app lo riaccende da sola, anche dopo un riavvio o un aggiornamento. Serve un permesso da dare una volta sola dal computer: `adb shell pm grant it.ron1n.tvos android.permission.WRITE_SECURE_SETTINGS`.

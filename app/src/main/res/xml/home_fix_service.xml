@@ -1,8 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Solo i cambi di finestra: basta per vedere aprirsi la home di Amazon. -->
+<!-- I cambi di finestra, senza accorparli (con notificationTimeout si perdeva la home seguita subito da un'altra finestra).
+     canRetrieveWindowContent serve solo a sapere quale app è davanti (ADR 0056): il contenuto non si legge. -->
 <accessibility-service xmlns:android="http://schemas.android.com/apk/res/android"
     android:accessibilityEventTypes="typeWindowStateChanged"
     android:accessibilityFeedbackType="feedbackGeneric"
-    android:notificationTimeout="50"
-    android:canRetrieveWindowContent="false"
+    android:notificationTimeout="0"
+    android:canRetrieveWindowContent="true"
     android:description="@string/homefix_description" />

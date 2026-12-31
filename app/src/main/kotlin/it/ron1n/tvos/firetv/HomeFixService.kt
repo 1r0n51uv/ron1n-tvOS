@@ -5,13 +5,20 @@ package it.ron1n.tvos.firetv
 // launchHomeImmediately). Del servizio del launcher si tiene solo il fix del tasto Home.
 
 import android.accessibilityservice.AccessibilityService
+import android.annotation.SuppressLint
+import android.content.BroadcastReceiver
+import android.content.Context
 import android.content.Intent
+import android.content.IntentFilter
 import android.content.pm.PackageManager
+import android.os.Build
 import android.os.Handler
+import android.os.HandlerThread
 import android.os.Looper
 import android.os.PowerManager
 import android.os.SystemClock
 import android.view.accessibility.AccessibilityEvent
+import it.ron1n.tvos.core.log.RotatingLog
 import it.ron1n.tvos.home.HomeActivity
 import it.ron1n.tvos.settings.AppSettings
 import org.koin.android.ext.android.inject
@@ -27,11 +34,73 @@ class HomeFixService : AccessibilityService() {
     private val handler = Handler(Looper.getMainLooper())
     private val rules = HomeFixRules()
     private var pending: Runnable? = null
+    private val log: RotatingLog by inject()
+    private val watch = HomeWatch()
+    private val watchTick = Runnable { lookFront() }
+
+    /** Chi è davanti si chiede fuori dal thread principale: se quell'app è lenta la risposta può tardare secondi. */
+    private var frontThread: HandlerThread? = null
+    private var front: Handler? = null
+
+    /** Android avvisa così di ogni pressione di Home, anche quando la home di sistema è già davanti. */
+    private val homeKey = object : BroadcastReceiver() {
+        override fun onReceive(context: Context, intent: Intent) {
+            if (intent.getStringExtra("reason") != "homekey") return
+            log.i(TAG, "premuto Home")
+            startWatch(byKey = true)
+        }
+    }
 
     override fun onServiceConnected() {
         super.onServiceConnected()
         connected = true
         rules.stockHomes = runCatching { stockHomes() }.getOrDefault(emptySet())
+        if (frontThread != null) return
+        frontThread = HandlerThread("ron1n-home").apply { start(); front = Handler(looper) }
+        registerHomeKey()
+        instance = this
+        log.i(TAG, "servizio collegato")
+    }
+
+    @SuppressLint("UnspecifiedRegisterReceiverFlag")
+    private fun registerHomeKey() {
+        @Suppress("DEPRECATION") val filter = IntentFilter(Intent.ACTION_CLOSE_SYSTEM_DIALOGS)
+        runCatching {
+            if (Build.VERSION.SDK_INT >= 33) registerReceiver(homeKey, filter, Context.RECEIVER_NOT_EXPORTED) else registerReceiver(homeKey, filter)
+        }.onFailure { log.w(TAG, "pressioni di Home non disponibili: ${it.message}") }
+    }
+
+    private fun startWatch(byKey: Boolean) {
+        if (!settings.current.forceHome || rules.allowed(SystemClock.uptimeMillis())) return
+        watch.start(SystemClock.uptimeMillis(), byKey)
+        handler.removeCallbacks(watchTick)
+        handler.postDelayed(watchTick, HomeWatch.FIRST_MS)
+    }
+
+    private fun lookFront() {
+        front?.post {
+            val pkg = runCatching { rootInActiveWindow?.packageName?.toString() }.getOrNull()
+            handler.post { onFront(pkg) }
+        }
+    }
+
+    private fun onFront(pkg: String?) {
+        val now = SystemClock.uptimeMillis()
+        if (rules.allowed(now)) watch.stop()
+        when (watch.step(frontOf(pkg), rules.onOtherScreen(pkg), now)) {
+            HomeWatch.Step.STOP -> return
+            HomeWatch.Step.WAIT -> Unit
+            HomeWatch.Step.GO -> { log.i(TAG, "davanti c'è ancora $pkg: torno alla home"); goHome() }
+        }
+        handler.removeCallbacks(watchTick)
+        handler.postDelayed(watchTick, HomeWatch.EVERY_MS)
+    }
+
+    private fun frontOf(pkg: String?): HomeWatch.Front = when {
+        pkg == null -> HomeWatch.Front.UNKNOWN
+        pkg == packageName -> HomeWatch.Front.OURS
+        rules.isStockPackage(pkg) -> HomeWatch.Front.STOCK
+        else -> HomeWatch.Front.OTHER
     }
 
     /** Le home di sistema installate (chi risponde a MAIN + HOME), tranne la nostra e la home di ripiego di Impostazioni. */
@@ -48,12 +117,18 @@ class HomeFixService : AccessibilityService() {
         if (e == null || e.eventType != AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) return
         if (!settings.current.forceHome) return
         val pkg = e.packageName?.toString() ?: return
-        cancelPending()
-        when (rules.onWindow(pkg, e.className?.toString().orEmpty(), SystemClock.uptimeMillis())) {
+        val cls = e.className?.toString().orEmpty()
+        // Un pannello della stessa home di sistema non annulla il ritorno già deciso.
+        if (HomeFixRules.isSettings(pkg, cls) || !rules.isStockPackage(pkg)) cancelPending()
+        if (HomeFixRules.isSettings(pkg, cls)) watch.stop()
+        val action = rules.onWindow(pkg, cls, SystemClock.uptimeMillis())
+        if (rules.isStockPackage(pkg)) log.i(TAG, "finestra $pkg/$cls: $action")
+        when (action) {
             HomeFixRules.Action.NONE -> Unit
-            HomeFixRules.Action.NOW -> goHome()
+            HomeFixRules.Action.NOW -> { watch.wentHome(SystemClock.uptimeMillis()); goHome() }
             HomeFixRules.Action.AFTER_SETTLE -> {
                 val r = Runnable { pending = null; goHome() }
+                cancelPending()
                 pending = r
                 handler.postDelayed(r, HomeFixRules.SETTLE_MS)
             }
@@ -78,7 +153,7 @@ class HomeFixService : AccessibilityService() {
                             Intent.FLAG_ACTIVITY_REORDER_TO_FRONT,
                     ),
             )
-        }
+        }.onFailure { log.w(TAG, "home non aperta: ${it.message}") }
     }
 
     override fun onInterrupt() = Unit
@@ -90,7 +165,14 @@ class HomeFixService : AccessibilityService() {
 
     override fun onDestroy() {
         connected = false
+        if (instance === this) instance = null
         cancelPending()
+        watch.stop()
+        handler.removeCallbacks(watchTick)
+        runCatching { unregisterReceiver(homeKey) }
+        frontThread?.quitSafely()
+        frontThread = null
+        front = null
         super.onDestroy()
     }
 
@@ -98,6 +180,15 @@ class HomeFixService : AccessibilityService() {
         /** Il sistema ha avviato il servizio: essere nell'elenco di Accessibilità non basta (ADR 0055). */
         @Volatile var connected = false
             private set
+
+        private const val TAG = "TastoHome"
+
+        /** Il servizio acceso, nello stesso processo dell'app. Si azzera in onDestroy. */
+        @SuppressLint("StaticFieldLeak")
+        private var instance: HomeFixService? = null
+
+        /** ron1n tvOS non ha più schermate davanti: se al suo posto compare la home di sistema, si torna qui. */
+        fun appLeft() { instance?.startWatch(byKey = false) }
 
         /** Apre le Impostazioni di Fire OS senza che il fix le chiuda subito. */
         fun allowStockHome(ms: Long) = HomeFixRules.allowUntil(SystemClock.uptimeMillis() + ms)
@@ -113,6 +204,7 @@ class HomeFixRules {
     enum class Action { NONE, NOW, AFTER_SETTLE }
 
     private var lastPkg = ""
+    private var lastCls = ""
     private var lastAt = 0L
     private var prevPkg = ""
     private var prevAt = 0L
@@ -125,10 +217,20 @@ class HomeFixRules {
         isStockHomeWindow(pkg, cls) || "$pkg/$cls" in stockHomes ||
             (pkg in GOOGLE_HOMES && (cls.endsWith("HomeActivity") || cls.endsWith("MainActivity")))
 
+    /** Un'app che fa da home di sistema, qualunque schermata mostri. */
+    fun isStockPackage(pkg: String): Boolean = pkg == AMAZON_HOME || pkg in GOOGLE_HOMES || stockHomes.any { it.substringBefore('/') == pkg }
+
+    /** L'ultima finestra vista è di [pkg] e non è la sua home: per esempio le Impostazioni di Fire OS. */
+    fun onOtherScreen(pkg: String?): Boolean = pkg != null && lastPkg == pkg && !isStockHome(pkg, lastCls)
+
+    /** Si è chiesto di lasciar passare la home di sistema ([allowUntil]). */
+    fun allowed(now: Long): Boolean = now < allowedUntil
+
     fun onWindow(pkg: String, cls: String, now: Long): Action {
         prevPkg = lastPkg
         prevAt = lastAt
         lastPkg = pkg
+        lastCls = cls
         lastAt = now
         if (!isStockHome(pkg, cls)) return Action.NONE
         if (now < allowedUntil) return Action.NONE
@@ -155,6 +257,8 @@ class HomeFixRules {
 
         @Volatile private var allowedUntil = 0L
         fun allowUntil(t: Long) { allowedUntil = t }
+
+        fun isSettings(pkg: String, cls: String): Boolean = "settings" in pkg || "Settings" in cls
 
         /** Solo la finestra HomeActivity: nello stesso pacchetto Amazon tiene anche le Impostazioni. */
         fun isStockHomeWindow(pkg: String, cls: String): Boolean = pkg == AMAZON_HOME && "HomeActivity" in cls
