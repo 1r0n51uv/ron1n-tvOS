@@ -7,6 +7,7 @@ import it.ron1n.tvos.core.content.Title
 import it.ron1n.tvos.core.log.RotatingLog
 import it.ron1n.tvos.widgets.CachedData
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
@@ -43,6 +44,8 @@ class RecommendationsRepository(
         val manifests = addons.installed().associateBy { it.baseUrl }
         var changed = false
         for (i in 0 until SLOTS) {
+            // Usciti dalla Home: non si provano le righe che restano.
+            ensureActive()
             val ref = chosen.getOrNull(i)
             if (ref == null) {
                 if (slots[i].state.value != null) { slots[i].clear(); sig.edit().remove("slot$i").apply(); changed = true }

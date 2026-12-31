@@ -24,6 +24,10 @@ class AutoScrollText(context: Context, private val lines: Int = 3, private val s
 
     private val tv: TextView = context.label(sizeSp = sizeSp).apply { setLineSpacing(0f, 1.15f) }
     private var anim: ValueAnimator? = null
+    private val start = Runnable { restart() }
+    private val again = Runnable { sv.scrollTo(0, 0); restart() }
+    /** Se il testo è a schermo: nascosto, o con un'altra schermata davanti (HDMI, player), non scorre. */
+    private var shown = false
 
     init {
         clipChildren = true
@@ -35,16 +39,26 @@ class AutoScrollText(context: Context, private val lines: Int = 3, private val s
         // Lo stesso testo (dati aggiornati, voto IMDb arrivato dopo) non ricomincia lo scorrimento da capo.
         if (text.toString() == tv.text.toString() && (anim != null || tv.height <= sv.height)) return
         tv.text = text
-        anim?.cancel(); sv.scrollTo(0, 0)
-        post { restart() }
+        halt(); sv.scrollTo(0, 0)
+        post(start)
     }
 
     override fun onTouchEvent(ev: MotionEvent?) = false
 
+    private fun halt() { removeCallbacks(start); removeCallbacks(again); anim?.cancel(); anim = null }
+
+    override fun onVisibilityAggregated(isVisible: Boolean) {
+        super.onVisibilityAggregated(isVisible)
+        if (shown == isVisible) return
+        shown = isVisible
+        halt()
+        if (isVisible) { sv.scrollTo(0, 0); post(start) }
+    }
+
     private fun restart() {
-        anim?.cancel()
+        halt()
         val range = (tv.height - sv.height).coerceAtLeast(0)
-        if (range <= 0 || !isAttachedToWindow) return
+        if (range <= 0 || !isAttachedToWindow || !shown) return
         // Lento (16 px/s di default, prima 28: non si riusciva a leggere); pausa di 4 s in cima e in fondo.
         val ms = (range * 1000L / pxPerSec).coerceAtLeast(2500)
         anim = ValueAnimator.ofInt(0, range).apply {
@@ -55,12 +69,12 @@ class AutoScrollText(context: Context, private val lines: Int = 3, private val s
                 override fun onAnimationCancel(a: android.animation.Animator) { cancelled = true }
                 override fun onAnimationEnd(a: android.animation.Animator) {
                     if (cancelled) return
-                    postDelayed({ sv.scrollTo(0, 0); restart() }, 4000)
+                    postDelayed(again, 4000)
                 }
             })
             start()
         }
     }
 
-    override fun onDetachedFromWindow() { anim?.cancel(); super.onDetachedFromWindow() }
+    override fun onDetachedFromWindow() { halt(); super.onDetachedFromWindow() }
 }

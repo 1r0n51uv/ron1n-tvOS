@@ -74,7 +74,9 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
 import kotlinx.coroutines.MainScope
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -388,9 +390,12 @@ open class HomeActivity : Activity(), HomeActions {
 
     private var refreshQueued = false
 
-    /** Ricarica dati e righe una volta sola, al prossimo fotogramma, per quante richieste arrivino prima. */
+    /**
+     * Ricarica dati e righe una volta sola, al prossimo fotogramma, per quante richieste arrivino prima. Con un'altra schermata davanti
+     * non serve: [onResume] rilegge tutto.
+     */
     private fun requestRefresh() {
-        if (refreshQueued) return
+        if (refreshQueued || !foreground) return
         refreshQueued = true
         list.post { refreshQueued = false; loadContent(); showRows() }
     }
@@ -536,7 +541,9 @@ open class HomeActivity : Activity(), HomeActions {
 
     /** Cerca in background il prossimo episodio delle serie finite; al ritorno la riga si aggiorna. */
     private suspend fun resolveNexts() {
-        positions.all().filter { it.fraction >= 0.9f && it.isEpisode && it.key !in nextCache && it.tmdbId > 0 }.take(4).forEach { e ->
+        val todo = positions.all().filter { it.fraction >= 0.9f && it.isEpisode && it.key !in nextCache && it.tmdbId > 0 }.take(4)
+        if (todo.isEmpty()) return
+        todo.forEach { e ->
             val seasons = runCatching { content.detail(MediaType.SERIES, e.tmdbId).seasons }.getOrDefault(emptyList())
             val n = content.nextEpisode(e.tmdbId, e.season, e.episode, seasons)
             nextCache[e.key] = n?.let { (s, ep) ->
@@ -544,12 +551,12 @@ open class HomeActivity : Activity(), HomeActions {
                 e.copy(key = "$imdb:$s:$ep", title = "${e.show} · S${s}E$ep", season = s, episode = ep, positionMs = 0, durationMs = 0, url = "")
             }
         }
-        loadContent(); showRows()
+        requestRefresh()
     }
 
     /** I loghi dei titoli del carosello: un dettaglio per titolo, poi il carosello si ridisegna. */
     private suspend fun prefetchBannerLogos() {
-        val missing = bannerTitles().filter { t -> content.cachedDetail(t.type, t.id).let { it == null || cinemeta.cached(it.imdbId) == null } }
+        val missing = bannerTitles().filter { t -> content.cachedDetail(t.type, t.id).let { it == null || (it.imdbId.isNotEmpty() && cinemeta.cached(it.imdbId) == null) } }
         if (missing.isEmpty()) return
         missing.forEach { t -> runCatching { content.detail(t.type, t.id) }.getOrNull()?.let { d -> cinemeta.imdbRating(t.type, d.imdbId) } }
         loadContent()
@@ -1042,7 +1049,7 @@ open class HomeActivity : Activity(), HomeActions {
         // Le altre schermate cambiano la base del vetro: qui torna quella della home.
         (if (heroOn) heroBlur else bannerBlur ?: wallpaperBlur)?.let { Surfaces.setBackdrop(it) }
         chrome.bind(state)
-        if (page != null) { loadContent(); showRows(); scope.launch { prefetchBannerLogos() }; return }
+        if (page != null) { loadContent(); showRows(); prefetchOnce(); return }
         // Tornando dal player la riga «Continua a guardare» e i preferiti vanno riletti.
         // «Continua a guardare» è la prima cosa che si vede: con Nuvio collegato e niente in locale, scheletro finché non arriva la sincronizzazione (al più 4 s).
         if (!nuvioFirstDone && nuvio.linked && continueList().isEmpty()) {
@@ -1054,17 +1061,23 @@ open class HomeActivity : Activity(), HomeActions {
             runCatching { nuvio.syncIfDue(5 * 60_000L); nuvio.syncProgressIfDue() }.onFailure { log.w(TAG, "nuvio: ${it.message}") }
             nuvioFirstDone = true
             state.continueLoading = false
-            loadContent(); showRows()
+            requestRefresh()
         }
-        scope.launch { resolveNexts() }
-        scope.launch { prefetchBannerLogos() }
+        // Una alla volta: rientrando più volte di fila (da un HDMI all'altro) quella di prima può essere ancora in corso.
+        if (nextsJob?.isActive != true) nextsJob = scope.launch { resolveNexts() }
+        prefetchOnce()
         scope.launch {
-            state.inputs = withContext(Dispatchers.IO) { inputs.list() }
+            val now = withContext(Dispatchers.IO) { inputs.list() }
+            if (now == state.inputs) return@launch
+            state.inputs = now
             showRows()
             adapter.refresh(RowType.SOURCES)
         }
         if (!wallpaperLoaded) loadWallpaper()
-        refresher = scope.launch { refreshLoop() }
+        // Al primo avvio subito; tornando qui, solo se ci si resta: chi passa dalla Home per cambiare HDMI non fa partire niente.
+        val settle = if (resumedOnce) RETURN_SETTLE_MS else 0L
+        resumedOnce = true
+        refresher = scope.launch { delay(settle); refreshLoop() }
         scope.launch { updates.autoCheck() }
         armIdle()
         requested?.let { id -> requested = null; scope.launch { playRequested(id) } }
@@ -1105,6 +1118,20 @@ open class HomeActivity : Activity(), HomeActions {
         }
     }
 
+    private var resumedOnce = false
+    private var nextsJob: Job? = null
+    private var logosJob: Job? = null
+
+    private fun prefetchOnce() { if (logosJob?.isActive != true) logosJob = scope.launch { prefetchBannerLogos() } }
+
+    override fun onStop() {
+        // Guardando un HDMI la TV manda avvisi sugli ingressi a raffica, e per ognuno si rileggeva il registro CEC: qui dietro non serve,
+        // al rientro si rilegge comunque.
+        stopInputs?.invoke(); stopInputs = null
+        inputsJob?.cancel()
+        super.onStop()
+    }
+
     override fun onPause() {
         list.removeCallbacks(idle)
         foreground = false
@@ -1114,27 +1141,39 @@ open class HomeActivity : Activity(), HomeActions {
         super.onPause()
     }
 
-    /** Finché la home è visibile: meteo, calcio e sfondo si rinfrescano quando sono vecchi. */
     /** Lo scaricamento in corso degli elenchi On Demand (uno alla volta, sopravvive all'uscita dalla home). */
     private var vodWarm: kotlinx.coroutines.Job? = null
 
+    /** Un passo del giro: un errore si scrive nel log e si va avanti; usciti dalla Home ci si ferma qui, senza provare i passi dopo. */
+    private suspend fun step(what: String, block: suspend () -> Unit) {
+        currentCoroutineContext().ensureActive()
+        try { block() } catch (e: Throwable) { currentCoroutineContext().ensureActive(); log.w(TAG, "$what: ${e.message}") }
+    }
+
+    /** Finché la home è visibile: meteo, calcio e sfondo si rinfrescano quando sono vecchi. Le righe si ridisegnano solo se è cambiato qualcosa. */
     private suspend fun refreshLoop() {
-        while (scope.isActive) {
+        while (true) {
             // Prima i manifest degli addon (quelli vecchi si riscaricano) e le righe dei cataloghi: sono il contenuto principale.
-            runCatching { addonsRepo.refresh(maxAgeMs = HOME_MANIFEST_MS) }.onFailure { log.w(TAG, "addon: ${it.message}") }
-            runCatching { recs.refresh() }.onFailure { log.w(TAG, "consigli: ${it.message}") }
-            runCatching { weather.refresh() }.onFailure { log.w(TAG, "meteo: ${it.message}") }
-            runCatching { football.refresh() }.onFailure { log.w(TAG, "calcio: ${it.message}") }
-            runCatching { upcoming.refresh() }.onFailure { log.w(TAG, "in arrivo: ${it.message}") }
+            step("addon") { addonsRepo.refresh(maxAgeMs = HOME_MANIFEST_MS) }
+            step("consigli") { recs.refresh() }
+            step("meteo") { weather.refresh() }
+            step("calcio") { football.refresh() }
+            step("in arrivo") { upcoming.refresh() }
             // Anche senza dati nuovi il tempo passa: una partita inizia o finisce, un giorno finisce.
-            if (page == null) { refreshShowGuide(); if (updateSchedule()) showRows() }
-            runCatching { if (iptv.configured()) { iptv.refresh(); iptv.refreshGuide(); loadContent(); showRows() } }.onFailure { log.w(TAG, "iptv: ${it.message}") }
+            step("eventi") { refreshShowGuide(); if (updateSchedule()) showRows() }
+            step("iptv") {
+                if (iptv.configured()) {
+                    val channels = iptv.refresh()
+                    val guide = iptv.refreshGuide() > 0
+                    if (channels || guide) requestRefresh()
+                }
+            }
             // Gli elenchi On Demand in sottofondo (non blocca il giro): col provider lento la prima ricerca di fonti non aspetta minuti.
             if (iptv.account() != null && vodWarm?.isActive != true) vodWarm = kotlinx.coroutines.GlobalScope.launch(kotlinx.coroutines.Dispatchers.IO) { iptv.warmVod() }
-            runCatching { nuvio.syncIfDue(5 * 60_000L)?.getOrNull()?.let { loadContent(); showRows() } }.onFailure { log.w(TAG, "nuvio: ${it.message}") }
-            runCatching { if (nuvio.syncProgressIfDue() > 0) { loadContent(); showRows() } }.onFailure { log.w(TAG, "nuvio progressi: ${it.message}") }
-            runCatching { content.refresh() }.onFailure { log.w(TAG, "contenuti: ${it.message}") }
-            content.warmUp()
+            step("nuvio") { nuvio.syncIfDue(5 * 60_000L)?.getOrNull()?.let { requestRefresh() } }
+            step("nuvio progressi") { if (nuvio.syncProgressIfDue() > 0) requestRefresh() }
+            step("contenuti") { content.refresh() }
+            step("connessione") { content.warmUp() }
             delay(60_000)
         }
     }
@@ -1481,5 +1520,7 @@ open class HomeActivity : Activity(), HomeActions {
         const val HOME_MANIFEST_MS = 10 * 60_000L
         const val PAGE_RETRY_MS = 5_000L
         const val AUTO_PLAY_MS = 10_000L
+        /** Quanto si resta sulla Home, tornandoci, prima che riparta il giro degli aggiornamenti. */
+        const val RETURN_SETTLE_MS = 1_500L
     }
 }

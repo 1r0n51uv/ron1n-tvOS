@@ -2,6 +2,13 @@
 
 Una sezione per versione, la più nuova in alto (ADR 0011).
 
+## [0.24.2] - 2026-12-31
+
+- Passando da un HDMI all'altro la Home fa meno lavoro a ogni rientro: le righe si ridisegnano solo se è cambiato qualcosa, e gli aggiornamenti in rete ripartono solo se ci resti almeno un secondo e mezzo.
+- Guida TV: uscendo e rientrando mentre si scaricava, ogni passaggio metteva in coda un altro scaricamento intero. Ora è uno solo.
+- Mentre guardi un HDMI o un video, le animazioni della Home nascosta si fermano, e l'app non rilegge più i dispositivi collegati a ogni avviso della TV.
+- Film e Serie: il carosello non cambia più immagine mentre hai un'altra schermata davanti.
+
 ## [0.24.1] - 2026-12-30
 
 - Fonti: mentre si caricano, i fornitori che hanno già sorgenti salgono in alto uno dopo l'altro; quelli che stanno ancora cercando e quelli senza sorgenti vanno in fondo. La fonte predefinita è la prima appena ha sorgenti. Se sei su un fornitore ci resti, anche quando cambia posto.
