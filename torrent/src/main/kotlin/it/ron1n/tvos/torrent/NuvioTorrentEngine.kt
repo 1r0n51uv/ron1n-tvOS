@@ -42,6 +42,7 @@ class NuvioTorrentEngine(private val context: Context, private val log: Rotating
     private var engine: NuvioEngine? = null
     private var stream: NuvioStream? = null
     private var poller: Job? = null
+    private var watcher: Job? = null
     private var baseline = 0L
 
     private fun engine(): NuvioEngine = engine ?: run {
@@ -70,8 +71,10 @@ class NuvioTorrentEngine(private val context: Context, private val log: Rotating
             } }
             val t0 = System.currentTimeMillis()
             // Se non parte, il log dice a che punto era: senza metadati, senza peer o senza dati.
-            val watch = scope.launch { while (true) { delay(10_000); e.stats.value.let { s ->
-                log.i(TAG, "in preparazione da ${(System.currentTimeMillis() - t0) / 1000} s: peer ${s.connectedPeers} (trovati ${s.knownPeers}), ${s.downloadRateBytesPerSecond / 1024} KB/s, tracker ${s.trackerReplyEvents} ok e ${s.trackerErrorEvents} errori")
+            // I primi due minuti, anche dopo l'indirizzo: il video può restare senza dati quando il server locale risponde già.
+            watcher = scope.launch { repeat(12) { delay(10_000); e.stats.value.let { s ->
+                log.i(TAG, "dopo ${(System.currentTimeMillis() - t0) / 1000} s: peer ${s.connectedPeers} (trovati ${s.knownPeers}, che inviano ${s.downloadingPeers}, sul pezzo che serve ${s.targetPieceDownloadingPeers}), " +
+                    "${s.downloadRateBytesPerSecond / 1024} KB/s, ${(s.totalPayloadDownloadBytes - baseline) / MIB} MB, tracker ${s.trackerReplyEvents} ok e ${s.trackerErrorEvents} errori, dht ${s.dhtReplyEvents}")
             } } }
             try {
             val id = e.addMagnet(TorrentMagnet.build(infoHash, trackers))
@@ -81,7 +84,6 @@ class NuvioTorrentEngine(private val context: Context, private val log: Rotating
             st.url
             } catch (c: CancellationException) { throw c }
             catch (x: Exception) { log.w(TAG, "non parte dopo ${System.currentTimeMillis() - t0} ms: ${x.message}"); throw x }
-            finally { watch.cancel() }
         }
     }
 
@@ -95,6 +97,7 @@ class NuvioTorrentEngine(private val context: Context, private val log: Rotating
 
     private suspend fun stopLocked() {
         poller?.cancel(); poller = null
+        watcher?.cancel(); watcher = null
         stream?.let { s -> runCatching { engine?.stopStream(s.id) } }
         stream = null
     }

@@ -13,10 +13,16 @@ Una sezione per versione, la più nuova in alto (ADR 0011).
 - Home, Film e Serie: immagini di sfondo, trailer e sfumature si disegnano in un passaggio solo, quindi scorrere pesa meno sulla TV.
 - Dettaglio delle serie: gli episodi si preparano quando stanno per comparire. Una stagione con centinaia di episodi non blocca più l'app.
 - Plugin: lavorano sei alla volta e a bassa priorità, senza rallentare lo schermo. Il tempo di ciascuno parte quando tocca a lui.
+- Fonti: la ricerca nei film della tua IPTV non ferma più lo schermo (sulla TV erano 2,7 secondi).
 - Schede e ricerca: le risposte ancora valide restano su disco e non si riscaricano.
 - HDMI: il widget e la riga «Sorgenti» usano la stessa schermata.
 - Il log dell'app segna quando l'interfaccia resta ferma oltre 0,7 secondi, e dove.
 - Tolto lo sfondo personalizzato, che non si vedeva più.
+
+## [0.24.3] - 2026-12-31
+
+- Pannello di casa: un titolo fatto partire dal tablet a TV spenta parte anche se la TV si è appena accesa. L'app aspetta la rete, tiene la richiesta finché il titolo non si apre e non resta più ferma ad aspettare la sincronizzazione completa con Nuvio.
+- Pannello di casa: un titolo che sulla TV non risulta a metà parte lo stesso, invece di fermarsi sulla scheda. Se non è mai partito da questa TV e non ha una fonte predefinita, la fonte si sceglie ancora dall'elenco.
 
 ## [0.24.2] - 2026-12-31
 

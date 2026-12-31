@@ -73,7 +73,8 @@ class XtreamClient(private val http: OkHttpClient, private val json: Json, priva
      */
     suspend fun vodStreams(a: XtreamAccount, tmdbId: Int, title: String, year: String, series: Boolean, season: Int?, episode: Int?, absolute: Int? = null): List<AddonStream> {
         val index = ensureIndex(a, series)
-        val ids = scanIndex(index, tmdbId, title, year)
+        // Un file con decine di migliaia di righe: mai sul thread dell'interfaccia.
+        val ids = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { scanIndex(index, tmdbId, title, year) }
         return ids.take(3).flatMap { (id, ext, name) ->
             if (!series) {
                 val info = runCatching { (json.parseToJsonElement(get(api(a, "get_vod_info", "&vod_id=$id"))) as? JsonObject)?.get("info") as? JsonObject }.getOrNull()
