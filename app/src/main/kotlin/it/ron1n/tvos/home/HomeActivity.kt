@@ -266,7 +266,13 @@ open class HomeActivity : Activity(), HomeActions {
             }
         }
         root.addView(trailer, FrameLayout.LayoutParams((dm.widthPixels * 0.62f).toInt(), (dm.heightPixels * 0.82f).toInt(), Gravity.TOP or Gravity.END))
-        heroShade = View(this).apply {
+        // Solo sopra l'immagine: nel resto dello schermo sarebbe nero sul nero, disegnato a ogni fotogramma.
+        heroShade = object : View(this) {
+            override fun draw(canvas: android.graphics.Canvas) {
+                canvas.clipRect(width - (width * 0.62f).toInt(), 0, width, (height * 0.82f).toInt())
+                super.draw(canvas)
+            }
+        }.apply {
             alpha = 0f
             background = android.graphics.drawable.LayerDrawable(arrayOf(
                 GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT, intArrayOf(0x99000000.toInt(), 0x66000000, 0x1A000000, 0x00000000)),

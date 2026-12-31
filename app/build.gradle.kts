@@ -31,6 +31,8 @@ android {
 
     defaultConfig {
         applicationId = "it.ron1n.tvos"
+        // Per provare una build accanto all'app installata, senza toccarne i dati: -PidSuffix=.prova.
+        (findProperty("idSuffix") as String?)?.let { applicationIdSuffix = it }
         minSdk = 24
         targetSdk = 36
         versionCode = appVersionCode

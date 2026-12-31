@@ -25,7 +25,6 @@ import it.ron1n.tvos.core.content.Title
 import it.ron1n.tvos.settings.FocusStyle
 import it.ron1n.tvos.inputs.Input
 import it.ron1n.tvos.ui.SkeletonView
-import it.ron1n.tvos.ui.FadeFrame
 import it.ron1n.tvos.ui.GlassFrame
 import it.ron1n.tvos.ui.MATCH
 import it.ron1n.tvos.ui.Palette
@@ -270,10 +269,10 @@ class HomeRowsAdapter(
 
     // ------------------------------------------------------------------ banner
 
-    inner class BannerHolder(c: Context) : RowHolder(FadeFrame(c)) {
+    inner class BannerHolder(c: Context) : RowHolder(FrameLayout(c)) {
         init { banner = this }
         private val c0 = c
-        private val frame = itemView as FadeFrame
+        private val frame = itemView as FrameLayout
         private val card = GlassFrame(c, 22f)
         private val image = it.ron1n.tvos.ui.FadedImageView(c).apply { scaleType = ImageView.ScaleType.CENTER_CROP }
         private val title = c.label(sizeSp = 44f, bold = true).apply { maxLines = 2; ellipsize = android.text.TextUtils.TruncateAt.END }
@@ -422,8 +421,6 @@ class HomeRowsAdapter(
         override fun bind() {
             fade.visibility = View.VISIBLE
             // Lo sfondo del carosello è alto quanto il trailer (82% dello schermo) e sfuma in basso nelle righe; la riga resta alta come il banner (margine negativo).
-            frame.fadeFraction = 0.2f
-            frame.fadeBottom = true
             val screenH = itemView.resources.displayMetrics.heightPixels
             val h = (screenH * state.layout.bannerHeight).toInt()
             val full = maxOf(h, (screenH * 0.82f).toInt())

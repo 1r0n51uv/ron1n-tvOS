@@ -2,6 +2,22 @@
 
 Una sezione per versione, la più nuova in alto (ADR 0011).
 
+## [0.25.0] - 2026-12-31
+
+- Avvio: righe, canali, meteo e partite salvati si leggono mentre si vede l'animazione, non più uno dopo l'altro sul thread dell'interfaccia.
+- L'app pesa circa un terzo in meno: il codice che non serve resta fuori, e quello di Home e player si compila all'installazione.
+- Video: la memoria usata per il video già scaricato ha un limite che segue la TV (prima poteva arrivare a 138 MB), anche per trailer e anteprime.
+- Torrent grandi: il player aspetta fino a 90 secondi ogni pezzo e riprova, invece di arrendersi dopo 15 secondi. Si usano anche i tracker e il nome del file indicati dalla fonte, e se un torrent non parte il log dice perché.
+- TV in diretta: cambiare categoria non ripassa più tutti i canali, e la guida smette di aggiornarsi quando è dietro al player. I programmi in onda si aggiornano da soli.
+- Home: a ogni rientro si aggiornano solo le righe cambiate.
+- Home, Film e Serie: immagini di sfondo, trailer e sfumature si disegnano in un passaggio solo, quindi scorrere pesa meno sulla TV.
+- Dettaglio delle serie: gli episodi si preparano quando stanno per comparire. Una stagione con centinaia di episodi non blocca più l'app.
+- Plugin: lavorano sei alla volta e a bassa priorità, senza rallentare lo schermo. Il tempo di ciascuno parte quando tocca a lui.
+- Schede e ricerca: le risposte ancora valide restano su disco e non si riscaricano.
+- HDMI: il widget e la riga «Sorgenti» usano la stessa schermata.
+- Il log dell'app segna quando l'interfaccia resta ferma oltre 0,7 secondi, e dove.
+- Tolto lo sfondo personalizzato, che non si vedeva più.
+
 ## [0.24.2] - 2026-12-31
 
 - Passando da un HDMI all'altro la Home fa meno lavoro a ogni rientro: le righe si ridisegnano solo se è cambiato qualcosa, e gli aggiornamenti in rete ripartono solo se ci resti almeno un secondo e mezzo.

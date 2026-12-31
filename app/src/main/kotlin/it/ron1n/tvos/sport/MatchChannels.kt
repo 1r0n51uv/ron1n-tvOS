@@ -33,9 +33,12 @@ object MatchChannels {
     private val SPECIAL = mapOf("inter milan" to "inter", "internazionale" to "inter", "ac milan" to "milan", "hellas verona" to "verona",
         "paris saint-germain" to "psg", "manchester united" to "man utd", "manchester city" to "man city", "bayern munich" to "bayern", "atletico madrid" to "atletico")
 
-    fun normalize(s: String): String = Normalizer.normalize(s.lowercase(), Normalizer.Form.NFD).replace(Regex("\\p{Mn}+"), "")
+    private val ACCENTS = Regex("\\p{Mn}+")
+    private val NOT_WORD = Regex("[^a-z0-9]+")
 
-    private fun tokens(s: String) = normalize(s).split(Regex("[^a-z0-9]+")).filter { it.isNotEmpty() }
+    fun normalize(s: String): String = Normalizer.normalize(s.lowercase(), Normalizer.Form.NFD).replace(ACCENTS, "")
+
+    private fun tokens(s: String) = normalize(s).split(NOT_WORD).filter { it.isNotEmpty() }
 
     /** La parola con cui una squadra compare nei nomi dei canali e nei titoli della guida. */
     fun teamKey(name: String): String {
