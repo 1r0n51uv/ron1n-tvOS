@@ -37,7 +37,9 @@ class Ron1nApp : Application() {
         AppLocale.zoom = get<it.ron1n.tvos.settings.AppSettings>().current.uiZoom
         // Overscan: su molte TV i bordi sono tagliati; tutte le schermate (tranne video e salvaschermo) si rimpiccioliscono un poco, con bordo nero.
         registerActivityLifecycleCallbacks(object : android.app.Application.ActivityLifecycleCallbacks {
+            private var started = 0
             override fun onActivityStarted(a: android.app.Activity) {
+                started++
                 if (a is it.ron1n.tvos.player.PlayerActivity || a is it.ron1n.tvos.screensaver.ScreensaverActivity) return
                 val k = get<it.ron1n.tvos.settings.AppSettings>().current.safeMargin / 100f
                 val v = a.window.decorView
@@ -57,7 +59,10 @@ class Ron1nApp : Application() {
             }
             override fun onActivityResumed(a: android.app.Activity) {}
             override fun onActivityPaused(a: android.app.Activity) {}
-            override fun onActivityStopped(a: android.app.Activity) {}
+            override fun onActivityStopped(a: android.app.Activity) {
+                started--
+                if (started == 0 && !a.isChangingConfigurations) it.ron1n.tvos.firetv.HomeFixService.appLeft()
+            }
             override fun onActivitySaveInstanceState(a: android.app.Activity, b: android.os.Bundle) {}
             override fun onActivityDestroyed(a: android.app.Activity) {}
         })
