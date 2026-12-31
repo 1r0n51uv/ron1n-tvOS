@@ -168,11 +168,13 @@ open class HomeActivity : Activity(), HomeActions {
         super.attachBaseContext(AppLocale.wrap(newBase))
     }
 
-    /** Il titolo chiesto dal pannello di casa (ADR 0051), finché non parte. */
-    private var requested: String? = null
+    /** Il titolo chiesto dal pannello di casa (ADR 0051), finché non si apre. */
+    private val request = it.ron1n.tvos.core.home.PlayRequest()
+    private var requestJob: Job? = null
 
     private fun takeRequest(i: Intent) {
-        requested = it.ron1n.tvos.core.home.HomeReport.titleId(i.getStringExtra(EXTRA_PLAY)) ?: return
+        val id = it.ron1n.tvos.core.home.HomeReport.titleId(i.getStringExtra(EXTRA_PLAY)) ?: return
+        request.ask(id, SystemClock.elapsedRealtime())
         // Una volta sola: ricreando la schermata non deve ripartire.
         i.removeExtra(EXTRA_PLAY)
     }
@@ -183,15 +185,73 @@ open class HomeActivity : Activity(), HomeActions {
         takeRequest(intent)
     }
 
-    /** Riprende [id] da «Continua a guardare»; se non c'è ancora aspetta i progressi di Nuvio, e se manca apre la sua scheda. */
-    private suspend fun playRequested(id: String) {
-        fun find() = continueList().firstOrNull { it.key.substringBefore(':') == id }
-        val entry = find() ?: run { runCatching { nuvio.syncProgressIfDue(0) }; find() }
-        if (!foreground) return
-        if (entry != null) { log.i(TAG, "dal pannello di casa: si riprende"); openContinue(entry); return }
-        val title = MediaType.entries.firstNotNullOfOrNull { t -> runCatching { content.metadata.findByImdb(id, t) }.getOrNull() }
-        if (!foreground) return
-        if (title != null) openTitle(title) else Toast.makeText(this, R.string.home_panel_missing, Toast.LENGTH_LONG).show()
+    /** Apre il titolo chiesto, se ce n'è uno. Se la home si ferma prima di riuscirci, riprova quando torna in primo piano. */
+    private fun serveRequest() {
+        val id = request.pending(SystemClock.elapsedRealtime()) ?: return
+        requestJob?.cancel()
+        requestJob = scope.launch {
+            val opened = kotlinx.coroutines.withTimeoutOrNull(request.left(SystemClock.elapsedRealtime())) { playRequested(id) }
+            if (opened == true) return@launch
+            log.w(TAG, "dal pannello di casa: ${if (opened == null) "tempo scaduto" else "titolo non trovato"}")
+            request.done()
+            Toast.makeText(this@HomeActivity, R.string.home_panel_missing, Toast.LENGTH_LONG).show()
+        }
+    }
+
+    /** Riprende [id] da dove si era arrivati; se qui non risulta ancora aspetta i progressi di Nuvio, e se manca lo fa partire dalla sua scheda. */
+    private suspend fun playRequested(id: String): Boolean {
+        Toast.makeText(this, R.string.home_panel_opening, Toast.LENGTH_LONG).show()
+        awaitNetwork()
+        val entry = findWatched(id)
+        if (entry != null) {
+            log.i(TAG, "dal pannello di casa: si riprende")
+            request.done(); openContinue(entry)
+            return true
+        }
+        val title = findTitle(id) ?: return false
+        log.i(TAG, "dal pannello di casa: non era a metà, parte dalla scheda")
+        request.done(); openTitle(title, play = true)
+        return true
+    }
+
+    /** Appena accesa la TV la rete arriva dopo qualche secondo: senza, la fonte salvata sembrerebbe scaduta. */
+    private suspend fun awaitNetwork() {
+        val cm = getSystemService(android.net.ConnectivityManager::class.java) ?: return
+        fun has(capability: Int) = runCatching { cm.getNetworkCapabilities(cm.activeNetwork)?.hasCapability(capability) }.getOrNull() == true
+        while (!has(android.net.NetworkCapabilities.NET_CAPABILITY_INTERNET)) delay(300)
+        // Con certi filtri DNS la rete non risulta mai verificata: dopo un po' si va avanti lo stesso.
+        kotlinx.coroutines.withTimeoutOrNull(VALIDATED_MS) { while (!has(android.net.NetworkCapabilities.NET_CAPABILITY_VALIDATED)) delay(300) }
+    }
+
+    /** I progressi si guardano mentre arrivano: al risveglio è in corso anche la sincronizzazione completa, che può durare minuti. */
+    private suspend fun findWatched(id: String): WatchEntry? {
+        fun find(): WatchEntry? {
+            val all = positions.all()
+            return PlaybackPositions.resumeFor(id, all) ?: all.firstOrNull { it.key.substringBefore(':') == id }?.let { nextCache[it.key] }
+        }
+        find()?.let { return it }
+        val sync = scope.launch { runCatching { nuvio.syncProgressIfDue(0) } }
+        kotlinx.coroutines.withTimeoutOrNull(PROGRESS_MS) { while (sync.isActive && find() == null) delay(300) }
+        return find()
+    }
+
+    /** Il titolo dal suo id IMDb; un errore di rete si ritenta, un id che non esiste no. */
+    private suspend fun findTitle(id: String): Title? {
+        repeat(TITLE_TRIES) {
+            var failed = false
+            for (t in MediaType.entries) {
+                try {
+                    content.metadata.findByImdb(id, t)?.let { return it }
+                } catch (e: kotlinx.coroutines.CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    failed = true
+                }
+            }
+            if (!failed) return null
+            delay(2_000)
+        }
+        return null
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -200,7 +260,7 @@ open class HomeActivity : Activity(), HomeActions {
         if (page == null) takeRequest(intent)
         buildViews()
         // All'avvio dell'app (non tornando alla home) l'animazione col logo di ron1n, sopra la home che intanto si prepara.
-        if (savedInstanceState == null && requested == null && javaClass == HomeActivity::class.java) it.ron1n.tvos.ui.LaunchIntro.show(this)
+        if (savedInstanceState == null && !request.waiting && javaClass == HomeActivity::class.java) it.ron1n.tvos.ui.LaunchIntro.show(this)
         // Prima i dati salvati: la home è completa anche senza rete (ADR 0015).
         state.weather = weather.cache.state.value?.data
         state.matches = football.pick(football.cache.state.value?.data.orEmpty(), MATCHES)
@@ -1067,7 +1127,7 @@ open class HomeActivity : Activity(), HomeActions {
         refresher = scope.launch { refreshLoop() }
         scope.launch { updates.autoCheck() }
         armIdle()
-        requested?.let { id -> requested = null; scope.launch { playRequested(id) } }
+        serveRequest()
         // La prima volta si apre la configurazione guidata (una volta sola).
         if (!settings.current.wizardDone) { settings.edit { it.copy(wizardDone = true) }; startActivity(Intent(this, it.ron1n.tvos.wizard.WizardActivity::class.java)) }
     }
@@ -1107,6 +1167,7 @@ open class HomeActivity : Activity(), HomeActions {
 
     override fun onPause() {
         list.removeCallbacks(idle)
+        requestJob?.cancel()
         foreground = false
         stopTrailer()
         closeSidebar()
@@ -1196,7 +1257,10 @@ open class HomeActivity : Activity(), HomeActions {
         navigate(Intent(this, CatalogActivity::class.java).putExtra(CatalogActivity.EXTRA_TYPE, type.name))
     }
 
-    override fun openTitle(title: Title) {
+    override fun openTitle(title: Title) = openTitle(title, play = false)
+
+    /** [play]: la scheda fa partire subito il titolo, come premendo «Riproduci». */
+    private fun openTitle(title: Title, play: Boolean) {
         // Il logo che si vede (hero della riga o carosello) passa al dettaglio, che lo sposta al suo posto mentre il resto sfuma.
         val (rect, url) = currentLogo()
         // Quello che si vede nell'hero resta a schermo finché il dettaglio non ha il suo sfondo. In «Continua a guardare» di solito gira
@@ -1207,7 +1271,7 @@ open class HomeActivity : Activity(), HomeActions {
         val bg = (if (heroOn) lastHero?.backdrop else adapter.banner?.backdropUrl).orEmpty().ifEmpty { title.backdrop }
         startActivity(
             Intent(this, DetailActivity::class.java).putExtra(DetailActivity.EXTRA_TYPE, title.type.name).putExtra(DetailActivity.EXTRA_ID, title.id)
-                .putExtra(DetailActivity.EXTRA_IMDB, title.imdbId).putExtra(DetailActivity.EXTRA_BACKDROP, bg)
+                .putExtra(DetailActivity.EXTRA_IMDB, title.imdbId).putExtra(DetailActivity.EXTRA_BACKDROP, bg).putExtra(DetailActivity.EXTRA_PLAY, play)
                 .apply { if (rect != null) { putExtra(DetailActivity.EXTRA_LOGO_RECT, rect); putExtra(DetailActivity.EXTRA_LOGO_URL, url) } },
         )
         // Niente dissolvenza incrociata: il dettaglio appare subito con lo stesso sfondo; il logo si sposta, il resto scompare e luccicano i segnaposto.
@@ -1396,6 +1460,8 @@ open class HomeActivity : Activity(), HomeActions {
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
         if (event.action == KeyEvent.ACTION_DOWN) {
             armIdle()
+            // Chi sceglie qualcosa col telecomando non vuole che parta altro.
+            if (request.waiting && event.keyCode in CHOICE_KEYS) { request.done(); requestJob?.cancel() }
             // Un tasto rimanda l'apertura a tutto schermo dell'anteprima: deve passare un po' «senza muovere niente».
             autoPlay?.let { list.removeCallbacks(it); list.postDelayed(it, AUTO_PLAY_MS) }
         }
@@ -1472,6 +1538,10 @@ open class HomeActivity : Activity(), HomeActions {
         const val TAG = "Home"
         /** L'id IMDb da riprendere: lo manda Home Assistant (ADR 0051), il nome sta anche nel suo script. */
         const val EXTRA_PLAY = "riproduci"
+        const val VALIDATED_MS = 10_000L
+        const val PROGRESS_MS = 20_000L
+        const val TITLE_TRIES = 5
+        val CHOICE_KEYS = setOf(KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER, KeyEvent.KEYCODE_BACK)
         /** Le partite del widget calcio: 3 negli stili normali, fino a 7 allargato (SportWidget.EXPANDED_ROWS). */
         const val MATCHES = SportWidget.EXPANDED_ROWS
         const val BANNER_MAX = 8

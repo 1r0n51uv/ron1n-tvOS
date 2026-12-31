@@ -199,7 +199,8 @@
     <string name="home_panel_label">Indirizzo del webhook</string>
     <string name="home_panel_help">Incolla l\'indirizzo del webhook di Home Assistant. Vuoto per scollegare</string>
     <string name="home_panel_wrong">Non è l\'indirizzo di un webhook di Home Assistant</string>
-    <string name="home_panel_missing">Il titolo non è in «Continua a guardare»</string>
+    <string name="home_panel_opening">Si apre dal pannello di casa</string>
+    <string name="home_panel_missing">Il titolo chiesto dal pannello di casa non si è aperto</string>
     <string name="set_backup">Backup, ripristino e log (QR)</string>
     <string name="sync_done">Importate %1$d voci</string>
     <string name="sec_player">Player</string>

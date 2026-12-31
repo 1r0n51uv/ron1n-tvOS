@@ -279,6 +279,9 @@ class DetailActivity : Activity() {
         // Solo IPTV On Demand: Riproduci si attiva quando il provider ha almeno una fonte (prima è attenuato e non fa nulla).
         val onlyIptv = sourcesRepo.onlyIptv()
         var ready = !onlyIptv
+        // Chiesto dal pannello di casa: parte da solo, una volta (ADR 0051).
+        val autoPlay = intent.getBooleanExtra(EXTRA_PLAY, false)
+        intent.removeExtra(EXTRA_PLAY)
         val play = glassPill(playLabel, R.drawable.ic_play, 52) {
             if (!ready) return@glassPill
             if (target == null) openSources(d.title.name, null)
@@ -288,7 +291,7 @@ class DetailActivity : Activity() {
             play.alpha = 0.5f
             scope.launch {
                 val found = if (target == null) onDemand(d, d.imdbId, null, null) else onDemand(d, "${d.imdbId}:${target.first}:${target.second}", target.first, target.second)
-                if (StreamRank.best(found) != null) { ready = true; play.animate().alpha(1f).setDuration(200).start() }
+                if (StreamRank.best(found) != null) { ready = true; play.animate().alpha(1f).setDuration(200).start(); if (autoPlay) play.performClick() }
                 else play.setPillText(getString(R.string.sources_none))
             }
         }
@@ -372,6 +375,7 @@ class DetailActivity : Activity() {
         for (i in fadeFrom until body.childCount) body.getChildAt(i).let { v -> v.alpha = 0f; v.animate().alpha(1f).setDuration(280).start() }
         // Se intanto si è aperta la barra laterale il focus resta lì: a «Riproduci» ci si arriva chiudendola.
         sidebar.focusContent(play)
+        if (autoPlay && ready) play.performClick()
     }
 
     /** La trama in un riquadro di tre righe: col focus ↑/↓ la fanno scorrere per leggerla tutta, poi il focus prosegue. */
@@ -740,6 +744,7 @@ class DetailActivity : Activity() {
         const val EXTRA_TYPE = "type"
         const val EXTRA_ID = "id"
         const val EXTRA_IMDB = "imdb"
+        const val EXTRA_PLAY = "riproduci"
         const val EXTRA_LOGO_RECT = "logoRect"
         const val EXTRA_BACKDROP = "backdrop"
         const val EXTRA_LOGO_URL = "logoUrl"

@@ -2,6 +2,11 @@
 
 Una sezione per versione, la più nuova in alto (ADR 0011).
 
+## [0.24.2] - 2026-12-31
+
+- Pannello di casa: un titolo fatto partire dal tablet a TV spenta parte anche se la TV si è appena accesa. L'app aspetta la rete, tiene la richiesta finché il titolo non si apre e non resta più ferma ad aspettare la sincronizzazione completa con Nuvio.
+- Pannello di casa: un titolo che sulla TV non risulta a metà parte lo stesso, invece di fermarsi sulla scheda. Se non è mai partito da questa TV e non ha una fonte predefinita, la fonte si sceglie ancora dall'elenco.
+
 ## [0.24.1] - 2026-12-30
 
 - Fonti: mentre si caricano, i fornitori che hanno già sorgenti salgono in alto uno dopo l'altro; quelli che stanno ancora cercando e quelli senza sorgenti vanno in fondo. La fonte predefinita è la prima appena ha sorgenti. Se sei su un fornitore ci resti, anche quando cambia posto.
