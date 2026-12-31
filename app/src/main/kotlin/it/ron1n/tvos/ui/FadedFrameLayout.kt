@@ -15,6 +15,8 @@ open class FadedFrameLayout(context: Context) : FrameLayout(context) {
     private var h = -1
 
     override fun dispatchDraw(canvas: Canvas) {
+        // Riempiendo il riquadro il contenuto ne esce, e chi lo contiene non ritaglia: fuori la sfumatura non c'è.
+        canvas.clipRect(0, 0, width, height)
         super.dispatchDraw(canvas)
         if (w != width || h != height) {
             w = width; h = height

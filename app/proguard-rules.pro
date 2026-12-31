@@ -9,6 +9,8 @@
 
 # I plugin passano dati a Gson, che legge i tipi a runtime.
 -keep class it.ron1n.tvos.plugins.** { *; }
+# Senza la classe madre R8 toglie il tipo generico anche dalle figlie.
+-keep class com.google.gson.reflect.TypeToken { *; }
 -keep class * extends com.google.gson.reflect.TypeToken { *; }
 
 # Classi facoltative nominate da OkHttp e Jsoup, che su Android non ci sono.

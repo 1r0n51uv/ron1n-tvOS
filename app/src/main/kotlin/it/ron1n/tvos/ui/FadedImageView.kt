@@ -19,6 +19,8 @@ class FadedImageView(context: Context) : ImageView(context) {
     private var h = -1
 
     override fun draw(canvas: Canvas) {
+        // Riempiendo il riquadro il contenuto ne esce, e chi lo contiene non ritaglia: fuori la sfumatura non c'è.
+        canvas.clipRect(0, 0, width, height)
         super.draw(canvas)
         if (w != width || h != height) {
             w = width; h = height
