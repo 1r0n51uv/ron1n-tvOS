@@ -49,4 +49,13 @@ class StremioAddonTest {
         assertTrue(m.stale(now = 61_001, maxAgeMs = 60_000))
         assertTrue(m.copy(schema = AddonManifest.SCHEMA - 1).stale(now = 1_000, maxAgeMs = 60_000))
     }
+
+    @Test fun `di un torrent si tengono i tracker della fonte e il nome del file`() {
+        val o = Json.parseToJsonElement("""{"streams":[
+            {"infoHash":"abcdef0123456789abcdef0123456789abcdef01","fileIdx":2,"sources":["tracker:udp://a.org:80","dht:abc"],"behaviorHints":{"filename":"Film.mkv"}},
+            {"url":"magnet:?xt=urn:btih:abcdef0123456789abcdef0123456789abcdef02&tr=udp%3A%2F%2Fb.org%3A81"}]}""").jsonObject
+        val (a, b) = StremioAddonClient.parseStreams(o, "x")
+        assertEquals(listOf("udp://a.org:80"), a.trackers); assertEquals("Film.mkv", a.filename)
+        assertEquals("", b.url); assertEquals("abcdef0123456789abcdef0123456789abcdef02", b.infoHash); assertEquals(listOf("udp://b.org:81"), b.trackers)
+    }
 }

@@ -4,7 +4,11 @@ import it.ron1n.tvos.core.content.AddonStream
 import it.ron1n.tvos.core.content.StreamSize
 import it.ron1n.tvos.core.log.RotatingLog
 import kotlinx.coroutines.CoroutineScope
+import it.ron1n.tvos.core.torrent.TorrentMagnet
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.asCoroutineDispatcher
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.channels.trySendBlocking
 import kotlinx.coroutines.flow.Flow
@@ -148,12 +152,13 @@ class PluginManager(
         if (todo.isEmpty()) { trySendBlocking(emptyList()); close(); return@callbackFlow }
         val lock = Any()
         val jobs = todo.map { (repo, scraper) ->
-            launch(Dispatchers.IO) {
-                val found = withTimeoutOrNull(timeoutMs) {
+            launch(threads) {
+                // Il tempo di ciascuno parte quando tocca a lui, non mentre è in coda.
+                val found = turns.withPermit { withTimeoutOrNull(timeoutMs) {
                     try { run(repo, scraper, mediaType, tmdbId, season, episode) }
                     catch (c: kotlinx.coroutines.CancellationException) { throw c }
                     catch (e: Throwable) { log.w(TAG, "${scraper.name}: ${e.message}"); emptyList() }
-                } ?: emptyList<AddonStream>().also { log.w(TAG, "${scraper.name}: nessuna risposta in ${timeoutMs / 1000} s") }
+                } } ?: emptyList<AddonStream>().also { log.w(TAG, "${scraper.name}: nessuna risposta in ${timeoutMs / 1000} s") }
                 log.i(TAG, "${scraper.name}: ${found.size} fonti")
                 onAnswer(scraper.name, found)
                 val snapshot = synchronized(lock) { all += found; all.toList() }
@@ -164,12 +169,21 @@ class PluginManager(
         awaitClose { jobs.forEach { it.cancel() } }
     }
 
+    /** Quanti plugin lavorano insieme: ognuno ha il suo motore JS, e tutti in un colpo toglievano memoria e processore alla schermata. */
+    private val turns = Semaphore(AT_ONCE)
+
+    /** Thread a bassa priorità: i plugin non passano davanti all'interfaccia né al video. Si creano quando servono e si chiudono da soli. */
+    private val threads = java.util.concurrent.Executors.newCachedThreadPool { r ->
+        Thread({ runCatching { android.os.Process.setThreadPriority(android.os.Process.THREAD_PRIORITY_BACKGROUND) }; r.run() }, "plugin").apply { isDaemon = true }
+    }.asCoroutineDispatcher()
+
     /** Risultati recenti per plugin e titolo: aprire due volte le stesse fonti o ricaricarle non rifà le richieste (alcuni servizi, come la mappatura di AnimeUnity, rispondono 429). */
     private val recent = java.util.concurrent.ConcurrentHashMap<String, Pair<Long, List<AddonStream>>>()
 
     private suspend fun run(repo: PluginRepo, s: ScraperInfo, mediaType: String, tmdbId: String, season: Int?, episode: Int?): List<AddonStream> {
         val key = "${repo.url}|${s.id}|$mediaType|$tmdbId|$season|$episode"
-        recent[key]?.takeIf { System.currentTimeMillis() - it.first < 10 * 60_000 }?.let { return it.second }
+        recent.entries.removeAll { System.currentTimeMillis() - it.value.first >= RECENT_MS }
+        recent[key]?.takeIf { System.currentTimeMillis() - it.first < RECENT_MS }?.let { return it.second }
         return runUncached(repo, s, mediaType, tmdbId, season, episode).also { if (it.isNotEmpty()) recent[key] = System.currentTimeMillis() to it }
     }
 
@@ -192,13 +206,15 @@ class PluginManager(
         // Come in Nuvio: un plugin che dichiara `series` riceve `series` per gli episodi.
         val type = if (mediaType == "tv" && season != null && episode != null && s.supportedTypes.any { it.equals("series", true) }) "series" else mediaType
         return runtime.executePlugin(code, tmdbId, type, season, episode, s.id).map { r ->
+            // Alcuni plugin danno il magnet al posto dell'indirizzo: è un torrent.
+            val magnet = TorrentMagnet.parse(r.url)
             AddonStream(
                 addon = s.name,
                 // Il titolo della fonte è il nome del plugin (con l'icona o la bandierina che gli dà il suo autore), come in Nuvio.
                 name = s.name,
                 title = describe(r),
                 sizeBytes = r.size?.let { sz -> StreamSize.bytes(AddonStream("", "", sz)) } ?: 0,
-                url = r.url, infoHash = r.infoHash.orEmpty(), headers = r.headers.orEmpty(),
+                url = if (magnet != null) "" else r.url, infoHash = r.infoHash.orEmpty().ifEmpty { magnet?.infoHash.orEmpty() }, trackers = magnet?.trackers.orEmpty(), headers = r.headers.orEmpty(),
                 subtitleUrls = r.subtitles.map { it.url }, subtitleLangs = r.subtitles.map { it.lang },
                 audioDelayMs = r.audioDelayMs ?: 0, audioDelayLanguage = r.audioDelayLanguage.orEmpty(),
             )
@@ -230,6 +246,8 @@ class PluginManager(
 
     companion object {
         private const val TAG = "Plugin"
+        private const val AT_ONCE = 6
+        private const val RECENT_MS = 10 * 60_000L
 
         fun sha(s: String) = MessageDigest.getInstance("SHA-1").digest(s.toByteArray()).joinToString("") { "%02x".format(it) }.take(16)
 

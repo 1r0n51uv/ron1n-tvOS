@@ -1,0 +1,20 @@
+# Codice da compilare all'installazione invece che al volo: avvio, Home e player partono senza aspettare il JIT.
+HSPLit/ron1n/tvos/Ron1nApp;->**(**)**
+HSPLit/ron1n/tvos/MainWatchdog;->**(**)**
+HSPLit/ron1n/tvos/home/**;->**(**)**
+HSPLit/ron1n/tvos/ui/**;->**(**)**
+HSPLit/ron1n/tvos/widgets/**;->**(**)**
+HSPLit/ron1n/tvos/inputs/**;->**(**)**
+HSPLit/ron1n/tvos/settings/AppSettings;->**(**)**
+HSPLit/ron1n/tvos/settings/Settings**;->**(**)**
+HSPLit/ron1n/tvos/content/**Repository;->**(**)**
+HPLit/ron1n/tvos/player/**;->**(**)**
+HPLit/ron1n/tvos/iptv/**;->**(**)**
+Lit/ron1n/tvos/home/**;
+Lit/ron1n/tvos/ui/**;
+Lit/ron1n/tvos/widgets/**;
+HSPLandroidx/recyclerview/widget/**;->**(**)**
+HSPLkotlinx/coroutines/**;->**(**)**
+HSPLorg/koin/core/**;->**(**)**
+HSPLkotlinx/serialization/json/internal/**;->**(**)**
+HSPLcoil3/**;->**(**)**

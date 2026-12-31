@@ -817,9 +817,15 @@ class PlayerActivity : Activity(), PlayerControls {
         val renderers = DelayRenderersFactory(this, delayProc, listenForTheme().also { themes?.close(); themes = it }, prefs.current.themeDolby).setExtensionRendererMode(DefaultRenderersFactory.EXTENSION_RENDERER_MODE_ON)
         @Suppress("UNCHECKED_CAST")
         val headers = (intent.getSerializableExtra(EXTRA_HEADERS) as? HashMap<String, String>).orEmpty()
-        val data = DefaultDataSource.Factory(this, OkHttpDataSource.Factory(http).setUserAgent(headers.entries.firstOrNull { it.key.equals("User-Agent", true) }?.value ?: "ron1n-tvOS")
+        val fromTorrent = intent.getBooleanExtra(EXTRA_TORRENT, false)
+        // Torrent: il server locale risponde solo quando il pezzo chiesto è arrivato tutto. Nei file grandi un pezzo è di 8-32 MB, e
+        // l'indice degli MKV sta in fondo al file: con i 15 s normali la lettura scadeva e il film non partiva, anche con tanti peer.
+        val source = if (fromTorrent) http.newBuilder().readTimeout(TORRENT_READ_S, java.util.concurrent.TimeUnit.SECONDS).build() else http
+        val data = DefaultDataSource.Factory(this, OkHttpDataSource.Factory(source).setUserAgent(headers.entries.firstOrNull { it.key.equals("User-Agent", true) }?.value ?: "ron1n-tvOS")
             .setDefaultRequestProperties(headers.filterKeys { !it.equals("User-Agent", true) }))
-        val p = ExoPlayer.Builder(this, renderers).setMediaSourceFactory(DefaultMediaSourceFactory(data)).build()
+        val media = DefaultMediaSourceFactory(data)
+        if (fromTorrent) media.setLoadErrorHandlingPolicy(androidx.media3.exoplayer.upstream.DefaultLoadErrorHandlingPolicy(TORRENT_RETRIES))
+        val p = ExoPlayer.Builder(this, renderers).setMediaSourceFactory(media).setLoadControl(VideoBuffer.player(this)).build()
         p.trackSelectionParameters = p.trackSelectionParameters.buildUpon()
             .setPreferredAudioLanguages("it", "ita")
             .setPreferredTextLanguages("it", "ita")
@@ -924,7 +930,8 @@ class PlayerActivity : Activity(), PlayerControls {
         }
         // Come Nuvio: se l'indirizzo non dice che flusso è (es. le playlist HLS di VixCloud senza .m3u8) si chiede al server
         // (Content-Type, poi i primi byte «#EXTM3U») prima di partire; senza questo ExoPlayer non riconosce il contenitore.
-        if (mimeFor(url) == null && (url.startsWith("http://") || url.startsWith("https://"))) {
+        // Un torrent no: è sempre un file, e la domanda aspettava il primo pezzo prima ancora di partire.
+        if (!fromTorrent && mimeFor(url) == null && (url.startsWith("http://") || url.startsWith("https://"))) {
             scope.launch {
                 withContext(Dispatchers.IO) { probeMime(url, headers) }?.let { probed[url] = it }
                 begin()
@@ -1647,6 +1654,9 @@ class PlayerActivity : Activity(), PlayerControls {
 
     companion object {
         private const val SEEK_MS = 10_000L
+        /** Quanto si aspetta un pezzo di un torrent prima di riprovare, e quante volte. */
+        private const val TORRENT_READ_S = 90L
+        private const val TORRENT_RETRIES = 6
         const val EXTRA_URL = "url"
         /** Da dove partire (ms) al posto del punto salvato: si arriva dall'anteprima dell'hero, che ha lasciato il suo fotogramma in [PreviewHandoff]. */
         const val EXTRA_START_MS = "startMs"

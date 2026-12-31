@@ -1,6 +1,6 @@
 # 0014. Sfondo dinamico e stili delle superfici
 
-Stato: Accettato
+Stato: Accettato; gli sfondi personalizzati (immagine, cartella, Reddit) sono stati tolti nella 0.25.0, perché con la Home su fondo nero (ADR 0032) non si vedevano più. Resta lo sfondo dinamico.
 
 ## Decisione
 - Sfondi dell'MVP: **immagine fissa, cartella locale, Reddit (immagini)**. Video animati dopo l'MVP.

@@ -1,5 +1,6 @@
 package it.ron1n.tvos.core.content
 
+import it.ron1n.tvos.core.torrent.TorrentMagnet
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.Serializable
@@ -89,6 +90,10 @@ data class AddonStream(
     val audioDelayLanguage: String = "",
     /** Il peso del file in byte (`behaviorHints.videoSize`, o calcolato dal provider IPTV); 0 = non detto (lo si cerca nel testo). */
     val sizeBytes: Long = 0,
+    /** Torrent: i tracker che la fonte indica (`sources`), oltre a quelli pubblici dell'app: senza, chi sta solo lì non si trova. */
+    val trackers: List<String> = emptyList(),
+    /** Torrent: il nome del file da guardare (`behaviorHints.filename`), se nel torrent ce n'è più d'uno. */
+    val filename: String = "",
 )
 
 /**
@@ -173,8 +178,10 @@ class StremioAddonClient(private val http: OkHttpClient, private val json: Json)
         }
 
         fun parseStreams(o: JsonObject, addon: String): List<AddonStream> = o.arr("streams").map { it.jsonObject }.mapNotNull {
-            val url = it.str("url")
-            val hash = it.str("infoHash")
+            // Un magnet è un torrent, non un indirizzo da aprire.
+            val magnet = TorrentMagnet.parse(it.str("url"))
+            val url = if (magnet != null) "" else it.str("url")
+            val hash = it.str("infoHash").ifEmpty { magnet?.infoHash.orEmpty() }
             if (url.isEmpty() && hash.isEmpty()) return@mapNotNull null
             AddonStream(
                 addon = addon, name = it.str("name").ifEmpty { addon }, title = it.str("title").ifEmpty { it.str("description") },
@@ -182,6 +189,8 @@ class StremioAddonClient(private val http: OkHttpClient, private val json: Json)
                 audioDelayMs = (it["behaviorHints"] as? JsonObject)?.get("audioDelayMs")?.jsonPrimitive?.contentOrNull?.toDoubleOrNull()?.toInt() ?: 0,
                 audioDelayLanguage = (it["behaviorHints"] as? JsonObject)?.get("audioDelayLanguage")?.jsonPrimitive?.contentOrNull.orEmpty(),
                 sizeBytes = (it["behaviorHints"] as? JsonObject)?.get("videoSize")?.jsonPrimitive?.contentOrNull?.toDoubleOrNull()?.toLong() ?: 0,
+                trackers = magnet?.trackers.orEmpty() + (it["sources"] as? JsonArray).orEmpty().mapNotNull { s -> (s as? JsonPrimitive)?.contentOrNull?.takeIf { t -> t.startsWith("tracker:") }?.removePrefix("tracker:") },
+                filename = (it["behaviorHints"] as? JsonObject)?.get("filename")?.let { f -> (f as? JsonPrimitive)?.contentOrNull }.orEmpty(),
             )
         }
     }

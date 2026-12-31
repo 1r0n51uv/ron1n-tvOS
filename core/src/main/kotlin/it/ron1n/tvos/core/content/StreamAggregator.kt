@@ -44,19 +44,26 @@ class StreamAggregator(
 object StreamRank {
     enum class Quality(val label: String) { UHD("4K"), FHD("1080p"), HD("720p"), SD("SD"), UNKNOWN("") }
 
+    // Preparate una volta: si usano su centinaia di fonti a ogni ricerca.
+    private val UHD = Regex("""\b(2160p?|4k|uhd)\b""")
+    private val FHD = Regex("""\b1080p?\b""")
+    private val HD = Regex("""\b720p?\b""")
+    private val SD = Regex("""\b(480p?|576p?|sd|dvdrip)\b""")
+    private val ITA = Regex("""\b(ita|italiano|italian)\b|🇮🇹""", RegexOption.IGNORE_CASE)
+
     fun quality(s: AddonStream): Quality {
         val t = "${s.name} ${s.title}".lowercase()
         return when {
-            Regex("""\b(2160p?|4k|uhd)\b""").containsMatchIn(t) -> Quality.UHD
-            Regex("""\b1080p?\b""").containsMatchIn(t) -> Quality.FHD
-            Regex("""\b720p?\b""").containsMatchIn(t) -> Quality.HD
-            Regex("""\b(480p?|576p?|sd|dvdrip)\b""").containsMatchIn(t) -> Quality.SD
+            UHD.containsMatchIn(t) -> Quality.UHD
+            FHD.containsMatchIn(t) -> Quality.FHD
+            HD.containsMatchIn(t) -> Quality.HD
+            SD.containsMatchIn(t) -> Quality.SD
             else -> Quality.UNKNOWN
         }
     }
 
     fun italian(s: AddonStream): Boolean =
-        Regex("""\b(ita|italiano|italian)\b|🇮🇹""", RegexOption.IGNORE_CASE).containsMatchIn("${s.name} ${s.title}")
+        ITA.containsMatchIn("${s.name} ${s.title}")
 
     fun isTorrent(s: AddonStream) = s.url.isEmpty() && s.infoHash.isNotEmpty()
 

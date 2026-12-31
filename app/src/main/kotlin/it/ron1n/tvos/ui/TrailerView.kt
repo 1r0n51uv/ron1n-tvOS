@@ -53,7 +53,7 @@ class TrailerView(context: Context) : FadedFrameLayout(context) {
             val factory = DefaultMediaSourceFactory(data)
             val video = factory.createMediaSource(MediaItem.fromUri(source.videoUrl))
             val media = if (source.audioUrl != null) MergingMediaSource(video, ProgressiveMediaSource.Factory(data).createMediaSource(MediaItem.fromUri(source.audioUrl!!))) else video
-            val p = ExoPlayer.Builder(context).build()
+            val p = ExoPlayer.Builder(context).setLoadControl(it.ron1n.tvos.player.VideoBuffer.preview()).build()
             val tv = TextureView(context)
             addView(tv, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT))
             p.setVideoTextureView(tv)
@@ -95,7 +95,7 @@ class TrailerView(context: Context) : FadedFrameLayout(context) {
                 .setUserAgent(headers.entries.firstOrNull { it.key.equals("User-Agent", true) }?.value ?: "ron1n-tvOS")
                 .setDefaultRequestProperties(headers.filterKeys { !it.equals("User-Agent", true) }))
             val renderers = androidx.media3.exoplayer.DefaultRenderersFactory(context).setExtensionRendererMode(androidx.media3.exoplayer.DefaultRenderersFactory.EXTENSION_RENDERER_MODE_ON)
-            val p = ExoPlayer.Builder(context, renderers).setMediaSourceFactory(DefaultMediaSourceFactory(data)).build()
+            val p = ExoPlayer.Builder(context, renderers).setMediaSourceFactory(DefaultMediaSourceFactory(data)).setLoadControl(it.ron1n.tvos.player.VideoBuffer.preview()).build()
             val tv = TextureView(context)
             addView(tv, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT))
             p.setVideoTextureView(tv)

@@ -44,20 +44,6 @@ enum class SurfaceKind { GLASS, GLASS_DARK, DARK }
 @Serializable
 enum class SidebarStyle { FADE, GLASS, GLASS_DARK }
 
-/** Da dove arriva lo sfondo (ADR 0014). */
-@Serializable
-enum class WallpaperMode { DEFAULT, IMAGE, FOLDER, REDDIT }
-
-@Serializable
-data class WallpaperPrefs(
-    val mode: WallpaperMode = WallpaperMode.DEFAULT,
-    /** Immagine scelta (modo IMAGE). */
-    val image: String = "",
-    /** Cartella da cui ruotare (modo FOLDER). */
-    val folder: String = "",
-    val subreddits: List<String> = listOf("wallpapers", "EarthPorn"),
-)
-
 /** Ordine e righe nascoste di un layout della home (ADR 0013). Vuoto = ordine del layout. */
 @Serializable
 data class RowPrefs(val order: List<String> = emptyList(), val hidden: Set<String> = emptySet())
@@ -121,14 +107,11 @@ data class Settings(
     val rows: Map<String, RowPrefs> = emptyMap(),
     /** Pacchetti nel dock, in ordine. `null` finché non lo si riempie la prima volta. */
     val dock: List<String>? = null,
-    val wallpaper: WallpaperPrefs = WallpaperPrefs(),
     /** Città scelta a mano; `null` = posizione dalla rete. */
     val weatherPlace: Place? = null,
     val footballTeams: List<String> = listOf("Napoli"),
     /** Indirizzi degli addon Stremio aggiunti dall'utente (ADR 0016). Cinemeta e TMDB it-IT sono sempre presenti. */
     val addons: List<String> = emptyList(),
-    /** Non più usato: il fix del tasto Home (ADR 0007, 0041) dipende solo dal servizio di accessibilità acceso. */
-    val homeFix: Boolean = false,
     /** «Forza tasto Home» (ADR 0042): il tasto Home apre sempre ron1n tvOS, col servizio di accessibilità acceso. */
     val forceHome: Boolean = true,
     /** Widget (meteo, calcio, memoria) sempre visibili sulla home, anche scorrendo le righe. */
@@ -168,8 +151,6 @@ data class Settings(
     val leagues: Set<String> = emptySet(),
     /** Sfoca le anteprime degli episodi non ancora visti (niente spoiler). */
     val blurUnseen: Boolean = false,
-    /** Cosa mostra il carosello in alto: mix (film e serie in tendenza), movies, series, library, recs. Non più usato: la Home non ha il carosello (ADR 0036). */
-    val heroSource: String = "mix",
     /** Il carosello delle pagine Film e Serie (chiave "MOVIE"/"SERIES"): la chiave di una riga di ron1n Metadata (o di un addon, senza); assente = di tendenza. */
     val carousels: Map<String, String> = emptyMap(),
     /** Le righe delle pagine Film e Serie (chiave "MOVIE"/"SERIES"): quali cataloghi degli addon e in che ordine (Impostazioni → Film e Serie). */

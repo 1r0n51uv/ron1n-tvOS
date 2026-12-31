@@ -577,7 +577,7 @@ class DetailActivity : Activity() {
             runCatching { content.episodes(id, season) }
                 .onSuccess { eps ->
                     currentEps = eps
-                    box.removeAllViews(); box.addView(strip(eps.map(::episodeCard), gap = 20))
+                    box.removeAllViews(); box.addView(strip(eps.map(::episodeCard), gap = 20).also(::fillNear))
                     if (changeBackdrop) eps.firstOrNull()?.stillLarge?.let(::showBackdrop)
                     showRatings(season, eps)
                 }
@@ -690,13 +690,50 @@ class DetailActivity : Activity() {
      * sfondo della pagina diventa l'immagine dell'episodio.
      */
     private fun episodeCard(e: Episode): View {
+        val card = EpisodeCard().apply { setBackgroundColor(0x1FFFFFFF); rounded(14f) }
+        // Immagine e testi arrivano quando la card è vicina allo schermo: una stagione di centinaia di episodi (anime) bloccava l'app per secondi.
+        card.fill = { fillEpisode(card, e) }
+        // L'episodio in corso (o il prossimo) è quello su cui si arriva scendendo dalla stagione.
+        if (targetEp == (e.season to e.number)) card.tag = "episodeSel"
+        card.contentDescription = "${e.number}. ${e.name}"
+        card.isFocusable = true
+        val ring = GradientDrawable().apply { cornerRadius = dp(14f).toFloat(); setStroke(dp(3), 0xFFFFFFFF.toInt()); setColor(0) }
+        card.setOnFocusChangeListener { v, has ->
+            v.foreground = if (has) ring else null
+            v.animate().scaleX(if (has) 1.05f else 1f).scaleY(if (has) 1.05f else 1f).translationZ(if (has) dp(14f).toFloat() else 0f).setDuration(150).start()
+            if (has) { showBackdrop(e.stillLarge); val r = android.graphics.Rect(); v.getDrawingRect(r); pageScroll.offsetDescendantRectToMyCoords(v, r); pageScroll.smoothScrollTo(0, (r.top - (resources.displayMetrics.heightPixels * 0.34f)).toInt().coerceAtLeast(0)) }
+        }
+        card.setOnLongClickListener { episodeMenu(e); true }
+        card.setOnClickListener { openSources("${detail?.title?.name.orEmpty()} · S${e.season}E${e.number}", "${detail?.imdbId}:${e.season}:${e.number}", e.season, e.number, e.stillLarge, episodeTitle = e.name) }
+        card.layoutParams = LinearLayout.LayoutParams(dp(340), dp(204))
+        return card
+    }
+
+    private inner class EpisodeCard : FrameLayout(this@DetailActivity) { var fill: (() -> Unit)? = null }
+
+    /** Riempie le card sullo schermo e quelle subito prima e dopo, adesso e a ogni scorrimento della riga. */
+    private fun fillNear(strip: View) {
+        val row = strip as HorizontalScrollView
+        val cards = row.getChildAt(0) as ViewGroup
+        fun fill() {
+            val screen = resources.displayMetrics.widthPixels
+            for (i in 0 until cards.childCount) {
+                val c = cards.getChildAt(i) as? EpisodeCard ?: continue
+                if (c.fill == null || c.right < row.scrollX - screen / 2) continue
+                if (c.left > row.scrollX + screen * 3 / 2) break
+                c.fill?.invoke(); c.fill = null
+            }
+        }
+        // Dopo la misura (le posizioni non ci sono ancora) e fuori dal passaggio di layout.
+        cards.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> row.post { fill() } }
+        row.setOnScrollChangeListener { _, _, _, _, _ -> fill() }
+    }
+
+    private fun fillEpisode(card: FrameLayout, e: Episode) {
         val w = dp(340); val h = dp(204)
-        val card = FrameLayout(this).apply { setBackgroundColor(0x1FFFFFFF); rounded(14f) }
         // Opzione «Sfoca le anteprime non viste»: sfocatura morbida come in Nuvio (niente spoiler).
         val unseen = settings.current.blurUnseen && !positions.isWatched("${detail?.imdbId}:${e.season}:${e.number}")
         card.addView(ImageView(this).apply { scaleType = ImageView.ScaleType.CENTER_CROP; if (e.still.isNotEmpty()) { if (unseen) load(e.stillLarge.ifEmpty { e.still }) { transformations(SoftBlurTransformation()) } else load(e.stillLarge.ifEmpty { e.still }) } }, FrameLayout.LayoutParams(MATCH, MATCH))
-        // L'episodio in corso (o il prossimo) è quello su cui si arriva scendendo dalla stagione.
-        if (targetEp == (e.season to e.number)) card.tag = "episodeSel"
         card.addView(View(this).apply {
             background = GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM, intArrayOf(0x00000000, 0x99000000.toInt(), 0xF2000000.toInt()))
         }, FrameLayout.LayoutParams(MATCH, (h * 0.78f).toInt(), Gravity.BOTTOM))
@@ -726,18 +763,6 @@ class DetailActivity : Activity() {
             card.addView(View(this).apply { setBackgroundColor(0xFFFFFFFF.toInt()) },
                 FrameLayout.LayoutParams((w * saved.fraction).toInt().coerceAtLeast(dp(6)), dp(4), Gravity.BOTTOM))
         }
-        card.contentDescription = "${e.number}. ${e.name}"
-        card.isFocusable = true
-        val ring = GradientDrawable().apply { cornerRadius = dp(14f).toFloat(); setStroke(dp(3), 0xFFFFFFFF.toInt()); setColor(0) }
-        card.setOnFocusChangeListener { v, has ->
-            v.foreground = if (has) ring else null
-            v.animate().scaleX(if (has) 1.05f else 1f).scaleY(if (has) 1.05f else 1f).translationZ(if (has) dp(14f).toFloat() else 0f).setDuration(150).start()
-            if (has) { showBackdrop(e.stillLarge); val r = android.graphics.Rect(); v.getDrawingRect(r); pageScroll.offsetDescendantRectToMyCoords(v, r); pageScroll.smoothScrollTo(0, (r.top - (resources.displayMetrics.heightPixels * 0.34f)).toInt().coerceAtLeast(0)) }
-        }
-        card.setOnLongClickListener { episodeMenu(e); true }
-        card.setOnClickListener { openSources("${detail?.title?.name.orEmpty()} · S${e.season}E${e.number}", "${detail?.imdbId}:${e.season}:${e.number}", e.season, e.number, e.stillLarge, episodeTitle = e.name) }
-        card.layoutParams = LinearLayout.LayoutParams(w, h)
-        return card
     }
 
     companion object {

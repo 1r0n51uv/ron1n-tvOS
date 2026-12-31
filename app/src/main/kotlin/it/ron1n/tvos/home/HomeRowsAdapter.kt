@@ -23,9 +23,8 @@ import it.ron1n.tvos.apps.AppEntry
 import it.ron1n.tvos.core.content.MediaType
 import it.ron1n.tvos.core.content.Title
 import it.ron1n.tvos.settings.FocusStyle
-import it.ron1n.tvos.sources.Input
+import it.ron1n.tvos.inputs.Input
 import it.ron1n.tvos.ui.SkeletonView
-import it.ron1n.tvos.ui.FadeFrame
 import it.ron1n.tvos.ui.GlassFrame
 import it.ron1n.tvos.ui.MATCH
 import it.ron1n.tvos.ui.Palette
@@ -169,12 +168,28 @@ class HomeRowsAdapter(
         return true
     }
 
-    private fun recIndex(t: RowType) = when (t) { else -> HomeLayouts.RECS.indexOf(t) }
+    private fun recIndex(t: RowType) = (t.ordinal - RowType.REC1.ordinal).let { if (it in HomeLayouts.RECS.indices) it else -1 }
 
-    /** Rilegge i dati di tutte le righe che possono cambiare mentre la home è aperta (non il banner, che ricomincerebbe da capo). */
-    fun refreshData() = listOf(
-        RowType.CONTINUE, RowType.UPCOMING, RowType.NEW_EPISODES, RowType.CHANNELS, RowType.LIBRARY, *HomeLayouts.RECS.toTypedArray(), RowType.MOVIES, RowType.SERIES,
-    ).forEach(::refresh)
+    /** I dati con cui ogni riga è stata aggiornata l'ultima volta. */
+    private val shownData = HashMap<RowType, Any?>()
+
+    /** Quello che una riga mostra; `null` per quelle che si aggiornano da sole (carosello, app, sorgenti). */
+    private fun dataOf(t: RowType): Any? = when (t) {
+        RowType.BANNER, RowType.APPS, RowType.SOURCES -> null
+        RowType.CONTINUE -> state.continueItems to state.continueLoading
+        RowType.UPCOMING, RowType.NEW_EPISODES -> state.schedule
+        RowType.CHANNELS -> state.channelsFav
+        RowType.LIBRARY -> state.library
+        RowType.MOVIES -> state.movies
+        RowType.SERIES -> state.series
+        else -> recIndex(t).let { i -> state.recTitles[i] to state.recs[i] }
+    }
+
+    /** Aggiorna le righe i cui dati sono cambiati, e solo quelle: a ogni rientro nella Home le righe sono decine e quasi sempre uguali. */
+    fun refreshData() = rows.forEachIndexed { i, t ->
+        val now = dataOf(t)
+        if (now != null && (t !in shownData || shownData[t] != now)) { shownData[t] = now; notifyItemChanged(i) }
+    }
 
     fun refresh(type: RowType) {
         val i = rows.indexOf(type)
@@ -254,10 +269,10 @@ class HomeRowsAdapter(
 
     // ------------------------------------------------------------------ banner
 
-    inner class BannerHolder(c: Context) : RowHolder(FadeFrame(c)) {
+    inner class BannerHolder(c: Context) : RowHolder(FrameLayout(c)) {
         init { banner = this }
         private val c0 = c
-        private val frame = itemView as FadeFrame
+        private val frame = itemView as FrameLayout
         private val card = GlassFrame(c, 22f)
         private val image = it.ron1n.tvos.ui.FadedImageView(c).apply { scaleType = ImageView.ScaleType.CENTER_CROP }
         private val title = c.label(sizeSp = 44f, bold = true).apply { maxLines = 2; ellipsize = android.text.TextUtils.TruncateAt.END }
@@ -406,8 +421,6 @@ class HomeRowsAdapter(
         override fun bind() {
             fade.visibility = View.VISIBLE
             // Lo sfondo del carosello è alto quanto il trailer (82% dello schermo) e sfuma in basso nelle righe; la riga resta alta come il banner (margine negativo).
-            frame.fadeFraction = 0.2f
-            frame.fadeBottom = true
             val screenH = itemView.resources.displayMetrics.heightPixels
             val h = (screenH * state.layout.bannerHeight).toInt()
             val full = maxOf(h, (screenH * 0.82f).toInt())

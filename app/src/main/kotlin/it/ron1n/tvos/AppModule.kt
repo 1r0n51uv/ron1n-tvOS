@@ -5,6 +5,7 @@ import it.ron1n.tvos.clips.ClipSource
 import it.ron1n.tvos.clips.ClipsRepository
 import it.ron1n.tvos.clips.YouTubeClips
 import it.ron1n.tvos.content.AddonRepository
+import it.ron1n.tvos.home.SavedHome
 import it.ron1n.tvos.homepanel.HomePanelLink
 import it.ron1n.tvos.iptv.EpgStore
 import it.ron1n.tvos.iptv.IptvRepository
@@ -16,6 +17,7 @@ import it.ron1n.tvos.content.CatalogRows
 import it.ron1n.tvos.content.SourcesRepository
 import it.ron1n.tvos.content.UpcomingRepository
 import it.ron1n.tvos.content.CalendarRepository
+import it.ron1n.tvos.core.CACHED_HTTP
 import it.ron1n.tvos.core.content.AniSkipClient
 import it.ron1n.tvos.core.content.AnimeIds
 import it.ron1n.tvos.core.content.Cinemeta
@@ -31,11 +33,10 @@ import it.ron1n.tvos.player.PlaybackPositions
 import it.ron1n.tvos.plugins.PluginConfig
 import it.ron1n.tvos.settings.AppSettings
 import it.ron1n.tvos.settings.SyncRepository
-import it.ron1n.tvos.sources.Inputs
+import it.ron1n.tvos.inputs.Inputs
 import it.ron1n.tvos.update.AppUpdater
 import it.ron1n.tvos.update.ReleaseChecker
 import it.ron1n.tvos.update.UpdateCoordinator
-import it.ron1n.tvos.wallpaper.WallpaperRepository
 import it.ron1n.tvos.widgets.FootballRepository
 import it.ron1n.tvos.widgets.WeatherRepository
 import org.koin.android.ext.koin.androidContext
@@ -57,7 +58,7 @@ val appModule = module {
     // La fonte degli highlights (ADR 0045): per cambiarla basta un'altra ClipSource qui.
     single<ClipSource> { YouTubeClips(get(), get()) }
     single { ClipsRepository(get()) }
-    single { TmdbClient(get(), get(), BuildConfig.TMDB_API_KEY) }
+    single { TmdbClient(get(CACHED_HTTP), get(), BuildConfig.TMDB_API_KEY) }
     // Schede, ricerca e uscite (ADR 0050): prima l'addon ron1n Metadata, poi TMDB.
     single {
         val addons = get<AddonRepository>(); val cinemeta = get<Cinemeta>(); val log = get<RotatingLog>()
@@ -68,7 +69,7 @@ val appModule = module {
     single { TheIntroDbClient(get(), get()) }
     single { val log = get<RotatingLog>(); AnimeIds(get(), get(), java.io.File(androidContext().filesDir, "anime-ids.tsv"), { log.w("Salti", it) }) }
     single { val log = get<RotatingLog>(); AniSkipClient(get(), get(), BuildConfig.TMDB_API_KEY, get(), { log.w("Salti", it) }) }
-    single { Cinemeta(get(), get()) }
+    single { Cinemeta(get(CACHED_HTTP), get()) }
     // Account Nuvio (ADR 0033): indirizzo e chiave pubblica del backend, da local.properties o dai secret della CI.
     single { NuvioAccount(get(), get(), BuildConfig.NUVIO_SUPABASE_URL, BuildConfig.NUVIO_SUPABASE_ANON_KEY) }
     single { NuvioLink(androidContext(), get(), get(), get(), get(), get(), get(), get(), get()) }
@@ -86,5 +87,5 @@ val appModule = module {
     single { CatalogRows(androidContext(), get()) }
     single { RecommendationsRepository(androidContext(), get(), get(), get(), get(), get()) }
     single { ContentRepository(androidContext(), get(), get(), get()) }
-    single { WallpaperRepository(androidContext(), get(), get(), get(), get()) }
+    single { SavedHome(get(), get(), get(), get(), get(), get(), get(), get()) }
 }

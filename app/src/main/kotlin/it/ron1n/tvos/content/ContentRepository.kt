@@ -81,7 +81,9 @@ class ContentRepository(private val context: Context, val metadata: MetadataClie
         cachedDetail(type, id)?.let { return it }
         return timed("dettaglio $type $id") { metadata.detail(type, id) }.also { synchronized(details) { details["$type:$id"] = it } }
     }
-    private val episodeCache = HashMap<String, List<Episode>>()
+    private val episodeCache = object : LinkedHashMap<String, List<Episode>>(32, 0.75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, List<Episode>>?) = size > 60
+    }
 
     suspend fun episodes(tvId: Int, season: Int): List<Episode> =
         synchronized(episodeCache) { episodeCache["$tvId:$season"] } ?: timed("episodi $tvId S$season") { metadata.episodes(tvId, season) }.also { list -> synchronized(episodeCache) { episodeCache["$tvId:$season"] = list } }

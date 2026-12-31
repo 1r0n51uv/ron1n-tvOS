@@ -31,6 +31,8 @@ android {
 
     defaultConfig {
         applicationId = "it.ron1n.tvos"
+        // Per provare una build accanto all'app installata, senza toccarne i dati: -PidSuffix=.prova.
+        (findProperty("idSuffix") as String?)?.let { applicationIdSuffix = it }
         minSdk = 24
         targetSdk = 36
         versionCode = appVersionCode
@@ -61,7 +63,10 @@ android {
 
     buildTypes {
         release {
-            isMinifyEnabled = false
+            // R8 toglie il codice e le risorse che non servono (regole e motivi in proguard-rules.pro).
+            isMinifyEnabled = true
+            isShrinkResources = true
+            proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
             signingConfig = signingConfigs.findByName("release") ?: signingConfigs.getByName("debug")
         }
     }

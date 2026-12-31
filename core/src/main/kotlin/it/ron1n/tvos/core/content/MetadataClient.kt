@@ -137,7 +137,13 @@ class MetadataClient(
         private fun JsonObject.minutes(k: String) = str(k).takeWhile { it.isDigit() }.toIntOrNull() ?: 0
 
         /** La stessa immagine di TMDB in un'altra misura; quelle di altri siti restano come sono. */
-        fun sized(url: String, size: String) = url.replace(Regex("^(https://image\\.tmdb\\.org/t/p/)[^/]+/"), "$1$size/")
+        fun sized(url: String, size: String): String {
+            // Niente regex: si chiama per ogni locandina di ogni riga, e all'avvio della Home fermava la TV per secondi.
+            if (!url.startsWith(TMDB_IMAGES)) return url
+            val slash = url.indexOf('/', TMDB_IMAGES.length)
+            return if (slash <= TMDB_IMAGES.length) url else TMDB_IMAGES + size + url.substring(slash)
+        }
+        private const val TMDB_IMAGES = "https://image.tmdb.org/t/p/"
 
         /** Il numero TMDB: quello dichiarato, o dall'id `tmdb:123`. 0 se non c'è. */
         fun tmdbId(o: JsonObject): Int =

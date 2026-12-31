@@ -73,7 +73,8 @@ class XtreamClient(private val http: OkHttpClient, private val json: Json, priva
      */
     suspend fun vodStreams(a: XtreamAccount, tmdbId: Int, title: String, year: String, series: Boolean, season: Int?, episode: Int?, absolute: Int? = null): List<AddonStream> {
         val index = ensureIndex(a, series)
-        val ids = scanIndex(index, tmdbId, title, year)
+        // Un file con decine di migliaia di righe: mai sul thread dell'interfaccia.
+        val ids = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { scanIndex(index, tmdbId, title, year) }
         return ids.take(3).flatMap { (id, ext, name) ->
             if (!series) {
                 val info = runCatching { (json.parseToJsonElement(get(api(a, "get_vod_info", "&vod_id=$id"))) as? JsonObject)?.get("info") as? JsonObject }.getOrNull()
@@ -182,12 +183,18 @@ class XtreamClient(private val http: OkHttpClient, private val json: Json, priva
         private fun JsonArray?.orEmpty() = this ?: JsonArray(emptyList())
         private fun JsonObject?.orEmpty() = this ?: JsonObject(emptyMap())
 
+        // Preparate una volta: [norm] passa su tutto l'elenco dei film del provider.
+        private val ACCENTS = Regex("\\p{M}+")
+        private val BRACKETS = Regex("""[\[(].*?[\])]""")
+        private val YEAR = Regex("""\b(19|20)\d{2}\b""")
+        private val NOT_WORD = Regex("[^a-z0-9]+")
+
         /** Titolo senza accenti, tag di qualità e anno tra parentesi, in minuscolo: serve a confrontare i nomi. */
-        fun norm(s: String): String = Normalizer.normalize(s, Normalizer.Form.NFD).replace(Regex("\\p{M}+"), "")
-            .lowercase().replace(Regex("""[\[(].*?[\])]"""), " ").replace(Regex("""\b(19|20)\d{2}\b"""), " ").replace(Regex("[^a-z0-9]+"), " ").trim()
+        fun norm(s: String): String = Normalizer.normalize(s, Normalizer.Form.NFD).replace(ACCENTS, "")
+            .lowercase().replace(BRACKETS, " ").replace(YEAR, " ").replace(NOT_WORD, " ").trim()
 
         fun year(name: String, y: String, release: String): String =
-            y.take(4).takeIf { it.length == 4 } ?: release.take(4).takeIf { it.length == 4 && it.all(Char::isDigit) } ?: Regex("""\b(19|20)\d{2}\b""").find(name)?.value.orEmpty()
+            y.take(4).takeIf { it.length == 4 } ?: release.take(4).takeIf { it.length == 4 && it.all(Char::isDigit) } ?: YEAR.find(name)?.value.orEmpty()
 
         /**
          * Le righe dell'indice che corrispondono: per id TMDB, altrimenti per titolo e (se c'è) anno. I nomi si confrontano anche senza
