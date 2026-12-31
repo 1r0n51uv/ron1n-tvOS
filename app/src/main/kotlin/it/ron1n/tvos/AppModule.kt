@@ -50,6 +50,7 @@ val appModule = module {
     single { AppUpdater(androidContext(), get(), get(), get()) }
     single { UpdateCoordinator(get(), get()) }
     single { AppSettings(androidContext(), get()) }
+    single { it.ron1n.tvos.firetv.HomeKeeper(androidContext(), get(), get()) }
     single { PlaybackPositions(androidContext(), get()) }
     single { AppsRepository(androidContext(), get()) }
     single { Inputs(androidContext(), get()) }

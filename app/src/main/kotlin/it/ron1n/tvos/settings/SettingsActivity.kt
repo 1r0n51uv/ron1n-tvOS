@@ -921,7 +921,7 @@ class SettingsActivity : Activity() {
             }
         }
         // «Forza tasto Home» su tutte le TV (ADR 0042): OK accende e spegne; tenuto premuto spiega come attivare il servizio.
-        val service = HomeKey.serviceEnabled(this)
+        val service = HomeKey.working(this)
         val status = getString(when {
             !s.forceHome -> R.string.off
             service -> R.string.on
@@ -1084,7 +1084,7 @@ class SettingsActivity : Activity() {
         val on = !settings.current.forceHome
         settings.edit { it.copy(forceHome = on) }
         render()
-        if (on && !HomeKey.serviceEnabled(this)) HomeKey.showHowTo(this)
+        if (on && !HomeKey.working(this)) HomeKey.turnOn(this) { render() }
     }
 
     companion object {

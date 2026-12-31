@@ -30,6 +30,7 @@ class HomeFixService : AccessibilityService() {
 
     override fun onServiceConnected() {
         super.onServiceConnected()
+        connected = true
         rules.stockHomes = runCatching { stockHomes() }.getOrDefault(emptySet())
     }
 
@@ -82,12 +83,22 @@ class HomeFixService : AccessibilityService() {
 
     override fun onInterrupt() = Unit
 
+    override fun onUnbind(intent: Intent?): Boolean {
+        connected = false
+        return super.onUnbind(intent)
+    }
+
     override fun onDestroy() {
+        connected = false
         cancelPending()
         super.onDestroy()
     }
 
     companion object {
+        /** Il sistema ha avviato il servizio: essere nell'elenco di Accessibilità non basta (ADR 0055). */
+        @Volatile var connected = false
+            private set
+
         /** Apre le Impostazioni di Fire OS senza che il fix le chiuda subito. */
         fun allowStockHome(ms: Long) = HomeFixRules.allowUntil(SystemClock.uptimeMillis() + ms)
     }

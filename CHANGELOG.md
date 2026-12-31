@@ -2,6 +2,12 @@
 
 Una sezione per versione, la più nuova in alto (ADR 0011).
 
+## [0.25.2] - 2026-12-31
+
+- Tasto Home: se la TV spegne il servizio che lo riporta a ron1n tvOS, l'app lo riaccende da sola, anche dopo un riavvio o un aggiornamento. Serve un permesso da dare una volta sola dal computer: `adb shell pm grant it.ron1n.tvos android.permission.WRITE_SECURE_SETTINGS`.
+- «Forza il tasto Home» in Impostazioni → Sistema dice se il servizio sta lavorando davvero e, con il permesso, lo riaccende con OK. Sulla Fire TV non manda più alla pagina Accessibilità, dove il servizio non compare.
+- Il log scrive quando il servizio si perde e quando viene riacceso.
+
 ## [0.25.1] - 2026-12-31
 
 - Fonti: i plugin danno di nuovo le loro sorgenti. Nella 0.25.0 rispondevano, ma l'app non riusciva a leggere la risposta e restava solo On Demand.
