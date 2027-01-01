@@ -186,6 +186,9 @@
     <string name="detail_fav_added">Aggiunto alla libreria</string>
     <string name="detail_fav_removed">Rimosso dalla libreria</string>
     <string name="set_home_panel">Pannello di casa</string>
+    <string name="set_keep_adb">Tieni acceso il Debug ADB</string>
+    <string name="keep_adb_needs_permission">Manca il permesso</string>
+    <string name="keep_adb_how">Home Assistant vede la TV e le manda i titoli con il Debug ADB, che la TV a volte spegne: ron1n tvOS lo riaccende. Resta aperto sulla rete di casa, e la TV continua a chiedere conferma ai computer nuovi.\n\nServe un permesso, da dare una volta sola dal computer:\n\nadb shell pm grant %1$s android.permission.WRITE_SECURE_SETTINGS</string>
     <string name="home_panel_linked">Collegato</string>
     <string name="home_panel_label">Indirizzo del webhook</string>
     <string name="home_panel_help">Incolla l\'indirizzo del webhook di Home Assistant. Vuoto per scollegare</string>

@@ -2,6 +2,10 @@
 
 Una sezione per versione, la più nuova in alto (ADR 0011).
 
+## [0.25.4] - 2027-01-01
+
+- Pannello di casa: se la TV spegne il Debug ADB, l'app lo riaccende da sola. Senza, Home Assistant non vede la TV accesa e il titolo premuto sul tablet non parte. Serve lo stesso permesso del tasto Home; si spegne da «Tieni acceso il Debug ADB» in Impostazioni → Sistema, che compare con il pannello collegato.
+
 ## [0.25.3] - 2026-12-31
 
 - Tasto Home: a volte, per esempio uscendo da una sorgente HDMI, la TV restava sulla home di Amazon e premere ancora Home non serviva. Ora a ogni pressione l'app ricontrolla per qualche secondo chi è davanti e torna a ron1n tvOS. Le Impostazioni della TV restano raggiungibili.

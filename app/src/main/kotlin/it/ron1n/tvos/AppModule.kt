@@ -1,5 +1,6 @@
 package it.ron1n.tvos
 
+import it.ron1n.tvos.firetv.AdbKeeper
 import it.ron1n.tvos.firetv.HomeKeeper
 import it.ron1n.tvos.apps.AppsRepository
 import it.ron1n.tvos.clips.ClipSource
@@ -52,6 +53,7 @@ val appModule = module {
     single { UpdateCoordinator(get(), get()) }
     single { AppSettings(androidContext(), get()) }
     single { HomeKeeper(androidContext(), get(), get()) }
+    single { AdbKeeper(androidContext(), get(), get(), get(), get()) }
     single { PlaybackPositions(androidContext(), get()) }
     single { AppsRepository(androidContext(), get()) }
     single { Inputs(androidContext(), get()) }

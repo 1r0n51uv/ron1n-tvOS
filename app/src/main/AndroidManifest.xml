@@ -7,7 +7,7 @@
     <uses-permission android:name="android.permission.ACCESS_WIFI_STATE" />
     <!-- Il registro HDMI-CEC (nome e produttore dei dispositivi collegati): si concede via adb, «pm grant it.ron1n.tvos android.permission.DUMP». -->
     <uses-permission android:name="android.permission.DUMP" tools:ignore="ProtectedPermissions" />
-    <!-- Riaccendere da sola il servizio del tasto Home (ADR 0055): si concede via adb, «pm grant it.ron1n.tvos android.permission.WRITE_SECURE_SETTINGS». -->
+    <!-- Riaccendere da sola il servizio del tasto Home (ADR 0055) e il Debug ADB (ADR 0057): si concede via adb, «pm grant it.ron1n.tvos android.permission.WRITE_SECURE_SETTINGS». -->
     <uses-permission android:name="android.permission.WRITE_SECURE_SETTINGS" tools:ignore="ProtectedPermissions" />
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
     <uses-permission android:name="android.permission.KILL_BACKGROUND_PROCESSES" />
@@ -138,6 +138,7 @@
         </service>
 
         <service android:name=".firetv.HomeKeeperJob" android:exported="false" android:permission="android.permission.BIND_JOB_SERVICE" />
+        <service android:name=".firetv.AdbKeeperJob" android:exported="false" android:permission="android.permission.BIND_JOB_SERVICE" />
         <receiver android:name=".firetv.HomeKeeperReceiver" android:exported="false">
             <intent-filter>
                 <action android:name="android.intent.action.BOOT_COMPLETED" />

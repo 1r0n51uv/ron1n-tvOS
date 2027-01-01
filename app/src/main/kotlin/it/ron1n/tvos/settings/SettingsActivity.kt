@@ -891,6 +891,12 @@ class SettingsActivity : Activity() {
 
     private val homePanel: it.ron1n.tvos.homepanel.HomePanelLink by inject()
 
+    private val adbKeeper: it.ron1n.tvos.firetv.AdbKeeper by inject()
+
+    private fun showAdbHowTo() {
+        GlassDialog.Builder(this).setTitle(R.string.set_keep_adb).setMessage(getString(R.string.keep_adb_how, packageName)).setNegativeButton(android.R.string.ok, null).show()
+    }
+
     private fun backupRows() {
         item("backup", R.string.set_backup, "") {
             PhoneLink.show(this, R.string.set_backup, R.string.phone_hint) { req ->
@@ -915,9 +921,18 @@ class SettingsActivity : Activity() {
         item("homePanel", R.string.set_home_panel, getString(if (homePanel.address != null) R.string.home_panel_linked else R.string.off)) {
             PhoneLink.show(this, R.string.set_home_panel, R.string.phone_hint) { req ->
                 val ok = req.method == "POST" && homePanel.setAddress(req.form["value"].orEmpty())
-                if (ok) runOnUiThread { render() }
+                if (ok) runOnUiThread { adbKeeper.checkSoon(); render() }
                 val msg = getString(when { req.method != "POST" -> R.string.home_panel_help; !ok -> R.string.home_panel_wrong; homePanel.address != null -> R.string.home_panel_linked; else -> R.string.off })
                 HttpResponse(body = PhoneLink.page(getString(R.string.set_home_panel), getString(R.string.home_panel_label), "/", msg)) to false
+            }
+        }
+        // Home Assistant vede e comanda la TV via ADB, che la TV a volte spegne (ADR 0057).
+        if (homePanel.address != null) {
+            val adb = getString(when { !s.keepAdb -> R.string.off; adbKeeper.allowed -> R.string.on; else -> R.string.keep_adb_needs_permission })
+            item("keepAdb", R.string.set_keep_adb, adb, onLong = { showAdbHowTo() }) {
+                settings.edit { it.copy(keepAdb = !it.keepAdb) }
+                if (settings.current.keepAdb) { adbKeeper.checkSoon(); if (!adbKeeper.allowed) showAdbHowTo() }
+                render()
             }
         }
         // «Forza tasto Home» su tutte le TV (ADR 0042): OK accende e spegne; tenuto premuto spiega come attivare il servizio.

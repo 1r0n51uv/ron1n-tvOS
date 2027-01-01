@@ -114,6 +114,8 @@ data class Settings(
     val addons: List<String> = emptyList(),
     /** «Forza tasto Home» (ADR 0042): il tasto Home apre sempre ron1n tvOS, col servizio di accessibilità acceso. */
     val forceHome: Boolean = true,
+    /** Riaccendere il Debug ADB quando la TV lo spegne: vale solo con il pannello di casa collegato (ADR 0057). */
+    val keepAdb: Boolean = true,
     /** Widget (meteo, calcio, memoria) sempre visibili sulla home, anche scorrendo le righe. */
     val widgetsAlways: Boolean = false,
     /** Dopo quanti ms col focus fermo su una locandina si allarga (stile largo, come Nuvio). 0 = subito. */

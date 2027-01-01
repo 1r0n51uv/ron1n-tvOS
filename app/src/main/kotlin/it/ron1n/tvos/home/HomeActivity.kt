@@ -1115,6 +1115,7 @@ open class HomeActivity : Activity(), HomeActions {
         foreground = true
         updates.resumed()
         org.koin.core.context.GlobalContext.get().get<it.ron1n.tvos.firetv.HomeKeeper>().checkSoon()
+        org.koin.core.context.GlobalContext.get().get<it.ron1n.tvos.firetv.AdbKeeper>().checkSoon()
         refreshInputs()
         if (stopInputs == null && page == null) stopInputs = it.ron1n.tvos.inputs.HdmiInputs.watch(this) { refreshInputs() }
         // Le altre schermate cambiano la base del vetro: qui torna quella della home.
