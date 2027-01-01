@@ -188,6 +188,9 @@
     <string name="detail_fav_added">Added to your library</string>
     <string name="detail_fav_removed">Removed from your library</string>
     <string name="set_home_panel">Home panel</string>
+    <string name="set_keep_adb">Keep ADB debugging on</string>
+    <string name="keep_adb_needs_permission">Permission missing</string>
+    <string name="keep_adb_how">Home Assistant sees the TV and sends it titles over ADB debugging, which the TV sometimes turns off: ron1n tvOS turns it back on. It stays open on your home network, and the TV still asks before trusting a new computer.\n\nIt needs a permission, granted once from a computer:\n\nadb shell pm grant %1$s android.permission.WRITE_SECURE_SETTINGS</string>
     <string name="home_panel_linked">Connected</string>
     <string name="home_panel_label">Webhook address</string>
     <string name="home_panel_help">Paste the Home Assistant webhook address. Leave empty to disconnect</string>

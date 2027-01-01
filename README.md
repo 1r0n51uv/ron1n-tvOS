@@ -115,7 +115,7 @@ Per riconoscere i dispositivi HDMI dal loro nome serve un permesso che si dà un
 adb shell pm grant it.ron1n.tvos android.permission.DUMP
 ```
 
-Se la TV spegne ogni tanto il servizio del tasto Home, con questo permesso l'app lo riaccende da sola (anche questo si dà una volta sola):
+Se la TV spegne ogni tanto il servizio del tasto Home o il Debug ADB che serve al pannello di casa, con questo permesso l'app lo riaccende da sola (anche questo si dà una volta sola):
 
 ```sh
 adb shell pm grant it.ron1n.tvos android.permission.WRITE_SECURE_SETTINGS
